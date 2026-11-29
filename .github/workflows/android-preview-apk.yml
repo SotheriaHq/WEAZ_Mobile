@@ -165,6 +165,9 @@ jobs:
           EXPO_PUBLIC_WEB_APP_URL: ${{ secrets.EXPO_PUBLIC_WEB_APP_URL }}
           EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID }}
           EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+          # The server-composed Market is off in every build except one tagged
+          # `apk-market-v2-*`, which exists for the device check of that Market.
+          EXPO_PUBLIC_MARKET_V2: ${{ startsWith(github.ref_name, 'apk-market-v2-') && 'true' || 'false' }}
           # Exactly 'true', and not '1'.
           #
           # `sentry.gradle` line 11 reads
@@ -231,8 +234,11 @@ jobs:
           TAG="${{ github.ref_type == 'tag' && github.ref_name || '' }}"
           TAG="${TAG:-apk-$SHORT}"
           cp "dist/wiez-preview-$SHORT.apk" dist/wiez-preview.apk
+          # A Market V2 check build never replaces the everyday latest link.
+          LATEST="--latest"
+          case "$TAG" in apk-market-v2-*) LATEST="--latest=false" ;; esac
           gh release create "$TAG" \
             "dist/wiez-preview-$SHORT.apk" dist/wiez-preview.apk \
-            --target "$GITHUB_SHA" --latest \
+            --target "$GITHUB_SHA" "$LATEST" \
             --title "WIEZ preview $SHORT" \
             --notes "Preview APK built from $GITHUB_SHA."
