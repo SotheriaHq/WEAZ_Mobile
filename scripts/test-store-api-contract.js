@@ -164,7 +164,12 @@ async function main() {
 
   const discoverTabSource = fs.readFileSync(discoverTabPath, 'utf8');
   assert.match(discoverTabSource, /import \{ MarketScreen \}/);
-  assert.match(discoverTabSource, /return <MarketScreen \/>/);
+  // EXPO_PUBLIC_MARKET_V2 off keeps the established MarketScreen as the tab.
+  assert.match(
+    discoverTabSource,
+    /const MarketTab = env\.marketV2\.enabled \? MarketV2Gate : MarketScreen;/,
+  );
+  assert.match(discoverTabSource, /return <MarketTab \/>/);
 
   const tabLayoutSource = fs.readFileSync(tabLayoutPath, 'utf8');
   assert.match(tabLayoutSource, /<Tabs\.Screen\s+name="discover"[\s\S]*title:\s*'Market'/);
