@@ -1318,6 +1318,38 @@ export async function resetFeedPreferences(
   return unwrapData<unknown>(response.data);
 }
 
+/** The shopper's Market personalisation choices (GET/PATCH /user/preferences/market). */
+export type MarketPreferences = {
+  personalization: boolean;
+  regionalOptIn: boolean;
+  declaredState: string | null;
+  adultConfirmed: boolean;
+  personalizationAvailable: boolean;
+  regionalAvailable: boolean;
+};
+
+/** `confirmAdult` is one-way: it can only be sent as true. */
+export type UpdateMarketPreferencesRequest = {
+  personalization?: boolean;
+  regionalOptIn?: boolean;
+  confirmAdult?: true;
+};
+
+export async function getMarketPreferences(
+  config?: AxiosRequestConfig,
+): Promise<MarketPreferences | null> {
+  const response = await apiClient.get('/user/preferences/market', config);
+  return unwrapData<MarketPreferences>(response.data);
+}
+
+export async function updateMarketPreferences(
+  payload: UpdateMarketPreferencesRequest,
+  config?: AxiosRequestConfig,
+): Promise<MarketPreferences | null> {
+  const response = await apiClient.patch('/user/preferences/market', payload, config);
+  return unwrapData<MarketPreferences>(response.data);
+}
+
 export async function getMarketFilterChips(): Promise<MarketFilterChip[]> {
   try {
     const feedCategories = await getFeedCategories();

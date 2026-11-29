@@ -10,10 +10,13 @@ import { AppBackButton } from '@/components/ui/AppBackButton';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { SettingsPanel } from '@/components/settings/SettingsPrimitives';
+import { MarketPersonalisationCard } from '@/components/settings/MarketPersonalisationCard';
 import {
   deleteMarketSuppression,
+  getMarketPreferences,
   getMarketSuppressions,
   resetFeedPreferences,
+  type MarketPreferences,
   type MarketSignalTargetType,
   type MarketSuppression,
   type MarketSuppressionType,
@@ -43,6 +46,10 @@ const suppressionTypeLabel: Record<MarketSuppressionType, string> = {
   HIDE_SUGGESTION_BLOCK: 'Hidden suggestion block',
   SHOW_LESS: 'Show less often',
 };
+
+// First sentence is the Privacy Policy §3.4 wording (owner-approved, v1.8).
+const RESET_DESCRIPTION =
+  'Deletes your taste profile and starts it again from new activity only. It does not delete your account, orders, saved items or hidden content list.';
 
 function formatDate(value?: string | null) {
   if (!value) return 'Recently hidden';
@@ -129,22 +136,27 @@ export default function MarketPreferencesScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busySuppressionId, setBusySuppressionId] = useState<string | null>(null);
   const [resetBusy, setResetBusy] = useState(false);
+  const [preferences, setPreferences] = useState<MarketPreferences | null>(null);
 
   const loadSuppressions = useCallback(async () => {
     if (!isAuthenticated) {
       setSuppressions([]);
+      setPreferences(null);
       setLoading(false);
       return;
     }
 
     setLoading(true);
     setLoadError(null);
+    // Personalisation choices load alongside; if they fail the card stays hidden.
+    const preferencesRequest = getMarketPreferences().catch(() => null);
     try {
       const nextSuppressions = await getMarketSuppressions();
       setSuppressions(nextSuppressions);
     } catch {
       setLoadError('Unable to load hidden content right now.');
     } finally {
+      setPreferences(await preferencesRequest);
       setLoading(false);
     }
   }, [isAuthenticated]);
@@ -183,7 +195,7 @@ export default function MarketPreferencesScreen() {
   const confirmReset = useCallback(() => {
     Alert.alert(
       'Reset market preferences?',
-      'This records a fresh baseline for your market preferences. It does not delete your account, orders, saved items, products, collections, profile data, or hidden content list. Visible suggestions may adjust as you continue browsing and interacting.',
+      RESET_DESCRIPTION,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -212,6 +224,9 @@ export default function MarketPreferencesScreen() {
 
   const listHeader = (
     <View style={styles.headerContent}>
+      {preferences ? (
+        <MarketPersonalisationCard preferences={preferences} onChange={setPreferences} />
+      ) : null}
       <SettingsPanel style={styles.infoCard}>
         <SettingsSectionHeading title="Hidden / Not interested content" />
         <AppText variant="captionRegular" tone="muted">
@@ -237,7 +252,7 @@ export default function MarketPreferencesScreen() {
       <View style={styles.resetCopy}>
         <SettingsSectionHeading title="Reset market preferences" />
         <AppText variant="captionRegular" tone="muted">
-          Records a fresh baseline for your market preferences. It does not delete your account, orders, saved items, products, collections, profile data, or hidden content list. Visible suggestions may adjust as you continue browsing and interacting.
+          {RESET_DESCRIPTION}
         </AppText>
       </View>
       <Button
