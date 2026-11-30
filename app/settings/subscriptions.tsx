@@ -39,7 +39,23 @@ import { getLegalVersions } from '@/src/api/LegalApi';
 import { planNotice, type PlanNotice } from '@/src/features/subscriptions/planNotice';
 import { env } from '@/src/config/env';
 import { subscriptionQuoteRemainingMs } from '@/src/api/subscriptionQuote';
-import { drillDownPush, topLevelNavigate } from '@/src/utils/mobileNavigation';
+import { backOrNavigate, drillDownPush } from '@/src/utils/mobileNavigation';
+import { useStoreSetupStatus } from '@/src/hooks/useStoreSetupStatus';
+import { SecurityVerificationCancelled } from '@/src/auth/securityChallenge';
+
+/*
+  Billing lives in Settings, not Studio. Leaving it returns to wherever the
+  owner came from (Studio's Upgrade button, the plan notice, Settings), and to
+  Settings when there is no history. A brand that has not finished store setup
+  must never be sent into Studio from here: the only Studio route open to it is
+  setup itself (owner, 30 Nov 2026).
+*/
+/** A cancelled verification is the owner's answer; retrying would reopen it. */
+const retryUnlessCancelled = (failures: number, error: unknown) =>
+  failures < 1 && !(error instanceof SecurityVerificationCancelled);
+const leaveBilling = () => backOrNavigate('/settings' as never);
+const openStoreSetup = () =>
+  drillDownPush({ pathname: '/studio', params: { routeKey: 'essentials', from: 'billing' } } as never);
 
 const tierName = (key?: string | null) =>
   ({
@@ -113,9 +129,7 @@ export default function SubscriptionSettingsScreen() {
         <Header
           title="Billing & subscriptions"
           left={
-            <AppBackButton
-              onPress={() => topLevelNavigate('/studio' as never)}
-            />
+            <AppBackButton onPress={leaveBilling} />
           }
         />
         <View style={styles.content}>
@@ -155,6 +169,10 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
     enabled: owner,
   });
 
+  // Only an explicit false locks: a slow or failed status check must never
+  // hide verification from a brand whose store is live.
+  const storeLocked = useStoreSetupStatus().isSetupComplete === false;
+
   const isBrandVerified =
     brandProfile.data?.verificationStatus === 'APPROVED' ||
     brandProfile.data?.verified === true ||
@@ -164,6 +182,7 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
     queryKey: key,
     queryFn: () => SubscriptionApi.get(brandId!),
     enabled: owner,
+    retry: retryUnlessCancelled,
   });
 
   useEffect(() => {
@@ -179,6 +198,7 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
     queryKey: [...key, 'cards'],
     queryFn: () => SubscriptionApi.cards(brandId!),
     enabled: owner,
+    retry: retryUnlessCancelled,
   });
 
   /*
@@ -213,12 +233,14 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
         cursors[cursors.length - 1],
       ),
     enabled: owner && (tab === 'payments' || tab === 'history'),
+    retry: retryUnlessCancelled,
   });
 
   const queue = useQuery({
     queryKey: [...key, 'preferences'],
     queryFn: () => CustomOrderQueueApi.brand(brandId!),
     enabled: owner && tab === 'preferences',
+    retry: retryUnlessCancelled,
   });
 
   const [tier, setTier] = useState('');
@@ -366,10 +388,7 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
       <Header
         title="Billing & Subscriptions"
         left={
-          <AppBackButton
-            emoji="👈"
-            onPress={() => topLevelNavigate('/studio' as never)}
-          />
+          <AppBackButton emoji="👈" onPress={leaveBilling} />
         }
       />
       <ScrollView
@@ -448,6 +467,17 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
               <Card variant="elevated">
                 <AppText>Loading subscription details…</AppText>
               </Card>
+            ) : billing.isError && billing.error instanceof SecurityVerificationCancelled ? (
+              /* Billing is a sensitive view. Cancelling verification leaves the
+                 owner here with a way forward, never in an empty Studio. */
+              <Card variant="elevated">
+                <AppText variant="bodyBold">Verification needed</AppText>
+                <AppText variant="body" tone="muted">
+                  Billing shows payment details, so it opens after you confirm it is you.
+                </AppText>
+                <Button title="Verify and open billing" variant="brand" onPress={() => void billing.refetch()} />
+                <Button title="Back to Settings" variant="secondary" onPress={leaveBilling} />
+              </Card>
             ) : billing.isError ? (
               <Card variant="elevated">
                 <AppText>Unable to load billing.</AppText>
@@ -460,8 +490,22 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
               <PlanNoticeBanner notice={notice} onAction={showPlans} />
             ) : null}
 
+            {/* Plans need a live store. Setup is the one Studio route open to an
+                unfinished brand, so it is the only way forward offered here. */}
+            {storeLocked && tab === 'plans' ? (
+              <Card variant="tinted" padding="lg">
+                <AppText variant="h3">🏪 Finish your store first</AppText>
+                <AppText variant="caption" style={{ marginTop: 4 }}>
+                  Paid plans add custom order capacity to a live store. Set up and publish your store, then verify your brand to choose a plan.
+                </AppText>
+                <View style={{ marginTop: tokens.spacing.md }}>
+                  <Button title="Set up store" variant="brand" onPress={openStoreSetup} />
+                </View>
+              </Card>
+            ) : null}
+
             {/* Seller Verification Required Banner if unverified */}
-            {!isBrandVerified && tab === 'plans' ? (
+            {!storeLocked && !isBrandVerified && tab === 'plans' ? (
               <Card variant="tinted" padding="lg">
                 <AppText variant="h3">🛡️ Brand Verification Required</AppText>
                 <AppText variant="caption" style={{ marginTop: 4 }}>
@@ -783,6 +827,13 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
                                   variant="secondary"
                                   size="sm"
                                   disabled
+                                />
+                              ) : storeLocked ? (
+                                <Button
+                                  title="Set up store"
+                                  variant="secondary"
+                                  size="sm"
+                                  onPress={openStoreSetup}
                                 />
                               ) : !isBrandVerified ? (
                                 <Button
