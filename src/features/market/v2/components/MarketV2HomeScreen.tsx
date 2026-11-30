@@ -21,7 +21,6 @@ import { MuseLoader } from '@/components/ui/MuseLoader';
 import { QuickPressable } from '@/components/ui/QuickPressable';
 import { ScreenState } from '@/components/ui/ScreenState';
 import { getMarketV2Catalog, getMarketV2Page } from '@/src/api/MarketV2Api';
-import { MarketScreen } from '@/src/features/market/components/MarketScreen';
 import { MarketSkeleton } from '@/src/features/market/components/MarketSkeleton';
 import { useDeferredScreenWork } from '@/src/hooks/useDeferredScreenWork';
 import { useCommitCost } from '@/src/perf/commitCost';
@@ -40,7 +39,6 @@ import { drillDownPush, topLevelNavigate } from '@/src/utils/mobileNavigation';
 import { isUsableMediaUrl } from '@/src/utils/mediaUrlPolicy';
 import { navPerf } from '@/src/utils/navPerf';
 
-import { marketV2HomeOutcome } from '../marketV2Availability';
 import {
   MARKET_V2_AUDIENCE_LABELS,
   MARKET_V2_LIST_LIMIT,
@@ -69,13 +67,11 @@ import { MarketV2ListController } from '../marketV2List';
 import { openMarketV2Catalogue, openMarketV2Item, openMarketV2Section } from '../marketV2Navigation';
 import {
   formatMarketV2Price,
-  marketV2Availability,
   marketV2GuestSessionFor,
   marketV2SessionEpoch,
   trackMarketV2CardSignal,
   useMarketV2CardActions,
   useMarketV2Clips,
-  useMarketV2Mode,
   useMarketV2Viewer,
   useLatest,
   type MarketV2SignalContext,
@@ -129,15 +125,12 @@ function MarketV2Loading() {
   );
 }
 
+/*
+  The server-composed Market is the only Market (owner, 30 Nov 2026). A
+  server that is unavailable shows the error and retry states below; the app
+  never falls back to the retained Market or its endpoints.
+*/
 function MarketV2Router() {
-  const mode = useMarketV2Mode();
-  // Only a return to the tab may change the renderer: never mid-scroll.
-  useFocusEffect(
-    useCallback(() => {
-      marketV2Availability.reconsider();
-    }, []),
-  );
-  if (mode === 'legacy') return <MarketScreen />;
   return <MarketV2Home />;
 }
 
@@ -291,9 +284,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
       }
       if (catalogue.kind === 'superseded') return;
       const catalogueStatus = catalogue.kind === 'ok' ? 'ok' : catalogue.status;
-      const visible = list.getState().items.length > 0 || sectionsRef.current.sections.length > 0;
-      const outcome = marketV2HomeOutcome({ statuses: [sectionsStatus, catalogueStatus], hasContent: visible });
-      if (outcome) marketV2Availability.report(outcome);
       if (sectionsStatus === 'ok' && catalogueStatus === 'ok') {
         fullSuccessAt.current = Date.now();
         if (!hasMarketV2Filters(filters) && sort === null && sections.ok) {

@@ -12,21 +12,16 @@ import type { MarketSignalEvent } from '@/src/api/MarketApi';
 import { useAuthSession } from '@/src/auth/AuthContext';
 import { useMobileBagging } from '@/src/features/bagging/useMobileBagging';
 import { trackMarketSignal } from '@/src/services/marketSignals';
-import { persistScreenState } from '@/src/state/persistentScreenCache';
-import { readWarmScreenState } from '@/src/state/screenWarmState';
 import { useToast } from '@/src/toast/ToastContext';
 import { getCachedDeviceId } from '@/src/utils/deviceId';
 import { getMediaSessionEpoch } from '@/src/utils/mediaUrlSession';
 import { formatMoney } from '@/src/utils/money';
 
-import { createMarketV2Availability } from './marketV2Availability';
 import {
   marketV2GuestSession,
   marketV2ViewerKey,
   type MarketV2Item,
 } from './marketV2Contract';
-
-const AVAILABILITY_KEY = 'market-mode:v2';
 
 /**
  * The latest value for callbacks that run after commit (events, responses),
@@ -39,24 +34,6 @@ export function useLatest<T>(value: T) {
     ref.current = value;
   });
   return ref;
-}
-
-/**
- * One answer for the whole app. Persisted through the warm screen cache, which
- * sign-out clears, so a new account asks the server afresh.
- */
-export const marketV2Availability = createMarketV2Availability({
-  now: () => Date.now(),
-  read: () => readWarmScreenState<unknown>(AVAILABILITY_KEY),
-  write: (value) => persistScreenState(AVAILABILITY_KEY, value),
-});
-
-export function useMarketV2Mode() {
-  return useSyncExternalStore(
-    marketV2Availability.subscribe,
-    marketV2Availability.getMode,
-    marketV2Availability.getMode,
-  );
 }
 
 /** The viewer this Market belongs to; null until the session is known. */

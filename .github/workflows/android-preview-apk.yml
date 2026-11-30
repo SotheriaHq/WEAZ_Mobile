@@ -165,9 +165,6 @@ jobs:
           EXPO_PUBLIC_WEB_APP_URL: ${{ secrets.EXPO_PUBLIC_WEB_APP_URL }}
           EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID }}
           EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
-          # The server-composed Market is off in every build except one tagged
-          # `apk-market-v2-*`, which exists for the device check of that Market.
-          EXPO_PUBLIC_MARKET_V2: ${{ startsWith(github.ref_name, 'apk-market-v2-') && 'true' || 'false' }}
           # Exactly 'true', and not '1'.
           #
           # `sentry.gradle` line 11 reads

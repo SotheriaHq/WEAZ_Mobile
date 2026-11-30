@@ -163,13 +163,20 @@ async function main() {
   );
 
   const discoverTabSource = fs.readFileSync(discoverTabPath, 'utf8');
-  assert.match(discoverTabSource, /import \{ MarketScreen \}/);
-  // EXPO_PUBLIC_MARKET_V2 off keeps the established MarketScreen as the tab.
-  assert.match(
-    discoverTabSource,
-    /const MarketTab = env\.marketV2\.enabled \? MarketV2Gate : MarketScreen;/,
-  );
-  assert.match(discoverTabSource, /return <MarketTab \/>/);
+  // Owner, 30 Nov 2026: the server-composed Market is the only Market. No
+  // build flag, and no fallback to the retained Market or its endpoints.
+  assert.match(discoverTabSource, /return <MarketV2Gate \/>/);
+  assert.doesNotMatch(discoverTabSource, /MarketScreen|marketV2\.enabled/);
+  const marketV2Root = path.join(__dirname, '..', 'src', 'features', 'market', 'v2');
+  const homeV2Source = fs.readFileSync(path.join(marketV2Root, 'components', 'MarketV2HomeScreen.tsx'), 'utf8');
+  const listV2Source = fs.readFileSync(path.join(marketV2Root, 'components', 'MarketV2ListScreen.tsx'), 'utf8');
+  const sectionRouteSource = fs.readFileSync(path.join(__dirname, '..', 'app', 'market-section.tsx'), 'utf8');
+  assert.doesNotMatch(homeV2Source, /<MarketScreen|marketV2Availability|'legacy'/);
+  assert.doesNotMatch(listV2Source, /<MarketSectionDetailScreen|marketV2Availability/);
+  assert.match(listV2Source, /if \(retained && route\.sectionKey\) return <SectionMoved \/>;/);
+  assert.doesNotMatch(sectionRouteSource, /<MarketSectionDetailScreen|env\.marketV2/);
+  assert.equal(fs.existsSync(path.join(marketV2Root, 'marketV2Availability.ts')), false);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'src', 'config', 'env.ts'), 'utf8'), /EXPO_PUBLIC_MARKET_V2/);
 
   const tabLayoutSource = fs.readFileSync(tabLayoutPath, 'utf8');
   assert.match(tabLayoutSource, /<Tabs\.Screen\s+name="discover"[\s\S]*title:\s*'Market'/);

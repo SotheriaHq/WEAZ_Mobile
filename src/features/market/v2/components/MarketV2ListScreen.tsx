@@ -12,7 +12,6 @@ import { MuseLoader } from '@/components/ui/MuseLoader';
 import { QuickPressable } from '@/components/ui/QuickPressable';
 import { ScreenState } from '@/components/ui/ScreenState';
 import { getMarketV2Catalog, getMarketV2Facets, getMarketV2Section } from '@/src/api/MarketV2Api';
-import { MarketSectionDetailScreen } from '@/src/features/market/components/MarketSectionDetailScreen';
 import { useDeferredScreenWork } from '@/src/hooks/useDeferredScreenWork';
 import { useCommitCost } from '@/src/perf/commitCost';
 import { startMarketSignalRuntime, trackMarketSignal } from '@/src/services/marketSignals';
@@ -44,14 +43,12 @@ import { MarketV2ListController } from '../marketV2List';
 import { openMarketV2Catalogue, openMarketV2Item } from '../marketV2Navigation';
 import {
   formatMarketV2Price,
-  marketV2Availability,
   marketV2GuestSessionFor,
   marketV2SessionEpoch,
   trackMarketV2CardSignal,
   useLatest,
   useMarketV2CardActions,
   useMarketV2Clips,
-  useMarketV2Mode,
   useMarketV2Viewer,
   type MarketV2SignalContext,
 } from '../marketV2Runtime';
@@ -82,28 +79,21 @@ export type MarketV2ListRoute = {
 
 /**
  * See All and category pages for the server-composed Market. A section the
- * server still serves from its retained reader (or a Market that fell back)
- * opens the retained section screen instead.
+ * server does not compose (an old link, or one answered by the retained
+ * reader) shows that it has moved, with the way back to Market. The retained
+ * section screen and its endpoints are never used (owner, 30 Nov 2026).
  */
 export function MarketV2ListScreen(route: MarketV2ListRoute) {
-  const mode = useMarketV2Mode();
   const viewer = useMarketV2Viewer();
   const isFocused = useIsFocused();
-  const [retained, setRetained] = useState(
-    () => route.sectionKey !== null && (mode === 'legacy' || marketV2Availability.isLegacySection(route.sectionKey)),
-  );
+  const [retained, setRetained] = useState(false);
   const [shownViewer, setShownViewer] = useState(viewer.viewerKey);
   if (isFocused && shownViewer !== viewer.viewerKey) setShownViewer(viewer.viewerKey);
   const viewerKey = shownViewer === viewer.viewerKey ? shownViewer : null;
   const actions = useMarketV2CardActions(viewerKey, viewer.signedIn);
-  const onRetained = useCallback(() => {
-    if (route.sectionKey) marketV2Availability.rememberLegacySection(route.sectionKey);
-    setRetained(true);
-  }, [route.sectionKey]);
+  const onRetained = useCallback(() => setRetained(true), []);
 
-  if (retained && route.sectionKey) {
-    return <MarketSectionDetailScreen sectionKey={route.sectionKey} parentKey={route.parentKey} />;
-  }
+  if (retained && route.sectionKey) return <SectionMoved />;
   if (!viewerKey) return <ListLoading />;
   return (
     <MarketV2ListBody
@@ -118,6 +108,22 @@ export function MarketV2ListScreen(route: MarketV2ListRoute) {
       busy={actions.busy}
       onRetained={onRetained}
     />
+  );
+}
+
+function SectionMoved() {
+  const { theme } = useTheme();
+  const { insets } = useScreenChrome();
+  return (
+    <View style={[styles.root, styles.center, { backgroundColor: theme.colors.bg, paddingTop: insets.top }]}>
+      <ScreenState
+        kind="notFound"
+        title="This list has moved"
+        message="Market has changed since this link was made. Everything in it is still in Market."
+        actionLabel="Back to Market"
+        onAction={() => (router.canGoBack() ? router.back() : router.navigate('/discover' as never))}
+      />
+    </View>
   );
 }
 
