@@ -1033,7 +1033,9 @@ async function runTests() {
     'Both docks turn off the per-chip crossfading pill',
   );
   assert.match(islandSource, /pressedKey\.value \?\? settled\.value/, 'Indicator follows the press on the UI thread at touch-down');
-  assert.match(islandSource, /withSpring\(next\[0\], INDICATOR_SPRING\)/, 'Indicator glides with a spring');
+  // Owner, 30 Nov 2026: the glide read as shaky, so the droplet snaps.
+  assert.match(islandSource, /x\.value = next\[0\];/, 'Indicator lands on the pressed chip at once');
+  assert.doesNotMatch(islandSource, /withSpring\(/, 'Indicator no longer glides');
   assert.match(islandSource, /glassRoleProps\('brandSoft'/, 'Indicator is brand-tinted Strong Lens glass from the role map');
   assert.equal((islandSource.match(/\{activeIndicator\}/g) || []).length, 2, 'Indicator mounts in both docks');
   // Regression (15 Nov 2026, droplet stuck on Runway): Gesture Handler v3 wraps
@@ -1049,8 +1051,8 @@ async function runTests() {
   // Owner, 16 Nov 2026: the droplet is plain glass BEHIND the labels (it must
   // not refract the tab); the active route lifts its emoji and label instead.
   assert.doesNotMatch(islandSource, /dockBackdropRef|dropletRefracts|liquidGlass\.droplet/, 'Droplet does not refract the tab');
-  assert.match(islandSource, /scale: withTiming\(isActive \? ACTIVE_LABEL_SCALE : 1/, 'Active label scales up with its emoji');
-  assert.match(islandSource, /scale: withTiming\(isActive \? ACTIVE_GLYPH_SCALE : 1/, 'Active emoji scales up');
+  assert.match(islandSource, /scale: isActive \? ACTIVE_LABEL_SCALE : 1 \}/, 'Active label scales up with its emoji');
+  assert.match(islandSource, /scale: isActive \? ACTIVE_GLYPH_SCALE : 1 \}/, 'Active emoji scales up');
   const tabsLayoutSource = fs.readFileSync(path.join(ROOT, 'app', '(tabs)', '_layout.tsx'), 'utf8');
   assert.match(
     tabsLayoutSource,
