@@ -174,7 +174,10 @@ async function main() {
       'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
       '@/src/privacy/consent': { analyticsPermitted: () => allowed },
       '@/src/utils/deviceId': { getCachedDeviceId: () => 'anon_test', getDeviceId: async () => 'anon_test' },
-      '@/src/api/MarketApi': { sendMarketSignalBatch: async (batch) => sent.push(batch) },
+      '@/src/api/MarketApi': {
+        MARKET_SIGNAL_TELEMETRY_FIELDS: ['occurredAt', 'visibleMs', 'epoch', 'policyVersion', 'explore'],
+        sendMarketSignalBatch: async (batch) => sent.push(batch),
+      },
     });
     const event = { targetType: 'PRODUCT', targetId: 'p1', signalType: 'OPEN', surface: 'MARKET' };
     signals.trackMarketSignal(event);

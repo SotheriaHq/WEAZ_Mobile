@@ -231,8 +231,11 @@ jobs:
           TAG="${{ github.ref_type == 'tag' && github.ref_name || '' }}"
           TAG="${TAG:-apk-$SHORT}"
           cp "dist/wiez-preview-$SHORT.apk" dist/wiez-preview.apk
+          # A Market V2 check build never replaces the everyday latest link.
+          LATEST="--latest"
+          case "$TAG" in apk-market-v2-*) LATEST="--latest=false" ;; esac
           gh release create "$TAG" \
             "dist/wiez-preview-$SHORT.apk" dist/wiez-preview.apk \
-            --target "$GITHUB_SHA" --latest \
+            --target "$GITHUB_SHA" "$LATEST" \
             --title "WIEZ preview $SHORT" \
             --notes "Preview APK built from $GITHUB_SHA."

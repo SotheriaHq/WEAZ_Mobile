@@ -80,6 +80,7 @@ const mobileCheckoutEnabled = parseBoolean(
   getEnvVar('EXPO_PUBLIC_MOBILE_CHECKOUT_ENABLED', 'true'),
 );
 
+
 export const env = {
   apiBaseUrl,
   webAppUrl,
