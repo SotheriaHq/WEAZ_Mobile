@@ -165,24 +165,6 @@ export interface BagCount {
   combinedCount: number;
 }
 
-export interface MarketplaceProductParams {
-  cursor?: string | null;
-  limit?: number;
-  category?: string | null;
-  minPrice?: number | null;
-  maxPrice?: number | null;
-  tags?: string[];
-  sortBy?: 'newest' | 'price_asc' | 'price_desc' | 'popular';
-  search?: string | null;
-}
-
-export interface MarketplaceProductsResponse {
-  items: StoreProduct[];
-  hasNextPage: boolean;
-  nextCursor: string | null;
-  total?: number;
-}
-
 export interface ProductBagStatus {
   productId: string;
   sourceType?: BagSourceType;
@@ -1138,32 +1120,6 @@ export const MobileStoreApi = {
         .filter((entry): entry is StoreCollectionSummary => Boolean(entry)),
       hasNextPage: payload.hasNextPage,
       nextCursor: payload.nextCursor,
-    };
-  },
-
-  async getMarketplaceProducts(params: MarketplaceProductParams = {}): Promise<MarketplaceProductsResponse> {
-    const response = await apiClient.get('/products/market', {
-      params: {
-        limit: params.limit ?? 36,
-        cursor: params.cursor ?? undefined,
-        category: params.category ?? undefined,
-        minPrice: params.minPrice ?? undefined,
-        maxPrice: params.maxPrice ?? undefined,
-        tags: params.tags && params.tags.length > 0 ? params.tags : undefined,
-        sortBy: params.sortBy ?? 'newest',
-        search: params.search ?? undefined,
-      },
-    });
-
-    const payload = unwrapProductListPayload(response.data);
-
-    return {
-      items: payload.items
-        .map((entry) => normalizeProduct(entry))
-        .filter((entry): entry is StoreProduct => Boolean(entry)),
-      hasNextPage: payload.hasNextPage,
-      nextCursor: payload.nextCursor,
-      total: payload.total,
     };
   },
 

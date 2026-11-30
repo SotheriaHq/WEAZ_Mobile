@@ -55,7 +55,6 @@ const searchApi = read('src/api/SearchApi.ts');
 const searchScreen = read('app/search.tsx');
 const mobileRouting = read('src/utils/mobileRouting.ts');
 const searchHistory = read('src/utils/searchHistory.ts');
-const marketScreen = read('src/features/market/components/MarketScreen.tsx');
 const marketSuggestions = read('src/features/market/components/MobileMarketSuggestionBlocks.tsx');
 
 assert.match(searchTypes, /export type SearchEntityType = 'profile' \| 'product' \| 'brand' \| 'design' \| 'collection' \| 'tag'/);
@@ -205,10 +204,6 @@ assert.match(searchScreen, /const onClearQuery = useCallback/);
 assert.match(searchScreen, /requestIdRef\.current \+= 1;[\s\S]*searchRequestIdRef\.current \+= 1;/);
 assert.match(searchScreen, /setSuggestions\(null\);[\s\S]*setSuggestionsError\(null\);[\s\S]*setSuggestionsLoading\(false\);[\s\S]*setResultState\(\{ status: 'idle' \}\);/);
 
-assert.match(marketScreen, /MobileStoreApi\.getMarketplaceProducts/);
-assert.match(marketScreen, /getMarketFeed/);
-assert.doesNotMatch(marketScreen, /SearchApi\.search/);
-assert.doesNotMatch(marketScreen, /SearchApi\.suggest/);
 assert.match(marketSuggestions, /getMarketSuggestions/);
 assert.doesNotMatch(marketSuggestions, /SearchApi\.search/);
 assert.doesNotMatch(marketSuggestions, /SearchApi\.suggest/);

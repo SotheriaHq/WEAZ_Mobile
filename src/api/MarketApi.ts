@@ -128,32 +128,6 @@ export type MarketSection = {
   metadata?: MarketSectionMetadata;
 };
 
-export type MarketSectionsResponse = {
-  generatedAt: string;
-  sections: MarketSection[];
-  metadata?: {
-    version: string;
-    personalization: string;
-    cachePolicy: string;
-  };
-};
-
-export type MarketSectionDetailResponse = {
-  generatedAt: string;
-  section: MarketSection;
-};
-
-export type GetMarketSectionsParams = {
-  limit?: number;
-  anonymousSessionId?: string;
-};
-
-export type GetMarketSectionDetailParams = {
-  cursor?: string | null;
-  limit?: number;
-  anonymousSessionId?: string;
-};
-
 export type FeedCategory = {
   id: string;
   key: string;
@@ -271,46 +245,6 @@ const isObjectRecord = (value: unknown): value is Record<string, unknown> =>
 const normalizeFiniteNumber = (value: unknown, fallback: number) =>
   typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 
-const normalizeMarketSectionMetadata = (metadata: unknown): MarketSectionMetadata | undefined => {
-  if (!isObjectRecord(metadata)) return undefined;
-
-  const ranking: MarketSectionRanking =
-    metadata.ranking === 'aggregate-v1' ? 'aggregate-v1' : 'deterministic-v1';
-  const personalization: MarketSectionPersonalization =
-    metadata.personalization === 'aggregate-contextual'
-      ? 'aggregate-contextual'
-      : 'disabled';
-
-  return {
-    ranking,
-    personalization,
-    fallbackUsed: metadata.fallbackUsed === true,
-    fallbackReason: typeof metadata.fallbackReason === 'string' ? metadata.fallbackReason : null,
-    rankingVersion: metadata.rankingVersion === 'aggregate-v1' ? 'aggregate-v1' : null,
-    shadowMode: metadata.shadowMode === true,
-    rankingEnabled: metadata.rankingEnabled === true,
-    minimumItems: normalizeFiniteNumber(metadata.minimumItems, 0),
-    previewItemLimit: normalizeFiniteNumber(metadata.previewItemLimit, 0),
-  };
-};
-
-const normalizeMarketSection = (section: MarketSection): MarketSection => ({
-  ...section,
-  items: Array.isArray(section.items) ? section.items : [],
-  metadata: normalizeMarketSectionMetadata(section.metadata),
-});
-
-const normalizeMarketSectionsResponse = (data: MarketSectionsResponse): MarketSectionsResponse => ({
-  ...data,
-  sections: Array.isArray(data.sections) ? data.sections.map(normalizeMarketSection) : [],
-});
-
-const normalizeMarketSectionDetailResponse = (
-  data: MarketSectionDetailResponse,
-): MarketSectionDetailResponse => ({
-  ...data,
-  section: normalizeMarketSection(data.section),
-});
 
 const normalizeSuggestionBlockMetadata = (
   metadata: unknown,
@@ -1186,22 +1120,6 @@ export async function getRunwayPinnedFeed(
   };
 }
 
-export async function getMarketSections(
-  params?: GetMarketSectionsParams,
-  config?: AxiosRequestConfig,
-): Promise<MarketSectionsResponse> {
-  const response = await apiClient.get('/market/sections', {
-    ...config,
-    params: {
-      limit: params?.limit,
-      anonymousSessionId: params?.anonymousSessionId,
-      ...(config?.params ?? {}),
-    },
-  });
-  const data = unwrapData<MarketSectionsResponse>(response.data) ?? (response.data as MarketSectionsResponse);
-  return normalizeMarketSectionsResponse(data);
-}
-
 export async function getFeedCategories(
   config?: AxiosRequestConfig,
 ): Promise<FeedCategoriesResponse> {
@@ -1211,24 +1129,6 @@ export async function getFeedCategories(
     ...data,
     categories: Array.isArray(data.categories) ? data.categories : [],
   };
-}
-
-export async function getMarketSectionDetail(
-  key: string,
-  params?: GetMarketSectionDetailParams,
-  config?: AxiosRequestConfig,
-): Promise<MarketSectionDetailResponse> {
-  const response = await apiClient.get(`/market/sections/${encodeURIComponent(key)}`, {
-    ...config,
-    params: {
-      cursor: params?.cursor ?? undefined,
-      limit: params?.limit,
-      anonymousSessionId: params?.anonymousSessionId,
-      ...(config?.params ?? {}),
-    },
-  });
-  const data = unwrapData<MarketSectionDetailResponse>(response.data) ?? (response.data as MarketSectionDetailResponse);
-  return normalizeMarketSectionDetailResponse(data);
 }
 
 export async function getMarketSuggestions(

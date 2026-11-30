@@ -100,16 +100,6 @@ assertIncludes('src/features/feed/components/FeedMediaCarousel.tsx', 'allowSigne
 // responsiveness contract hit, where assertions ran against the shim and could
 // never pass. The real screen is RunwayFeedScreen.
 assertIncludes('src/features/feed/components/RunwayFeedScreen.tsx', 'lastSavedCheckKeyRef', 'feed saved status checks must dedupe stable item ID sets');
-assertIncludes('src/features/market/components/MarketScreen.tsx', 'MARKET_SEARCH_DEBOUNCE_MS', 'market search must debounce API-backed query changes');
-assertIncludes('src/features/market/components/MarketScreen.tsx', 'marketSnapshotCache', 'market screen must preserve recent data on navigation return');
-assertIncludes('src/features/market/components/MarketScreen.tsx', 'marketRequestInFlight', 'market screen must dedupe identical API batches');
-assertIncludes('src/features/market/components/MarketScreen.tsx', 'loadedMorePageKeysRef', 'market pagination must not refetch the same cursor page');
-assertIncludes('src/features/market/components/MarketScreen.tsx', "loadMarket('reset', { forceRefresh: true })", 'market explicit refresh must still bypass cache');
-assertNotMatches(
-  'src/features/market/components/MarketScreen.tsx',
-  /\[filters\.category,\s*filters\.maxPrice,\s*filters\.minPrice,\s*filters\.sort,\s*search\]/,
-  'market reset effect must not refetch on every raw search keystroke',
-);
 assertIncludes('app/search.tsx', 'SEARCH_SCREEN_DEBOUNCE_MS', 'search screen must debounce API-backed query changes');
 assertIncludes('app/search.tsx', 'activeSearchRequestKeyRef', 'search screen must dedupe duplicate in-flight searches');
 assertNotMatches(

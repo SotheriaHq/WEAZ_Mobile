@@ -1186,9 +1186,6 @@ async function runTests() {
     }
   }
 
-  const marketScreenSrc = readSource('src/features/market/components/MarketScreen.tsx');
-  assert.match(marketScreenSrc, /heroPill:\s*\{[\s\S]*borderWidth:\s*0/);
-  assert.match(marketScreenSrc, /<WiezLiquidGlass[\s\S]*style=\{styles\.heroPill\}/);
 
   const suggestionSrc = readSource('src/features/market/components/MobileMarketSuggestionBlocks.tsx');
   assert.match(suggestionSrc, /kindBadge:\s*\{[\s\S]*borderWidth:\s*0/);

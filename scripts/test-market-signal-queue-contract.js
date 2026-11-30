@@ -4,12 +4,18 @@ const path = require('node:path');
 
 const repoRoot = path.resolve(__dirname, '..');
 const queuePath = path.join(repoRoot, 'src', 'services', 'marketSignals.ts');
-const marketScreenPath = path.join(repoRoot, 'src', 'features', 'market', 'components', 'MarketScreen.tsx');
+const marketV2Dir = path.join(repoRoot, 'src', 'features', 'market', 'v2');
 const marketApiPath = path.join(repoRoot, 'src', 'api', 'MarketApi.ts');
 const sessionCleanupPath = path.join(repoRoot, 'src', 'auth', 'sessionCleanup.ts');
 
 const queueSource = fs.readFileSync(queuePath, 'utf8');
-const marketScreenSource = fs.readFileSync(marketScreenPath, 'utf8');
+// The V2 Market (home, See All, shared runtime and navigation) owns the signals now.
+const marketScreenSource = [
+  'components/MarketV2HomeScreen.tsx',
+  'components/MarketV2ListScreen.tsx',
+  'marketV2Runtime.ts',
+  'marketV2Navigation.ts',
+].map((file) => fs.readFileSync(path.join(marketV2Dir, file), 'utf8')).join(String.fromCharCode(10));
 const marketApiSource = fs.readFileSync(marketApiPath, 'utf8');
 const sessionCleanupSource = fs.readFileSync(sessionCleanupPath, 'utf8');
 
@@ -43,14 +49,13 @@ assert.match(marketApiSource, /clientEventId\?: string \| null/);
 assert.match(marketScreenSource, /startMarketSignalRuntime/);
 assert.match(marketScreenSource, /trackMarketSignal/);
 assert.match(marketScreenSource, /flushMarketSignals/);
-assert.match(marketScreenSource, /onViewableItemsChanged=\{handleViewableRowsChanged\}/);
 assert.match(marketScreenSource, /signalType: 'MARKET_SECTION_VIEW'/);
-assert.match(marketScreenSource, /signalType: 'IMPRESSION'/);
-assert.match(marketScreenSource, /signalType: 'OPEN'/);
+assert.match(marketScreenSource, /trackMarketV2CardSignal[(]item, 'IMPRESSION'/);
+assert.match(marketScreenSource, /trackMarketV2CardSignal[(]item, 'OPEN'/);
 assert.doesNotMatch(
   marketScreenSource,
   /follow|follower|following/i,
-  'MarketScreen must not introduce user-facing follow language.',
+  'The Market must not introduce user-facing follow language.',
 );
 assert.match(sessionCleanupSource, /clearMobileMarketSignalQueue/);
 assert.match(sessionCleanupSource, /clearMobileMarketSignalQueue\(\)/);

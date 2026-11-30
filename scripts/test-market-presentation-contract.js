@@ -154,17 +154,8 @@ check('native: the card keeps its original frame; copy is attached, Bag It is co
   const button = read(mobileRoot, 'components/commerce/BagItButton.tsx');
   assert.match(button, /size="xs"/, 'half-size Bag It');
   assert.doesNotMatch(button, /bagHeartbeatGlow/, 'no ring flashes around the beat');
-  const market = read(mobileRoot, 'src/features/market/components/MarketScreen.tsx');
-  assert.ok(market.includes('actionLabel={sellable ? BAG_IT_LABEL : undefined}'), 'sellable section products carry Bag It');
 });
 
-check('native: market strips scroll inline with nothing drawn for the scroll', () => {
-  const market = read(mobileRoot, 'src/features/market/components/MarketScreen.tsx');
-  assert.match(market, /showsHorizontalScrollIndicator: false/);
-  assert.match(market, /overScrollMode: 'never'/);
-  assert.match(market, /snapToInterval: interval/);
-  assert.match(market, /resolveMarketSectionFormat\(/, 'API sections pick their format from the shared rules');
-});
 
 if (!fs.existsSync(path.join(webRoot, 'src', 'constants', 'marketSections.ts'))) {
   console.log(`SKIP cross-repo checks: ${webRoot} is not checked out beside this repo.`);
