@@ -252,16 +252,7 @@ check(
   /onNativeStudioSubScreen && router\.canDismiss\(\)/.test(read('app/(tabs)/_layout.tsx')),
 );
 // Market first paint built ~100 cards (Market:self=1102ms×2).
-check(
-  'Market renders only the fold on first paint',
-  /initialNumToRender=\{3\}/.test(read('src/features/market/components/MarketScreen.tsx')) &&
-    /const ROW_STRIP_WINDOW/.test(read('src/features/market/components/MarketScreen.tsx')),
-);
 // Hidden Market re-rendered 5×844ms on sign-in (2026-10-17 18:00 capture).
-check(
-  'hidden Market keeps its last viewer until focused',
-  /if \(isFocused\) viewerRef\.current =/.test(read('src/features/market/components/MarketScreen.tsx')),
-);
 // A frozen tab cannot commit an overlay's unmount; its Modal window was left
 // over the app eating every touch (Studio "stuck" capture, 2026-10-17 17:07:55).
 const freezeSource = read('src/navigation/freezeHiddenTabs.tsx');
@@ -315,7 +306,6 @@ check(
       'components/ui/IconButton.tsx',
       'components/ui/AppFloatingMenu.tsx',
       'components/ui/InlineNavLink.tsx',
-      'src/features/market/components/MarketScreen.tsx',
       'src/features/feed/components/RunwayFeedScreen.tsx',
       'components/catalog/BrandProfileHeader.tsx',
     ];
@@ -463,7 +453,6 @@ check(
 for (const [file, label] of [
   ['app/(tabs)/me.tsx', 'me'],
   ['app/profile/[id].tsx', 'profile detail'],
-  ['src/features/market/components/MarketScreen.tsx', 'market'],
   ['src/features/feed/components/RunwayFeedScreen.tsx', 'runway'],
 ]) {
   check(`${label} reports T10`, /useSkeletonTiming\(/.test(read(file)));
@@ -503,7 +492,6 @@ check(
 for (const [file, label] of [
   ['app/(tabs)/me.tsx', 'me'],
   ['app/profile/[id].tsx', 'profile detail'],
-  ['src/features/market/components/MarketScreen.tsx', 'market'],
   ['src/features/feed/components/RunwayFeedScreen.tsx', 'runway'],
 ]) {
   check(`${label} reports arrival on revisit`, /useScreenArrival\(/.test(read(file)));
@@ -950,7 +938,7 @@ check(
     /useScreenArrival\('tabs→inbox'\)/.test(read('app/(tabs)/inbox.tsx')) &&
     /useScreenArrival\('tabs→runway'\)/.test(runwayFeed) &&
     /useScreenArrival\('tabs→market'\)/.test(
-      read('src/features/market/components/MarketScreen.tsx'),
+      read('src/features/market/v2/components/MarketV2HomeScreen.tsx'),
     ),
 );
 

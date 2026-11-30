@@ -6,7 +6,6 @@ const repoRoot = path.resolve(__dirname, '..');
 const read = (relativePath) => fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
 
 const tabLayout = read('app/(tabs)/_layout.tsx');
-const market = read('src/features/market/components/MarketScreen.tsx');
 // Was pointed at the deprecated `MarketFeedScreen.tsx` re-export shim, so every
 // `runway` assertion below was running against an eight-line re-export.
 const runway = read('src/features/feed/components/RunwayFeedScreen.tsx');
@@ -27,16 +26,6 @@ assert.match(
   tabLayout,
   /setTimeout\(\(\) => \{\s*schedulePreloads\('early-warm'\);\s*\},\s*TAB_PRELOAD_FALLBACK_DELAY_MS\);/,
   'Tab warming must retain a bounded fallback when first Runway media is slow or absent.',
-);
-assert.match(
-  market,
-  /loading\s*&&\s*allItems\.length === 0\s*&&\s*collections\.length === 0\s*&&\s*apiSections\.length === 0/,
-  'Market must not replace cached collections or backend sections with a full skeleton.',
-);
-assert.match(
-  market,
-  /buildMarketQueryKey\(filters,\s*debouncedSearch,\s*marketViewerKey\)/,
-  'Market cache data must be isolated by viewer identity.',
 );
 assert.match(runway, /readMemoryCachedMarketFeed/, 'Runway must synchronously seed from its memory cache.');
 assert.match(runway, /readCachedMarketFeed\(cacheIdentity\)/, 'Runway must hydrate its persisted cache before fetching fresh data.');
@@ -77,7 +66,7 @@ assert.match(
   'Catalog full skeleton must be limited to a genuine cold profile/grid load.',
 );
 
-for (const source of [market, runway, profile, inbox, catalog]) {
+for (const source of [runway, profile, inbox, catalog]) {
   assert.match(source, /cache_hit|cache_miss/, 'Every scoped data screen must expose cache nav-perf evidence.');
 }
 

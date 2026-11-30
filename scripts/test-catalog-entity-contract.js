@@ -11,7 +11,6 @@ const marketApiSource = read('src/api/MarketApi.ts');
 const storeApiSource = read('src/api/StoreApi.ts');
 const brandApiSource = read('src/api/BrandApi.ts');
 const marketTypesSource = read('src/features/market/types.ts');
-const marketScreenSource = read('src/features/market/components/MarketScreen.tsx');
 const catalogCardBranchSource = read('src/features/catalog/catalogCardBranch.ts');
 const catalogEntityCardSource = read('components/catalog/CatalogEntityCard.tsx');
 const collectionCardSource = read('components/catalog/CollectionCard.tsx');
@@ -37,18 +36,11 @@ assert.match(brandApiSource, /entityType:\s*\n\s*resolveCatalogEntityType\(/);
 
 assert.match(marketTypesSource, /entityType:\s*'PRODUCT'/);
 assert.match(marketTypesSource, /entityType:\s*'DESIGN'/);
-assert.match(marketScreenSource, /entityType:\s*'PRODUCT' as const/);
-assert.match(marketScreenSource, /entityType:\s*'DESIGN' as const/);
-assert.match(marketScreenSource, /function MarketProductCard/);
-assert.match(marketScreenSource, /function MarketDesignCard/);
 // Product vs Design cards are now distinguished by entityType branching in
 // MarketCard (the prior `typeLabel="Product"/"Design"` props were removed when
 // the cards were unified onto UnifiedProductCard). Assert the live contract.
-assert.match(marketScreenSource, /props\.item\.entityType === 'PRODUCT'/);
-assert.match(marketScreenSource, /const canRequestCustomOrder = isCustomReady\(item\)/);
 // Design custom-order action label now uses the shared BAG_IT_LABEL constant
 // instead of a hardcoded 'Request' string.
-assert.match(marketScreenSource, /actionLabel=\{canRequestCustomOrder \? BAG_IT_LABEL : undefined\}/);
 
 assert.match(catalogCardBranchSource, /resolveCatalogCardBranch/);
 assert.match(catalogCardBranchSource, /primaryActionKind:\s*'view-design'/);

@@ -77,35 +77,6 @@ async function main() {
   assert.equal(JSON.stringify(warm.get('market-home:v1:user_1')), '{"cachedAt":1,"products":[]}', 'the Market home snapshot is restored');
   assert.equal(JSON.stringify(warm.get('profile:user_1')), '{"from":"this-session"}', 'fresher state from this session wins');
 
-  // ---- Market wiring
-  const market = read('src/features/market/components/MarketScreen.tsx');
-  assert.match(
-    market,
-    /queryKey === buildMarketQueryKey\(DEFAULT_MARKET_FILTERS, '', viewerKey\)\s*\?\s*`market-home:v1:\$\{viewerKey\}`/,
-    'only the home view (no filters, no search) is persisted, under the viewer\'s own key',
-  );
-  assert.match(market, /if \(persistKey\) persistScreenState\(persistKey, entry\);/, 'the home snapshot is written through to disk');
-  assert.match(market, /readWarmScreenState<unknown>\(persistKey\)/, 'memory misses fall back to the restored snapshot');
-  assert.match(market, /now - snapshot\.cachedAt < MARKET_HOME_PERSIST_MAX_AGE_MS/, 'a snapshot too old is not restored');
-  assert.match(market, /MARKET_HOME_PERSIST_MAX_AGE_MS = 48 \* 60 \* 60 \* 1000/);
-  assert.match(
-    market,
-    /!isPersistentScreenCachePrimed\(\)\) \{\s*await persistentScreenCacheReady\(\);/,
-    'a fast first tap waits for the boot prime instead of declaring a miss',
-  );
-  assert.match(
-    market,
-    /useFocusEffect\(\s*useCallback\(\(\) => \{\s*const refreshIfStale/,
-    'freshness runs only while Market is on screen, without re-rendering the body on focus',
-  );
-  assert.match(market, /if \(cached && !cached\.isFresh\) void loadMarketRef\.current\('reset'\);/, 'only a stale snapshot refreshes');
-  assert.match(market, /AppState\.addEventListener\('change'/, 'returning to the app refreshes a stale Market');
-  assert.match(
-    market,
-    /if \(!productOk && !designOk && !hasVisibleMarketState\) \{/,
-    'offline: a failed refresh never replaces content on screen with an error',
-  );
-
   // ---- identity: sign-out clears every persisted screen snapshot
   assert.match(read('src/auth/sessionCleanup.ts'), /clearPersistentScreenCache\(\)/);
 

@@ -54,8 +54,6 @@ check('clip does not collide with the hashtag vocabulary', () => {
   // this codebase, and a second meaning would cost a reader a beat every time.
   const constants = read('src/constants/clipping.ts');
   assert.doesNotMatch(constants, /TAG_|tagAction/, 'no tag-named export survives');
-  // The market screen keeps its hashtag filter chips untouched.
-  assert.match(read('src/features/market/components/MarketScreen.tsx'), /tag: activeTag|tag: params\.filters\.category|tagKeys/);
 });
 
 check('no surface still says Saved Looks or Save look', () => {
@@ -63,7 +61,6 @@ check('no surface still says Saved Looks or Save look', () => {
     'app/(tabs)/me.tsx',
     'src/features/feed/components/RunwayFeedScreen.tsx',
     'src/features/market/components/MarketCommerceViewer.tsx',
-    'src/features/market/components/MarketScreen.tsx',
   ];
   for (const file of surfaces) {
     const source = read(file);
@@ -125,16 +122,6 @@ check('clipping a design sends only the two fields /saved declares', () => {
   );
 });
 
-check('a market row is a heading and a way out', () => {
-  const market = read('src/features/market/components/MarketScreen.tsx');
-  assert.doesNotMatch(
-    market,
-    /<AppText variant="caption" tone="muted" numberOfLines=\{1\}>\{subtitle\}/,
-    'section subtitles are back',
-  );
-  assert.doesNotMatch(market, />See all</, 'the see-more affordance is not a bespoke label');
-  assert.match(market, /<SeeMoreLink/, 'rows use the shared see-more link');
-});
 
 check('see more and going back are links, never buttons', () => {
   const link = read('components/ui/InlineNavLink.tsx');
@@ -202,29 +189,7 @@ check('every island state lands at once, off the JS thread', () => {
   assert.doesNotMatch(island, /Animated\.timing\(/, 'no JS-driven animation in the dock');
 });
 
-check('every section grid uses the system card', () => {
-  const section = read('src/features/market/components/MarketSectionDetailScreen.tsx');
-  assert.match(section, /<UnifiedProductCard/, 'the See-more page uses the same card as Market');
-  assert.doesNotMatch(section, /styles\.cardBody/, 'no card body of its own');
-  // The pill was `<AppText ...>{item.entityType}</AppText>`. Anchored on the
-  // `>` so the key builder's `${item.entityType}:${item.sourceId}` does not match.
-  assert.doesNotMatch(section, />\s*\{item\.entityType\}/, 'no entity-type pill');
-});
 
-check('a section of brands renders designer fronts', () => {
-  const section = read('src/features/market/components/MarketSectionDetailScreen.tsx');
-  assert.match(section, /isDesignerSection/);
-  assert.match(section, /<DesignerFrontCard/);
-
-  const front = read('src/features/market/components/DesignerFrontCard.tsx');
-  // Media one side, the designer's facts the other.
-  assert.match(front, /flexDirection: 'row'/);
-  // The work is swipeable, and the panel names whichever piece is showing.
-  assert.match(front, /pagingEnabled/);
-  assert.match(front, /Now showing/);
-  // And it goes to the catalogue, which is where the standard back control lives.
-  assert.match(front, /onOpenCatalogue/);
-});
 
 let failed = 0;
 for (const { name, fn } of checks) {

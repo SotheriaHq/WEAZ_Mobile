@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCommitCost } from '@/src/perf/commitCost';
 
-import { readMarketSectionParam } from '@/src/features/market/components/MarketSectionDetailScreen';
+import { readMarketSectionParam } from '@/src/features/market/marketSectionParam';
 import { MarketV2ListScreen } from '@/src/features/market/v2/components/MarketV2ListScreen';
 
 type Param = string | string[];

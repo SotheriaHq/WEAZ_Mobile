@@ -110,15 +110,6 @@ async function main() {
   assert.equal(calls[0].url, '/store/brands/brand-1/products');
   assert.equal(nestedItems.length, 1);
 
-  calls.length = 0;
-  nextPayload = { items: [rawProduct], hasNextPage: true, nextCursor: 'cursor-3', total: 10 };
-  const marketProducts = await MobileStoreApi.getMarketplaceProducts({ limit: 12 });
-  assert.equal(calls[0].url, '/products/market');
-  assert.equal(calls[0].config.params.limit, 12);
-  assert.equal(marketProducts.items.length, 1);
-  assert.equal(marketProducts.hasNextPage, true);
-  assert.equal(marketProducts.nextCursor, 'cursor-3');
-  assert.equal(marketProducts.total, 10);
 
   calls.length = 0;
   nextPayload = {
