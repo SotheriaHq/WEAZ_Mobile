@@ -690,7 +690,7 @@ check(
     // Reading the shared value, not a React prop, or the pill is back to
     // waiting for the navigation commit it was moved off.
     /const pressed = pressedKey\.value;/.test(pillStyleBody) &&
-    /opacity: withTiming\(isActive \? 1 : 0, ACTIVE_TRANSITION\)/.test(pillStyleBody),
+    /opacity: isActive \? 1 : 0,/.test(pillStyleBody),
 );
 check(
   'the chip box itself no longer animates',

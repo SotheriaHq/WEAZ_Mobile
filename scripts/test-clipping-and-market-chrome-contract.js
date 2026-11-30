@@ -188,17 +188,15 @@ check('the island active chip is frosted glass, not an outlined lozenge', () => 
   // The box may not change on focus: that is what blanks the glyph on Android.
   assert.doesNotMatch(island, /borderWidth: focused/, 'border width must not depend on focus');
   assert.doesNotMatch(island, /fontSize: isActive|fontSize: focused/, 'the glyph scales by transform, never by font size');
-  assert.match(island, /scale: withTiming\(isActive \? ACTIVE_GLYPH_SCALE : 1/, 'the active glyph scales on the UI thread');
+  assert.match(island, /scale: isActive \? ACTIVE_GLYPH_SCALE : 1 \}/, 'the active glyph scales on the UI thread');
 });
 
-check('every island state transition runs on one curve, off the JS thread', () => {
+check('every island state lands at once, off the JS thread', () => {
   const island = read('components/navigation/NativeIslandBottomNav.tsx');
-  // The fill, the glyph opacity, the glyph scale and both label tones. If any
-  // one of them snaps while the others ease, the chip stops reading as a single
-  // gesture — which is the whole point of the shared curve.
-  const timed = island.match(/withTiming\([^)]*ACTIVE_TRANSITION\)/g) ?? [];
-  assert.ok(timed.length >= 5, `expected every chip state to be timed, found ${timed.length}`);
-  assert.match(island, /const ACTIVE_TRANSITION = \{ duration: \d+, easing: /, 'one shared curve');
+  // Owner, 30 Nov 2026: the eased chip states plus the gliding droplet read as
+  // shaky, so the animation was removed. The fill, the glyph opacity, the glyph
+  // scale and both label tones all switch on the first frame after touch-down.
+  assert.doesNotMatch(island, /withTiming\(|withSpring\(|ACTIVE_TRANSITION|INDICATOR_SPRING/, 'no eased or sprung island state');
   // Inside worklets, so none of it can be delayed by render pressure — and
   // none of it adds any.
   assert.doesNotMatch(island, /Animated\.timing\(/, 'no JS-driven animation in the dock');

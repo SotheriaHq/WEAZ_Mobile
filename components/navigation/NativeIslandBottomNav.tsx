@@ -18,13 +18,9 @@ import {
 } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import Animated, {
-  Easing,
   useAnimatedReaction,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
-  withSpring,
-  withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
 
@@ -97,24 +93,18 @@ const COMMIT_DEDUPE_MS = 400;
  */
 const PRESSED_KEY_MAX_MS = 1200;
 
-/**
- * How the chip crosses between states.
- *
- * Every state the chip has — frosted fill, glyph brightness, glyph scale, and
- * both label tones — runs on this one curve, so a tap moves them as a single
- * gesture instead of as four things that happen to start together. Decelerating,
- * because the chip is arriving rather than leaving.
- *
- * 170ms is under the ~200ms at which a transition starts being perceived as a
- * wait in its own right, which matters more here than anywhere else in the app:
- * this is the acknowledgement that a press registered, and the whole point of
- * driving it from a shared value is that it cannot be made to wait for React.
- *
- * All of it is UI-thread work inside a worklet. None of it touches the JS
- * thread, so none of it can be delayed by the render pressure being
- * investigated — and none of it adds to that pressure either.
- */
-const ACTIVE_TRANSITION = { duration: 170, easing: Easing.out(Easing.cubic) } as const;
+/*
+  No transition between chip states (owner, 30 Nov 2026: the island animation
+  "seem to make it shaky and weird when the user presses on link. if we cannot
+  improve the ease, let remove the animation alll together").
+
+  The chip used to ease every state over 170ms while the droplet glided over
+  240ms with a slight overshoot, and both chips scaled their glyph and label at
+  the same time: four motions on two chips for one press, which read as a
+  wobble rather than a selection. Every state now lands on the first UI-thread
+  frame after touch-down, from the same shared value as before, so the press
+  is acknowledged at once and nothing moves after it.
+*/
 
 /**
  * The selected glyph, slightly larger than its neighbours.
@@ -195,7 +185,7 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
   compact?: boolean;
   /**
    * Per-chip crossfading fill. The docks pass `false`: one shared
-   * `IslandActiveIndicator` glides between chips instead of each chip fading.
+   * `IslandActiveIndicator` moves between chips instead of each chip fading.
    */
   showPill?: boolean;
   /** This chip's identity, compared against `pressedKey` on the UI thread. */
@@ -276,7 +266,7 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
     const isActive = pressed != null ? pressed === itemKey : focusedValue.value;
     return {
       backgroundColor: activeGlass,
-      opacity: withTiming(isActive ? 1 : 0, ACTIVE_TRANSITION),
+      opacity: isActive ? 1 : 0,
     };
   }, [activeGlass, focusedValue, itemKey, pressedKey]);
 
@@ -324,21 +314,21 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
     const pressed = pressedKey.value;
     const isActive = pressed != null ? pressed === itemKey : focusedValue.value;
     return {
-      opacity: withTiming(isActive ? 1 : inactiveGlyphOpacity, ACTIVE_TRANSITION),
-      transform: [{ scale: withTiming(isActive ? ACTIVE_GLYPH_SCALE : 1, ACTIVE_TRANSITION) }],
+      opacity: isActive ? 1 : inactiveGlyphOpacity,
+      transform: [{ scale: isActive ? ACTIVE_GLYPH_SCALE : 1 }],
     };
   }, [focusedValue, inactiveGlyphOpacity, itemKey, pressedKey]);
 
   const activeLabelStyle = useAnimatedStyle(() => {
     const pressed = pressedKey.value;
     const isActive = pressed != null ? pressed === itemKey : focusedValue.value;
-    return { opacity: withTiming(isActive ? 1 : 0, ACTIVE_TRANSITION) };
+    return { opacity: isActive ? 1 : 0 };
   }, [focusedValue, itemKey, pressedKey]);
 
   const inactiveLabelStyle = useAnimatedStyle(() => {
     const pressed = pressedKey.value;
     const isActive = pressed != null ? pressed === itemKey : focusedValue.value;
-    return { opacity: withTiming(isActive ? 0 : 1, ACTIVE_TRANSITION) };
+    return { opacity: isActive ? 0 : 1 };
   }, [focusedValue, itemKey, pressedKey]);
 
   /*
@@ -349,7 +339,7 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
   const labelScaleStyle = useAnimatedStyle(() => {
     const pressed = pressedKey.value;
     const isActive = pressed != null ? pressed === itemKey : focusedValue.value;
-    return { transform: [{ scale: withTiming(isActive ? ACTIVE_LABEL_SCALE : 1, ACTIVE_TRANSITION) }] };
+    return { transform: [{ scale: isActive ? ACTIVE_LABEL_SCALE : 1 }] };
   }, [focusedValue, itemKey, pressedKey]);
 
   // Static now: the chip's box never changes, and the only animated thing
@@ -435,13 +425,6 @@ type DockHandlers = {
 /** The indicator droplet's frame in its dock layer's coordinates. */
 type ChipFrame = { x: number; y: number; w: number; h: number };
 
-/** Liquid but settled: a short glide with a hint of overshoot, never a bounce. */
-/*
-  Quick and smooth: a duration-based spring that lands in ~240ms with a hint of
-  liquid settle (damping ratio 0.85, no bounce). The previous mass/stiffness
-  spring took ~450ms to settle and read as sluggish.
-*/
-const INDICATOR_SPRING = { duration: 240, dampingRatio: 0.85 } as const;
 
 /**
  * The droplet wraps the whole tab (emoji AND label), centred in its cell:
@@ -472,14 +455,14 @@ function useDockMeasure(handlersRef: React.MutableRefObject<DockHandlers>, itemK
 
 /**
  * The island's active indicator: ONE brand-tinted Strong Lens droplet that
- * glides to whichever chip is pressed or active, instead of each chip fading
+ * sits behind whichever chip is pressed or active, instead of each chip fading
  * its own pill in and out (which read as the selection jumping).
  *
- * Motion runs entirely on the UI thread: it follows `pressedKey` at
- * touch-down, so it starts moving on the next frame even while JS is busy
- * mounting the destination. Width morphs with `scaleX` during the glide and
- * the glass re-renders at the exact width once (when React settles), so no
- * layout or SVG work happens per frame.
+ * Position is set on the UI thread: it follows `pressedKey` at touch-down, so
+ * it lands on the pressed chip on the next frame even while JS is busy
+ * mounting the destination. It does not glide. Until React settles, a chip of
+ * another width is matched with `scaleX`; the glass then re-renders at the
+ * exact width once, so no layout or SVG work happens per frame.
  */
 const IslandActiveIndicator = React.memo(function IslandActiveIndicator({
   frames,
@@ -496,7 +479,6 @@ const IslandActiveIndicator = React.memo(function IslandActiveIndicator({
   settledKey: string | null;
 }) {
   const { theme, scheme } = useTheme();
-  const reduceMotion = useReducedMotion();
   const glass = glassRoleProps('brandSoft', theme.colors, scheme);
   const settled = useSharedValue<string | null>(settledKey);
   React.useLayoutEffect(() => {
@@ -520,12 +502,12 @@ const IslandActiveIndicator = React.memo(function IslandActiveIndicator({
   const visible = useSharedValue(0);
 
   /*
-    ONE source of motion, on the UI thread. It follows the press at touch-down
-    (`pressedKey`), the route once it settles (`settled`) and fresh
-    measurements (`frames`), so it starts on the next frame whatever JS is
-    doing. It only starts a spring when the TARGET actually changes: the route
-    confirming the same tab, or a re-measure to the same spot, never restarts a
-    glide mid-flight (that restart was the visible hitch).
+    ONE source of position, on the UI thread. It follows the press at
+    touch-down (`pressedKey`), the route once it settles (`settled`) and fresh
+    measurements (`frames`), so it lands on the next frame whatever JS is
+    doing. It snaps: no glide and no width morph (see the note on chip states
+    above). It writes only when the TARGET changes, so the route confirming
+    the same tab, or a re-measure to the same spot, does nothing.
   */
   useAnimatedReaction(
     () => {
@@ -535,7 +517,7 @@ const IslandActiveIndicator = React.memo(function IslandActiveIndicator({
     },
     (next, previous) => {
       if (!next) {
-        visible.value = withTiming(0, { duration: 120 });
+        visible.value = 0;
         return;
       }
       if (
@@ -547,18 +529,12 @@ const IslandActiveIndicator = React.memo(function IslandActiveIndicator({
       ) {
         return;
       }
+      x.value = next[0];
       y.value = next[1];
+      w.value = next[2];
       h.value = next[3];
-      if (previous == null || visible.value === 0 || reduceMotion) {
-        x.value = next[0];
-        w.value = next[2];
-        visible.value = withTiming(1, { duration: 140 });
-      } else {
-        x.value = withSpring(next[0], INDICATOR_SPRING);
-        w.value = withSpring(next[2], INDICATOR_SPRING);
-      }
+      visible.value = 1;
     },
-    [reduceMotion],
   );
 
   const indicatorStyle = useAnimatedStyle(() => {
