@@ -97,6 +97,7 @@ import {
   useBrandDraftsQuery,
   useBrandInReviewQuery,
   useBrandNeedsAttentionQuery,
+  useOwnerCollectionsQuery,
   useBrandProfileQuery,
 } from '@/src/query/catalogQueries';
 import { WIEZ_SAVED_STATUS_STALE_TIME_MS } from '@/src/query/queryClient';
@@ -126,6 +127,9 @@ const REVIEW_VISIBILITY_STATUS: Partial<Record<VisibilityType, 'IN_REVIEW' | 'CH
   Rejected: 'REJECTED',
 };
 const BRAND_COLLECTIONS_QUERY_ROOT = ['brand', 'collections'] as const;
+/** A focus refresh for an owner is skipped if one started this recently. */
+const CATALOG_FOCUS_REFRESH_MS = 30_000;
+const catalogFocusRefreshedAt = new Map<string, number>();
 // Stable identity for "no data yet" — a fresh `?? []` per render makes every
 // downstream memo/effect dependency churn, which can loop setState effects
 // (Maximum update depth) whenever queries are still loading or failing.
@@ -810,7 +814,22 @@ export default function CatalogScreen() {
   const collectionStatusFilter = visibilityFilter === 'Drafts'
     ? 'DRAFT'
     : reviewStatusFilter ?? 'PUBLISHED';
-  const collectionsQuery = useBrandCollectionsQuery(
+  const mainListEnabled =
+    Boolean(collectionOwnerId) &&
+    visibilityFilter !== 'Drafts' &&
+    visibilityFilter !== 'Needs Attention' &&
+    visibilityFilter !== 'In Review';
+  // The owner's list is a view of the one owner catalogue the bucket counts
+  // already load, so it adds no request; visitors keep the public list.
+  const ownerCollectionsQuery = useOwnerCollectionsQuery(
+    {
+      ownerId: collectionOwnerId,
+      visibility: collectionVisibility,
+      status: collectionStatusFilter,
+    },
+    { enabled: isOwner && mainListEnabled },
+  );
+  const visitorCollectionsQuery = useBrandCollectionsQuery(
     {
       ownerId: collectionOwnerId,
       scope: 'all',
@@ -818,14 +837,9 @@ export default function CatalogScreen() {
       status: collectionStatusFilter,
       limit: 80,
     },
-    {
-      enabled:
-        Boolean(collectionOwnerId) &&
-        visibilityFilter !== 'Drafts' &&
-        visibilityFilter !== 'Needs Attention' &&
-        visibilityFilter !== 'In Review',
-    },
+    { enabled: !isOwner && mainListEnabled },
   );
+  const collectionsQuery = isOwner ? ownerCollectionsQuery : visitorCollectionsQuery;
   /**
    * These CANNOT be gated on the active tab.
    *
@@ -1070,7 +1084,15 @@ export default function CatalogScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void refreshCatalogQueries(queryClient, collectionOwnerId, targetBrandId);
+      // Tab switches inside the window reuse the refresh that just ran; the
+      // AppState return and pull-to-refresh below are never throttled.
+      if (collectionOwnerId) {
+        const last = catalogFocusRefreshedAt.get(collectionOwnerId) ?? 0;
+        if (Date.now() - last >= CATALOG_FOCUS_REFRESH_MS) {
+          catalogFocusRefreshedAt.set(collectionOwnerId, Date.now());
+          void refreshCatalogQueries(queryClient, collectionOwnerId, targetBrandId);
+        }
+      }
       let previousState = AppState.currentState;
       const subscription = AppState.addEventListener('change', (nextState) => {
         if (nextState === 'active' && previousState !== 'active') {

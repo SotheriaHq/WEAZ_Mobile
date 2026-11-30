@@ -148,6 +148,10 @@ export type CollectionPublicationStatus =
   | 'REMOVED'
   | 'UNKNOWN';
 
+/** Owner list paging: 100 per request, at most 1,000 items per scope. */
+const OWNER_CATALOGUE_PAGE_SIZE = 100;
+const OWNER_CATALOGUE_MAX_PAGES = 10;
+
 const getCollectionBasePath = (scope?: CollectionScope) =>
   scope === 'store' ? '/store-collections' : scope === 'all' ? '/collections' : '/designs';
 
@@ -914,7 +918,6 @@ export const brandApi = {
           `/brands/${cacheKey}`,
           forceRefresh
             ? {
-                params: { _cb: Date.now() },
                 headers: {
                   'Cache-Control': 'no-store',
                   Pragma: 'no-cache',
@@ -1057,7 +1060,6 @@ export const brandApi = {
       const params = new URLSearchParams();
       if (visibilityQuery) params.set('visibility', visibilityQuery);
       if (args?.limit) params.set('limit', String(args.limit));
-      if (args?.forceRefresh) params.set('_cb', String(Date.now()));
 
       const basePath = getCollectionBasePath(args?.scope);
       const url = args?.brandId
@@ -1099,6 +1101,41 @@ export const brandApi = {
   },
 
   /**
+   * Every catalogue item the owner can see, in both scopes and across every
+   * page, fetched once. The owner buckets (Published, In Review, Needs
+   * Attention) are derived from this one list, so a status filter never runs
+   * after a server page limit has already cut the list short.
+   */
+  async getOwnerCatalogue(
+    ownerId: string,
+    opts?: { forceRefresh?: boolean },
+  ): Promise<CollectionDto[]> {
+    const readScope = async (scope: CollectionScope) => {
+      const items: CollectionDto[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < OWNER_CATALOGUE_MAX_PAGES; page++) {
+        const params = new URLSearchParams({ limit: String(OWNER_CATALOGUE_PAGE_SIZE) });
+        if (cursor) params.set('cursor', cursor);
+        const response = await apiClient.get(
+          `${getCollectionBasePath(scope)}/user/${ownerId}?${params.toString()}`,
+          opts?.forceRefresh
+            ? { headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache' } }
+            : undefined,
+        );
+        const normalized = normalizeCollectionListPayload(response.data);
+        items.push(...normalized.items);
+        const source = asRecord(unwrapData<unknown>(response.data));
+        const next = asString(source.endCursor) ?? asString(source.nextCursor) ?? null;
+        if (!normalized.hasMore || !next || next === cursor) break;
+        cursor = next;
+      }
+      return items;
+    };
+    const [store, design] = await Promise.all([readScope('store'), readScope('design')]);
+    return [...store, ...design];
+  },
+
+  /**
    * Get draft collections (owner only)
    */
   async getDrafts(opts?: {
@@ -1110,7 +1147,6 @@ export const brandApi = {
         '/designs/my/drafts',
         opts?.forceRefresh
           ? {
-              params: { _cb: Date.now() },
               headers: {
                 'Cache-Control': 'no-store',
                 Pragma: 'no-cache',

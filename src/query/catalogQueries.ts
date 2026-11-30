@@ -1,4 +1,5 @@
-﻿import { useQuery, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
+﻿import { useCallback } from 'react';
+import { useQuery, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
 
 import {
   brandApi,
@@ -139,92 +140,88 @@ export function useBrandDraftsQuery(
   });
 }
 
-  export function useBrandNeedsAttentionQuery(
-    options?: EnabledOption & { ownerId?: string | null; isFocused?: boolean },
-  ) {
-    /**
-     * Needs Attention = everything the owner must act on before it can go live.
-     *
-     * CHANGES_REQUESTED used to sit in its own tab on the grounds that it is a
-     * different state from FAILED. It is — but not to the person holding the
-     * phone: both mean "this is handed back to you, open it and change
-     * something", and splitting them made the owner check two tabs to answer
-     * one question, with the work spread across both.
-     */
-    const statusFilter: any = ['FAILED', 'PROCESSING', 'CHANGES_REQUESTED'];
-    const queryKey = queryKeys.brand.collections(options?.ownerId ?? 'me', {
-      scope: 'all',
-      status: statusFilter,
-    });
-    return useQuery({
-      queryKey,
-      queryFn: async () => {
-        const result = await brandApi.getCollections({
-          brandId: options?.ownerId ?? undefined,
-          scope: 'all',
-          status: statusFilter,
-          limit: 50,
-          forceRefresh: true,
-        });
-        return result.items;
-      },
-      enabled: isEnabled(options?.ownerId, options?.enabled ?? true),
-      staleTime: WIEZ_QUERY_STALE_TIME_MS,
-      /**
-       * Opts out of the global `refetchOnMount: false` perf default.
-       *
-       * The query cache is PERSISTED to storage, so without this a mount is
-       * served data from a previous app launch and nothing ever refetches it —
-       * the only escape was an explicit pull-to-refresh. For these queries that
-       * is a correctness bug, not an acceptable stale read: it is what made a
-       * brand's own email arrive blank on their profile, and what let catalog
-       * tab counts sit on last session's numbers. `true` (not 'always') still
-       * respects staleTime, so a remount inside the stale window is free and the
-       * tab-navigator thrash the default guards against does not return.
-       */
-      refetchOnMount: true,
-    });
-  }
+/**
+ * The owner's whole catalogue (both scopes, every page), fetched once per
+ * refresh. Published/Private, In Review and Needs Attention are views of this
+ * one list, so a focus refresh sends one request per endpoint instead of one
+ * per bucket, every bucket lands in the same render, and status filtering
+ * never runs after a server page limit has cut the list short.
+ */
+export const ownerCatalogueQueryKey = (ownerId?: string | null) =>
+  queryKeys.brand.collections(ownerId, { scope: 'all', status: 'OWNER_CATALOGUE' });
 
-  export function useBrandInReviewQuery(
-    options?: EnabledOption & { ownerId?: string | null; isFocused?: boolean },
-  ) {
-      // Dedicated always-on query so the In Review count/content preloads on
-    // catalogue entry instead of waiting until the In Review tab is tapped.
-    const statusFilter: any = 'IN_REVIEW';
-    const queryKey = queryKeys.brand.collections(options?.ownerId ?? 'me', {
-      scope: 'all',
-      status: statusFilter,
-    });
-    return useQuery({
-      queryKey,
-      queryFn: async () => {
-        const result = await brandApi.getCollections({
-          brandId: options?.ownerId ?? undefined,
-          scope: 'all',
-          status: statusFilter,
-          limit: 50,
-          forceRefresh: true,
-        });
-        return result.items;
-      },
-      enabled: isEnabled(options?.ownerId, options?.enabled ?? true),
-      staleTime: WIEZ_QUERY_STALE_TIME_MS,
-      /**
-       * Opts out of the global `refetchOnMount: false` perf default.
-       *
-       * The query cache is PERSISTED to storage, so without this a mount is
-       * served data from a previous app launch and nothing ever refetches it —
-       * the only escape was an explicit pull-to-refresh. For these queries that
-       * is a correctness bug, not an acceptable stale read: it is what made a
-       * brand's own email arrive blank on their profile, and what let catalog
-       * tab counts sit on last session's numbers. `true` (not 'always') still
-       * respects staleTime, so a remount inside the stale window is free and the
-       * tab-navigator thrash the default guards against does not return.
-       */
-      refetchOnMount: true,
-    });
-  }
+const statusOf = (item: CollectionDto) =>
+  (item.publicationStatus ?? item.status) as CollectionPublicationStatus;
+
+function useOwnerCatalogueQuery(
+  ownerId: string | null | undefined,
+  enabled: boolean,
+  select: (items: CollectionDto[]) => CollectionDto[],
+) {
+  return useQuery({
+    queryKey: ownerCatalogueQueryKey(ownerId),
+    queryFn: () => brandApi.getOwnerCatalogue(String(ownerId), { forceRefresh: true }),
+    enabled: isEnabled(ownerId, enabled),
+    select,
+    staleTime: WIEZ_QUERY_STALE_TIME_MS,
+    /**
+     * Opts out of the global `refetchOnMount: false` perf default: the query
+     * cache is persisted, so without this a mount shows the previous launch's
+     * catalogue and counts. `true` still respects staleTime.
+     */
+    refetchOnMount: true,
+  });
+}
+
+/**
+ * Needs Attention = everything the owner must act on before it can go live.
+ * CHANGES_REQUESTED shares the bucket with FAILED: to the owner both mean
+ * "handed back to you, open it and change something".
+ */
+const NEEDS_ATTENTION: readonly CollectionPublicationStatus[] = [
+  'FAILED',
+  'PROCESSING',
+  'CHANGES_REQUESTED',
+] as CollectionPublicationStatus[];
+const selectNeedsAttention = (items: CollectionDto[]) =>
+  items.filter((item) => NEEDS_ATTENTION.includes(statusOf(item)));
+const selectInReview = (items: CollectionDto[]) =>
+  items.filter((item) => statusOf(item) === 'IN_REVIEW');
+
+export function useBrandNeedsAttentionQuery(
+  options?: EnabledOption & { ownerId?: string | null; isFocused?: boolean },
+) {
+  return useOwnerCatalogueQuery(options?.ownerId, options?.enabled ?? true, selectNeedsAttention);
+}
+
+/** Preloads on catalogue entry so the In Review count needs no tab tap. */
+export function useBrandInReviewQuery(
+  options?: EnabledOption & { ownerId?: string | null; isFocused?: boolean },
+) {
+  return useOwnerCatalogueQuery(options?.ownerId, options?.enabled ?? true, selectInReview);
+}
+
+/** The owner's own Published/Private (or review-status) list, from the same list. */
+export function useOwnerCollectionsQuery(
+  args: Pick<BrandCollectionsArgs, 'ownerId' | 'visibility' | 'status'>,
+  options?: EnabledOption,
+) {
+  const { visibility, status } = args;
+  const statuses = status ? (Array.isArray(status) ? status : [status]) : null;
+  const statusKey = statuses?.join(',') ?? '';
+  const select = useCallback(
+    (items: CollectionDto[]) =>
+      items.filter(
+        (item) =>
+          (!statuses || statuses.includes(statusOf(item))) &&
+          (!visibility || item.visibility === visibility),
+      ),
+    // statusKey stands in for the array identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [statusKey, visibility],
+  );
+  return useOwnerCatalogueQuery(args.ownerId, options?.enabled ?? true, select);
+}
 
 export async function refreshBrandDraftsQuery(
   queryClient: QueryClient,
