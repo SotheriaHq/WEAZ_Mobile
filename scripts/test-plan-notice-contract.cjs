@@ -110,4 +110,30 @@ assert.doesNotMatch(screen, /\(\{LEGAL_PAGE_VERSION\}\)/);
 assert.match(screen, /cardId \|\| undefined,\s*paymentLegalVersion,/);
 assert.match(screen, /changeCard\(\s*brandId!,\s*cardId,\s*paymentLegalVersion,/);
 
+// Billing lives in Settings (owner, 30 Nov 2026: "A brand who has never done
+// store setup should not be allowed around the studio"). Leaving billing goes
+// back, or to Settings, never into Studio; an unfinished store is offered
+// setup instead of Studio verification; a cancelled 2FA/passkey check stays
+// on billing with a way forward and is not retried into a second prompt.
+const has = (source, text, message) => assert.ok(source.includes(text), message || 'missing: ' + text);
+const count = (source, text) => source.split(text).length - 1;
+assert.equal(count(screen, "topLevelNavigate('/studio'"), 0, 'billing must not exit into Studio');
+has(screen, "const leaveBilling = () => backOrNavigate('/settings' as never);");
+assert.equal(count(screen, '<AppBackButton onPress={leaveBilling} />') + count(screen, '<AppBackButton emoji="👈" onPress={leaveBilling} />'), 2, 'both header back buttons leave billing');
+has(screen, 'const storeLocked = useStoreSetupStatus().isSetupComplete === false;');
+has(screen, "{storeLocked && tab === 'plans' ? (");
+has(screen, "{!storeLocked && !isBrandVerified && tab === 'plans' ? (");
+assert.match(screen, /\) : storeLocked \? \(\s*<Button\s*title="Set up store"[\s\S]*?onPress=\{openStoreSetup\}\s*\/>\s*\) : !isBrandVerified \? \(/);
+has(screen, "params: { routeKey: 'essentials', from: 'billing' }");
+has(screen, 'billing.error instanceof SecurityVerificationCancelled');
+has(screen, 'title="Back to Settings" variant="secondary" onPress={leaveBilling}');
+assert.equal(count(screen, 'retry: retryUnlessCancelled,'), 4, 'no billing read retries a cancelled verification');
+has(screen, 'failures < 1 && !(error instanceof SecurityVerificationCancelled)');
+const notice = read('components/subscriptions/SubscriptionNotice.tsx');
+has(notice, 'const storeUnfinished = useStoreSetupStatus().isSetupComplete === false;');
+assert.match(notice, /blocked \|\|\s*storeUnfinished \|\|/);
+has(notice, 'owner && !blocked && !storeUnfinished');
+has(notice, "drillDownPush('/settings/subscriptions' as never)");
+assert.equal(count(notice, "Push('/studio") + count(notice, "Navigate('/studio") + count(notice, "pathname: '/studio'"), 0, 'the plan notice never opens Studio');
+
 console.log('Plan notice contract checks passed.');
