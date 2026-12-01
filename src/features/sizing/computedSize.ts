@@ -14,7 +14,7 @@
  *     words: "Standard <region> sizing charts have not been published yet ...
  *     This is a setup step on our side, not something missing from your
  *     measurements." That message was fetched on every profile load and thrown
- *     away. It is a WIEZ setup step (`prisma/seed_size_charts.ts`), not a
+ *     away. It is an ARU setup step (`prisma/seed_size_charts.ts`), not a
  *     shopper task, and the UI has to own it.
  *
  *  2. **Not enough measurements.** `missingBaselineMeasurements` names exactly

@@ -1,5 +1,5 @@
 /**
- * One money formatter for the whole app. WIEZ trades in Naira.
+ * One money formatter for the whole app. ARU trades in Naira.
  *
  * There were fourteen separate `Intl.NumberFormat` call sites, and they
  * disagreed in two ways that both reached users:
@@ -16,7 +16,7 @@
  *
  * Formatting the NUMBER with `toLocaleString` (grouping is reliable everywhere)
  * and prepending the symbol ourselves removes the runtime from the decision.
- * The map is the single place to add a currency if WIEZ ever takes a second
+ * The map is the single place to add a currency if ARU ever takes a second
  * one; unknown codes degrade to "CODE 1,234", which is honest rather than
  * wrong.
  */
@@ -34,7 +34,7 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
   AUD: 'A$',
 };
 
-/** WIEZ is Naira-first: every unset or unknown amount is Naira. */
+/** ARU is Naira-first: every unset or unknown amount is Naira. */
 export const DEFAULT_CURRENCY = 'NGN';
 
 export function currencySymbol(currency: string = DEFAULT_CURRENCY): string {
@@ -43,7 +43,7 @@ export function currencySymbol(currency: string = DEFAULT_CURRENCY): string {
 }
 
 export type FormatMoneyOptions = {
-  /** Show kobo/cents. Off by default — WIEZ prices are whole Naira. */
+  /** Show kobo/cents. Off by default — ARU prices are whole Naira. */
   withDecimals?: boolean;
 };
 

@@ -34,7 +34,7 @@ export function useShopperOnlyAction() {
   const refuseIfBrand = useCallback(
     (action = 'shop') => {
       if (!isBrandAccount) return false;
-      toast.info(`Brand accounts sell on WIEZ — ${action} is a personal account feature.`);
+      toast.info(`Brand accounts sell on ARU — ${action} is a personal account feature.`);
       return true;
     },
     [isBrandAccount, toast],

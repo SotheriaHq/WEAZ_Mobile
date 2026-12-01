@@ -790,7 +790,7 @@ export const tokens = {
    */
 
   /**
-   * WIEZ Lumina Multi-Stop (7-12 stops) Gradients & Physical Lighting System
+   * ARU Lumina Multi-Stop (7-12 stops) Gradients & Physical Lighting System
    * Features perceptual non-linear color interpolation + specular reflection
    */
   lumina: {

@@ -128,7 +128,7 @@ export const lightSemanticTokens: SemanticColors = {
     brandHover: brandPrimitives.violet[700], // #7e22ce
     brandPressed: brandPrimitives.violet[750], // #6b21a8 WCAG AA compliant pressed state (8.84:1 on white)
     brandText: neutralPrimitives[0],
-    secondary: '#eff0ed', // WIEZ Material & Surface Lab tactile paper
+    secondary: '#eff0ed', // ARU Material & Surface Lab tactile paper
     secondaryHover: '#e1e4de',
     secondaryText: '#252824',
     outline: 'transparent',

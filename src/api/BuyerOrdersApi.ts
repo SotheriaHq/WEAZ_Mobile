@@ -240,7 +240,7 @@ export interface BuyerCustomOrderDetail {
     reasonType: string;
     openedAt: string | null;
     /**
-     * A settlement WIEZ has put to a party and is waiting on.
+     * A settlement ARU has put to a party and is waiting on.
      *
      * Present only while the dispute is AWAITING_PARTY_CONSENT. More time is
      * the shopper's to give — it is the exact thing they already refused — so
@@ -357,7 +357,7 @@ function normalizeStandardSummary(order: StandardOrderLike): BuyerOrderSummary {
     id: order.id,
     kind: 'STANDARD',
     title: firstItem?.productName || order.orderCode || order.code || 'Order',
-    brandName: order.brand?.name?.trim() || 'WIEZ store',
+    brandName: order.brand?.name?.trim() || 'ARU store',
     status: order.status || 'UNKNOWN',
     paymentStatus: order.paymentStatus || 'PENDING',
     amount: asNumber(order.totalAmount ?? order.total ?? breakdown.grossAmount ?? 0),
@@ -418,7 +418,7 @@ function normalizeStandardDetail(raw: unknown): BuyerStandardOrderDetail {
     kind: 'STANDARD',
     id: asString(order.id),
     title: asString(order.orderCode || order.code || items[0]?.productName || 'Order', 'Order'),
-    brandName: asString(brand.name, 'WIEZ store'),
+    brandName: asString(brand.name, 'ARU store'),
     status: asString(order.status, 'UNKNOWN'),
     paymentStatus: asString(order.paymentStatus ?? breakdown.paymentStatus, 'PENDING'),
     amount: asNumber(order.totalAmount ?? order.total ?? breakdown.grossAmount ?? 0),
@@ -477,7 +477,7 @@ function normalizeCustomSummary(item: RecordLike): BuyerOrderSummary | null {
     id,
     kind: 'CUSTOM',
     title: source.title ?? 'Custom order',
-    brandName: optionalString(brand.name) ?? source.brandName ?? 'WIEZ store',
+    brandName: optionalString(brand.name) ?? source.brandName ?? 'ARU store',
     status: asString(item.status, 'UNKNOWN'),
     paymentStatus: asString(item.paymentStatus, 'PENDING'),
     amount: asNumber(summary.grandTotal ?? 0),
@@ -561,7 +561,7 @@ function normalizeCustomDetail(raw: unknown): BuyerCustomOrderDetail {
     kind: 'CUSTOM',
     id: asString(item.id),
     title: asString(source.title, 'Custom order'),
-    brandName: asString(brand.name || source.brandName, 'WIEZ store'),
+    brandName: asString(brand.name || source.brandName, 'ARU store'),
     status: asString(item.status, 'UNKNOWN'),
     paymentStatus: asString(item.paymentStatus, 'PENDING'),
     amount: asNumber(summary.grandTotal ?? 0),
@@ -870,7 +870,7 @@ export const BuyerOrdersApi = {
 
   /** "It arrived — I'll take it late." The shopper ends their own report. */
   /**
-   * Answer a settlement WIEZ has proposed.
+   * Answer a settlement ARU has proposed.
    *
    * Declining does not close the dispute — it returns it to the admin handling
    * it with the disagreement still live, which is what the screen tells the
@@ -904,7 +904,7 @@ export const BuyerOrdersApi = {
     return detail;
   },
 
-  /** Mark WIEZ's notices on this order as read. Read-only channel: no replies. */
+  /** Mark ARU's notices on this order as read. Read-only channel: no replies. */
   async ackAdminNotices(orderId: string): Promise<BuyerCustomOrderDetail> {
     const response = await apiClient.post(`/custom-orders/${orderId}/admin-notices/ack`);
     const detail = normalizeCustomDetail(response.data);

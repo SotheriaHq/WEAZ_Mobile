@@ -22,7 +22,7 @@ type AppQrSheetProps = {
   onClose: () => void;
 };
 
-/** WIEZ purple — aligned with web BrandedQRCode eye/fg colors. */
+/** ARU purple — aligned with web BrandedQRCode eye/fg colors. */
 const WIEZ_QR_FG = tokens.colors.qrForeground;
 const WIEZ_QR_BG = tokens.colors.qrBackground;
 

@@ -3,7 +3,7 @@ import { env } from '@/src/config/env';
 import { deriveStudioRouteKeyFromPath } from '@/src/features/studio/studioRoutes';
 
 /**
- * Opens a WIEZ web link on the native screen that shows the same thing.
+ * Opens an ARU web link on the native screen that shows the same thing.
  *
  * Emails carry ordinary https links to the web app. Android hands the paths in
  * `appLinkPaths.json` to this app once the domain is verified (App Links, see

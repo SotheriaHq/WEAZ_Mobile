@@ -1,5 +1,5 @@
 /**
- * WIEZ Design Foundation — Primitive Tokens (Native)
+ * ARU Design Foundation — Primitive Tokens (Native)
  *
  * Primitive tokens represent raw design values (colors, spacing, typography, radius, motion).
  */
@@ -21,11 +21,11 @@ export const brandPrimitives = {
   },
   gold: {
     400: '#facc15',
-    500: '#d4af37', // WIEZ Luxury/Auth Gold Accent
+    500: '#d4af37', // ARU Luxury/Auth Gold Accent
     600: '#b5952f',
   },
   ink: {
-    900: '#0c0b11', // Canonical WIEZ Brand Ground (AMOLED night base)
+    900: '#0c0b11', // Canonical ARU Brand Ground (AMOLED night base)
     950: '#080a0f', // Deepest runway stage matte
   },
 } as const;

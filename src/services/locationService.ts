@@ -7,7 +7,7 @@ import { flagEmojiFromIso2 } from '@/src/utils/countryFlag';
  * Kept in parity with `fthreadly/src/services/LocationService.ts`:
  * Country (name) → State/Province → City/LGA.
  *
- * Everything comes from the WIEZ API (`/locations/*`). The app used to call
+ * Everything comes from the ARU API (`/locations/*`). The app used to call
  * restcountries.com and countriesnow.space directly, which showed every
  * person's IP address to them. Flags are emoji (see `countryFlag.ts`).
  */

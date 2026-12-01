@@ -44,7 +44,7 @@ export interface CollectionCardProps {
  *
  * `Intl.NumberFormat('en-US', { currency: 'USD' })` rendered every catalog card
  * price as `$40,000` — on a Naira storefront, on the first thing a shopper
- * sees. WIEZ trades in Naira; the shared formatter owns the symbol so no screen
+ * sees. ARU trades in Naira; the shared formatter owns the symbol so no screen
  * can pick its own currency by accident again.
  */
 const priceRange = (minPrice?: number | null, maxPrice?: number | null) => {

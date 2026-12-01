@@ -243,7 +243,7 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
     setStaleTarget(null);
     setSummaryTarget(null);
     setMyBagVisible(false);
-    toast.info('Brand accounts sell on WIEZ — shopping is a personal account feature.');
+    toast.info('Brand accounts sell on ARU — shopping is a personal account feature.');
     return true;
   }, [isBrandAccount, toast]);
 

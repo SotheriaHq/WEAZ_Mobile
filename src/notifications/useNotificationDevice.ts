@@ -51,10 +51,10 @@ export type NotificationDeviceController = {
 };
 
 /**
- * This phone's side of push: the OS permission and whether WIEZ holds a token.
+ * This phone's side of push: the OS permission and whether ARU holds a token.
  *
  * Device recovery: coming back from the phone's settings re-reads the
- * permission, and if it has just been allowed while push is on in WIEZ, the
+ * permission, and if it has just been allowed while push is on in ARU, the
  * phone registers again by itself — the user should not have to find a retry
  * button after doing what the warning asked.
  */

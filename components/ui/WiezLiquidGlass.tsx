@@ -69,7 +69,7 @@ export type WiezLiquidGlassProps = AccessibilityProps & {
   borderRadius?: number;
   /** Specular rim and directional highlight intensity (`0..1.5`), or `false` to disable highlights. */
   highlightIntensity?: number | false;
-  /** Follow active WIEZ theme (`auto`) or lock to `light` / `dark` optical tuning. */
+  /** Follow active ARU theme (`auto`) or lock to `light` / `dark` optical tuning. */
   tintMode?: WiezLiquidGlassTintMode;
   /**
    * Enables geometric convex meniscus refraction on supported hardware (Android API 33+ AGSL
@@ -342,7 +342,7 @@ function resolveRefractionAmount(refractionStrengthOverride?: number): number {
 }
 
 /**
- * Shared WIEZ Liquid Glass optical material primitive.
+ * Shared ARU Liquid Glass optical material primitive.
  *
  * Shape-aware optical system across circles, pills, and rounded cards:
  * - Android API 33+ (`mode="enhanced"` + `blurTarget`): Single-pass hardware `RenderNode`

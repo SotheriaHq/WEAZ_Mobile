@@ -12,7 +12,7 @@
  * emoji is warmer than a drawn icon and nothing is lost by choosing one. A
  * platform's mark is not our vocabulary. It is that platform's identity, it is
  * the only glyph a user recognises for it, and no emoji is a synonym for it.
- * So: when WIEZ references another platform anywhere in the UI, it uses that
+ * So: when ARU references another platform anywhere in the UI, it uses that
  * platform's own mark.
  *
  * Everything that is genuinely ours (email, phone, website, QR) stays emoji,

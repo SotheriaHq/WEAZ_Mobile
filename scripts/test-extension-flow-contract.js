@@ -249,7 +249,7 @@ check(
   // collected into one attention row that opens a sheet. Assert the states are
   // still built and still reachable, not the markup they used to be drawn in.
   /needs \$\{openExtension\.requestedExtraDays\} more day/.test(mobileDetail) &&
-    /Note from WIEZ/.test(mobileDetail) &&
+    /Note from ARU/.test(mobileDetail) &&
     /<OrderAttentionPanel items=\{attentionItems\} \/>/.test(mobileDetail),
 );
 

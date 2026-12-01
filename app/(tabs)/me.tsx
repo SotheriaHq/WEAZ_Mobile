@@ -665,7 +665,7 @@ export default function BuyerProfileScreen() {
     });
   }, [warmProfileStateKey]);
 
-  // NO auto-redirect to /(auth)/login here. WIEZ is browse-first: signing in is
+  // NO auto-redirect to /(auth)/login here. ARU is browse-first: signing in is
   // a choice, never a toll gate. This screen also mounts unfocused during the
   // island tab pre-warm, so a mount-time `router.replace` yanked a signed-out
   // shopper off the Runway and onto the login form seconds after cold start.
@@ -1325,7 +1325,7 @@ export default function BuyerProfileScreen() {
 
             Renders only when there IS a size (or when a saved measurement is
             blocking one). The reason there is not one — an unpublished size
-            chart is a WIEZ setup step, missing points are the shopper's —
+            chart is an ARU setup step, missing points are the shopper's —
             belongs on `/fittings` too.
           */}
             <ComputedSizeChip state={computedSizeState} onPress={handleOpenFittings} />

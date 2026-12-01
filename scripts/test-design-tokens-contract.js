@@ -1,7 +1,7 @@
 /**
  * Cross-Repository Design Tokens Contract Test
  *
- * Verifies semantic compatibility and token vocabulary parity across WIEZ Web and Native.
+ * Verifies semantic compatibility and token vocabulary parity across ARU Web and Native.
  * Ensures that primitives, semantic tokens, radius scale, motion durations, and typography
  * hierarchies stay synchronized between platforms without forcing identical internal implementations.
  *
@@ -73,7 +73,7 @@ const mobilePrimitives = loadTsModule(path.join(mobileDir, 'primitives.ts'));
 const mobileSemantic = loadTsModule(path.join(mobileDir, 'semantic.ts'));
 
 // ── 2. Assert Primitive Token Parity ──────────────────────────────────────────
-// WIEZ Brand Violet Ramp Anchors
+// ARU Brand Violet Ramp Anchors
 assert.strictEqual(
   webPrimitives.brandPrimitives.violet[800],
   '#6015e2',
