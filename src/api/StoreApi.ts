@@ -9,6 +9,7 @@ import type {
 import type { CatalogEntityType } from '@/src/features/catalog/catalogDomain';
 import { resolveCatalogEntityType } from '@/src/features/catalog/catalogEntity';
 import { assertMobileCheckoutEnabled } from '@/src/features/checkout/mobileCheckoutGate';
+import { withDiscoveryAttribution } from '@/src/services/discoveryAttribution';
 
 export type SizingRegion = ProfileSizingRegion | string;
 export type SizeRecommendationSnapshot = ProfileSizeRecommendationSnapshot;
@@ -1334,7 +1335,10 @@ export const MobileStoreApi = {
   ): Promise<CollectionBagMutationResult> {
     const startedAt = Date.now();
     try {
-      const response = await apiClient.post(`/bag/collections/${collectionId}/bag-all`, payload ?? {});
+      const response = await apiClient.post(
+        `/bag/collections/${collectionId}/bag-all`,
+        withDiscoveryAttribution(payload ?? {}, 'COLLECTION', collectionId),
+      );
       return normalizeCollectionMutationResult(response.data, collectionId);
     } finally {
       logBagTiming('collection_bag_all_request', startedAt, { collectionId });
@@ -1428,7 +1432,7 @@ export const MobileStoreApi = {
     manualOverrideReason?: string;
     measurementOverrideAccepted?: boolean;
   }): Promise<CartState> {
-    const response = await apiClient.post('/store/cart', {
+    const response = await apiClient.post('/store/cart', withDiscoveryAttribution({
       productId: payload.productId,
       quantity: payload.quantity ?? 1,
       selectedSize: payload.selectedSize,
@@ -1436,7 +1440,7 @@ export const MobileStoreApi = {
       sizeRecommendationSnapshot: payload.sizeRecommendationSnapshot,
       manualOverrideReason: payload.manualOverrideReason,
       measurementOverrideAccepted: payload.measurementOverrideAccepted,
-    });
+    }, 'PRODUCT', payload.productId));
     return unwrapData<CartState>(response.data);
   },
 

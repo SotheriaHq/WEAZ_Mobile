@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import { analyticsPermitted } from '@/src/privacy/consent';
+import { clearDiscoveryTouches, recordDiscoveryTouch } from '@/src/services/discoveryAttribution';
 import { getCachedDeviceId, getDeviceId } from '@/src/utils/deviceId';
 
 import {
@@ -292,6 +293,8 @@ export function trackMarketSignal(event: MarketSignalEvent) {
     screenContext: event.screenContext ?? 'MARKET_HOME',
     sessionId: event.sessionId ?? getMarketSessionId(),
   };
+  // Consented touches only: what a later add reports as its source section.
+  recordDiscoveryTouch(normalized);
 
   if (isNoisySignal(normalized)) {
     const key = buildNoisySignalKey(normalized);
@@ -388,6 +391,7 @@ export async function flushMarketSignals() {
 }
 
 export async function clearMobileMarketSignalQueue() {
+  clearDiscoveryTouches();
   queue = [];
   recentSignalKeys = new Map<string, number>();
   flushing = false;
@@ -451,6 +455,7 @@ export const __marketSignalQueueTestUtils = {
   getQueueSnapshot: () => queue.map((entry) => ({ ...entry, event: { ...entry.event } })),
   hydrate: hydrateMarketSignalState,
   reset: async () => {
+    clearDiscoveryTouches();
     queue = [];
     recentSignalKeys = new Map<string, number>();
     flushing = false;

@@ -93,6 +93,7 @@
     "test:media-url-policy": "node scripts/test-media-url-policy.cjs",
     "test:customer-entitlement-expiry": "node scripts/test-customer-entitlement-expiry.cjs",
     "test:analytics-consent": "node scripts/test-analytics-consent.cjs",
+    "test:discovery-attribution": "node scripts/test-discovery-attribution.cjs",
     "test:display-currency": "node scripts/test-display-currency.cjs",
     "test:app-link-routing-contract": "node scripts/test-app-link-routing-contract.cjs",
     "test:design-tokens-contract": "node scripts/test-design-tokens-contract.js",

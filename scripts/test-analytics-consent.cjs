@@ -169,24 +169,30 @@ async function main() {
   {
     let allowed = false;
     const sent = [];
+    const consentStub = { analyticsPermitted: () => allowed };
+    const attribution = load('src/services/discoveryAttribution.ts', { '@/src/privacy/consent': consentStub });
     const signals = load('src/services/marketSignals.ts', {
       '@react-native-async-storage/async-storage': memoryStorage(),
       'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
-      '@/src/privacy/consent': { analyticsPermitted: () => allowed },
+      '@/src/privacy/consent': consentStub,
+      '@/src/services/discoveryAttribution': attribution,
       '@/src/utils/deviceId': { getCachedDeviceId: () => 'anon_test', getDeviceId: async () => 'anon_test' },
       '@/src/api/MarketApi': {
         MARKET_SIGNAL_TELEMETRY_FIELDS: ['occurredAt', 'visibleMs', 'epoch', 'policyVersion', 'explore'],
         sendMarketSignalBatch: async (batch) => sent.push(batch),
       },
     });
-    const event = { targetType: 'PRODUCT', targetId: 'p1', signalType: 'OPEN', surface: 'MARKET' };
+    const event = { targetType: 'PRODUCT', targetId: 'p1', signalType: 'OPEN', surface: 'MARKET', sectionKey: 'fresh-drops' };
     signals.trackMarketSignal(event);
     await signals.flushMarketSignals();
     assert.equal(signals.__marketSignalQueueTestUtils.getQueueLength(), 0);
     assert.equal(sent.length, 0);
-
+    // No discovery attribution either: the touch was never recorded.
     allowed = true;
+    assert.deepEqual(attribution.discoveryAttributionFor('PRODUCT', 'p1'), {});
+
     signals.trackMarketSignal(event);
+    assert.deepEqual(attribution.discoveryAttributionFor('PRODUCT', 'p1'), { sourceSection: 'fresh-drops' });
     await signals.flushMarketSignals();
     assert.equal(sent.length, 1);
     assert.equal(sent[0].anonymousSessionId, 'anon_test');
