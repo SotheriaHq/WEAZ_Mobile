@@ -2062,7 +2062,7 @@ export default function CatalogScreen() {
      * `socialInstagram` / `socialFacebook` / `socialTwitter` are still collected
      * and still stored — they are simply not contact rows. They were, and the
      * result was a catalogue whose only tappable "contact" sent a shopper OFF
-     * WIEZ to Instagram: a brand that had filled in a handle but not published a
+     * ARU to Instagram: a brand that had filled in a handle but not published a
      * contact email showed a social link where the email belonged, so the one
      * row a buyer would press to ask a question left the product behind.
      *

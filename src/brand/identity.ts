@@ -1,5 +1,5 @@
 /**
- * The single source for WIEZ's name, palette and artwork on native.
+ * The single source for ARU's name, palette and artwork on native.
  *
  * Export names match `fthreadly/src/brand/identity.ts` and
  * `bthreadly/src/common/branding/product-identity.constants.ts` exactly, so a

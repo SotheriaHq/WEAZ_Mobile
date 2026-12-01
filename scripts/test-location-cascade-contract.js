@@ -103,7 +103,7 @@ assert.deepStrictEqual(
   'an unknown country must return an empty list, not throw and not guess',
 );
 
-/* ── The service asks WIEZ, never a third party ────────────────────────── */
+/* ── The service asks ARU, never a third party ────────────────────────── */
 // Lists come from the API (`/locations/*`), which calls countriesnow server-side
 // on its GET `/states/q` and `/state/cities/q` endpoints. The app calling those
 // services directly showed every person's IP address to them.

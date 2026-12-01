@@ -272,7 +272,7 @@ const STORE_SETUP_EXEMPT_ROUTES = new Set<StudioRouteKey>(['setup', 'essentials'
  * There used to be a three-stage narration here ("Getting your keys" →
  * "Opening your store" → "Almost there") stacked on a progress bar, and the web
  * app then painted its own captioned spinner behind it. Two narrated loaders
- * for one wait read as two separate stalls. The animated WIEZ mark is the whole
+ * for one wait read as two separate stalls. The animated ARU mark is the whole
  * loading state now; if the wait fails, the error overlay below says so.
  */
 
@@ -958,7 +958,7 @@ function StudioWebViewContent() {
    * replaceState / popstate) and by the web `StudioHandoffGate` on every
    * location change — it says "the SPA has already navigated here". Routing it
    * through the same path as a tapped link meant that any path the classifier
-   * did not recognise raised "Open this from the WIEZ app" at a user who was
+   * did not recognise raised "Open this from the ARU app" at a user who was
    * inside the app and had not asked for anything. Pressing Back out of the
    * drafts view was one of them.
    *

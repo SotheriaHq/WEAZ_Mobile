@@ -633,7 +633,7 @@ export default function TabLayout() {
 
     Inside Studio the dock must show Studio destinations (Dashboard, Store,
     Orders, …) — same contract as web StudioSidebar / IslandBottomNav. Leaving
-    the main WIEZ island up made the surface look like the brand never left
+    the main ARU island up made the surface look like the brand never left
     the consumer app.
 
     They used to be one dock whose `items` swapped, which unmounted every chip

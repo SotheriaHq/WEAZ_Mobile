@@ -30,7 +30,7 @@ const DARK = tokens.themes.dark.colors;
  * A miniature of the app rendered in the palette being offered.
  *
  * Choosing an appearance is a visual decision, and the screen used to answer it
- * with three lines of prose — "Always use the lower-glare WIEZ theme" tells you
+ * with three lines of prose — "Always use the lower-glare ARU theme" tells you
  * nothing you can see. Every platform that does this well (iOS Display &
  * Brightness, Android 12+, Instagram) shows the thing itself. These previews are
  * painted from the SAME `tokens.themes` palettes the app runs on, so they can

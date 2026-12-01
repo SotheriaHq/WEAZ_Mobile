@@ -856,7 +856,7 @@ const FeedSkeleton = ({
  *
  * It used to be a deep-black stage in BOTH themes, which is why the chrome on it
  * is threaded with dark-stage overrides — the island resolved dark tokens for
- * this route, placeholders forced their dark shimmer, and the WIEZ mark tinted
+ * this route, placeholders forced their dark shimmer, and the ARU mark tinted
  * itself with `theme.colors.text` and vanished into the black. All of that goes
  * away here: the stage is `theme.colors.runwayStage`, a token with a value per
  * theme, so the same components read correctly in both without opting in.

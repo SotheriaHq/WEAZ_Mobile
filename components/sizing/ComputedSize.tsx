@@ -40,7 +40,7 @@ export function ComputedSizeChip({
     The one non-ready state the header does speak to.
 
     The rule below — no empty-state slab beside the avatar — holds for the
-    states whose cause is somewhere else: an unpublished chart is WIEZ's setup
+    states whose cause is somewhere else: an unpublished chart is ARU's setup
     step, and a list of missing points is a job for the fittings screen. This one
     is different: its cause is a number the shopper themselves saved, and it is
     the reason the size slot is empty. Staying silent would leave a blank where

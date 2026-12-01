@@ -21,8 +21,8 @@ const now = Date.parse('2026-10-18T12:00:00.000Z');
 const hour = 3600000;
 const deadline = (offset) => new Date(now + offset).toISOString();
 const countdownCases = [
-  [null, null], ['invalid', null], [deadline(0), 'Cancellation due - refreshing from WIEZ'],
-  [deadline(-1), 'Cancellation due - refreshing from WIEZ'],
+  [null, null], ['invalid', null], [deadline(0), 'Cancellation due - refreshing from ARU'],
+  [deadline(-1), 'Cancellation due - refreshing from ARU'],
   [deadline(42 * 24 * hour), 'Cancels in 42d 0h'],
   [deadline(48 * hour), 'Cancels in 2d 0h'],
   [deadline(48 * hour - 1), 'Cancels in 48h 0m'],

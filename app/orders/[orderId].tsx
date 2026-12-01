@@ -247,7 +247,7 @@ export default function BuyerOrderDetailScreen() {
     );
   }, [order]);
 
-  /** WIEZ's own notes on the order — read-only, no reply path. */
+  /** ARU's own notes on the order — read-only, no reply path. */
   const adminNotices = useMemo(() => {
     if (!order || order.kind !== 'CUSTOM') return [];
     return order.timelineEvents
@@ -427,7 +427,7 @@ export default function BuyerOrderDetailScreen() {
     /*
       A proposed settlement outranks everything else.
 
-      It is the only item in this list where WIEZ is waiting on the SHOPPER
+      It is the only item in this list where ARU is waiting on the SHOPPER
       rather than the other way round, so it carries the top tone and sits
       above the delay states that would otherwise just say "we're on it".
     */
@@ -713,7 +713,7 @@ export default function BuyerOrderDetailScreen() {
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]} showsVerticalScrollIndicator={false}>
         {/*
           One row, not a stack of bordered boxes. Everything waiting on the
-          shopper — a request for more time, a lateness state, WIEZ's notes —
+          shopper — a request for more time, a lateness state, ARU's notes —
           is collected and summarised here, and the detail opens in a sheet.
           See `OrderAttentionPanel` for why.
         */}

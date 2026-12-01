@@ -913,7 +913,7 @@ export async function startDesignDraftSession(
   },
 ): Promise<DraftSessionResponse> {
   const response = await apiClient.post(`/designs/${designId}/draft-session`, {
-    deviceName: options?.deviceName ?? 'WIEZ mobile',
+    deviceName: options?.deviceName ?? 'ARU mobile',
     forceNew: options?.forceNew ?? false,
     existingToken: options?.existingToken,
   });

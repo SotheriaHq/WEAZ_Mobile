@@ -403,7 +403,7 @@ export function MobileCheckoutScreen() {
           <View style={styles.header}>
             <AppText variant="title">Secure checkout</AppText>
             <AppText variant="body" tone="muted">
-              WIEZ recalculates the amount from your saved bag and verifies
+              ARU recalculates the amount from your saved bag and verifies
               payment with the backend before any order is marked paid.
             </AppText>
           </View>
@@ -488,7 +488,7 @@ export function MobileCheckoutScreen() {
           <Card style={styles.card}>
             <AppText variant="subtitle">Payment</AppText>
             <AppText variant="body" tone="muted">
-              Card checkout opens in the secure provider page. Returning to WIEZ
+              Card checkout opens in the secure provider page. Returning to ARU
               only triggers backend verification; it never marks payment as
               complete locally.
             </AppText>

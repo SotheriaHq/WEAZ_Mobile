@@ -16,9 +16,9 @@ import { tokens } from '@/src/styles/tokens';
 import { MuseLoader } from '@/components/ui/MuseLoader';
 
 /**
- * Canonical WIEZ Button Variants
+ * Canonical ARU Button Variants
  * - primary   : High-contrast neutral action on Web; on Native preserved as brand/primary for backward compatibility.
- * - brand     : WIEZ interactive accent (violet). Brand-owned CTAs (follow, add to bag, subscribe).
+ * - brand     : ARU interactive accent (violet). Brand-owned CTAs (follow, add to bag, subscribe).
  * - secondary : Tactile paper / neutral supporting action alongside primary (sunken Material & Surface Lab stone).
  * - outline   : Bordered low/medium emphasis action.
  * - ghost     : Borderless, minimal action in dense UI.

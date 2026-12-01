@@ -1,5 +1,5 @@
 /**
- * Offline state/province data for WIEZ's operating markets, keyed by ISO2.
+ * Offline state/province data for ARU's operating markets, keyed by ISO2.
  *
  * A DELIBERATE cross-repo twin of `fthreadly/src/data/countryRegions.ts`. The
  * two repos cannot import each other, so agreement is asserted by

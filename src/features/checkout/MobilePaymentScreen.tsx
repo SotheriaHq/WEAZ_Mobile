@@ -59,11 +59,11 @@ function statusCopy(status?: PaymentAttemptStatus) {
       return 'This payment session expired. Return to checkout to start a fresh attempt.';
     case 'PROCESSING':
     case 'PENDING':
-      return 'Payment is still pending. WIEZ will keep checking with the backend.';
+      return 'Payment is still pending. ARU will keep checking with the backend.';
     case 'REQUIRES_ACTION':
       return 'Complete the secure provider step, then return here for backend verification.';
     default:
-      return 'WIEZ is checking the latest backend payment state.';
+      return 'ARU is checking the latest backend payment state.';
   }
 }
 
@@ -103,7 +103,7 @@ export function MobilePaymentScreen() {
           return loadAttempt(pending.reference);
         }
         setState('missing');
-        setMessage('WIEZ could not find a payment reference to verify.');
+        setMessage('ARU could not find a payment reference to verify.');
         return null;
       }
 
@@ -252,7 +252,7 @@ export function MobilePaymentScreen() {
           <Card style={styles.card}>
             <AppText variant="title">Payment verification</AppText>
             <AppText variant="body" tone="muted">
-              WIEZ verifies this payment against the backend and provider before updating any order state.
+              ARU verifies this payment against the backend and provider before updating any order state.
             </AppText>
             {reference ? (
               <AppText variant="caption" tone="muted">
@@ -272,7 +272,7 @@ export function MobilePaymentScreen() {
 
           {resolvedStatus === 'PAID' && (verifyResult?.customOrderIds?.length || attempt?.customOrderIds?.length || attempt?.customOrderId) ? <Card style={styles.card}>
             <AppText variant="subtitle">Custom order capture receipt</AppText>
-            <AppText variant="body">Your payment is captured. WIEZ holds waiting-order funds until Active. Queue admission, cancellation and refunds remain visible in Orders; verification does not mean work has started.</AppText>
+            <AppText variant="body">Your payment is captured. ARU holds waiting-order funds until Active. Queue admission, cancellation and refunds remain visible in Orders; verification does not mean work has started.</AppText>
             {(verifyResult?.customOrderIds ?? attempt?.customOrderIds ?? (attempt?.customOrderId ? [attempt.customOrderId] : [])).map((id) => <Button key={id} title="View custom order and receipt" variant="secondary" onPress={() => router.replace({ pathname: '/orders/[orderId]', params: { orderId: id, kind: 'CUSTOM' } } as never)} />)}
           </Card> : null}
           <Card style={styles.card}>

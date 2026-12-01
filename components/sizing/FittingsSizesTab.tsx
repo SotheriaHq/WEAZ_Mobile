@@ -31,7 +31,7 @@ import {
 /**
  * The systems a shopper can be sized against.
  *
- * `NG_WEST_AFRICA` leads because WIEZ is Naira-first and its brands cut to
+ * `NG_WEST_AFRICA` leads because ARU is Naira-first and its brands cut to
  * local charts; the rest follow in the order a Nigerian shopper is most likely
  * to have encountered them.
  */

@@ -819,12 +819,12 @@ export function DesignEditorProvider({
             let session = await startDesignDraftSession(activeDesignId, {
               forceNew: forceTakeOver,
               existingToken: resumeToken,
-              deviceName: 'WIEZ mobile',
+              deviceName: 'ARU mobile',
             });
             if (session.hasConflict) {
               session = await startDesignDraftSession(activeDesignId, {
                 forceNew: true,
-                deviceName: 'WIEZ mobile',
+                deviceName: 'ARU mobile',
               });
               toast.info('This draft was open in another session. You are editing it here now.');
             }

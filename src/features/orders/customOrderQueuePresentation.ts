@@ -8,7 +8,7 @@ export function formatQueueCountdown(deadline: string | null, now: number): stri
   const end = deadline ? Date.parse(deadline) : NaN;
   if (!Number.isFinite(end) || !Number.isFinite(now)) return null;
   const remaining = Math.max(0, end - now);
-  if (!remaining) return 'Cancellation due - refreshing from WIEZ';
+  if (!remaining) return 'Cancellation due - refreshing from ARU';
   const minutes = Math.ceil(remaining / 60000);
   const hours = Math.floor(minutes / 60);
   return remaining >= 48 * 3600000

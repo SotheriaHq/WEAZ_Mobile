@@ -2,7 +2,7 @@
  * Everything on an order that wants the shopper, behind ONE row.
  *
  * These used to be three stacked cards at the top of the order screen — a
- * request for more time, a lateness state, and WIEZ's notices — each with its
+ * request for more time, a lateness state, and ARU's notices — each with its
  * own coloured border and its own grey fill, pushing the order itself below the
  * fold. Three outlined boxes in a column is the look of a page that has nothing
  * under control, and it is what "it looks bad and stupid and too much border"

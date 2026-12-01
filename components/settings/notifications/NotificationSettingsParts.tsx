@@ -193,8 +193,8 @@ function toneFor(value: string): StatusTone {
 
 /**
  * Push takes four things to reach this phone, and each can fail on its own:
- * the WIEZ preference, the phone's permission, a push token from the phone,
- * and WIEZ saving that token. One line each, so "it doesn't work" names which.
+ * the ARU preference, the phone's permission, a push token from the phone,
+ * and ARU saving that token. One line each, so "it doesn't work" names which.
  */
 export function DeviceStatusPanel({
   permission,

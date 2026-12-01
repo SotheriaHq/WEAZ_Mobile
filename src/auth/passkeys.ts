@@ -6,12 +6,12 @@ import { SecurityVerificationCancelled, SecurityVerificationError } from './secu
 export type PasskeyAvailability = { available: boolean; message: string | null };
 let loading: Promise<typeof import('react-native-passkeys')> | null = null;
 async function sdk() {
-  if (Platform.OS === 'ios') throw new SecurityVerificationError('Passkeys are not available in this WIEZ iOS release. Use an authenticator app or recovery code.');
+  if (Platform.OS === 'ios') throw new SecurityVerificationError('Passkeys are not available in this ARU iOS release. Use an authenticator app or recovery code.');
   if (!loading) loading = import('react-native-passkeys').catch(error => { loading = null; throw error; });
   return loading;
 }
 export async function passkeyAvailability(configuration: { webConfigured: boolean; androidConfigured: boolean }): Promise<PasskeyAvailability> {
-  if (Platform.OS === 'ios') return { available: false, message: 'Passkeys are not available in this WIEZ iOS release. Use an authenticator app or recovery code.' };
+  if (Platform.OS === 'ios') return { available: false, message: 'Passkeys are not available in this ARU iOS release. Use an authenticator app or recovery code.' };
   if (!(Platform.OS === 'android' ? configuration.androidConfigured : configuration.webConfigured))
     return { available: false, message: 'Passkeys are not available here yet. Use an authenticator app or recovery code.' };
   try { const available = (await sdk()).isSupported(); return { available,

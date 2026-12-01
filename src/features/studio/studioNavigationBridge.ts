@@ -26,7 +26,7 @@ export type StudioWebNavigationClassification =
  * tab missing here is not a small gap. `StudioHome` writes the tab with
  * `setSearchParams(..., { replace: true })`, the injected history shim reports
  * every replaceState as `ROUTE_CHANGED`, and anything that classified as
- * `blocked` used to raise "Open this from the WIEZ app" at a user who was
+ * `blocked` used to raise "Open this from the ARU app" at a user who was
  * already inside the app and had gone nowhere. `overview` and `store` were both
  * absent, so the Dashboard and Manage Store tabs — the two most-used screens in
  * Studio — each fired that toast on arrival.

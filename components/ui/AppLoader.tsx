@@ -87,7 +87,7 @@ function LoaderBackdrop({ visualTheme }: { visualTheme: LoaderVisualTheme }) {
 /**
  * The mark IS the loading state — no wordmark, no caption.
  *
- * This used to paint the logo, then "WIEZ" under it, then a sentence under
+ * This used to paint the logo, then "ARU" under it, then a sentence under
  * that. Stacked behind the Studio shell's own narrated wait it read as three
  * consecutive loading screens for one navigation. `title` / `message` are still
  * accepted (call sites pass them) and deliberately not rendered; a wait needs a
