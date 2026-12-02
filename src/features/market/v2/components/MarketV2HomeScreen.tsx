@@ -55,8 +55,10 @@ import {
   normalizeMarketV2Filters,
   restoreMarketV2Home,
   toggleMarketV2ListValue,
+  withStableMarketV2CategoryFacets,
   type MarketV2Audience,
   type MarketV2ErrorInfo,
+  type MarketV2FacetOption,
   type MarketV2Filters,
   type MarketV2Item,
   type MarketV2Section,
@@ -64,7 +66,7 @@ import {
 } from '../marketV2Contract';
 import { MarketV2ImpressionTracker } from '../marketV2Impressions';
 import { MarketV2ListController } from '../marketV2List';
-import { openMarketV2Catalogue, openMarketV2Item, openMarketV2Section } from '../marketV2Navigation';
+import { openMarketV2Item, openMarketV2Section } from '../marketV2Navigation';
 import {
   formatMarketV2Price,
   marketV2GuestSessionFor,
@@ -245,6 +247,19 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
   });
   const listState = useSyncExternalStore(list.subscribe, list.getState, list.getState);
   useEffect(() => () => list.dispose(), [list]);
+
+  const [baselineCategories, setBaselineCategories] = useState<MarketV2FacetOption[]>(
+    () => restored?.snapshot.facets?.categories ?? [],
+  );
+  useEffect(() => {
+    if (hasMarketV2Filters(listState.filters) || !listState.facets?.categories.length) return;
+    setBaselineCategories(listState.facets.categories);
+  }, [listState.facets, listState.filters]);
+
+  const stableFacets = useMemo(
+    () => withStableMarketV2CategoryFacets(listState.facets, baselineCategories, listState.filters.categoryIds),
+    [baselineCategories, listState.facets, listState.filters.categoryIds],
+  );
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -465,8 +480,8 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
     [applyFilters, filtersRef, sortRef],
   );
   const applied = useMemo(
-    () => describeMarketV2Filters(listState.filters, listState.facets, formatPrice),
-    [listState.facets, listState.filters],
+    () => describeMarketV2Filters(listState.filters, stableFacets, formatPrice),
+    [listState.filters, stableFacets],
   );
 
   const onRefresh = useCallback(async () => {
@@ -645,10 +660,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
   );
 
   // ── Header ───────────────────────────────────────────────────────────
-  const categoryChips = useMemo(
-    () => (listState.facets?.categories ?? []).filter((option) => option.count >= 2).slice(0, 12),
-    [listState.facets?.categories],
-  );
   const selectedAudience = listState.filters.audience ?? [];
   const showBanner = (sectionsState.error || listState.error) && (sectionsState.sections.length || listState.items.length);
   const header = (
@@ -662,31 +673,27 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
             Market
           </AppText>
         </View>
-        <QuickPressable
-          onPress={() => setSheetOpen(true)}
-          style={({ pressed }) => [styles.roundButton, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Sort and filter the Market"
-        >
-          <LiquidGlassFill glassRole="control" borderRadius={tokens.radius.md} />
-          <AppText variant="subtitle">{FILTER_EMOJI}</AppText>
-        </QuickPressable>
+        <View style={styles.topRightActions}>
+          <QuickPressable
+            onPress={() => drillDownPush({ pathname: '/search', params: { type: 'product' } } as never)}
+            style={({ pressed }) => [styles.roundButton, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Search the Market"
+          >
+            <LiquidGlassFill glassRole="control" borderRadius={tokens.radius.md} />
+            <AppText variant="subtitle">{SEARCH_EMOJI}</AppText>
+          </QuickPressable>
+          <QuickPressable
+            onPress={() => setSheetOpen(true)}
+            style={({ pressed }) => [styles.roundButton, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Sort and filter the Market"
+          >
+            <LiquidGlassFill glassRole="control" borderRadius={tokens.radius.md} />
+            <AppText variant="subtitle">{FILTER_EMOJI}</AppText>
+          </QuickPressable>
+        </View>
       </View>
-
-      <QuickPressable
-        onPress={() => drillDownPush({ pathname: '/search', params: { type: 'product' } } as never)}
-        style={({ pressed }) => [styles.searchEntry, pressed && styles.pressed]}
-        accessibilityRole="search"
-        accessibilityLabel="Search the Market"
-      >
-        <LiquidGlassFill glassRole="control" borderRadius={tokens.radius.lg} />
-        <AppText variant="body" tone="muted">
-          {SEARCH_EMOJI}
-        </AppText>
-        <AppText variant="bodyBold" tone="muted" numberOfLines={1}>
-          Search pieces, designers, styles
-        </AppText>
-      </QuickPressable>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
         <FilterChip label="All" selected={selectedAudience.length === 0} onPress={() => toggleAudience(null)} />
@@ -699,20 +706,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
           />
         ))}
       </ScrollView>
-
-      {categoryChips.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          {categoryChips.map((option) => (
-            <FilterChip
-              key={option.value}
-              kind="link"
-              label={option.label}
-              count={option.count}
-              onPress={() => openMarketV2Catalogue(option.label, { ...listState.filters, categoryIds: [option.value] })}
-            />
-          ))}
-        </ScrollView>
-      ) : null}
 
       {applied.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
@@ -801,9 +794,9 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
         sort={listState.sort}
         sortMenu={listState.sortMenu}
         defaultSort={listState.defaultSort}
-        facets={listState.facets}
-        facetsLoading={listState.pending && !listState.facets}
-        facetsError={listState.facets ? null : listState.error}
+        facets={stableFacets}
+        facetsLoading={listState.pending && !stableFacets}
+        facetsError={stableFacets ? null : listState.error}
         onRetryFacets={retry}
         onClose={() => setSheetOpen(false)}
         onApply={(filters, sort) => {
@@ -853,6 +846,11 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
+  topRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spacing.sm,
+  },
   roundButton: {
     width: 44,
     height: 44,
@@ -860,15 +858,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  searchEntry: {
-    minHeight: 48,
-    borderRadius: tokens.radius.lg,
-    overflow: 'hidden',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spacing.sm,
-    paddingHorizontal: tokens.spacing.md,
   },
   chipRow: {
     gap: tokens.spacing.sm,

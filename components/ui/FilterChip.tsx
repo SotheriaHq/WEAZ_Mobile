@@ -58,7 +58,7 @@ export const FilterChip = React.memo(function FilterChip({
     >
       <View style={styles.pill}>
         <LiquidGlassFill glassRole={glassRole} borderRadius={tokens.radius.full} />
-        <AppText variant="smallBold" tone={tone} numberOfLines={1}>
+        <AppText variant="smallBold" tone={tone}>
           {label}
           {countText}
           {kind === 'remove' ? `  ${REMOVE_MARK}` : ''}
@@ -71,12 +71,14 @@ export const FilterChip = React.memo(function FilterChip({
 const styles = StyleSheet.create({
   target: {
     minHeight: 44,
+    maxWidth: '100%',
     justifyContent: 'center',
   },
   pill: {
     minHeight: 36,
-    maxWidth: 260,
+    maxWidth: '100%',
     paddingHorizontal: tokens.spacing.md,
+    paddingVertical: tokens.spacing.xs,
     borderRadius: tokens.radius.full,
     overflow: 'hidden',
     alignItems: 'center',

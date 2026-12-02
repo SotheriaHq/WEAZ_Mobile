@@ -145,7 +145,7 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
                 : leadingWidth != null
                   ? leadingWidth
                   : leading
-                    ? tokens.spacing.xl2
+                    ? 44
                     : tokens.spacing.lg,
               paddingRight: isPlain ? 0 : trailing ? 44 : tokens.spacing.lg,
               paddingTop: multiline ? (isCompact ? tokens.spacing.sm : tokens.spacing.lg) : 0,

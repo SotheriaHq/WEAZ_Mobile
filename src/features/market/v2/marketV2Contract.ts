@@ -1300,3 +1300,84 @@ export function chunkMarketV2Rows<T>(items: ReadonlyArray<T>, columns: number): 
   for (let index = 0; index < items.length; index += columns) rows.push(items.slice(index, index + columns));
   return rows;
 }
+
+/**
+ * Keep Market category options in a stable order and prevent options from
+ * vanishing when active filters narrow results or return an empty list.
+ */
+export function mergeStableMarketV2Categories(
+  baseline: ReadonlyArray<MarketV2FacetOption>,
+  current: ReadonlyArray<MarketV2FacetOption> | undefined,
+  selectedCategoryIds: ReadonlyArray<string> | undefined,
+): MarketV2FacetOption[] {
+  const currentList = current ?? [];
+  if (baseline.length === 0) return [...currentList];
+
+  const selected = new Set(selectedCategoryIds ?? []);
+  const currentByValue = new Map(currentList.map((option) => [option.value, option]));
+  const seen = new Set<string>();
+  const merged: MarketV2FacetOption[] = [];
+
+  for (const baseOption of baseline) {
+    seen.add(baseOption.value);
+    const live = currentByValue.get(baseOption.value);
+    if (live) {
+      merged.push(selected.has(live.value) && live.disabled ? { ...live, disabled: false } : live);
+    } else {
+      const isSelected = selected.has(baseOption.value);
+      merged.push({
+        ...baseOption,
+        count: 0,
+        disabled: !isSelected,
+      });
+    }
+  }
+
+  for (const live of currentList) {
+    if (seen.has(live.value)) continue;
+    seen.add(live.value);
+    merged.push(selected.has(live.value) && live.disabled ? { ...live, disabled: false } : live);
+  }
+
+  return merged;
+}
+
+/**
+ * Return facets with a stable category list backed by `baselineCategories`.
+ * When filtered results return empty and `facets` is null, still surfaces
+ * baseline categories (disabled with count 0 unless selected) if any exist.
+ */
+export function withStableMarketV2CategoryFacets(
+  facets: MarketV2Facets | null,
+  baselineCategories: ReadonlyArray<MarketV2FacetOption>,
+  selectedCategoryIds: ReadonlyArray<string> | undefined,
+): MarketV2Facets | null {
+  if (!facets && baselineCategories.length === 0) return null;
+  const stableCategories = mergeStableMarketV2Categories(
+    baselineCategories,
+    facets?.categories,
+    selectedCategoryIds,
+  );
+  if (!facets) {
+    return {
+      categories: stableCategories,
+      categoryTypes: [],
+      brands: [],
+      tags: [],
+      colors: [],
+      sizes: [],
+      audience: [],
+      fulfilment: [],
+      onSale: [],
+      inStockOnly: [],
+      dimensions: [],
+      price: null,
+      customFitAnySize: false,
+      truncation: {},
+    };
+  }
+  return {
+    ...facets,
+    categories: stableCategories,
+  };
+}
