@@ -1148,7 +1148,7 @@ export default function BuyerProfileScreen() {
   */
   if (status === 'loading' || (status === 'authenticated' && !sessionSettled)) {
     return (
-      <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]}>
+      <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]} edges={['top']}>
         <BrandHeader />
         <ProfileSkeleton bottomPadding={contentBottomPadding} />
       </SafeAreaView>
@@ -1159,7 +1159,7 @@ export default function BuyerProfileScreen() {
     // Signed-out is a valid, permanent state — not a stopover on the way to a
     // login form. Offer the door; never push anyone through it.
     return (
-      <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]}>
+      <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]} edges={['top']}>
         <View style={styles.loadingState}>
           <AppText variant="display">👤</AppText>
           <AppText variant="subtitle">You&apos;re browsing as a guest</AppText>

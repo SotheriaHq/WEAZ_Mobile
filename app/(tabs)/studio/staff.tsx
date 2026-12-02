@@ -180,7 +180,7 @@ export default function StudioStaffScreen() {
 
   if (!owner) {
     return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: theme.colors.bg }]}>
+      <SafeAreaView style={[styles.safe, { backgroundColor: theme.colors.bg }]} edges={['top']}>
         <View style={styles.header}>
           <AppBackButton fallbackHref="/studio" />
           <AppText variant="subtitle">Staff</AppText>
@@ -196,7 +196,7 @@ export default function StudioStaffScreen() {
   }
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: theme.colors.bg }]}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: theme.colors.bg }]} edges={['top']}>
       <View style={styles.header}>
         <AppBackButton fallbackHref="/studio" />
         <View style={styles.headerCopy}>

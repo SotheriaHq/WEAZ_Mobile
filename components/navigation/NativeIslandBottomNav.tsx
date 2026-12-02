@@ -734,6 +734,7 @@ const IslandGlass = React.memo(function IslandGlass({
         <WiezLiquidGlass
           mode={lensTarget ? 'enhanced' : 'lightweight'}
           blurTarget={lensTarget ?? undefined}
+          blurRadius={lensTarget ? 4 : undefined}
           intensity="prominent"
           fallbackTintAlpha={fallbackTint}
           highlightIntensity={lensTarget ? 1 : tokens.liquidGlass.fallbackTint.surfaceHighlight}
@@ -1101,7 +1102,9 @@ function NativeIslandBottomNavImpl({
             shadowColor: scheme === 'dark' ? tokens.island.shadowDark : tokens.island.shadowLight,
             shadowOpacity: scheme === 'dark' ? 0.85 : 0.22,
             shadowRadius: 36,
-            elevation: Platform.OS === 'android' ? (scheme === 'dark' ? 10 : 6) : 20,
+            // Android outline elevation paints a grey shadow polygon behind translucent/refracting
+            // glass containers (matching WiezLiquidGlass androidNoShadowArtifact).
+            elevation: Platform.OS === 'android' ? 0 : 20,
           },
         ]}
       >
