@@ -12,7 +12,9 @@ import { tokens } from '@/src/styles/tokens';
 import {
   MARKET_V2_AUDIENCE_LABELS,
   MARKET_V2_FULFILMENT_LABELS,
+  countMarketV2FilterValues,
   marketV2FilterLimitReason,
+  marketV2FilterSignature,
   marketV2SortLabel,
   normalizeMarketV2Filters,
   parseMarketV2PriceInput,
@@ -162,6 +164,44 @@ export function MarketV2FilterSheet({
     );
   };
 
+  const clearDraft = () => {
+    const preserved: MarketV2Filters = {};
+    if (fixed?.audience && filters.audience?.length) preserved.audience = filters.audience;
+    if (fixed?.categoryIds && filters.categoryIds?.length) preserved.categoryIds = filters.categoryIds;
+    if (fixed?.brandIds && filters.brandIds?.length) preserved.brandIds = filters.brandIds;
+    setDraft(preserved);
+    setDraftSort(null);
+    setMinText('');
+    setMaxText('');
+    setLimitNote(null);
+  };
+
+  const resetDraft = () => {
+    setDraft(filters);
+    setDraftSort(sort);
+    setMinText(priceText(filters.price?.min));
+    setMaxText(priceText(filters.price?.max));
+    setLimitNote(null);
+  };
+
+  const draftWithPrice = normalizeMarketV2Filters({
+    ...draft,
+    price: min !== null && max !== null ? { min, max } : undefined,
+  });
+  const hasDraftChanges =
+    marketV2FilterSignature(draftWithPrice) !== marketV2FilterSignature(filters) ||
+    draftSort !== sort ||
+    minText !== priceText(filters.price?.min) ||
+    maxText !== priceText(filters.price?.max);
+  const canClearDraft =
+    countMarketV2FilterValues(draft) >
+      ((fixed?.audience ? filters.audience?.length ?? 0 : 0) +
+        (fixed?.categoryIds ? filters.categoryIds?.length ?? 0 : 0) +
+        (fixed?.brandIds ? filters.brandIds?.length ?? 0 : 0)) ||
+    minText.trim().length > 0 ||
+    maxText.trim().length > 0 ||
+    draftSort !== null;
+
   return (
     <AppBottomSheet
       visible={visible}
@@ -171,22 +211,25 @@ export function MarketV2FilterSheet({
       footer={
         <View style={styles.footer}>
           <Button
-            title="Reset"
+            title="Clear all"
             variant="secondary"
             size="md"
-            onPress={() => {
-              setDraft(filters);
-              setDraftSort(sort);
-              setMinText(priceText(filters.price?.min));
-              setMaxText(priceText(filters.price?.max));
-              setLimitNote(null);
-            }}
+            disabled={!canClearDraft}
+            onPress={clearDraft}
             style={styles.footerButton}
           />
           <Button title="Show pieces" size="md" disabled={Boolean(priceError)} onPress={apply} style={styles.footerButton} />
         </View>
       }
     >
+      {hasDraftChanges ? (
+        <View style={styles.draftActionsRow}>
+          <AppText variant="caption" tone="muted">
+            Changes apply when you tap Show pieces
+          </AppText>
+          <Button title="Reset" variant="ghost" size="xs" onPress={resetDraft} />
+        </View>
+      ) : null}
       {limitNote ? (
         <AppText variant="smallBold" tone="warning" accessibilityLiveRegion="polite">
           {limitNote}
@@ -259,6 +302,9 @@ export function MarketV2FilterSheet({
             />
           );
         })}
+      </Section>
+
+      <Section title="Deals and stock">
         <FilterChip
           label="On sale"
           selected={Boolean(draft.onSale)}
@@ -402,6 +448,12 @@ const styles = StyleSheet.create({
   },
   priceInput: {
     flex: 1,
+  },
+  draftActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: tokens.spacing.sm,
   },
   footer: {
     flexDirection: 'row',

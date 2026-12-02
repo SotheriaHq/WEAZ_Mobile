@@ -30,7 +30,9 @@ import {
   isMarketV2Sort,
   marketV2FilterSignature,
   marketV2ItemKey,
+  withStableMarketV2CategoryFacets,
   type MarketV2ErrorInfo,
+  type MarketV2FacetOption,
   type MarketV2Facets,
   type MarketV2Filters,
   type MarketV2Item,
@@ -311,10 +313,29 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
   const productList = meta?.sourceType === 'PRODUCT';
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sectionFacets, setSectionFacets] = useState<{ signature: string; facets: MarketV2Facets | null } | null>(null);
+  const [baselineCategories, setBaselineCategories] = useState<MarketV2FacetOption[]>([]);
   const [facetsError, setFacetsError] = useState<MarketV2ErrorInfo | null>(null);
   const [facetsLoading, setFacetsLoading] = useState(false);
   const facetsAbort = useRef<AbortController | null>(null);
   useEffect(() => () => facetsAbort.current?.abort(), []);
+
+  useEffect(() => {
+    if (!isCatalogue || hasMarketV2Filters(state.filters) || !state.facets?.categories.length) return;
+    setBaselineCategories(state.facets.categories);
+  }, [isCatalogue, state.facets, state.filters]);
+
+  useEffect(() => {
+    if (!isCatalogue || baselineCategories.length > 0 || !hasMarketV2Filters(state.filters)) return;
+    const controller = new AbortController();
+    const epoch = marketV2SessionEpoch();
+    void getMarketV2Facets({}, null, marketV2GuestSessionFor(viewerKey), controller.signal)
+      .then((unfiltered) => {
+        if (controller.signal.aborted || epoch !== marketV2SessionEpoch()) return;
+        if (unfiltered?.categories.length) setBaselineCategories(unfiltered.categories);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [baselineCategories.length, isCatalogue, state.filters, viewerKey]);
 
   /** See All counts are read when the sheet opens, once per set of filters. */
   const loadSectionFacets = useCallback(() => {
@@ -327,10 +348,25 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
     const epoch = marketV2SessionEpoch();
     setFacetsLoading(true);
     setFacetsError(null);
-    getMarketV2Facets(filtersRef.current, sectionKey, marketV2GuestSessionFor(viewerKey), controller.signal)
-      .then((facets) => {
+    const guestSession = marketV2GuestSessionFor(viewerKey);
+    const activeFiltered = hasMarketV2Filters(filtersRef.current);
+    const baselineRead =
+      activeFiltered && baselineCategories.length === 0
+        ? getMarketV2Facets({}, sectionKey, guestSession, controller.signal).catch(() => null)
+        : Promise.resolve(null);
+    Promise.all([
+      getMarketV2Facets(filtersRef.current, sectionKey, guestSession, controller.signal),
+      baselineRead,
+    ])
+      .then(([facets, unfiltered]) => {
         if (controller.signal.aborted || epoch !== marketV2SessionEpoch()) return;
         setSectionFacets({ signature, facets });
+        const sourceCategories = unfiltered?.categories.length
+          ? unfiltered.categories
+          : !activeFiltered && facets?.categories.length
+            ? facets.categories
+            : null;
+        if (sourceCategories) setBaselineCategories(sourceCategories);
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -340,13 +376,23 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
       .finally(() => {
         if (facetsAbort.current === controller) setFacetsLoading(false);
       });
-  }, [filtersRef, isCatalogue, sectionFacets?.signature, sectionKey, viewerKey]);
+  }, [baselineCategories.length, filtersRef, isCatalogue, sectionFacets?.signature, sectionKey, viewerKey]);
 
   const facets = isCatalogue ? state.facets : sectionFacets?.facets ?? null;
+  const stableFacets = useMemo(
+    () => withStableMarketV2CategoryFacets(facets, baselineCategories, state.filters.categoryIds),
+    [baselineCategories, facets, state.filters.categoryIds],
+  );
   const openSheet = useCallback(() => {
     setSheetOpen(true);
     loadSectionFacets();
   }, [loadSectionFacets]);
+
+  const fixedCategory = isCatalogue && route.filters?.startsWith('category=');
+  const clearNonFixedFilters = useCallback(
+    () => (fixedCategory && state.filters.categoryIds?.length ? { categoryIds: state.filters.categoryIds } : {}),
+    [fixedCategory, state.filters.categoryIds],
+  );
 
   const apply = useCallback(
     (filters: MarketV2Filters, sort: MarketV2Sort | null) => {
@@ -357,7 +403,7 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
     },
     [load],
   );
-  const applied = useMemo(() => describeMarketV2Filters(state.filters, facets, formatPrice), [facets, state.filters]);
+  const applied = useMemo(() => describeMarketV2Filters(state.filters, stableFacets, formatPrice), [stableFacets, state.filters]);
 
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = useCallback(async () => {
@@ -415,7 +461,7 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
           {applied.map((entry) => (
             <FilterChip key={entry.id} kind="remove" label={entry.label} onPress={() => apply(entry.without, state.sort)} />
           ))}
-          <FilterChip kind="link" label="Clear all" onPress={() => apply({}, state.sort)} />
+          <FilterChip kind="link" label="Clear all" onPress={() => apply(clearNonFixedFilters(), state.sort)} />
         </ScrollView>
       ) : null}
       {state.notice ? (
@@ -488,7 +534,7 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
         title="No pieces match"
         message="Remove a filter, or clear them all."
         actionLabel="Clear all filters"
-        onAction={() => apply({}, state.sort)}
+        onAction={() => apply(clearNonFixedFilters(), state.sort)}
       />
     ) : (
       <ScreenState compact kind="empty" title="Nothing here yet" message="New pieces appear here as designers publish them." />
@@ -526,11 +572,11 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
           sort={state.sort}
           sortMenu={state.sortMenu}
           defaultSort={state.defaultSort}
-          facets={facets}
-          facetsLoading={isCatalogue ? state.pending && !facets : facetsLoading}
+          facets={stableFacets}
+          facetsLoading={isCatalogue ? state.pending && !stableFacets : facetsLoading}
           facetsError={isCatalogue ? null : facetsError}
           onRetryFacets={loadSectionFacets}
-          fixed={isCatalogue && route.filters?.startsWith('category=') ? { categoryIds: true } : undefined}
+          fixed={fixedCategory ? { categoryIds: true } : undefined}
           onClose={() => setSheetOpen(false)}
           onApply={(filters, sort) => {
             setSheetOpen(false);

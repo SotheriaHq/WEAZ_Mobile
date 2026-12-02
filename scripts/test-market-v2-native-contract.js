@@ -240,4 +240,60 @@ check('native telemetry fields are exactly the ones the API validates', () => {
   assert.match(backendSignalDtoSource, /class MarketSignalBatchDto[\s\S]*?\bsentAt\?:/);
 });
 
+check('category options stay stable across narrowed or empty filtered results', () => {
+  const baseCategories = [
+    { value: ID.category, label: 'Dresses', count: 12, disabled: false, categoryId: null },
+    { value: ID.type, label: 'Outerwear', count: 7, disabled: false, categoryId: null },
+  ];
+  const emptyFiltered = native.withStableMarketV2CategoryFacets(
+    {
+      categories: [],
+      categoryTypes: [],
+      brands: [],
+      tags: [],
+      colors: [],
+      sizes: [],
+      audience: [],
+      fulfilment: [],
+      onSale: [],
+      inStockOnly: [],
+      dimensions: [],
+      price: null,
+      customFitAnySize: false,
+      truncation: {},
+    },
+    baseCategories,
+    [ID.category],
+  );
+  assert.deepStrictEqual(
+    emptyFiltered.categories.map((c) => ({ value: c.value, disabled: c.disabled, count: c.count })),
+    [
+      { value: ID.category, disabled: false, count: 0 },
+      { value: ID.type, disabled: true, count: 0 },
+    ],
+  );
+});
+
+check('Market home removes inline search & redundant category bar, and sheet keeps Clear all draft-only', () => {
+  const homeSource = fs.readFileSync(
+    path.join(MOBILE, 'src/features/market/v2/components/MarketV2HomeScreen.tsx'),
+    'utf8',
+  );
+  const sheetSource = fs.readFileSync(
+    path.join(MOBILE, 'src/features/market/v2/components/MarketV2FilterSheet.tsx'),
+    'utf8',
+  );
+  const inputSource = fs.readFileSync(path.join(MOBILE, 'components/ui/Input.tsx'), 'utf8');
+  const filterChipSource = fs.readFileSync(path.join(MOBILE, 'components/ui/FilterChip.tsx'), 'utf8');
+
+  assert.doesNotMatch(homeSource, /styles\.searchEntry/, 'inline Market header search bar removed');
+  assert.doesNotMatch(homeSource, /openMarketV2Catalogue/, 'redundant category chip row removed from Market header');
+  assert.match(homeSource, /pathname:\s*'\/search',\s*params:\s*\{\s*type:\s*'product'\s*\}/, 'standalone search routes to /search?type=product');
+  assert.match(sheetSource, /title="Clear all"/, 'filter sheet includes Clear all');
+  assert.match(sheetSource, /onPress=\{clearDraft\}/, 'Clear all modifies draft only');
+  assert.match(sheetSource, /<Section title="Deals and stock">/, 'filter sheet organizes Deals and stock section');
+  assert.match(inputSource, /:\s*leading\s*\?\s*44\b/, 'Input clears leading icon without overlapping placeholder');
+  assert.doesNotMatch(filterChipSource, /numberOfLines=\{1\}/, 'FilterChip obeys anti-truncation rule');
+});
+
 console.log(`market v2 native contract: ${passed} passed`);

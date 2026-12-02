@@ -486,8 +486,8 @@ export default function SearchScreen() {
   const runSubmittedSearch = useCallback((value: string) => {
     setQuery(value);
     setSubmitted(true);
-    void runSearch(value);
-  }, [runSearch]);
+    void runSearch(value, filterType);
+  }, [filterType, runSearch]);
 
   const onClearQuery = useCallback(() => {
     suggestAbortRef.current?.abort();
@@ -860,7 +860,6 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   searchLeadingIcon: {
-    paddingLeft: tokens.spacing.sm,
     justifyContent: 'center',
     alignItems: 'center',
   },
