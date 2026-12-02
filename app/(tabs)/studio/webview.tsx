@@ -1350,7 +1350,7 @@ function StudioWebViewContent() {
   const studioShellBackground = theme.colors.bg;
 
   return (
-    <SafeAreaView style={[styles.root, { backgroundColor: studioShellBackground }]}>
+    <SafeAreaView style={[styles.root, { backgroundColor: studioShellBackground }]} edges={['top']}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <Header
         title={headerTitle}

@@ -7,7 +7,7 @@ import { AppText } from '@/components/ui/AppText';
 
 export default function CreateScreen() {
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={styles.root} edges={['top']}>
       <BrandHeader />
       <View style={styles.inner}>
         <AppText variant="title">Create</AppText>

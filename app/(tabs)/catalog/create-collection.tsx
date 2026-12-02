@@ -14,11 +14,13 @@ import { KeyboardAwareFormScroll } from '@/components/ui/KeyboardAwareFormScroll
 import { Skeleton, SkeletonText } from '@/components/ui/Skeleton';
 import { brandApi } from '@/src/api/BrandApi';
 import { tokens } from '@/src/styles/tokens';
+import { useScreenChrome } from '@/src/system/ScreenChrome';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useToast } from '@/src/toast/ToastContext';
 
 export default function CreateCollectionScreen() {
   const { theme } = useTheme();
+  const { standardScreenBottomPadding } = useScreenChrome();
   const toast = useToast();
 
   const [booting, setBooting] = useState(true);
@@ -85,8 +87,8 @@ export default function CreateCollectionScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]}>
-      <KeyboardAwareFormScroll contentContainerStyle={styles.content}>
+    <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]} edges={['top']}>
+      <KeyboardAwareFormScroll contentContainerStyle={[styles.content, { paddingBottom: standardScreenBottomPadding }]}>
         <View style={styles.headerRow}>
           <AppBackButton emoji={'\u{1F448}'} fallbackHref="/catalog" />
           <View style={styles.headerText}>

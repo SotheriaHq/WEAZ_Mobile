@@ -159,7 +159,7 @@ export default function StudioFinanceScreen() {
 
   if (!brandId) {
     return (
-      <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]}>
+      <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]} edges={['top']}>
         <Header wrapText
           title="Finance"
           left={<AppBackButton onPress={() => router.back()} />}
@@ -186,7 +186,7 @@ export default function StudioFinanceScreen() {
 
   if (!canRead) {
     return (
-      <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]}>
+      <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]} edges={['top']}>
         <Header wrapText
           title="Finance"
           left={<AppBackButton onPress={() => router.back()} />}
