@@ -226,7 +226,11 @@ export default function LoginScreen() {
 
   const normalizedEmail = stripInvisibleAuthSpacing(email).trim().toLowerCase();
   const showAuthRequired = params.reason === 'auth_required';
-  const canRequestPasswordSetup = Boolean(loginOptions?.methods.passwordSetupAvailable);
+  // The server gives every address the same sign-in options (it used to reveal
+  // whether an account existed), so password setup is offered from the code
+  // sign-in step rather than only when the server flagged the account.
+  const canRequestPasswordSetup =
+    Boolean(loginOptions?.methods.passwordSetupAvailable) || loginStep === 'code-login';
   const showGoogleAction =
     loginStep === 'email' ||
     loginStep === 'google-only' ||
@@ -298,12 +302,21 @@ export default function LoginScreen() {
         requestId,
       });
       setEmailCode('');
-      toast.success('Sign-in code has been sent to your email.');
+      toast.success("If this email can use a sign-in code, we've sent one.");
     } catch (error) {
       setFlowError(getErrorMessage(error, 'Unable to send direct login code.'));
     } finally {
       setDirectLoginSendLoading(false);
     }
+  };
+
+  // Every address now lands on the password step, so the code sign-in that
+  // Google accounts were routed to automatically is offered from there.
+  const startCodeLogin = async () => {
+    setFlowError('');
+    setPasswordError('');
+    setLoginStep('code-login');
+    await sendDirectLoginCode(normalizedEmail, loginOptions?.requestId);
   };
 
   const confirmDirectLoginCodeFn = async () => {
@@ -639,7 +652,7 @@ export default function LoginScreen() {
               <View style={styles.inlineFlow}>
                 <AppText variant="bodyBold">Enter your sign-in code</AppText>
                 <AppText variant="caption" tone="muted">
-                  A sign-in code has been sent to your email address.
+                  If this email can use a sign-in code, we&apos;ve sent one.
                 </AppText>
                 <FloatingLabelInput
                   label="Verification Code"
@@ -828,6 +841,15 @@ export default function LoginScreen() {
                   disabled={authFlow.busy || submitting || status === 'loading'}
                 />
               </View>
+            ) : null}
+
+            {loginStep === 'password' ? (
+              <InlineNavLink
+                label="Email me a sign-in code instead"
+                onPress={() => authFlow.run('login-code-send', startCodeLogin)}
+                disabled={authFlow.busy || directLoginSendLoading}
+                style={styles.forgotBtn}
+              />
             ) : null}
 
             {showGoogleAction ? (
