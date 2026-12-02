@@ -193,7 +193,8 @@ jobs:
       - name: Settings section headings and bare-container contract
         run: npm run test:settings-sections
 
-      - name: Liquid Glass Phase 1 and Phase 3 contracts
+      - name: Liquid Glass Phase 1, Phase 3 & Island layering contracts
         run: |
           npm run test:liquid-glass-phase1
           npm run test:liquid-glass-phase3
+          npm run test:island-layering-contract
