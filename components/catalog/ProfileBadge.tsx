@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppBadge, getStoreBadgeModel, type AppBadgeTone } from '@/components/ui/AppBadge';
 import {
   EmailVerifiedTick,
@@ -28,6 +29,7 @@ export type ProfileBadgeModel = {
   variant: ProfileBadgeVariant;
   label: string;
   icon: string;
+  iconNode?: React.ReactNode;
   tone: AppBadgeTone;
   accessibilityLabel: string;
 };
@@ -126,6 +128,19 @@ const BADGE_LABELS: Record<ProfileBadgeVariant, Omit<ProfileBadgeModel, 'variant
 export function getProfileBadge(variant: ProfileBadgeVariant): ProfileBadgeModel {
   return { variant, ...BADGE_LABELS[variant] };
 }
+
+const STATUS_ICON_BY_VARIANT: Partial<
+  Record<ProfileBadgeVariant, { name: 'store-open' | 'store-closed' | 'store-limited'; active: boolean }>
+> = {
+  store_open: { name: 'store-open', active: true },
+  store_open_verified: { name: 'store-open', active: true },
+  store_open_unverified: { name: 'store-open', active: true },
+  store_closed: { name: 'store-closed', active: true },
+  store_closed_verified: { name: 'store-closed', active: true },
+  store_closed_unverified: { name: 'store-closed', active: true },
+  pending_verification: { name: 'store-limited', active: true },
+  not_verified: { name: 'store-limited', active: false },
+};
 
 export function getStoreStatusBadge(
   status: StoreStatus,
@@ -230,10 +245,22 @@ export function ProfileBadge({
     return <EmailVerifiedTick />;
   }
 
+  const canonicalStatus = STATUS_ICON_BY_VARIANT[badge.variant];
+  const resolvedIconNode =
+    badge.iconNode ??
+    (canonicalStatus ? (
+      <AruIcon
+        name={canonicalStatus.name}
+        size={compact ? 14 : 16}
+        active={canonicalStatus.active}
+      />
+    ) : undefined);
+
   return (
     <AppBadge
       label={badge.label}
-      icon={badge.icon}
+      icon={resolvedIconNode ? undefined : badge.icon}
+      iconNode={resolvedIconNode}
       tone={badge.tone}
       compact={compact}
       accessibilityLabel={badge.accessibilityLabel}

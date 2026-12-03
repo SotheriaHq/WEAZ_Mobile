@@ -289,26 +289,34 @@ async function main() {
 
   const sealPath = path.join(repoRoot, 'components', 'ui', 'VerifiedSeal.tsx');
   const sealSource = fs.readFileSync(sealPath, 'utf8');
-  const webSealPath = path.join(repoRoot, '..', 'fthreadly', 'src', 'components', 'brand', 'VerifiedBrandBadge.tsx');
+  const webSealCandidates = [
+    path.join(repoRoot, '..', 'fthreadly-icons-phase5', 'src', 'components', 'brand', 'VerifiedBrandBadge.tsx'),
+    path.join(repoRoot, '..', 'fthreadly', 'src', 'components', 'brand', 'VerifiedBrandBadge.tsx'),
+  ];
+  const webSealPath = webSealCandidates.find((candidate) => fs.existsSync(candidate));
   assert.match(sealSource, /MIN_LEGIBLE_SIZE = 20/);
-  if (fs.existsSync(webSealPath)) {
+  assert.match(sealSource, /<AruIcon name="verification-seal"/);
+  assert.match(sealSource, /StoreStatusSeal/);
+  assert.match(sealSource, /'store-open'/);
+  assert.match(sealSource, /'store-closed'/);
+  assert.match(sealSource, /'store-limited'/);
+  if (webSealPath) {
     /*
-      The seal is a deliberate cross-repo duplicate — separate repos, no shared
-      package — so the only thing that can notice them drifting is this. Both
-      must draw the same silhouette and the same needle.
+      Phase 5 unified both clients onto canonical `<AruIcon name="verification-seal" />`
+      sourced from identical Web and Mobile `definitions/verification-seal.ts` modules.
     */
     const webSealSource = fs.readFileSync(webSealPath, 'utf8');
-    const needle = 'M15.9 7.4 9.6 13.7l-1.3 3.1 3.1-1.3 6.3-6.3z';
     assert.ok(
-      sealSource.includes(needle) && webSealSource.includes(needle),
-      'web and native seals must carry the identical needle path',
+      sealSource.includes('name="verification-seal"') &&
+        webSealSource.includes('name="verification-seal"'),
+      'web and native seals must render the canonical verification-seal AruIcon',
     );
     assert.ok(
-      sealSource.includes('M22.5 12.5c0-1.58') && webSealSource.includes('M22.5 12.5c0-1.58'),
-      'web and native seals must carry the identical scalloped outline',
+      webSealSource.includes('MIN_LEGIBLE_SEAL_SIZE = 20'),
+      'web seal must enforce MIN_LEGIBLE_SEAL_SIZE = 20 matching native MIN_LEGIBLE_SIZE',
     );
   } else {
-    console.log('  (skipped web seal parity — fthreadly is not checked out beside this repo)');
+    console.log('  (skipped web seal parity — sibling frontend checkout not present)');
   }
 
   const appBadgeSource = fs.readFileSync(appBadgePath, 'utf8');
