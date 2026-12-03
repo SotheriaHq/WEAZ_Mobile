@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import { tokens } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
@@ -18,6 +19,7 @@ export type StoreBadgeState =
 export type AppBadgeProps = {
   label: string;
   icon?: string | null;
+  iconNode?: React.ReactNode;
   tone?: AppBadgeTone;
   compact?: boolean;
   accessibilityLabel?: string;
@@ -28,6 +30,7 @@ export type StoreBadgeModel = {
   state: StoreBadgeState;
   label: string;
   icon: string;
+  iconNode?: React.ReactNode;
   tone: AppBadgeTone;
   accessibilityLabel: string;
 };
@@ -92,6 +95,7 @@ export function getStoreBadgeModel({
       state: 'pending_verification',
       label: 'Pending',
       icon: PENDING_ICON,
+      iconNode: <AruIcon name="store-limited" size={16} active />,
       tone: 'neutral',
       accessibilityLabel: 'Verification pending',
     };
@@ -102,6 +106,7 @@ export function getStoreBadgeModel({
       state: 'open_verified',
       label: 'Open',
       icon: VERIFIED_ICON,
+      iconNode: <AruIcon name="store-open" size={16} active />,
       tone: 'verified',
       accessibilityLabel: 'Verified store open',
     };
@@ -112,6 +117,7 @@ export function getStoreBadgeModel({
       state: 'open_unverified',
       label: 'Open',
       icon: SHOP_ICON,
+      iconNode: <AruIcon name="store-open" size={16} active />,
       tone: 'success',
       accessibilityLabel: 'Store open',
     };
@@ -122,6 +128,7 @@ export function getStoreBadgeModel({
       state: 'closed_verified',
       label: 'Closed',
       icon: VERIFIED_ICON,
+      iconNode: <AruIcon name="store-closed" size={16} active />,
       tone: 'muted',
       accessibilityLabel: 'Verified store closed',
     };
@@ -132,6 +139,7 @@ export function getStoreBadgeModel({
       state: 'closed_unverified',
       label: 'Closed',
       icon: SHOP_ICON,
+      iconNode: <AruIcon name="store-closed" size={16} active />,
       tone: 'neutral',
       accessibilityLabel: 'Store closed',
     };
@@ -141,6 +149,7 @@ export function getStoreBadgeModel({
     state: 'not_verified',
     label: 'Not verified',
     icon: SHOP_ICON,
+    iconNode: <AruIcon name="store-limited" size={16} active={false} />,
     tone: 'neutral',
     accessibilityLabel: 'Store not verified',
   };
@@ -149,6 +158,7 @@ export function getStoreBadgeModel({
 export function AppBadge({
   label,
   icon,
+  iconNode,
   tone = 'primary',
   compact = false,
   accessibilityLabel,
@@ -171,15 +181,17 @@ export function AppBadge({
       accessible
       accessibilityLabel={accessibilityLabel ?? label}
     >
-      {icon ? (
+      {iconNode ? (
+        <View style={styles.vectorBox}>{iconNode}</View>
+      ) : icon ? (
         <View style={[styles.iconBox, { backgroundColor: colors.iconBackground }]}>
-          <AppText variant="captionBold" tone="inverse" numberOfLines={1} style={styles.iconText}>
+          <AppText variant="captionBold" tone="inverse" style={styles.iconText}>
             {icon}
           </AppText>
         </View>
       ) : null}
       {!compact ? (
-        <AppText variant="captionBold" tone={colors.textTone} numberOfLines={1}>
+        <AppText variant="captionBold" tone={colors.textTone} style={styles.labelText}>
           {label}
         </AppText>
       ) : null}
@@ -193,14 +205,20 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.md,
     borderWidth: 2,
     paddingHorizontal: tokens.spacing.sm,
+    paddingVertical: 4,
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spacing.xs,
-    maxWidth: 132,
+    flexShrink: 1,
   },
   compactBadge: {
     minHeight: 24,
     paddingHorizontal: tokens.spacing.xs,
+  },
+  vectorBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   iconBox: {
     width: 18,
@@ -208,9 +226,13 @@ const styles = StyleSheet.create({
     borderRadius: tokens.spacing.xs,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   iconText: {
     textAlign: 'center',
+  },
+  labelText: {
+    flexShrink: 1,
   },
 });
 

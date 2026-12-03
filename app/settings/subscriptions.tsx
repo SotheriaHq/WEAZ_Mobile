@@ -23,6 +23,7 @@ const SUBSCRIPTION_TAB_HEADINGS = {
   preferences: 'Order preferences',
 } as const;
 import { AppBadge } from '@/components/ui/AppBadge';
+import { SubscriptionTierBadge } from '@/components/badges/SubscriptionTierBadge';
 import {
   SubscriptionApi,
   type SubscriptionPreview,
@@ -604,14 +605,21 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
                 {subscription ? (
                   <Card variant="liquidGlass" padding="lg">
                     <View style={styles.headerRow}>
-                      <View>
+                      <View style={{ flexShrink: 1 }}>
                         {/* The card's own eyebrow; the section label above is "Plans". */}
                         <AppText variant="captionBold" tone="primary">
                           Current subscription
                         </AppText>
-                        <AppText variant="h2" style={{ marginTop: 2 }}>
-                          {tierName(subscription.tierKey)} Plan
-                        </AppText>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.spacing.xs, marginTop: 2 }}>
+                          <SubscriptionTierBadge
+                            tierKey={subscription.tierKey}
+                            variant="icon"
+                            size={24}
+                          />
+                          <AppText variant="h2" style={{ flexShrink: 1 }}>
+                            {tierName(subscription.tierKey)} Plan
+                          </AppText>
+                        </View>
                       </View>
                       <AppBadge
                         tone={
@@ -691,15 +699,18 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
                   /* Favored Free Tier Hero Card with 4 Mini Cards */
                   <Card variant="liquidGlass" padding="lg" style={{ borderWidth: 0 }}>
                     <View style={styles.headerRow}>
-                      <View>
+                      <View style={{ flexShrink: 1 }}>
                         <AppText variant="captionBold" tone="primary">
                           Current atelier mode
                         </AppText>
-                        <AppText variant="h2" style={{ marginTop: tokens.spacing.xs }}>
-                          ARU Creative Free Plan
-                        </AppText>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.spacing.xs, marginTop: tokens.spacing.xs }}>
+                          <SubscriptionTierBadge tierKey="CREATIVE_FREE" variant="icon" size={24} />
+                          <AppText variant="h2" style={{ flexShrink: 1 }}>
+                            ARU Creative Free Plan
+                          </AppText>
+                        </View>
                       </View>
-                      <AppBadge tone="success" label="ACTIVE FREE TIER" />
+                      <SubscriptionTierBadge tierKey="CREATIVE_FREE" size={16} labelOverride="ACTIVE FREE TIER" />
                     </View>
 
                     <View style={{ marginTop: tokens.spacing.sm }}>
@@ -798,16 +809,25 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
                           {/* Left Column: Plan Name, Hero Amount Focus, and Action CTA */}
                           <View style={styles.tierLeftColumn}>
                             <View style={styles.tierTitleBadgeRow}>
-                              <AppText variant="h3">{plan.label}</AppText>
-                              {isCurrent ? (
-                                <AppBadge tone="success" label="ACTIVE" />
-                              ) : isSelected ? (
-                                <AppBadge tone="primary" label="SELECTED" />
-                              ) : isAru ? (
-                                <AppBadge tone="primary" label="⭐ POPULAR" />
-                              ) : isIgwe ? (
-                                <AppBadge tone="muted" label="👑 COUTURE" />
-                              ) : null}
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.spacing.xs, flexShrink: 1 }}>
+                                <SubscriptionTierBadge tierKey={plan.tierKey} variant="icon" size={20} />
+                                <AppText variant="h3" style={{ flexShrink: 1 }}>{plan.label}</AppText>
+                              </View>
+                              <SubscriptionTierBadge
+                                tierKey={plan.tierKey}
+                                size={14}
+                                labelOverride={
+                                  isCurrent
+                                    ? 'ACTIVE'
+                                    : isSelected
+                                      ? 'SELECTED'
+                                      : isAru
+                                        ? 'POPULAR'
+                                        : isIgwe
+                                          ? 'COUTURE'
+                                          : undefined
+                                }
+                              />
                             </View>
 
                             {/* Hero Amount Callout — Primary Attention on Amounts */}
@@ -1115,9 +1135,12 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
                   history.data.items.map((item) => (
                     <Card key={item.id} variant="elevated" padding="md">
                       <View style={styles.headerRow}>
-                        <AppText variant="bodyBold">
-                          {tierName(item.tierKey)}
-                        </AppText>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.spacing.xs, flexShrink: 1 }}>
+                          <SubscriptionTierBadge tierKey={item.tierKey} variant="icon" size={18} />
+                          <AppText variant="bodyBold">
+                            {tierName(item.tierKey)}
+                          </AppText>
+                        </View>
                         <AppBadge
                           tone={item.status === 'PAID' ? 'success' : 'muted'}
                           label={item.status || 'RECORD'}

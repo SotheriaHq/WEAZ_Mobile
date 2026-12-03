@@ -39,6 +39,7 @@ assert.ok(!/Animated\.loop|requestAnimationFrame/.test(rendererSrc), 'Mobile ren
 // Cross-repo parity check when sibling frontend worktree/checkout exists locally
 const workspaceRoot = path.resolve(mobileRoot, '..');
 const candidateWebDirs = [
+  path.join(workspaceRoot, 'fthreadly-icons-phase5', 'src', 'components', 'icons'),
   path.join(workspaceRoot, 'fthreadly-icons-phase3', 'src', 'components', 'icons'),
   path.join(workspaceRoot, 'fthreadly', 'src', 'components', 'icons'),
 ].filter((p) => fs.existsSync(p));
