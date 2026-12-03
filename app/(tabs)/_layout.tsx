@@ -309,6 +309,7 @@ export default function TabLayout() {
   const profileNavEmoji = status === 'loading' || canOpenProfileMenu
     ? NATIVE_ISLAND_ICONS.profile
     : NATIVE_ISLAND_ICONS.signIn;
+  const profileNavIcon = status === 'loading' || canOpenProfileMenu ? 'me' as const : undefined;
   // Resolve the signed-in user's profile photo so the "Me" island item shows the
   // real avatar instead of the default 👤 emoji. Falls back to the emoji when no
   // image is available or while it resolves.
@@ -675,6 +676,7 @@ export default function TabLayout() {
       canShop,
       profileLabel: profileNavLabel,
       profileIcon: profileNavEmoji,
+      profileIconName: profileNavIcon,
       profileAvatarUri: profileNavAvatarUri,
       profileBadge: canOpenProfileMenu && notificationCountReady ? unreadNotificationCount : undefined,
       inboxBadge: canOpenProfileMenu && messageCountReady ? unreadMessageCount : undefined,
@@ -696,6 +698,7 @@ export default function TabLayout() {
     notificationCountReady,
     profileNavAvatarUri,
     profileNavEmoji,
+    profileNavIcon,
     profileNavLabel,
     shopperActiveKey,
     status,

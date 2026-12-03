@@ -10,7 +10,9 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppBackButton } from '@/components/ui/AppBackButton';
+import type { AruIconLookupName } from '@/src/icons/aruIconRegistry';
 import { AppText } from '@/components/ui/AppText';
 import { LiquidGlassFill } from '@/components/ui/LiquidGlassFill';
 import { Button } from '@/components/ui/Button';
@@ -52,13 +54,13 @@ type ResultState =
   // from "the server broke", and those need different copy and different advice.
   | { status: 'error'; message: string; kind: ScreenStateKind };
 
-const FILTER_OPTIONS: Array<{ key: FilterType; label: string; emoji: string }> = [
+const FILTER_OPTIONS: Array<{ key: FilterType; label: string; emoji: string; icon?: AruIconLookupName }> = [
   { key: 'all', label: 'All', emoji: '✨' },
-  { key: 'profile', label: 'Profiles', emoji: '👤' },
+  { key: 'profile', label: 'Profiles', emoji: '👤', icon: 'me' },
   { key: 'brand', label: 'Brands', emoji: '🏷️' },
-  { key: 'design', label: 'Runway', emoji: '👗' },
+  { key: 'design', label: 'Runway', emoji: '👗', icon: 'runway' },
   { key: 'collection', label: 'Collections', emoji: '📁' },
-  { key: 'product', label: 'Products', emoji: '🛍️' },
+  { key: 'product', label: 'Products', emoji: '🛍️', icon: 'market' },
   { key: 'tag', label: 'Tags', emoji: '#️⃣' },
 ];
 
@@ -536,7 +538,11 @@ export default function SearchScreen() {
             ]}
           >
             <LiquidGlassFill glassRole={selected ? 'brand' : 'control'} inset={2} borderRadius={tokens.radius.full} />
-            <AppText variant="caption">{option.emoji}</AppText>
+            {option.icon ? (
+              <AruIcon name={option.icon} size={15} active={selected} />
+            ) : (
+              <AppText variant="caption">{option.emoji}</AppText>
+            )}
             <AppText variant="captionBold" tone={selected ? 'inverse' : 'secondary'}>
               {option.label}
             </AppText>
@@ -561,7 +567,7 @@ export default function SearchScreen() {
             returnKeyType="search"
             leading={
               <View style={styles.searchLeadingIcon}>
-                <AppText variant="caption">🔍</AppText>
+                <AruIcon name="search" size={16} />
               </View>
             }
             trailing={
@@ -781,10 +787,10 @@ export default function SearchScreen() {
                 </View>
                 <View style={styles.categoryGrid}>
                   {[
-                    { label: 'Runway Looks', type: 'design' as const, emoji: '👗', desc: 'Trending designs & outfits' },
+                    { label: 'Runway Looks', type: 'design' as const, emoji: '👗', icon: 'runway' as AruIconLookupName, desc: 'Trending designs & outfits' },
                     { label: 'Fashion Brands', type: 'brand' as const, emoji: '🏷️', desc: 'Verified creators & houses' },
-                    { label: 'Market Products', type: 'product' as const, emoji: '🛍️', desc: 'Ready-to-wear & custom items' },
-                    { label: 'Designers & Creators', type: 'profile' as const, emoji: '👤', desc: 'Stylists & master tailors' },
+                    { label: 'Market Products', type: 'product' as const, emoji: '🛍️', icon: 'market' as AruIconLookupName, desc: 'Ready-to-wear & custom items' },
+                    { label: 'Designers & Creators', type: 'profile' as const, emoji: '👤', icon: 'me' as AruIconLookupName, desc: 'Stylists & master tailors' },
                   ].map((cat) => (
                     <Pressable
                       key={cat.type}
@@ -799,7 +805,11 @@ export default function SearchScreen() {
                         },
                       ]}
                     >
-                      <AppText variant="subtitle">{cat.emoji}</AppText>
+                      {cat.icon ? (
+                        <AruIcon name={cat.icon} size={22} />
+                      ) : (
+                        <AppText variant="subtitle">{cat.emoji}</AppText>
+                      )}
                       <AppText variant="bodyBold">{cat.label}</AppText>
                       <AppText variant="caption" tone="muted">{cat.desc}</AppText>
                     </Pressable>

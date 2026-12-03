@@ -3,6 +3,7 @@ import { FlatList, RefreshControl, ScrollView, StyleSheet, View, useWindowDimens
 import { StatusBar } from 'expo-status-bar';
 import { router, useIsFocused } from 'expo-router';
 
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppBackButton } from '@/components/ui/AppBackButton';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
@@ -59,7 +60,6 @@ import { MarketV2FilterSheet } from './MarketV2FilterSheet';
 import { MARKET_V2_CARD_GAP, MARKET_V2_SIDE_PADDING, MARKET_V2_VIEWABILITY } from './MarketV2Sections';
 
 const CATALOGUE_KEY = 'market-catalogue';
-const FILTER_EMOJI = String.fromCodePoint(0x1f39a, 0xfe0f);
 const formatPrice = (amount: number) => formatMarketV2Price(amount);
 
 /** The answer of a See All route served by the retained section reader. */
@@ -437,7 +437,7 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
             accessibilityLabel={`Sort and filter ${title}`}
           >
             <LiquidGlassFill glassRole="control" borderRadius={tokens.radius.md} />
-            <AppText variant="subtitle">{FILTER_EMOJI}</AppText>
+            <AruIcon name="sort-filter" size={18} active={applied.length > 0} />
           </QuickPressable>
         ) : null}
       </View>

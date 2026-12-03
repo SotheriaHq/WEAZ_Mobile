@@ -39,6 +39,7 @@ import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppBackButton } from '@/components/ui/AppBackButton';
 import { AppText } from '@/components/ui/AppText';
 import { LiquidGlassFill } from '@/components/ui/LiquidGlassFill';
@@ -600,7 +601,13 @@ function FittingsHeader({ onOpenCharts }: { onOpenCharts?: () => void }) {
       </View>
       {/* The other half of the round trip: see where these numbers land. */}
       {onOpenCharts ? (
-        <Button title="📐 Charts" size="sm" variant="secondary" onPress={onOpenCharts} />
+        <Button
+          title="Charts"
+          left={<AruIcon name="charts" size={15} />}
+          size="sm"
+          variant="secondary"
+          onPress={onOpenCharts}
+        />
       ) : null}
     </View>
   );

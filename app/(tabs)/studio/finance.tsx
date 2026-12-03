@@ -10,7 +10,9 @@ import {
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppBackButton } from '@/components/ui/AppBackButton';
+import type { AruIconLookupName } from '@/src/icons/aruIconRegistry';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { Header } from '@/components/ui/Header';
@@ -362,7 +364,7 @@ export default function StudioFinanceScreen() {
                 value: overview?.releasedBalance ?? 0,
                 tone: 'success' as const,
                 accentColor: theme.colors.success,
-                emoji: '🔓',
+                icon: 'released-funds' as AruIconLookupName,
                 sublabel: 'Ready in balance',
               },
               {
@@ -370,7 +372,7 @@ export default function StudioFinanceScreen() {
                 value: overview?.reservedPayoutBalance ?? 0,
                 tone: 'primary' as const,
                 accentColor: theme.colors.primary,
-                emoji: '⏳',
+                icon: 'reserved-funds' as AruIconLookupName,
                 sublabel: 'In payout queue',
               },
               {
@@ -378,7 +380,7 @@ export default function StudioFinanceScreen() {
                 value: overview?.paidOutBalance ?? 0,
                 tone: 'default' as const,
                 accentColor: theme.colors.textSecondary,
-                emoji: '🏦',
+                icon: 'bank-payout' as AruIconLookupName,
                 sublabel: 'Settled to bank',
               },
               {
@@ -386,7 +388,7 @@ export default function StudioFinanceScreen() {
                 value: heldTotal,
                 tone: 'warning' as const,
                 accentColor: theme.colors.warning,
-                emoji: '🔒',
+                icon: 'held-funds' as AruIconLookupName,
                 sublabel: 'Escrow protected',
               },
             ].map((metric) => (
@@ -410,7 +412,7 @@ export default function StudioFinanceScreen() {
                   <AppText variant="captionBold" tone="secondary" style={styles.metricLabelText}>
                     {metric.label.toUpperCase()}
                   </AppText>
-                  <AppText variant="caption">{metric.emoji}</AppText>
+                  <AruIcon name={metric.icon} size={16} />
                 </View>
                 <AppText variant="money" tone={metric.tone}>
                   {formatMoney(metric.value, currency)}
@@ -425,16 +427,25 @@ export default function StudioFinanceScreen() {
           <View
             style={[
               styles.metaSummaryBadge,
+              styles.inlineIconRowWrap,
               {
                 backgroundColor: theme.colors.surfaceAlt,
               },
             ]}
           >
-            <AppText variant="caption" tone="secondary">
-              📦 {overview?.totalOrders ?? 0} paid orders · 🔒{' '}
-              {overview?.activeEscrowHolds ?? 0} active holds · ⚡{' '}
-              {overview?.queuedCustomAllocations ?? 0} custom payout-eligible
-            </AppText>
+            <View style={styles.inlineIconRow}>
+              <AruIcon name="orders" size={14} />
+              <AppText variant="caption" tone="secondary">
+                {overview?.totalOrders ?? 0} paid orders ·
+              </AppText>
+            </View>
+            <View style={styles.inlineIconRow}>
+              <AruIcon name="held-funds" size={14} />
+              <AppText variant="caption" tone="secondary">
+                {overview?.activeEscrowHolds ?? 0} active holds · ⚡{' '}
+                {overview?.queuedCustomAllocations ?? 0} custom payout-eligible
+              </AppText>
+            </View>
           </View>
 
           <Card style={{ gap: tokens.spacing.sm }}>
@@ -445,7 +456,7 @@ export default function StudioFinanceScreen() {
           </Card>
 
           {/* Held funds */}
-          <SectionTitle title="Held funds" emoji="🔒" count={data?.heldFunds?.length ?? 0} theme={theme} />
+          <SectionTitle title="Held funds" icon="held-funds" count={data?.heldFunds?.length ?? 0} theme={theme} />
           {(data?.heldFunds?.length ?? 0) === 0 ? (
             <EmptyCard theme={theme} message="No funds currently held in escrow." />
           ) : (
@@ -455,7 +466,7 @@ export default function StudioFinanceScreen() {
           )}
 
           {/* Incoming */}
-          <SectionTitle title="Incoming credits" emoji="💸" count={data?.incoming?.length ?? 0} theme={theme} />
+          <SectionTitle title="Incoming credits" icon="incoming-credits" count={data?.incoming?.length ?? 0} theme={theme} />
           {(data?.incoming?.length ?? 0) === 0 ? (
             <EmptyCard theme={theme} message="No incoming credits yet." />
           ) : (
@@ -465,7 +476,7 @@ export default function StudioFinanceScreen() {
           )}
 
           {/* Payout history */}
-          <SectionTitle title="Payout history" emoji="🏦" count={data?.payouts?.length ?? 0} theme={theme} />
+          <SectionTitle title="Payout history" icon="bank-payout" count={data?.payouts?.length ?? 0} theme={theme} />
           {(data?.payouts?.length ?? 0) === 0 ? (
             <EmptyCard theme={theme} message="No payout requests yet." />
           ) : (
@@ -491,20 +502,21 @@ export default function StudioFinanceScreen() {
 
 function SectionTitle({
   title,
-  emoji,
+  icon,
   count,
   theme,
 }: {
   title: string;
-  emoji: string;
+  icon: AruIconLookupName;
   count: number;
   theme: { colors: { surfaceAlt: string; border: string } };
 }) {
   return (
     <View style={styles.sectionHeader}>
-      <AppText variant="subtitle">
-        {emoji} {title}
-      </AppText>
+      <View style={styles.inlineIconRow}>
+        <AruIcon name={icon} size={18} />
+        <AppText variant="subtitle">{title}</AppText>
+      </View>
       <View
         style={[
           styles.countBadge,
@@ -584,6 +596,7 @@ function HeldCard({
         <View
           style={[
             styles.badgePill,
+            styles.inlineIconRow,
             {
               backgroundColor: isPartiallyReleased
                 ? theme.colors.primarySoft
@@ -592,8 +605,11 @@ function HeldCard({
             },
           ]}
         >
+          <AruIcon
+            name={isFrozen ? 'frozen-funds' : isPartiallyReleased ? 'custom-made' : 'held-funds'}
+            size={14}
+          />
           <AppText variant="captionBold" tone={statusTone(hold.status)}>
-            {isFrozen ? '🧊 ' : isPartiallyReleased ? '✂️ ' : '🔒 '}
             {humanize(hold.status)}
           </AppText>
         </View>
@@ -688,11 +704,13 @@ function IncomingCard({
       <View
         style={[
           styles.cardFootContainer,
+          styles.inlineIconRow,
           { backgroundColor: theme.colors.surfaceAlt },
         ]}
       >
+        <AruIcon name="calendar" size={14} />
         <AppText variant="caption" tone="secondary">
-          📅 {formatDate(tx.createdAt)}
+          {formatDate(tx.createdAt)}
           {tx.commissionAmount
             ? ` · Commission deducted ${formatMoney(tx.commissionAmount, tx.currency)}`
             : ''}
@@ -922,6 +940,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spacing.sm,
     paddingVertical: 3,
     alignSelf: 'flex-start',
+  },
+  inlineIconRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spacing.xs,
+  },
+  inlineIconRowWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: tokens.spacing.xs,
   },
   cardFootContainer: {
     marginTop: tokens.spacing.xs,

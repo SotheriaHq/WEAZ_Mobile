@@ -13,6 +13,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect, useIsFocused } from 'expo-router';
 
 import AruMark from '@/src/brand/AruMark';
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { FilterChip } from '@/components/ui/FilterChip';
@@ -91,8 +92,6 @@ import {
 
 const CATALOGUE_KEY = 'market-catalogue';
 const AUDIENCES: MarketV2Audience[] = ['MEN', 'WOMEN', 'UNISEX'];
-const SEARCH_EMOJI = String.fromCodePoint(0x1f50d);
-const FILTER_EMOJI = String.fromCodePoint(0x1f39a, 0xfe0f);
 const formatPrice = (amount: number) => formatMarketV2Price(amount);
 
 /**
@@ -640,7 +639,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
             <ScreenState
               compact
               kind="empty"
-              emoji={String.fromCodePoint(0x1f3ea)}
+              icon={<AruIcon name="market" size={38} />}
               title="The Market opens soon"
               message="Designers are getting their first pieces ready. The Runway is open in the meantime."
               actionLabel="Go to the Runway"
@@ -681,7 +680,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
             accessibilityLabel="Search the Market"
           >
             <LiquidGlassFill glassRole="control" borderRadius={tokens.radius.md} />
-            <AppText variant="subtitle">{SEARCH_EMOJI}</AppText>
+            <AruIcon name="search" size={18} />
           </QuickPressable>
           <QuickPressable
             onPress={() => setSheetOpen(true)}
@@ -690,7 +689,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
             accessibilityLabel="Sort and filter the Market"
           >
             <LiquidGlassFill glassRole="control" borderRadius={tokens.radius.md} />
-            <AppText variant="subtitle">{FILTER_EMOJI}</AppText>
+            <AruIcon name="sort-filter" size={18} active={applied.length > 0} />
           </QuickPressable>
         </View>
       </View>

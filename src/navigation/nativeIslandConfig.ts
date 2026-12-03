@@ -1,5 +1,6 @@
 import type { NativeIslandNavItem } from '@/components/navigation/NativeIslandBottomNav';
 import { MY_BAG_EMOJI } from '@/src/constants/bagging';
+import type { AruIconLookupName } from '@/src/icons/aruIconRegistry';
 
 export const NATIVE_ISLAND_KEYS = {
   designs: 'designs',
@@ -202,11 +203,12 @@ export function buildStudioIslandItems(args: {
     key: StudioIslandKey;
     label: string;
     emoji: string;
+    icon: AruIconLookupName;
     badge?: number;
     requiresSetup: boolean;
   }> = [
-    { key: STUDIO_ISLAND_KEYS.overview, label: 'Dashboard', emoji: '📊', requiresSetup: true },
-    { key: STUDIO_ISLAND_KEYS.store, label: 'Store', emoji: '🛍️', requiresSetup: false },
+    { key: STUDIO_ISLAND_KEYS.overview, label: 'Dashboard', emoji: '📊', icon: 'dashboard', requiresSetup: true },
+    { key: STUDIO_ISLAND_KEYS.store, label: 'Store', emoji: '🛍️', icon: 'market', requiresSetup: false },
     /*
       Reviews and Staff are desktop-sidebar sections, not dock chips.
 
@@ -218,17 +220,18 @@ export function buildStudioIslandItems(args: {
       `mapPathnameToStudioIslandKey` to a known key instead of
       falling through to a wrong chip.
     */
-    { key: STUDIO_ISLAND_KEYS.orders, label: 'Orders', emoji: '📦', requiresSetup: true },
+    { key: STUDIO_ISLAND_KEYS.orders, label: 'Orders', emoji: '📦', icon: 'orders', requiresSetup: true },
     {
       key: STUDIO_ISLAND_KEYS.messages,
       label: 'Messages',
       emoji: '💬',
+      icon: 'comments-chat',
       badge: args.messagesBadge,
       requiresSetup: true,
     },
-    { key: STUDIO_ISLAND_KEYS.customers, label: 'Customers', emoji: '👤', requiresSetup: true },
-    { key: STUDIO_ISLAND_KEYS.analytics, label: 'Analytics', emoji: '📈', requiresSetup: true },
-    { key: STUDIO_ISLAND_KEYS.finance, label: 'Finance', emoji: '💰', requiresSetup: true },
+    { key: STUDIO_ISLAND_KEYS.customers, label: 'Customers', emoji: '👤', icon: 'customers-staff', requiresSetup: true },
+    { key: STUDIO_ISLAND_KEYS.analytics, label: 'Analytics', emoji: '📈', icon: 'analytics', requiresSetup: true },
+    { key: STUDIO_ISLAND_KEYS.finance, label: 'Finance', emoji: '💰', icon: 'finance', requiresSetup: true },
   ];
 
   const setupLocked = args.storeSetupComplete === false || args.isOnSetupRoute === true;
@@ -239,6 +242,7 @@ export function buildStudioIslandItems(args: {
       key: item.key,
       label: item.label,
       emoji: item.emoji,
+      icon: item.icon,
       active: args.activeKey === item.key,
       badge: item.badge,
       disabled: setupLocked && item.requiresSetup,
@@ -334,6 +338,8 @@ export function buildNativeIslandItems(args: {
   canShop: boolean;
   profileLabel: string;
   profileIcon: string;
+  /** Canonical ARU icon key for the profile chip (`'me'` when signed in). */
+  profileIconName?: AruIconLookupName;
   profileAvatarUri?: string | null;
   profileBadge?: number;
   inboxBadge?: number;
@@ -344,18 +350,21 @@ export function buildNativeIslandItems(args: {
       key: NATIVE_ISLAND_KEYS.designs,
       label: 'Runway',
       emoji: NATIVE_ISLAND_ICONS.designs,
+      icon: 'runway',
       active: args.activeKey === NATIVE_ISLAND_KEYS.designs,
     },
     {
       key: NATIVE_ISLAND_KEYS.market,
       label: 'Market',
       emoji: NATIVE_ISLAND_ICONS.market,
+      icon: 'market',
       active: args.activeKey === NATIVE_ISLAND_KEYS.market,
     },
     {
       key: NATIVE_ISLAND_KEYS.bag,
       label: 'Bag',
       emoji: NATIVE_ISLAND_ICONS.bag,
+      icon: 'bag',
       active: args.activeKey === NATIVE_ISLAND_KEYS.bag,
       badge: args.bagBadge,
     },
@@ -363,12 +372,14 @@ export function buildNativeIslandItems(args: {
       key: NATIVE_ISLAND_KEYS.charts,
       label: 'Charts',
       emoji: NATIVE_ISLAND_ICONS.charts,
+      icon: 'charts',
       active: args.activeKey === NATIVE_ISLAND_KEYS.charts,
     },
     {
       key: NATIVE_ISLAND_KEYS.inbox,
       label: 'Inbox',
       emoji: NATIVE_ISLAND_ICONS.inbox,
+      icon: 'inbox',
       active: args.activeKey === NATIVE_ISLAND_KEYS.inbox,
       badge: args.inboxBadge,
     },
@@ -376,6 +387,7 @@ export function buildNativeIslandItems(args: {
       key: NATIVE_ISLAND_KEYS.profile,
       label: args.profileLabel,
       emoji: args.profileIcon,
+      icon: args.profileIconName,
       avatarUri: args.profileAvatarUri ?? null,
       active: args.activeKey === NATIVE_ISLAND_KEYS.profile,
     },

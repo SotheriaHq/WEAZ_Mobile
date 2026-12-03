@@ -189,10 +189,15 @@ function createHarness() {
         return {
           __esModule: true,
           default: (props) => React.createElement('Svg', props, props.children),
+          ClipPath: (props) => React.createElement('SvgClipPath', props, props.children),
           Defs: (props) => React.createElement('SvgDefs', props, props.children),
+          Ellipse: (props) => React.createElement('SvgEllipse', props, props.children),
           G: (props) => React.createElement('SvgG', props, props.children),
+          Line: (props) => React.createElement('SvgLine', props, props.children),
           LinearGradient: (props) =>
             React.createElement('SvgLinearGradient', props, props.children),
+          Path: (props) => React.createElement('SvgPath', props, props.children),
+          Polygon: (props) => React.createElement('SvgPolygon', props, props.children),
           RadialGradient: (props) =>
             React.createElement('SvgRadialGradient', props, props.children),
           Circle: (props) => React.createElement('SvgCircle', props, props.children),
@@ -902,14 +907,15 @@ async function runTests() {
       1,
       'Catalog menu control must mount hardware WiezLiquidGlassLensView on Android API 36',
     );
+    const menuSvg = collectNodes(menuBtn, (n) => n.type === 'Svg');
+    assert.equal(menuSvg.length, 1, `Catalog menu control must render canonical ARU more-options SVG in ${scheme} theme`);
     const menuDots = collectNodes(menuBtn, (n) => n.type === 'SvgCircle');
     assert.equal(
       menuDots.length,
-      3,
-      `Catalog three-dot menu icon must render 3 outlined vector dots for bright/dark banner contrast in ${scheme} theme`,
+      9,
+      `Catalog canonical more-options icon must render 3 layered vector dots (9 circles) in ${scheme} theme`,
     );
-    assert.equal(menuDots[0].props.fill, tokens.liquidGlass.menuGlyphFill);
-    assert.equal(menuDots[0].props.stroke, tokens.liquidGlass.menuGlyphStroke);
+    assert.ok(menuDots.some((d) => Boolean(d.props.fill)), 'Canonical more-options circles keep high-contrast fill layers');
     assert.equal(
       collectNodes(notifBtn, (n) => n.type === 'AppText' && n.children?.join('') === '5').length,
       1,
@@ -985,7 +991,8 @@ async function runTests() {
     )[0];
     assert.equal(collectNodes(searchBtn, (n) => n.type === 'WiezLiquidGlassLensView').length, 1);
     assert.equal(collectNodes(shareBtn, (n) => n.type === 'WiezLiquidGlassLensView').length, 1);
-    assert.equal(collectNodes(shareBtn, (n) => n.type === 'SvgCircle').length, 3);
+    assert.equal(collectNodes(searchBtn, (n) => n.type === 'Svg').length, 1);
+    assert.equal(collectNodes(shareBtn, (n) => n.type === 'SvgCircle').length, 9);
     await renderer.act(async () => {
       searchBtn.props.onPress();
       shareBtn.props.onPress();

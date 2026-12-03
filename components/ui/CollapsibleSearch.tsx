@@ -4,6 +4,7 @@ import { Keyboard, Pressable, StyleSheet, View, type StyleProp, type ViewStyle }
 // solely as the ref target and prop shape, so it needs no runtime import.
 import type { TextInput, TextInputProps } from 'react-native';
 
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import { Input } from '@/components/ui/Input';
 import { tokens } from '@/src/styles/tokens';
@@ -93,7 +94,7 @@ export function CollapsibleSearch({
         accessibilityRole="button"
         accessibilityLabel={hasQuery ? 'Clear search' : 'Collapse search'}
       >
-        <AppText variant="subtitle">{hasQuery ? String.fromCodePoint(0x2715) : String.fromCodePoint(0x1f50d)}</AppText>
+        {hasQuery ? <AppText variant="subtitle">{String.fromCodePoint(0x2715)}</AppText> : <AruIcon name="search" size={16} />}
       </Pressable>
     ),
     [handleIconPress, hasQuery],
@@ -122,7 +123,7 @@ export function CollapsibleSearch({
           accessibilityRole="button"
           accessibilityLabel={label}
         >
-          <AppText variant="subtitle">{String.fromCodePoint(0x1f50d)}</AppText>
+          <AruIcon name="search" size={16} />
         </Pressable>
       </View>
     );
@@ -141,7 +142,7 @@ export function CollapsibleSearch({
         autoCapitalize="none"
         autoCorrect={false}
         containerStyle={[styles.input, inputContainerStyle]}
-        leading={<AppText variant="subtitle">{String.fromCodePoint(0x1f50d)}</AppText>}
+        leading={<AruIcon name="search" size={16} />}
         trailing={trailing}
         onBlur={(event) => {
           onBlur?.(event);

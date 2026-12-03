@@ -10,7 +10,7 @@ import { useRegisterOpenOverlay } from '@/src/navigation/openOverlays';
 
 export type FloatingMenuOption = {
   key: string;
-  icon?: string;
+  icon?: React.ReactNode;
   title: string;
   onPress: () => void;
   disabled?: boolean;
@@ -257,7 +257,13 @@ export function AppFloatingMenu({ visible, anchorRef, anchorMetrics, options, on
               ]}
               onPress={() => handleOptionPress(option.onPress)}
             >
-              {option.icon ? <AppText variant="body">{option.icon}</AppText> : null}
+              {option.icon ? (
+                typeof option.icon === 'string' ? (
+                  <AppText variant="body">{option.icon}</AppText>
+                ) : (
+                  option.icon
+                )
+              ) : null}
               <AppText variant="body" numberOfLines={2} style={styles.optionTitle}>{option.title}</AppText>
             </QuickPressable>
           );

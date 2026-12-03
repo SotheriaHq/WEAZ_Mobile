@@ -133,6 +133,8 @@ export type ScreenStateProps = {
   title?: string;
   message?: string;
   emoji?: string;
+  /** Canonical custom hero icon replacing the preset emoji when provided. */
+  icon?: React.ReactNode;
   actionLabel?: string;
   onAction?: () => void | Promise<void>;
   secondaryActionLabel?: string;
@@ -149,6 +151,7 @@ export function ScreenState({
   title,
   message,
   emoji,
+  icon,
   actionLabel,
   onAction,
   secondaryActionLabel,
@@ -178,7 +181,7 @@ export function ScreenState({
             { backgroundColor: theme.colors.surfaceAlt, borderColor: theme.colors.border },
           ]}
         >
-          <AppText variant="display">{emoji ?? preset.emoji}</AppText>
+          {icon ?? <AppText variant="display">{emoji ?? preset.emoji}</AppText>}
         </View>
 
         <AppText variant="title" style={styles.centerText}>

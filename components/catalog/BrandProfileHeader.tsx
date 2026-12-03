@@ -7,9 +7,9 @@ import {
   useLiquidGlassBlurTarget,
 } from '@/components/ui/WiezLiquidGlass';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { Skeleton, SkeletonText } from '@/components/ui/Skeleton';
@@ -206,9 +206,15 @@ function HeaderIconButton({
       {({ pressed }) =>
         bare ? (
           <>
-            <AppText variant="bodyReadable" tone="default" style={styles.headerIconText}>
-              {value}
-            </AppText>
+            {value === '⋯' ? (
+              <AruIcon name="more-options" size={20} />
+            ) : value === '🔍' ? (
+              <AruIcon name="search" size={18} />
+            ) : (
+              <AppText variant="bodyReadable" tone="default" style={styles.headerIconText}>
+                {value}
+              </AppText>
+            )}
             {badge}
           </>
         ) : (
@@ -223,39 +229,9 @@ function HeaderIconButton({
             contentStyle={styles.headerIconGlassContent}
           >
             {value === '⋯' ? (
-              <Svg
-                width={22}
-                height={10}
-                viewBox="0 0 22 10"
-                accessible={false}
-                importantForAccessibility="no"
-                pointerEvents="none"
-              >
-                <Circle
-                  cx={4.5}
-                  cy={5}
-                  r={2}
-                  fill={tokens.liquidGlass.menuGlyphFill}
-                  stroke={tokens.liquidGlass.menuGlyphStroke}
-                  strokeWidth={1.15}
-                />
-                <Circle
-                  cx={11}
-                  cy={5}
-                  r={2}
-                  fill={tokens.liquidGlass.menuGlyphFill}
-                  stroke={tokens.liquidGlass.menuGlyphStroke}
-                  strokeWidth={1.15}
-                />
-                <Circle
-                  cx={17.5}
-                  cy={5}
-                  r={2}
-                  fill={tokens.liquidGlass.menuGlyphFill}
-                  stroke={tokens.liquidGlass.menuGlyphStroke}
-                  strokeWidth={1.15}
-                />
-              </Svg>
+              <AruIcon name="more-options" size={20} theme="dark" />
+            ) : value === '🔍' ? (
+              <AruIcon name="search" size={18} theme="dark" />
             ) : (
               /* `tone`, not a colour override: AppText owns colour, while subtle
                   text halo keeps high-contrast legibility across bright/dark banners. */

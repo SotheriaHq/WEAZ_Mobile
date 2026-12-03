@@ -7,12 +7,14 @@ import {
 } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
+import { AruIcon } from '@/components/icons/AruIcon';
 import { SettingsSectionHeading } from '@/components/settings/SettingsSectionHeading';
 import { AppBackButton } from '@/components/ui/AppBackButton';
 import { AppText } from '@/components/ui/AppText';
 import { useAuth } from '@/src/auth/AuthContext';
 import { isBrandAccount } from '@/src/auth/brandAccess';
 import { useStoreSetupStatus } from '@/src/hooks/useStoreSetupStatus';
+import type { AruIconLookupName } from '@/src/icons/aruIconRegistry';
 import { tokens } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { navPerf } from '@/src/utils/navPerf';
@@ -20,6 +22,7 @@ import { drillDownPush, topLevelNavigate } from '@/src/utils/mobileNavigation';
 
 type SettingsRow = {
   emoji: string;
+  icon?: AruIconLookupName;
   title: string;
   subtitle?: string;
   metadata?: string;
@@ -59,9 +62,13 @@ function SettingRow({
           },
         ]}
       >
-        <AppText variant="body" accessibilityLabel={`${row.title} icon`}>
-          {row.emoji}
-        </AppText>
+        {row.icon ? (
+          <AruIcon name={row.icon} size={20} label={`${row.title} icon`} />
+        ) : (
+          <AppText variant="body" accessibilityLabel={`${row.title} icon`}>
+            {row.emoji}
+          </AppText>
+        )}
       </View>
       <View style={styles.rowCopy}>
         {/* Labels wrap fully; a row grows rather than cutting its words off. */}
@@ -135,6 +142,7 @@ export default function SettingsScreen() {
         rows: [
           {
             emoji: '👤',
+            icon: 'me',
             title: 'Your bio',
             subtitle: 'Photo, name, username, phone, location',
             // `from` is what brings the user back HERE. Your bio lives in the
@@ -153,12 +161,14 @@ export default function SettingsScreen() {
         rows: [
           {
             emoji: '🔒',
+            icon: 'protection',
             title: 'Account security',
             subtitle: 'Email, phone, password, sessions and verification',
             onPress: () => drillDownPush('/settings/account-security' as never),
           },
           {
             emoji: '🛡️',
+            icon: 'protection',
             title: 'Privacy controls',
             subtitle: 'Visibility, analytics, blocked users',
             onPress: () => drillDownPush('/settings/privacy' as never),
@@ -176,6 +186,7 @@ export default function SettingsScreen() {
           },
           {
             emoji: '📧',
+            icon: 'inbox',
             title: 'Email notifications',
             subtitle: 'Orders and account updates',
             onPress: () =>
@@ -201,6 +212,7 @@ export default function SettingsScreen() {
           },
           {
             emoji: '📐',
+            icon: 'charts',
             title: 'Size charts',
             subtitle: 'Find your size on common charts, and how to measure',
             // A top-level destination now (it is on the island), so navigate to
@@ -268,6 +280,7 @@ export default function SettingsScreen() {
           },
           {
             emoji: '🛡️',
+            icon: 'protection',
             title: 'Privacy policy',
             onPress: () => drillDownPush('/legal/privacy' as never),
           },
@@ -317,14 +330,15 @@ export default function SettingsScreen() {
     const insertAt =
       shoppingIndex === -1 ? brandSections.length : shoppingIndex;
 
-    return [
+    const combined: SettingsSection[] = [
       ...brandSections.slice(0, insertAt),
       {
         title: 'Business',
         rows: [
-          { emoji: '👥', requiresStoreSetup: true, title: 'Customer settings', subtitle: 'Purchase threshold · paid plans', onPress: () => drillDownPush('/settings/customers' as never) },
+          { emoji: '👥', icon: 'customers-staff', requiresStoreSetup: true, title: 'Customer settings', subtitle: 'Purchase threshold · paid plans', onPress: () => drillDownPush('/settings/customers' as never) },
           {
             emoji: '🏪',
+            icon: 'market',
             title: 'Store profile',
             requiresStoreSetup: true,
             requiresStudio: true,
@@ -355,6 +369,7 @@ export default function SettingsScreen() {
           },
           {
             emoji: '🏦',
+            icon: 'bank-payout',
             title: 'Payouts',
             requiresStoreSetup: true,
             requiresStudio: true,
@@ -364,7 +379,14 @@ export default function SettingsScreen() {
         ],
       },
       ...brandSections.slice(insertAt),
-    ].map((section) => ({ ...section, rows: section.rows.filter((row: SettingsRow) => (!row.requiresStoreSetup || storeReady) && (!row.requiresStudio || user?.type === 'BRAND')) }));
+    ];
+
+    return combined.map((section) => ({
+      ...section,
+      rows: section.rows.filter(
+        (row) => (!row.requiresStoreSetup || storeReady) && (!row.requiresStudio || user?.type === 'BRAND'),
+      ),
+    }));
   }, [isBrand, signOut, user, storeReady]);
 
   return (

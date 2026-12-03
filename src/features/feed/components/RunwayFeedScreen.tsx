@@ -27,6 +27,7 @@ import { useToast } from '@/src/toast/ToastContext';
 import { useShopperOnlyAction } from '@/src/features/bagging/useShopperOnlyAction';
 import { useAuthAction } from '@/src/hooks/useAuthAction';
 import { useAppStateListener } from '@/src/hooks/useAppStateListener';
+import { AruIcon } from '@/components/icons/AruIcon';
 import { IconButton } from '@/components/ui/IconButton';
 import { Button } from '@/components/ui/Button';
 import { NewDropBadge } from '@/components/ui/NewDropBadge';
@@ -2804,7 +2805,7 @@ export function RunwayFeedScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Search"
                   >
-                    <AppText variant="bodyBold" style={styles.headerEmoji}>🔍</AppText>
+                    <AruIcon name="search" size={18} />
                   </QuickPressable>
                 </View>
             </View>

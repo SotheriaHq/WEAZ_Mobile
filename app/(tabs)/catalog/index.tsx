@@ -29,6 +29,7 @@ import { useFocusEffect } from 'expo-router';
 import Animated, { useSharedValue, useAnimatedScrollHandler, runOnJS } from 'react-native-reanimated';
 import { useQueryClient } from '@tanstack/react-query';
 
+import { AruIcon } from '@/components/icons/AruIcon';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useAuth, useAuthSession } from '@/src/auth/AuthContext';
 import {
@@ -368,7 +369,7 @@ const StoreSetupRequiredNotice = ({
   onStartSetup: () => void;
 }) => (
   <View style={styles.emptyState}>
-    <AppText variant="display" tone="muted">🛍️</AppText>
+    <AruIcon name="market" size={38} />
     <AppText variant="subtitle" style={styles.emptyTitle}>
       {emailVerified ? 'Your store is not set up yet' : 'Verify your email to open a store'}
     </AppText>
@@ -2423,10 +2424,15 @@ export default function CatalogScreen() {
                 title: 'Set up store',
                 onPress: () => drillDownPush({ pathname: '/studio', params: { routeKey: 'essentials', from: 'catalog' } } as any),
               }
-            : { key: 'store', icon: '🛍️', title: 'Store', onPress: () => drillDownPush('/studio' as any) };
+            : {
+                key: 'store',
+                icon: <AruIcon name="market" size={16} />,
+                title: 'Store',
+                onPress: () => drillDownPush('/studio' as any),
+              };
 
         return [
-          { key: 'settings', icon: '⚙️', title: 'Settings', onPress: () => drillDownPush('/settings' as any) },
+          { key: 'settings', icon: <AruIcon name="settings" size={16} />, title: 'Settings', onPress: () => drillDownPush('/settings' as any) },
           storeOption,
         ];
       }
@@ -2457,7 +2463,7 @@ export default function CatalogScreen() {
 
       return status === 'authenticated'
         ? [
-            { key: 'settings', icon: '⚙️', title: 'Settings', onPress: () => drillDownPush('/settings' as any) },
+            { key: 'settings', icon: <AruIcon name="settings" size={16} />, title: 'Settings', onPress: () => drillDownPush('/settings' as any) },
             ...publicActions,
           ]
         : publicActions;

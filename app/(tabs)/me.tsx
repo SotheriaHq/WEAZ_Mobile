@@ -6,7 +6,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import EmailVerificationNotice from '@/components/auth/EmailVerificationNotice';
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
+import type { AruIconLookupName } from '@/src/icons/aruIconRegistry';
 import { BrandHeader } from '@/components/ui/BrandHeader';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -265,11 +267,13 @@ function ProfileSectionSkeleton() {
 
 function ProfileAction({
   emoji,
+  icon,
   label,
   accent,
   onPress,
 }: {
   emoji: string;
+  icon?: AruIconLookupName;
   label: string;
   /**
    * `neutral` exists because Settings used `textSecondary`, and
@@ -296,7 +300,11 @@ function ProfileAction({
       ]}
     >
       <View style={[styles.actionIcon, { backgroundColor: accentColor }]}>
-        <AppText variant="captionBold">{emoji}</AppText>
+        {icon ? (
+          <AruIcon name={icon} size={17} theme={accent === 'neutral' ? undefined : 'dark'} />
+        ) : (
+          <AppText variant="captionBold">{emoji}</AppText>
+        )}
       </View>
       <AppText variant="captionBold" numberOfLines={2} style={styles.actionLabel}>{label}</AppText>
     </Pressable>
@@ -1161,7 +1169,7 @@ export default function BuyerProfileScreen() {
     return (
       <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]} edges={['top']}>
         <View style={styles.loadingState}>
-          <AppText variant="display">👤</AppText>
+          <AruIcon name="me" size={44} />
           <AppText variant="subtitle">You&apos;re browsing as a guest</AppText>
           <AppText variant="body" tone="muted" style={styles.emptyBody}>
             Keep exploring the Runway freely. Sign in whenever you want to save looks, patch brands,
@@ -1285,28 +1293,34 @@ export default function BuyerProfileScreen() {
             {(shopperEmail || shopperAddress) ? (
               <View style={styles.identityMetaStack}>
                 {shopperAddress ? (
-                  <AppText
-                    variant="small"
-                    tone="secondary"
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.8}
-                    style={styles.identityMetaLine}
-                  >
-                    📍 {shopperAddress}
-                  </AppText>
+                  <View style={styles.identityMetaRow}>
+                    <AruIcon name="location" size={14} />
+                    <AppText
+                      variant="small"
+                      tone="secondary"
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.8}
+                      style={[styles.identityMetaLine, styles.identityMetaFlex]}
+                    >
+                      {shopperAddress}
+                    </AppText>
+                  </View>
                 ) : null}
                 {shopperEmail ? (
-                  <AppText
-                    variant="small"
-                    tone="muted"
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.8}
-                    style={styles.identityMetaLine}
-                  >
-                    ✉️ {shopperEmail}
-                  </AppText>
+                  <View style={styles.identityMetaRow}>
+                    <AruIcon name="inbox" size={14} />
+                    <AppText
+                      variant="small"
+                      tone="muted"
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.8}
+                      style={[styles.identityMetaLine, styles.identityMetaFlex]}
+                    >
+                      {shopperEmail}
+                    </AppText>
+                  </View>
                 ) : null}
               </View>
             ) : null}
@@ -1386,10 +1400,10 @@ export default function BuyerProfileScreen() {
         */}
         <View style={styles.actionRow}>
           <ProfileAction emoji="✏️" label="Edit info" accent="primary" onPress={() => drillDownPush('/(tabs)/me-edit' as any)} />
-          <ProfileAction emoji="📏" label="My fittings" accent="success" onPress={handleOpenFittings} />
-          <ProfileAction emoji="📦" label="Orders" accent="primary" onPress={() => setActiveTab('Orders')} />
-          <ProfileAction emoji="⭐" label="Reviews" accent="warning" onPress={() => drillDownPush('/reviews' as any)} />
-          <ProfileAction emoji="⚙️" label="Settings" accent="neutral" onPress={handleOpenSettings} />
+          <ProfileAction emoji="📏" icon="charts" label="My fittings" accent="success" onPress={handleOpenFittings} />
+          <ProfileAction emoji="📦" icon="orders" label="Orders" accent="primary" onPress={() => setActiveTab('Orders')} />
+          <ProfileAction emoji="⭐" icon="reviews" label="Reviews" accent="warning" onPress={() => drillDownPush('/reviews' as any)} />
+          <ProfileAction emoji="⚙️" icon="settings" label="Settings" accent="neutral" onPress={handleOpenSettings} />
         </View>
 
         {/*
@@ -1657,6 +1671,15 @@ const styles = StyleSheet.create({
   identityMetaLine: {
     // Full column width is what `adjustsFontSizeToFit` measures against.
     alignSelf: 'stretch',
+  },
+  identityMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spacing.xs,
+  },
+  identityMetaFlex: {
+    flex: 1,
+    minWidth: 0,
   },
   actionRow: {
     flexDirection: 'row',
