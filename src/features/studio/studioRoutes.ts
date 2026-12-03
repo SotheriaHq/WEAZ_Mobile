@@ -1,4 +1,5 @@
 import { env } from '@/src/config/env';
+import type { AruIconLookupName } from '@/src/icons/aruIconRegistry';
 import type { ResolvedTheme } from '@/src/types/theme';
 
 export type StudioRouteKey =
@@ -36,19 +37,21 @@ export type StudioRouteConfig = {
   title: string;
   subtitle: string;
   emoji: string;
+  icon?: AruIconLookupName;
   path: string;
   requires?: Array<keyof StudioRouteParams>;
 };
 
 export const STUDIO_ROUTES: Record<StudioRouteKey, StudioRouteConfig> = {
-  storeProfile: { key: 'storeProfile', title: 'Store profile', subtitle: 'Public brand details', emoji: '🏪', path: '/settings?tab=store-general' },
+  storeProfile: { key: 'storeProfile', title: 'Store profile', subtitle: 'Public brand details', emoji: '🏪', icon: 'market', path: '/settings?tab=store-general' },
   privateDesignAccess: { key: 'privateDesignAccess', title: 'Private design access', subtitle: 'Requests and approved viewers', emoji: '🗂️', path: '/settings/collections' },
-  payoutSettings: { key: 'payoutSettings', title: 'Payout settings', subtitle: 'Bank and settlement settings', emoji: '🏦', path: '/settings?tab=billing' },
+  payoutSettings: { key: 'payoutSettings', title: 'Payout settings', subtitle: 'Bank and settlement settings', emoji: '🏦', icon: 'bank-payout', path: '/settings?tab=billing' },
   overview: {
     key: 'overview',
     title: 'Dashboard',
     subtitle: 'Sales, activity, and store health',
     emoji: '📊',
+    icon: 'dashboard',
     path: '/studio',
   },
   store: {
@@ -56,6 +59,7 @@ export const STUDIO_ROUTES: Record<StudioRouteKey, StudioRouteConfig> = {
     title: 'Store',
     subtitle: 'Products, collections, stock, and settings',
     emoji: '🛍️',
+    icon: 'market',
     // Stay on StudioHome (`?tab=`) so an island hop does not unmount the
     // dashboard shell and lazy-load `/studio/store` as a new document tree.
     path: '/studio?tab=store',
@@ -102,6 +106,7 @@ export const STUDIO_ROUTES: Record<StudioRouteKey, StudioRouteConfig> = {
     title: 'Apply for Verification',
     subtitle: 'Submit documents and business details',
     emoji: '🪪',
+    icon: 'business-identity',
     path: '/studio/verification/apply',
   },
   verificationSubmitted: {
@@ -116,6 +121,7 @@ export const STUDIO_ROUTES: Record<StudioRouteKey, StudioRouteConfig> = {
     title: 'Custom Orders',
     subtitle: 'Manage commissioned work',
     emoji: '📦',
+    icon: 'orders',
     path: '/studio/custom-orders',
   },
   customOrderDetail: {
@@ -131,6 +137,7 @@ export const STUDIO_ROUTES: Record<StudioRouteKey, StudioRouteConfig> = {
     title: 'Messages',
     subtitle: 'Customer conversations',
     emoji: '💬',
+    icon: 'comments-chat',
     path: '/studio/messages',
   },
   staff: {
@@ -138,6 +145,7 @@ export const STUDIO_ROUTES: Record<StudioRouteKey, StudioRouteConfig> = {
     title: 'Staff',
     subtitle: 'Team access and roles',
     emoji: '👥',
+    icon: 'customers-staff',
     path: '/studio/staff',
   },
   setup: {
@@ -159,6 +167,7 @@ export const STUDIO_ROUTES: Record<StudioRouteKey, StudioRouteConfig> = {
     title: 'Orders',
     subtitle: 'Standard and custom order queues',
     emoji: '📦',
+    icon: 'orders',
     path: '/studio?tab=orders',
   },
   customers: {
@@ -166,6 +175,7 @@ export const STUDIO_ROUTES: Record<StudioRouteKey, StudioRouteConfig> = {
     title: 'Customers',
     subtitle: 'Buyer relationships and history',
     emoji: '👥',
+    icon: 'customers-staff',
     path: '/studio?tab=customers',
   },
   analytics: {
@@ -173,6 +183,7 @@ export const STUDIO_ROUTES: Record<StudioRouteKey, StudioRouteConfig> = {
     title: 'Analytics',
     subtitle: 'Performance and product insights',
     emoji: '📈',
+    icon: 'analytics',
     path: '/studio?tab=analytics',
   },
   reviews: {
@@ -180,6 +191,7 @@ export const STUDIO_ROUTES: Record<StudioRouteKey, StudioRouteConfig> = {
     title: 'Reviews',
     subtitle: 'Ratings and customer feedback',
     emoji: '⭐',
+    icon: 'reviews',
     path: '/studio?tab=reviews',
   },
   finance: {
@@ -187,6 +199,7 @@ export const STUDIO_ROUTES: Record<StudioRouteKey, StudioRouteConfig> = {
     title: 'Finance',
     subtitle: 'Payouts, earnings, and account state',
     emoji: '💰',
+    icon: 'finance',
     path: '/studio/finance',
   },
 };

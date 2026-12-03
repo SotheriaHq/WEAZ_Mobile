@@ -16,6 +16,7 @@ import {
   type StoreProductVariant,
 } from '@/src/api/StoreApi';
 import { LoaderBlock } from '@/components/ui/AppLoader';
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import { LiquidGlassFill } from '@/components/ui/LiquidGlassFill';
 import { Chip } from '@/components/ui/Chip';
@@ -229,7 +230,7 @@ function SelectorTrigger({
   active,
   onPress,
 }: {
-  icon: string;
+  icon: React.ReactNode;
   label: string;
   value: string;
   active: boolean;
@@ -252,7 +253,11 @@ function SelectorTrigger({
       ]}
     >
       <LiquidGlassFill glassRole={active ? 'brandSoft' : 'control'} inset={2} borderRadius={12} />
-      <AppText variant="captionRegular" tone="muted">{icon}</AppText>
+      {typeof icon === 'string' ? (
+        <AppText variant="captionRegular" tone="muted">{icon}</AppText>
+      ) : (
+        icon
+      )}
       <AppText
         variant="captionBold"
         tone={active ? 'primary' : 'secondary'}
@@ -917,7 +922,7 @@ export function BrandShopTab({
           value={query}
           onChangeText={setQuery}
           placeholder="Search products or categories"
-          leading={<AppText variant="caption">🔍</AppText>}
+          leading={<AruIcon name="search" size={16} />}
         />
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
@@ -949,7 +954,7 @@ export function BrandShopTab({
             onPress={() => setSortSheetOpen(true)}
           />
           <SelectorTrigger
-            icon="⚙"
+            icon={<AruIcon name="sort-filter" size={15} active={activeFilterCount > 0} />}
             label="Filter"
             value={activeFilterCount > 0 ? `${activeFilterCount} active` : 'All'}
             active={activeFilterCount > 0}

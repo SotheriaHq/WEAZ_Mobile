@@ -3,7 +3,9 @@ import { router } from 'expo-router';
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
+import type { AruIconLookupName } from '@/src/icons/aruIconRegistry';
 import { getProfileMenuWidth } from '@/components/ui/AppFloatingMenu';
 import { IconButton } from '@/components/ui/IconButton';
 import { StableImage } from '@/components/ui/StableImage';
@@ -65,9 +67,7 @@ export function StudioHeaderActions({
   return (
     <View style={styles.headerActions}>
       <IconButton size={compact ? 34 : 44} onPress={onSearchPress} variant="ghost" testID="studio-header-search">
-        <AppText variant="subtitle" accessibilityLabel="Open search">
-          🔎
-        </AppText>
+        <AruIcon name="search" size={18} label="Open search" />
       </IconButton>
       <Pressable
         onPress={onProfilePress}
@@ -99,6 +99,7 @@ export function StudioHeaderActions({
 type StudioMenuItem = {
   key: string;
   emoji: string;
+  icon?: AruIconLookupName;
   label: string;
   tone?: 'default' | 'danger';
   onPress: () => void;
@@ -156,6 +157,7 @@ export function StudioProfileMenu({
     {
       key: 'profile',
       emoji: '👤',
+      icon: 'me',
       label: 'Profile',
       onPress: onOpenProfile,
     },
@@ -168,6 +170,7 @@ export function StudioProfileMenu({
     {
       key: 'orders',
       emoji: '📦',
+      icon: 'orders',
       label: 'My Orders',
       onPress: onOpenOrders,
     },
@@ -245,7 +248,11 @@ export function StudioProfileMenu({
                     pressed ? styles.pressed : null,
                   ]}
                 >
-                  <AppText variant="subtitle">{item.emoji}</AppText>
+                  {item.icon ? (
+                    <AruIcon name={item.icon} size={18} />
+                  ) : (
+                    <AppText variant="subtitle">{item.emoji}</AppText>
+                  )}
                   <View style={styles.menuItemText}>
                     <AppText
                       variant="bodyBold"

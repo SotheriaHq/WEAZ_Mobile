@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 
 import { drillDownPush } from '@/src/utils/mobileNavigation';
 
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppBottomSheet } from '@/components/ui/AppBottomSheet';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
@@ -58,7 +59,7 @@ function BagLineRow({
         <StableImage uri={thumbnail} containerStyle={styles.lineThumb} imageStyle={styles.lineThumb} />
       ) : (
         <View style={[styles.lineThumb, styles.lineThumbFallback, { backgroundColor: theme.colors.surface }]}>
-          <AppText variant="bodyBold">🛍️</AppText>
+          <AruIcon name="bag" size={22} active />
         </View>
       )}
       <View style={styles.lineCopy}>

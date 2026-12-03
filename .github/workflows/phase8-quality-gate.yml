@@ -198,3 +198,4 @@ jobs:
           npm run test:liquid-glass-phase1
           npm run test:liquid-glass-phase3
           npm run test:island-layering-contract
+          npm run test:aru-icon-parity-contract

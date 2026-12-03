@@ -12,6 +12,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import { LiquidGlassFill } from '@/components/ui/LiquidGlassFill';
 import { tokens } from '@/src/styles/tokens';
@@ -19,6 +20,17 @@ import { tokens } from '@/src/styles/tokens';
 import type { ComputedSizeState } from '@/src/features/sizing/computedSize';
 
 export const SIZE_EMOJI = '📐';
+
+function SizeHeaderLabel({ tone = 'muted' }: { tone?: 'muted' | 'inverse' }) {
+  return (
+    <View style={styles.titleRow}>
+      <AruIcon name="charts" size={14} theme={tone === 'inverse' ? 'dark' : undefined} />
+      <AppText variant="captionBold" tone={tone} numberOfLines={1}>
+        Your size
+      </AppText>
+    </View>
+  );
+}
 
 /**
  * Compact size readout for the profile header.
@@ -65,9 +77,7 @@ export function ComputedSizeChip({
         style={({ pressed }) => [styles.chip, pressed ? styles.pressed : null]}
       >
         <LiquidGlassFill glassRole="control" borderRadius={tokens.radius.lg} />
-        <AppText variant="captionBold" tone="muted" numberOfLines={1}>
-          {SIZE_EMOJI} Your size
-        </AppText>
+        <SizeHeaderLabel tone="muted" />
         <AppText variant="captionBold" tone="warning" numberOfLines={2}>
           {state.problems.length > 0
             ? `Check ${state.problems.length} measurement${state.problems.length === 1 ? '' : 's'}`
@@ -88,9 +98,7 @@ export function ComputedSizeChip({
     >
       {/* The computed size is the answer: strong brand-purple glass, white text. */}
       <LiquidGlassFill glassRole="brand" borderRadius={tokens.radius.lg} />
-      <AppText variant="captionBold" tone="inverse" numberOfLines={1}>
-        {SIZE_EMOJI} Your size
-      </AppText>
+      <SizeHeaderLabel tone="inverse" />
       <AppText variant="h2" tone="inverse" numberOfLines={1}>
         {state.size}
       </AppText>
@@ -118,9 +126,7 @@ export function ComputedSizePanel({ state }: { state: ComputedSizeState }) {
     return (
       <View style={frame}>
         {glass}
-        <AppText variant="captionBold" tone="muted">
-          {SIZE_EMOJI} Your size
-        </AppText>
+        <SizeHeaderLabel tone="muted" />
         <AppText variant="display">{state.size}</AppText>
         {state.regionLabel || state.confidenceLabel ? (
           <AppText variant="captionRegular" tone="muted">
@@ -155,9 +161,7 @@ export function ComputedSizePanel({ state }: { state: ComputedSizeState }) {
     return (
       <View style={frame}>
         {glass}
-        <AppText variant="captionBold" tone="muted">
-          {SIZE_EMOJI} Your size
-        </AppText>
+        <SizeHeaderLabel tone="muted" />
         <AppText variant="subtitle" tone="muted">
           Not available yet
         </AppText>
@@ -185,9 +189,7 @@ export function ComputedSizePanel({ state }: { state: ComputedSizeState }) {
     return (
       <View style={frame}>
         {glass}
-        <AppText variant="captionBold" tone="muted">
-          {SIZE_EMOJI} Your size
-        </AppText>
+        <SizeHeaderLabel tone="muted" />
         <AppText variant="subtitle" tone="warning">
           Check your measurements
         </AppText>
@@ -207,9 +209,7 @@ export function ComputedSizePanel({ state }: { state: ComputedSizeState }) {
   return (
     <View style={frame}>
       {glass}
-      <AppText variant="captionBold" tone="muted">
-        {SIZE_EMOJI} Your size
-      </AppText>
+      <SizeHeaderLabel tone="muted" />
       <AppText variant="subtitle" tone="muted">
         Not worked out yet
       </AppText>
@@ -231,6 +231,11 @@ function formatList(items: string[]): string {
 
 // All size surfaces are borderless Strong Lens glass.
 const styles = StyleSheet.create({
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spacing.xs,
+  },
   chip: {
     alignItems: 'flex-start',
     gap: tokens.spacing.xs,

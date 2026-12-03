@@ -6,6 +6,7 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-nat
 import { drillDownPush, topLevelNavigate } from '@/src/utils/mobileNavigation';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppBackButton } from '@/components/ui/AppBackButton';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
@@ -124,7 +125,7 @@ function EmptyState({ filtered, onClear }: { filtered: boolean; onClear: () => v
     return (
       <ScreenState
         kind="empty"
-        emoji="🔍"
+        icon={<AruIcon name="search" size={38} />}
         title="No orders match"
         message="Nothing in your history matches these filters."
         actionLabel="Clear filters"
@@ -138,7 +139,7 @@ function EmptyState({ filtered, onClear }: { filtered: boolean; onClear: () => v
   return (
     <ScreenState
       kind="empty"
-      emoji="📦"
+      icon={<AruIcon name="orders" size={38} />}
       title="No orders yet"
       message="Your standard and custom purchase history will appear here."
       actionLabel="Browse the market"

@@ -24,10 +24,12 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import { StableImage } from '@/components/ui/StableImage';
 import { glassRoleProps } from '@/components/ui/LiquidGlassFill';
 import { WiezLiquidGlass } from '@/components/ui/WiezLiquidGlass';
+import type { AruIconLookupName } from '@/src/icons/aruIconRegistry';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { measurePressHandler, useCommitCost } from '@/src/perf/commitCost';
 // Direct, not via `navPerf`: that facade reaches wiezPerf through
@@ -122,9 +124,11 @@ export type NativeIslandNavItem = {
   key: string;
   label: string;
   emoji: string;
+  /** Canonical ARU icon key when the island item uses custom vector artwork. */
+  icon?: AruIconLookupName;
   // When set (e.g. the signed-in user's resolved profile photo for the "Me"
   // item), the island renders this image as a rounded-square glyph instead of
-  // the emoji. Falls back to the emoji when null/undefined.
+  // the emoji/icon. Falls back to `icon` or `emoji` when null/undefined.
   avatarUri?: string | null;
   active?: boolean;
   disabled?: boolean;
@@ -169,6 +173,7 @@ type NativeIslandBottomNavProps = {
 export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
   label,
   emoji,
+  icon,
   avatarUri,
   focused,
   badge,
@@ -179,6 +184,7 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
 }: {
   label: string;
   emoji: string;
+  icon?: AruIconLookupName;
   avatarUri?: string | null;
   focused: boolean;
   badge?: number;
@@ -296,7 +302,7 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
     `borderWidth`, `shadow*` or `fontSize` on focus re-clips the chip and blanks
     the glyph. These wrappers are always present and only their alpha changes.
   */
-  const inactiveGlyphOpacity = avatarUri ? 0.82 : 0.76;
+  const inactiveGlyphOpacity = avatarUri ? 0.82 : icon ? 1 : 0.76;
   /*
     The selected glyph is slightly larger. `transform`, never `fontSize`.
 
@@ -366,6 +372,15 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
                   containerStyle={styles.tabAvatar}
                   imageStyle={styles.tabAvatarFill}
                 />
+              ) : icon ? (
+                <View style={styles.tabAruIconBox}>
+                  <Animated.View style={inactiveLabelStyle}>
+                    <AruIcon name={icon} size={20} active={false} />
+                  </Animated.View>
+                  <Animated.View pointerEvents="none" style={[styles.tabAruIconActive, activeLabelStyle]}>
+                    <AruIcon name={icon} size={20} active />
+                  </Animated.View>
+                </View>
               ) : (
                 <AppText variant="title" style={styles.tabEmoji}>
                   {emoji}
@@ -639,6 +654,7 @@ const FixedDockButton = React.memo(
           <NativeIslandTabIcon
             label={item.label}
             emoji={item.emoji}
+            icon={item.icon}
             avatarUri={item.avatarUri}
             focused={focused}
             itemKey={item.disabled ? undefined : item.key}
@@ -659,6 +675,7 @@ const FixedDockButton = React.memo(
     prev.item.key === next.item.key &&
     prev.item.label === next.item.label &&
     prev.item.emoji === next.item.emoji &&
+    prev.item.icon === next.item.icon &&
     prev.item.avatarUri === next.item.avatarUri &&
     prev.item.badge === next.item.badge &&
     prev.item.disabled === next.item.disabled &&
@@ -1236,6 +1253,7 @@ const ScrollDockButton = React.memo(
           <NativeIslandTabIcon
             label={item.label}
             emoji={item.emoji}
+            icon={item.icon}
             avatarUri={item.avatarUri}
             focused={focused}
             itemKey={item.disabled ? undefined : item.key}
@@ -1261,6 +1279,7 @@ function sameDockItem(prev: NativeIslandNavItem, next: NativeIslandNavItem): boo
     prev.key === next.key &&
     prev.label === next.label &&
     prev.emoji === next.emoji &&
+    prev.icon === next.icon &&
     prev.avatarUri === next.avatarUri &&
     prev.badge === next.badge &&
     prev.disabled === next.disabled &&
@@ -1455,6 +1474,21 @@ const styles = StyleSheet.create({
   },
   tabEmojiWrap: {
     height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabAruIconBox: {
+    width: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabAruIconActive: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },

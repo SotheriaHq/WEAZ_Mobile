@@ -118,3 +118,63 @@ export const motionPrimitives = {
 export const elevationPrimitives = {
   levels: ['none', 'sm', 'md', 'lg', 'modal', 'recessed'] as const,
 } as const;
+
+/**
+ * Canonical ARU Custom Icon Palette Primitives (Web & Native parity).
+ * Derived from the authoritative 40-icon ARU handover system so zero literal
+ * hex colors exist inside icon definitions or component renderers.
+ */
+export const iconColorPrimitives = {
+  voidObsidian: '#0c0b11',
+  voidObsidian27: '#0c0b1144',
+  emeraldOpen: '#16a34a',
+  purpleShadow: '#1e0836',
+  slate800: '#1e293b',
+  blue800: '#1e40af',
+  tealDeepMuted: '#29494e',
+  slate700: '#334155',
+  sky400: '#38bdf8',
+  blue500: '#3b82f6',
+  slate600: '#475569',
+  purpleDeep: '#4e11b8',
+  tealMuted: '#526e72',
+  purplePrimary: '#6015e2',
+  slate500: '#64748b',
+  red900: '#7f1d1d',
+  bronze800: '#80641e',
+  sageOpen: '#86b89b',
+  bronze750: '#8c641e',
+  purple600: '#9333ea',
+  blue300: '#93c5fd',
+  slate400: '#94a3b8',
+  red800: '#991b1b',
+  goldDeep: '#a47a24',
+  gold600: '#b5952f',
+  sky200: '#bae6fd',
+  blue200: '#bfdbfe',
+  purple400: '#c084fc',
+  slate300: '#cbd5e1',
+  goldMetallic: '#d4af37',
+  champagneGold: '#d6ad65',
+  purple300: '#d8b4fe',
+  amber600: '#d97706',
+  slate200: '#e2e8f0',
+  sandChampagne: '#e8c7a2',
+  purple200: '#e9d5ff',
+  red500: '#ef4444',
+  sky50: '#f0f9ff',
+  slate100: '#f1f5f9',
+  slate50: '#f8fafc',
+  rose300: '#fda4af',
+  white: '#ffffff',
+  champagne: '#fff3c6',
+  champagne20: '#fff3c633',
+  white13: '#ffffff22',
+  white15: '#ffffff25',
+  white21: '#ffffff35',
+  white27: '#ffffff45',
+  white40: '#ffffff66',
+  white53: '#ffffff88',
+} as const;
+
+export type IconColorPrimitiveKey = keyof typeof iconColorPrimitives;
