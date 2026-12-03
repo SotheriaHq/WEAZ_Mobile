@@ -85,7 +85,8 @@ check('the clip control is one shape, and the fill carries the state', () => {
     for the same reason a second shape did, without the button changing
     identity. The tint objection still stands and is still checked below.
   */
-  assert.match(card, /const FAVORITE_ICON = CLIP_EMOJI;/, 'one clip glyph, in both states');
+  assert.match(card, /<AruIcon\s+name="clip"[\s\S]*active=\{favorite\}/, 'one canonical ARU clip shape across both states');
+  assert.doesNotMatch(card, /CLIP_EMOJI/, 'platform CLIP_EMOJI literal retired in favor of AruIcon clip');
   assert.doesNotMatch(card, /FAVORITE_EMPTY_ICON/, 'no second glyph for the empty state');
   assert.doesNotMatch(card, /CLIPPED_EMOJI/, 'the second glyph is retired');
   // The state has to be legible as something other than a tint on the icon.

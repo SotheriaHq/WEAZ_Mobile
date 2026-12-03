@@ -27,7 +27,8 @@ import { useAuth } from '@/src/auth/AuthContext';
 import { useBagCount } from '@/src/features/bagging/BagCountContext';
 import { useMobileBagging } from '@/src/features/bagging/useMobileBagging';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
-import { BAG_IT_EMOJI, BAG_IT_LABEL } from '@/src/constants/bagging';
+import { BAG_IT_LABEL } from '@/src/constants/bagging';
+import { AruIcon } from '@/components/icons/AruIcon';
 import { tokens } from '@/src/styles/tokens';
 import { CLIP_REMOVED_TOAST, clipActionLabel } from '@/src/constants/clipping';
 import { useScreenChrome } from '@/src/system/ScreenChrome';
@@ -107,7 +108,7 @@ function CollectionCover({ status }: { status: CollectionBagStatus }) {
         <StableImage uri={uri} resizeMode="cover" containerStyle={styles.coverImage} imageStyle={styles.coverImage} />
       ) : (
         <View style={styles.coverFallback}>
-          <AppText variant="display" tone="muted">{BAG_IT_EMOJI}</AppText>
+          <AruIcon name="bag-it" size={44} />
           <AppText variant="bodyBold" tone="muted">Collection preview unavailable</AppText>
         </View>
       )}
@@ -128,7 +129,7 @@ function ProductThumb({ product }: { product: CollectionBagProductStatus }) {
       {uri ? (
         <StableImage uri={uri} resizeMode="cover" containerStyle={styles.productThumbImage} imageStyle={styles.productThumbImage} />
       ) : (
-        <AppText variant="captionBold" tone="muted">{BAG_IT_EMOJI}</AppText>
+        <AruIcon name="bag-it" size={20} />
       )}
     </View>
   );
@@ -499,7 +500,8 @@ export function CollectionCommerceViewer({
 
           <View style={styles.productActions}>
             <Button
-              title={`${BAG_IT_EMOJI} ${BAG_IT_LABEL}`}
+              title={BAG_IT_LABEL}
+              left={<AruIcon name="bag-it" size={16} active theme={item.inBag ? undefined : 'dark'} />}
               size="sm"
               variant={item.inBag ? 'secondary' : 'brand'}
               disabled={item.inBag || busy === `product:${item.productId}`}

@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { apiClient } from '@/src/api/httpClient';
 import { useTheme } from '@/src/theme/ThemeProvider';
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import { Input } from '@/components/ui/Input';
 import { useAndroidOverlaySystemBars } from '@/src/system/AndroidSystemBars';
@@ -477,7 +478,7 @@ export default function CollectionCommentsSheet({
               }}
               ListEmptyComponent={
                 <View style={styles.commentsEmpty}>
-                  <AppText variant="h1">💬</AppText>
+                  <AruIcon name="comments-chat" size={42} />
                   <AppText variant="small" tone="muted" style={styles.commentsEmptyText}> 
                     No comments yet. Be the first.
                   </AppText>

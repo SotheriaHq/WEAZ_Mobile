@@ -66,7 +66,7 @@ import {
   assertValidPickedUploadAsset,
 } from '@/src/utils/uploadValidation';
 import { formatMoney } from '@/src/utils/money';
-import { CLIP_EMOJI, CLIPS_TAB_LABEL } from '@/src/constants/clipping';
+import { CLIPS_TAB_LABEL } from '@/src/constants/clipping';
 import {
   applyOrderSummaryUpdate,
   getOrderRevision,
@@ -189,13 +189,15 @@ function isNotFoundError(error: unknown): boolean {
 }
 
 function EmptyState({
+  icon,
   emoji,
   title,
   body,
   cta,
   onPress,
 }: {
-  emoji: string;
+  icon?: React.ReactNode;
+  emoji?: string;
   title: string;
   body: string;
   cta: string;
@@ -204,7 +206,7 @@ function EmptyState({
   const { theme } = useTheme();
   return (
     <Card padding="md" style={[styles.emptyCard, { backgroundColor: theme.colors.surfaceAlt }]}>
-      <AppText variant="display">{emoji}</AppText>
+      {icon ?? (emoji ? <AppText variant="display">{emoji}</AppText> : null)}
       <AppText variant="subtitle">{title}</AppText>
       <AppText variant="body" tone="muted" style={styles.emptyBody}>
         {body}
@@ -1432,7 +1434,7 @@ export default function BuyerProfileScreen() {
         {activeTab === 'Saved' ? (
           state.saved.length === 0 ? (
             <EmptyState
-              emoji={CLIP_EMOJI}
+              icon={<AruIcon name="clip" size={44} active />}
               title="Nothing clipped yet"
               body="Clip a piece you want to come back to and it waits for you here."
               cta="Browse Runway"

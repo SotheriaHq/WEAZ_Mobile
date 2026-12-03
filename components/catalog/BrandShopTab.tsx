@@ -31,7 +31,7 @@ import { Input } from '@/components/ui/Input';
 import { StableImage } from '@/components/ui/StableImage';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
 import { useProductBagging } from '@/src/hooks/useProductBagging';
-import { BAG_IT_EMOJI, BAG_IT_LABEL } from '@/src/constants/bagging';
+import { BAG_IT_LABEL } from '@/src/constants/bagging';
 import { useAndroidOverlaySystemBars } from '@/src/system/AndroidSystemBars';
 import { useScreenChrome } from '@/src/system/ScreenChrome';
 import { WIEZ_QUERY_STALE_TIME_MS } from '@/src/query/queryClient';
@@ -856,14 +856,15 @@ export function BrandShopTab({
   }, []);
 
   const renderEmptyState = (args: {
-    marker: string;
+    marker?: string;
+    icon?: React.ReactNode;
     title: string;
     body: string;
     actionLabel?: string;
     onAction?: () => void;
   }) => (
     <View style={styles.emptyState}>
-      <AppText variant="display">{args.marker}</AppText>
+      {args.icon ?? (args.marker ? <AppText variant="display">{args.marker}</AppText> : null)}
       <AppText variant="subtitle" style={styles.emptyTitle}>{args.title}</AppText>
       <AppText variant="bodyReadable" tone="muted" style={styles.emptyBody}>{args.body}</AppText>
       {args.actionLabel && args.onAction ? (
@@ -973,14 +974,14 @@ export function BrandShopTab({
         renderEmptyState(
           displayProducts.length > 0
             ? {
-                marker: '🧵',
+                icon: <AruIcon name="threads" size={44} active />,
                 title: 'Filters hide all products',
                 body: 'Products loaded for this brand, but the current search or filters hide them.',
                 actionLabel: hasActiveProductFilters ? 'Clear filters' : undefined,
                 onAction: hasActiveProductFilters ? clearProductFilters : undefined,
               }
             : {
-                marker: BAG_IT_EMOJI,
+                icon: <AruIcon name="bag-it" size={44} active />,
                 title: isOwner ? 'No products yet' : 'No products available',
                 body: isOwner
                   ? 'This brand store has no products yet. Products created in Studio will appear here after the brand-products endpoint returns them.'
@@ -1100,7 +1101,7 @@ export function BrandShopTab({
                     />
                   ) : (
                     <View style={[styles.imageFallback, { backgroundColor: theme.colors.surfaceAlt }]}>
-                      <AppText variant="h1">{BAG_IT_EMOJI}</AppText>
+                      <AruIcon name="bag-it" size={42} />
                     </View>
                   )}
                 </View>
@@ -1212,8 +1213,8 @@ export function BrandShopTab({
                       />
                       <AppText variant="bodyBold" tone="primary" style={styles.actionButtonText}>
                         {cartByProductId[activeProduct.id]
-                          ? `${BAG_IT_EMOJI} In bag • Tap to unbag`
-                          : `${BAG_IT_EMOJI} ${BAG_IT_LABEL}`}
+                          ? 'In bag • Tap to unbag'
+                          : BAG_IT_LABEL}
                       </AppText>
                     </Pressable>
 
@@ -1238,8 +1239,8 @@ export function BrandShopTab({
                         />
                         <AppText variant="bodyBold" tone="primary" style={styles.actionButtonText}>
                           {customBagByProductId[activeProduct.id]
-                            ? `${BAG_IT_EMOJI} Custom bagged • Tap to remove`
-                            : `${BAG_IT_EMOJI} ${BAG_IT_LABEL} as custom request`}
+                            ? 'Custom bagged • Tap to remove'
+                            : `${BAG_IT_LABEL} as custom request`}
                         </AppText>
                       </Pressable>
                     ) : null}

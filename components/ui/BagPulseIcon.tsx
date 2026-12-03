@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { AppText } from '@/components/ui/AppText';
-import { BAG_IT_EMOJI } from '@/src/constants/bagging';
+import { AruIcon } from '@/components/icons/AruIcon';
 import { tokens } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
@@ -62,7 +61,6 @@ export function BagPulseIcon({
   const { theme } = useTheme();
   const pulse = useRef(new Animated.Value(0)).current;
   const maxScale = useMemo(() => resolveScale(status, context), [context, status]);
-  const icon = BAG_IT_EMOJI;
   const shapeRadius = Math.max(tokens.radius.md, size / 3);
 
   useEffect(() => {
@@ -122,6 +120,7 @@ export function BagPulseIcon({
   const active = status === 'currently_bagged' || status === 'bagging';
   const previouslyBagged = status === 'previously_bagged';
   const bare = surface === 'bare';
+  const glyphSize = Math.max(14, Math.round(size * (bare ? 0.88 : 0.62)));
 
   return (
     <View style={[styles.wrap, { width: size, height: size }, style]} pointerEvents="none">
@@ -156,13 +155,12 @@ export function BagPulseIcon({
           bare && styles.iconWrapBare,
         ]}
       >
-        <AppText
-          variant="subtitle"
-          tone={bare ? 'inverse' : active ? 'inverse' : 'default'}
-          style={bare ? styles.bareGlyph : undefined}
-        >
-          {icon}
-        </AppText>
+        <AruIcon
+          name="bag-it"
+          size={glyphSize}
+          active={active}
+          theme={bare ? 'dark' : undefined}
+        />
       </Animated.View>
     </View>
   );
