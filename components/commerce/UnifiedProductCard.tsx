@@ -1,8 +1,10 @@
 import React, { memo, useState } from 'react';
-import { BAG_IT_LABEL, CUSTOM_ORDER_EMOJI } from '@/src/constants/bagging';
+import { BAG_IT_LABEL } from '@/src/constants/bagging';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import type { BagPulseStatus } from '@/components/ui/BagPulseIcon';
@@ -12,9 +14,10 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { StableImage } from '@/components/ui/StableImage';
 import { WiezLiquidGlass } from '@/components/ui/WiezLiquidGlass';
 import { BagItButton } from '@/components/commerce/BagItButton';
+import { useAruMicroBounce } from '@/src/icons/useAruMicroBounce';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
 import { tokens } from '@/src/styles/tokens';
-import { CLIP_EMOJI, clipAccessibilityLabel } from '@/src/constants/clipping';
+import { clipAccessibilityLabel } from '@/src/constants/clipping';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { MuseLoader } from '@/components/ui/MuseLoader';
 
@@ -116,7 +119,6 @@ const IMAGE_FALLBACK_ICON = String.fromCodePoint(0x1f5bc, 0xfe0f);
   different shape did, without changing what the button looks like it does.
   See `src/constants/clipping.ts`.
 */
-const FAVORITE_ICON = CLIP_EMOJI;
 const FAVORITE_GLASS_SIZE = { width: 38, height: 38 } as const;
 
 /**
@@ -163,6 +165,7 @@ export const UnifiedProductCard = memo(function UnifiedProductCard({
   onActionPress,
 }: UnifiedProductCardProps) {
   const { theme } = useTheme();
+  const clipBounce = useAruMicroBounce();
   const resolvedUri = useResolvedImageUri({
     src: mediaSrc,
     fileId: mediaFileId,
@@ -248,6 +251,7 @@ export const UnifiedProductCard = memo(function UnifiedProductCard({
           <Pressable
             onPress={(event) => {
               event.stopPropagation();
+              clipBounce.triggerBounce();
               onFavoritePress();
             }}
             disabled={favoriteBusy}
@@ -277,9 +281,9 @@ export const UnifiedProductCard = memo(function UnifiedProductCard({
             {favoriteBusy ? (
               <MuseLoader size={20} />
             ) : (
-              <AppText variant="captionBold" tone="inverse">
-                {FAVORITE_ICON}
-              </AppText>
+              <Animated.View style={clipBounce.animatedStyle}>
+                <AruIcon name="clip" size={18} active={favorite} theme="dark" />
+              </Animated.View>
             )}
           </Pressable>
         ) : null}
@@ -298,9 +302,7 @@ export const UnifiedProductCard = memo(function UnifiedProductCard({
             </AppText>
           </View>
           {customOrder ? (
-            <AppText variant="captionBold" accessibilityLabel="Custom order available">
-              {CUSTOM_ORDER_EMOJI}
-            </AppText>
+            <AruIcon name="custom-made" size={16} active label="Custom order available" />
           ) : null}
           {isBagAction ? (
             <BagItButton

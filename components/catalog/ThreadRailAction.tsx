@@ -9,6 +9,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import { LiquidGlassFill } from '@/components/ui/LiquidGlassFill';
 import { tokens } from '@/src/styles/tokens';
@@ -19,7 +20,6 @@ type ThreadRailActionProps = {
   onPress: () => void;
 };
 
-const THREAD_EMOJI = String.fromCodePoint(0x1f9f5);
 /** Inside the 52pt touch target, so the glass sits clear of its neighbours. */
 const DISC_SIZE = 44;
 
@@ -178,9 +178,10 @@ export default function ThreadRailAction({
             <LiquidGlassFill glassRole="brandSoft" borderRadius={tokens.radius.full} />
           </Animated.View>
           <Animated.View style={[styles.iconWrap, iconStyle]}>
-            <AppText variant="title" tone="inverse" style={styles.threadEmoji}>
-              {THREAD_EMOJI}
-            </AppText>
+            <AruIcon name="threads" size={24} active={false} theme="dark" />
+            <Animated.View style={[StyleSheet.absoluteFill, styles.iconCenter, activeGlassStyle]} pointerEvents="none">
+              <AruIcon name="threads" size={24} active theme="dark" />
+            </Animated.View>
           </Animated.View>
         </Animated.View>
       </Pressable>
@@ -256,14 +257,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  threadEmoji: {
-    // No `color` here: AppText strips it, and these two declarations were being
-    // silently discarded on every render. The glyph is an emoji, so losing it
-    // cost nothing — but the count's did (see below).
-    textAlign: 'center',
-    textShadowColor: tokens.scrim(0.45),
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
+  iconCenter: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   countBlock: {
     alignItems: 'center',

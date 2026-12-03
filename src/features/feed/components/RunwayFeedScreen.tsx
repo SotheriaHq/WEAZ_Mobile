@@ -19,10 +19,11 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 import { tokens } from '@/src/styles/tokens';
 import {
   CLIP_ADDED_TOAST,
-  CLIP_EMOJI,
   CLIP_REMOVED_TOAST,
   clipActionLabel,
 } from '@/src/constants/clipping';
+import { useAruMicroBounce } from '@/src/icons/useAruMicroBounce';
+import Reanimated from 'react-native-reanimated';
 import { useToast } from '@/src/toast/ToastContext';
 import { useShopperOnlyAction } from '@/src/features/bagging/useShopperOnlyAction';
 import { useAuthAction } from '@/src/hooks/useAuthAction';
@@ -512,9 +513,11 @@ const FeedSaveLookAction = React.memo(function FeedSaveLookAction({
   onPress,
 }: FeedSaveLookActionProps) {
   const { theme } = useTheme();
+  const clipBounce = useAruMicroBounce();
   const handlePress = useCallback(() => {
+    clipBounce.triggerBounce();
     onPress(item);
-  }, [item, onPress]);
+  }, [clipBounce, item, onPress]);
 
   return (
     <View style={styles.railItem}>
@@ -522,15 +525,6 @@ const FeedSaveLookAction = React.memo(function FeedSaveLookAction({
         size={44}
         onPress={handlePress}
         disabled={busy}
-        /*
-          Clipped is a FILLED button, not a different glyph.
-
-          The control used to swap the paperclip for a bookmark ribbon, so the
-          thing the eye tracks — the shape — changed on every press and the
-          shopper had to read two symbols to learn one state. A stable mark on a
-          brand-filled disc is the same read every time: the icon says what the
-          control is for, the fill says whether it is on.
-        */
         style={
           saved
             ? {
@@ -541,11 +535,44 @@ const FeedSaveLookAction = React.memo(function FeedSaveLookAction({
             : undefined
         }
       >
-        {/* The shared glyph, not a local pair. A pushpin is not a clip. */}
-        <AppText variant="subtitle">{CLIP_EMOJI}</AppText>
+        <Reanimated.View style={clipBounce.animatedStyle}>
+          <AruIcon name="clip" size={20} active={saved} theme="dark" />
+        </Reanimated.View>
       </IconButton>
       <AppText variant="captionBold" tone="inverse" style={styles.railCountLabel} numberOfLines={1}>
         {clipActionLabel(saved)}
+      </AppText>
+    </View>
+  );
+});
+
+const FeedCommentsAction = React.memo(function FeedCommentsAction({
+  comments,
+  onPress,
+}: {
+  comments: string;
+  onPress: () => void;
+}) {
+  const commentsBounce = useAruMicroBounce();
+  const handlePress = useCallback(() => {
+    commentsBounce.triggerBounce();
+    onPress();
+  }, [commentsBounce, onPress]);
+
+  return (
+    <View style={styles.railItem}>
+      <IconButton size={44} onPress={handlePress}>
+        <Reanimated.View style={commentsBounce.animatedStyle}>
+          <AruIcon name="comments-chat" size={20} theme="dark" />
+        </Reanimated.View>
+      </IconButton>
+      <AppText
+        variant="captionBold"
+        tone="inverse"
+        style={styles.railCountLabel}
+        numberOfLines={1}
+      >
+        {comments}
       </AppText>
     </View>
   );
@@ -615,19 +642,7 @@ const FeedActionRail = React.memo(function FeedActionRail({
         onPress={onSaveLook}
       />
 
-      <View style={styles.railItem}>
-        <IconButton size={44} onPress={handleCommentsPress}>
-          <AppText variant="subtitle">💬</AppText>
-        </IconButton>
-        <AppText
-          variant="captionBold"
-          tone="inverse"
-          style={styles.railCountLabel}
-          numberOfLines={1}
-        >
-          {comments}
-        </AppText>
-      </View>
+      <FeedCommentsAction comments={comments} onPress={handleCommentsPress} />
 
     </View>
   );

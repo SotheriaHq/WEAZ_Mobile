@@ -58,7 +58,8 @@ import { queryKeys } from '@/src/query/queryKeys';
 import { navPerf } from '@/src/utils/navPerf';
 import { contentReferenceToParams } from '@/src/features/messaging/contentReference';
 import { useScreenChrome } from '@/src/system/ScreenChrome';
-import { BAG_IT_EMOJI, BAG_IT_LABEL } from '@/src/constants/bagging';
+import { BAG_IT_LABEL } from '@/src/constants/bagging';
+import { AruIcon } from '@/components/icons/AruIcon';
 import { tokens } from '@/src/styles/tokens';
 import { CLIP_ADDED_TOAST, CLIP_REMOVED_TOAST, clipAccessibilityLabel, clipActionLabel } from '@/src/constants/clipping';
 import { useTheme } from '@/src/theme/ThemeProvider';
@@ -383,7 +384,7 @@ function MediaSlide({
 
   const fallback = (
     <View style={[styles.mediaFallback, { backgroundColor: theme.colors.surfaceAlt }]}>
-      <AppText variant="display" tone="muted">{BAG_IT_EMOJI}</AppText>
+      <AruIcon name="bag-it" size={44} />
       <AppText variant="captionBold" tone="muted">Preview unavailable</AppText>
     </View>
   );
@@ -1273,14 +1274,11 @@ export function MarketCommerceViewer({
         accessibilityRole="button"
         accessibilityLabel="Comments"
       >
-        <AppText
-          variant={variant === 'dock' ? 'title' : 'captionBold'}
-          tone={variant === 'dock' ? 'inverse' : 'default'}
-          numberOfLines={1}
-          style={variant === 'dock' ? styles.dockGlyphText : undefined}
-        >
-          💬
-        </AppText>
+        <AruIcon
+          name="comments-chat"
+          size={variant === 'dock' ? 20 : 16}
+          theme={variant === 'dock' ? 'dark' : undefined}
+        />
       </Pressable>
     );
 
@@ -1302,20 +1300,34 @@ export function MarketCommerceViewer({
           : clipAccessibilityLabel(saved)
       }
     >
-      <AppText
-        variant={variant === 'dock' ? 'title' : 'captionBold'}
-        tone={variant === 'dock' ? 'inverse' : 'default'}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.75}
-        style={variant === 'dock' ? styles.dockGlyphText : undefined}
-      >
-        {variant === 'dock'
-          ? saved ? WISHLIST_EMOJI_ON : WISHLIST_EMOJI_OFF
-          : `${saved ? WISHLIST_EMOJI_ON : WISHLIST_EMOJI_OFF}  ${
-              sourceType === 'PRODUCT' ? (saved ? 'Wishlisted' : 'Wishlist') : clipActionLabel(saved)
-            }`}
-      </AppText>
+      {sourceType !== 'PRODUCT' ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.spacing.xs }}>
+          <AruIcon
+            name="clip"
+            size={variant === 'dock' ? 20 : 16}
+            active={saved}
+            theme={variant === 'dock' ? 'dark' : undefined}
+          />
+          {variant === 'sheet' ? (
+            <AppText variant="captionBold" tone="default" numberOfLines={1}>
+              {clipActionLabel(saved)}
+            </AppText>
+          ) : null}
+        </View>
+      ) : (
+        <AppText
+          variant={variant === 'dock' ? 'title' : 'captionBold'}
+          tone={variant === 'dock' ? 'inverse' : 'default'}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.75}
+          style={variant === 'dock' ? styles.dockGlyphText : undefined}
+        >
+          {variant === 'dock'
+            ? saved ? WISHLIST_EMOJI_ON : WISHLIST_EMOJI_OFF
+            : `${saved ? WISHLIST_EMOJI_ON : WISHLIST_EMOJI_OFF}  ${saved ? 'Wishlisted' : 'Wishlist'}`}
+        </AppText>
+      )}
     </Pressable>
   );
 

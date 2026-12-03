@@ -6,6 +6,7 @@ import { useLocalSearchParams, router } from 'expo-router';
 import { AppBackButton } from '@/components/ui/AppBackButton';
 import { AppLoaderScreen } from '@/components/ui/AppLoader';
 import { AppText } from '@/components/ui/AppText';
+import { AruIcon } from '@/components/icons/AruIcon';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { StableImage } from '@/components/ui/StableImage';
@@ -227,7 +228,7 @@ export default function PostDetailRoute() {
         ref={commentListRef}
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
-            <AppText variant="subtitle">💬</AppText>
+            <AruIcon name="comments-chat" size={32} />
             <AppText variant="bodyBold">No comments yet</AppText>
             <AppText variant="body" tone="muted">Be the first to react to this post.</AppText>
           </View>

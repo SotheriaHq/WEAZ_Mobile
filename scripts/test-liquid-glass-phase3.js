@@ -198,6 +198,10 @@ function createPhase3Harness(initialOS = 'android', initialVersion = 36) {
           },
           useWindowDimensions: () => ({ width: 412, height: 915, scale: 3, fontScale: 1 }),
           Linking: { openURL: async () => true },
+          AccessibilityInfo: {
+            isReduceMotionEnabled: async () => false,
+            addEventListener: () => ({ remove: () => undefined }),
+          },
         };
       }
       if (request === 'expo-modules-core') {
@@ -277,6 +281,11 @@ function createPhase3Harness(initialOS = 'android', initialVersion = 36) {
             React.createElement('SvgLinearGradient', props, props.children),
           RadialGradient: (props) =>
             React.createElement('SvgRadialGradient', props, props.children),
+          ClipPath: (props) => React.createElement('SvgClipPath', props, props.children),
+          Ellipse: (props) => React.createElement('SvgEllipse', props, props.children),
+          Line: (props) => React.createElement('SvgLine', props, props.children),
+          Path: (props) => React.createElement('SvgPath', props, props.children),
+          Polygon: (props) => React.createElement('SvgPolygon', props, props.children),
           Circle: (props) => React.createElement('SvgCircle', props, props.children),
           Rect: (props) => React.createElement('SvgRect', props, props.children),
           Stop: (props) => React.createElement('SvgStop', props, props.children),
@@ -295,7 +304,9 @@ function createPhase3Harness(initialOS = 'android', initialVersion = 36) {
             View: ViewWithRef,
             Text: (props) => React.createElement('AnimatedText', props, props.children),
           },
-          Easing: { out: (fn) => fn, cubic: (x) => x, quad: (x) => x },
+          Easing: { out: (fn) => fn, cubic: (x) => x, quad: (x) => x, bezier: () => (x) => x },
+          cancelAnimation: () => undefined,
+          withSequence: (...args) => args[args.length - 1],
           LinearTransition: { duration: () => ({}) },
           ZoomIn: { duration: () => ({}) },
           ZoomOut: { duration: () => ({}) },
@@ -800,12 +811,14 @@ async function runTests() {
       const clippedBtn = pressables.find((n) => n.props?.accessibilityLabel === 'Remove from your clips');
       assert.ok(unclippedBtn && clippedBtn);
       assert.equal(flattenStyle(unclippedBtn.props.style).borderWidth, 0);
-      assert.equal(collectNodes(unclippedBtn, (n) => n.type === 'Svg').length, 1);
+      // 1 lightweight WiezLiquidGlass specular SVG + 1 canonical AruIcon ("clip") SVG
+      assert.equal(collectNodes(unclippedBtn, (n) => n.type === 'Svg').length, 2);
       assert.equal(
         flattenStyle(clippedBtn.props.style).backgroundColor,
         tokens.themes[scheme].colors.primary,
       );
-      assert.equal(collectNodes(clippedBtn, (n) => n.type === 'Svg').length, 0);
+      // Active clipped pill drops WiezLiquidGlass and retains only the canonical AruIcon ("clip") SVG
+      assert.equal(collectNodes(clippedBtn, (n) => n.type === 'Svg').length, 1);
 
       let stopped = false;
       await renderer.act(async () => {

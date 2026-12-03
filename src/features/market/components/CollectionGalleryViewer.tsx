@@ -26,7 +26,7 @@ import {
 } from '@/components/ui/WiezLiquidGlass';
 import { MobileStoreApi, type CollectionBagStatus } from '@/src/api/StoreApi';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
-import { BAG_IT_EMOJI } from '@/src/constants/bagging';
+import { AruIcon } from '@/components/icons/AruIcon';
 import { tokens } from '@/src/styles/tokens';
 import { useScreenChrome } from '@/src/system/ScreenChrome';
 import { useTheme } from '@/src/theme/ThemeProvider';
@@ -133,7 +133,7 @@ function GallerySlide({
         <StableImage uri={uri} resizeMode="contain" containerStyle={styles.image} imageStyle={styles.image} />
       ) : (
         <View style={[styles.fallback, { backgroundColor: theme.colors.surfaceAlt }]}>
-          <AppText variant="display" tone="muted">{BAG_IT_EMOJI}</AppText>
+          <AruIcon name="bag-it" size={44} />
           <AppText variant="bodyBold" tone="muted">Media unavailable</AppText>
         </View>
       )}
