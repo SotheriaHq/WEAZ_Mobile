@@ -93,6 +93,14 @@ const {classifyStudioWebUrl}=load('src/features/studio/studioNavigationBridge.ts
 for(const key of ['storeProfile','privateDesignAccess','payoutSettings'])assert.equal(classifyStudioWebUrl('https://weaz.me'+buildStudioPath(key),new Set(['https://weaz.me'])).type,'studio',key);
 assert.equal(classifyStudioWebUrl('https://weaz.me/settings?tab=subscription-billing&brandId=brand',new Set(['https://weaz.me'])).type,'native');
 assert.equal(classifyStudioWebUrl('https://example.test/settings?tab=billing',new Set(['https://weaz.me'])).type,'external');
+// CYCLE-H-H16-01: only http(s) links leave Studio for the system browser.
+assert.equal(classifyStudioWebUrl('http://example.test/page',new Set(['https://weaz.me'])).type,'external');
+for (const unsafe of ['intent://scan/#Intent;scheme=zxing;package=com.example;end','file:///data/data/com.wiez.wiez/shared_prefs/x.xml','content://com.example.provider/secret','javascript:alert(1)','data:text/html,<script>alert(1)</script>','market://details?id=com.example','mailto:someone@example.test']) {
+  const result = classifyStudioWebUrl(unsafe,new Set(['https://weaz.me']));
+  assert.equal(result.type,'blocked',unsafe);
+  assert.equal(result.reason,'unsupported_external_scheme',unsafe);
+}
+console.log('Studio sends only http(s) links to the system browser');
 console.log('Real Studio bridge accepts Settings destinations and preserves native billing callbacks');
 
 const brandSource=fs.readFileSync(path.join(root,'src/api/BrandApi.ts'),'utf8');const brandAst=ts.createSourceFile('BrandApi.ts',brandSource,ts.ScriptTarget.Latest,true);let statusMethod;function statusVisit(n){if(ts.isMethodDeclaration(n)&&n.name.getText(brandAst)==='getStoreStatus')statusMethod=n.getText(brandAst);ts.forEachChild(n,statusVisit);}statusVisit(brandAst);assert.ok(statusMethod);

@@ -532,6 +532,12 @@ export function classifyStudioWebUrl(
   }
 
   if (!trustedOrigins.has(url.origin)) {
+    // Only web links leave Studio for the system browser. `intent:`, `file:`,
+    // `content:`, `javascript:` and other app schemes reached from a page
+    // (a link in brand content, or an OPEN_EXTERNAL message) are refused.
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+      return { type: 'blocked', reason: 'unsupported_external_scheme' };
+    }
     return { type: 'external', url: url.toString() };
   }
 
