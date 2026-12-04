@@ -101,6 +101,19 @@ for (const unsafe of ['intent://scan/#Intent;scheme=zxing;package=com.example;en
   assert.equal(result.reason,'unsupported_external_scheme',unsafe);
 }
 console.log('Studio sends only http(s) links to the system browser');
+// CYCLE-H-H16-02: react-native-webview hands any navigation outside
+// originWhitelist to Linking.openURL before onShouldStartLoadWithRequest runs.
+// Studio lets every navigation reach its handler, which classifies it.
+const {STUDIO_WEBVIEW_NAVIGATION_GATE:gate,shouldLoadStudioSubFrame:subFrame}=load('src/features/studio/studioNavigationBridge.ts');
+assert.deepEqual([...gate],['*']);
+const webviewSource=fs.readFileSync(path.join(root,'app/(tabs)/studio/webview.tsx'),'utf8');
+assert.match(webviewSource,/originWhitelist=\{STUDIO_WEBVIEW_NAVIGATION_GATE/,'Studio WebView routes every navigation to its own handler');
+assert.equal(webviewSource.includes('getStudioOriginWhitelist'),false,'No narrow whitelist that would hand other schemes to Linking.openURL');
+assert.match(webviewSource,/isTopFrame === false\) return shouldLoadStudioSubFrame\(url, trustedOrigins\)/,'Sub-frames load only from trusted origins');
+assert.equal(subFrame('https://weaz.me/studio',new Set(['https://weaz.me'])),true);
+assert.equal(subFrame('about:blank',new Set(['https://weaz.me'])),true);
+for (const frame of ['https://evil.example/frame','intent://x#Intent;end','market://details?id=x','about:srcdoc','javascript:alert(1)']) assert.equal(subFrame(frame,new Set(['https://weaz.me'])),false,frame);
+console.log('Studio WebView never lets the library open other apps for a page');
 console.log('Real Studio bridge accepts Settings destinations and preserves native billing callbacks');
 
 const brandSource=fs.readFileSync(path.join(root,'src/api/BrandApi.ts'),'utf8');const brandAst=ts.createSourceFile('BrandApi.ts',brandSource,ts.ScriptTarget.Latest,true);let statusMethod;function statusVisit(n){if(ts.isMethodDeclaration(n)&&n.name.getText(brandAst)==='getStoreStatus')statusMethod=n.getText(brandAst);ts.forEachChild(n,statusVisit);}statusVisit(brandAst);assert.ok(statusMethod);

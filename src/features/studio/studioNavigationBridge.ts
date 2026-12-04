@@ -572,3 +572,27 @@ export function classifyStudioWebUrl(
     reason: 'non_studio_route_not_allowed',
   };
 }
+
+/**
+ * The Studio WebView's `originWhitelist`. react-native-webview hands every
+ * navigation that misses the whitelist straight to `Linking.openURL`, before
+ * `onShouldStartLoadWithRequest` runs. A list of only the trusted origins
+ * therefore let `intent:`, `market:`, `content:` or another app's scheme launch
+ * an app without passing through `classifyStudioWebUrl`. Every navigation
+ * reaches the Studio handler instead, and the handler decides (CYCLE-H-H16-02).
+ */
+export const STUDIO_WEBVIEW_NAVIGATION_GATE: readonly string[] = ['*'];
+
+/**
+ * Sub-frame loads are not taps, so they never open anything outside the app.
+ * They load only from a trusted ARU origin (or `about:blank`), which is what
+ * the old origin whitelist allowed.
+ */
+export function shouldLoadStudioSubFrame(
+  value: string,
+  trustedOrigins: Set<string> = getTrustedStudioOrigins(),
+): boolean {
+  if (value === 'about:blank') return true;
+  const url = normalizeAppUrl(value);
+  return Boolean(url && trustedOrigins.has(url.origin));
+}

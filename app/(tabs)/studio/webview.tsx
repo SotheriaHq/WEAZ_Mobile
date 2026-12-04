@@ -34,7 +34,11 @@ import {
   hasActiveBrandMembership,
   isBrandOwner,
 } from '@/src/auth/brandAccess';
-import { classifyStudioWebUrl } from '@/src/features/studio/studioNavigationBridge';
+import {
+  classifyStudioWebUrl,
+  shouldLoadStudioSubFrame,
+  STUDIO_WEBVIEW_NAVIGATION_GATE,
+} from '@/src/features/studio/studioNavigationBridge';
 import { markStudioOpened } from '@/src/features/studio/studioWarmEntry';
 import { jumpToIslandTabRoot } from '@/src/navigation/islandTabStack';
 import {
@@ -43,7 +47,6 @@ import {
 import {
   buildStudioPath,
   buildStudioWebUrl,
-  getStudioOriginWhitelist,
   getTrustedStudioOrigins,
   STUDIO_ROUTES,
   getStudioRouteReport,
@@ -433,7 +436,6 @@ function StudioWebViewContent() {
           : route.title;
   const headerSubtitle = undefined;
   const trustedOrigins = useMemo(() => getTrustedStudioOrigins(), []);
-  const originWhitelist = useMemo(() => getStudioOriginWhitelist(), []);
   const hasBrandWorkspace = hasActiveBrandMembership(user);
   const isStudioEligible = user?.type === 'BRAND' && hasBrandWorkspace;
   // False while the tab shell has warmed Studio in the background.
@@ -1028,11 +1030,11 @@ function StudioWebViewContent() {
     (request: any) => {
       const url = typeof request?.url === 'string' ? request.url : '';
       if (!url || url === 'about:blank') return true;
-      if (request?.isTopFrame === false) return true;
+      if (request?.isTopFrame === false) return shouldLoadStudioSubFrame(url, trustedOrigins);
 
       return openNavigationTarget(url, 'navigation');
     },
-    [openNavigationTarget],
+    [openNavigationTarget, trustedOrigins],
   );
 
   const handleMessage = useCallback(
@@ -1431,7 +1433,7 @@ function StudioWebViewContent() {
             ref={webViewRef}
             key={`${studioScope}:${retryKey}`}
             source={{ uri: webUrl }}
-            originWhitelist={originWhitelist}
+            originWhitelist={STUDIO_WEBVIEW_NAVIGATION_GATE as string[]}
             onNavigationStateChange={handleNavigationStateChange}
             onShouldStartLoadWithRequest={handleShouldStartLoad}
             onMessage={handleMessage}
