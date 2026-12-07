@@ -1,10 +1,3 @@
-/**
- * Size charts contract: the charts screen, its place on the island, the
- * fittings round trip, and the two sheet fixes that shipped with it.
- *
- * Executes the pure modules for real (transpiled, sandboxed) and reads the
- * screens as source for the wiring that cannot run under Node.
- */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -55,7 +48,6 @@ check('a shopper who measured nothing on this chart gets no match, not a guess',
 });
 
 check('an exact body lands on its own row', () => {
-  // UK 12: bust 92, waist 74, hip 100
   const match = findClosestChartRow(womenTops, { CHEST_BUST: 92, WAIST: 74, HIP_SEAT: 100 });
   assert.equal(womenTops.rows[match.rowIndex].uk, '12');
   assert.deepEqual([...match.missing], []);
@@ -63,7 +55,6 @@ check('an exact body lands on its own row', () => {
 });
 
 check('the grading measurement outweighs the others', () => {
-  // Bust says UK 16 (102); waist alone says UK 12 (74). Bust must win.
   const match = findClosestChartRow(womenTops, { CHEST_BUST: 102, WAIST: 74 });
   assert.equal(womenTops.rows[match.rowIndex].uk, '16');
 });
@@ -141,7 +132,6 @@ check('the custom bag sheet reads delivery from the address book, not six bare f
   assert.match(sheet, /<DeliveryAddressBook/);
   assert.match(sheet, /formatMeasurementLabel\(key\)/, 'no more pattern keys like "Waist To Hip"');
   assert.doesNotMatch(sheet, /label="Customer name"/);
-  // The profile endpoint carries no phone; the signed-in account does.
   assert.match(sheet, /user\?\.phoneNumber/, 'email and phone must prefill from the account');
 });
 
@@ -231,7 +221,6 @@ check('the custom sheet shows the price before anything is bagged, as web does',
   const sheet = read('components/bagging/CustomBagSheet.tsx');
   assert.match(sheet, /label: 'Get price'/);
   assert.match(sheet, /label: 'Add to bag'/);
-  // Pricing and bagging are separate handlers; one tap must not do both.
   const getPrice = sheet.slice(sheet.indexOf('const handleGetPrice'), sheet.indexOf('const handleAddToBag'));
   assert.doesNotMatch(getPrice, /addCustomOrder\(/, 'pricing must never add to the bag');
   assert.match(sheet, /quote\.priceSummary\.grandTotal/);
@@ -256,8 +245,6 @@ check('the two custom-order sheets say which step they are', () => {
 });
 
 check('panels on the way to the bag all open as the shared sheet', () => {
-  // The product detail panel sat between the grid and the bag on the platform's
-  // own slide animation, with no handle and no swipe to dismiss.
   const shop = read('components/catalog/BrandShopTab.tsx');
   assert.match(shop, /<AppBottomSheet\s+visible=\{detailVisible\}/);
   assert.doesNotMatch(shop, /<Modal[\s>]/, 'no panel here runs its own modal');
@@ -267,8 +254,6 @@ check('panels on the way to the bag all open as the shared sheet', () => {
 });
 
 check('a panel that cannot be the shared sheet still moves on its timings', () => {
-  // The comments panel reports its own height so the viewer behind it can
-  // scale, so it animates itself — but on the shared numbers, not a spring.
   const comments = read('components/catalog/CollectionCommentsSheet.tsx');
   assert.match(comments, /SHEET_MOTION\.openMs/);
   assert.match(comments, /SHEET_MOTION\.closeMs/);

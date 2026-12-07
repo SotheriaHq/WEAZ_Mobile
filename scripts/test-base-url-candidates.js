@@ -1,21 +1,3 @@
-/**
- * A remote API host must never gain loopback fallbacks.
- *
- * The failover list is walked on failure with a 15s timeout per candidate, so
- * every bogus entry is up to 15 seconds of dead wait on a request that was
- * always going to fail there. When `https://api.weaz.me` picked up
- * `https://10.0.2.2`, `https://127.0.0.1` and `https://localhost` on an
- * emulator, one transient failure on the real host cost up to 45 extra
- * seconds — the 23s `/bag/count` in the device log.
- *
- * The regression is invisible in normal use: everything works until the
- * network hiccups, and then the app appears to hang. So it gets a test.
- *
- * Reimplements the candidate rules rather than importing them, because the
- * real module reads Expo Constants and Platform at import time. The point is
- * to pin the RULE; `assertMatchesSource` below keeps this honest by failing if
- * the guard disappears from the source.
- */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -68,7 +50,6 @@ function buildCandidates({ configuredUrl, platform, isPhysicalDevice, expoHost }
   return candidates;
 }
 
-// A remote host gets NO fallbacks, on any platform, emulator or not.
 for (const platform of ['android', 'ios']) {
   for (const isPhysicalDevice of [true, false]) {
     const candidates = buildCandidates({
@@ -85,7 +66,6 @@ for (const platform of ['android', 'ios']) {
   }
 }
 
-// A local dev server still gets them — that is what the feature is for.
 const localEmulator = buildCandidates({
   configuredUrl: 'http://192.168.0.158:3040',
   platform: 'android',
@@ -101,8 +81,6 @@ assert.ok(
   'local dev server should keep loopback fallbacks',
 );
 
-// A physical device on a LAN dev server must not be sent to loopback: on a
-// phone, localhost is the phone.
 const localPhysical = buildCandidates({
   configuredUrl: 'http://192.168.0.158:3040',
   platform: 'android',
@@ -114,7 +92,6 @@ assert.ok(
   'physical device gained loopback candidates',
 );
 
-/** The rule above is only worth anything if the source still enforces it. */
 function assertMatchesSource() {
   const source = fs.readFileSync(
     path.join(__dirname, '..', 'src', 'api', 'httpClient.ts'),

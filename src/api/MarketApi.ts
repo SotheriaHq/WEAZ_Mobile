@@ -61,7 +61,6 @@ export type MarketSectionItem = {
   media?: {
     url?: string | null;
     thumbnailUrl?: string | null;
-    /** Upload file id for client-side signed URL resolution (raw S3 URLs may be unsigned). */
     fileId?: string | null;
     type?: 'IMAGE' | 'VIDEO' | 'UNKNOWN';
     alt?: string | null;
@@ -383,11 +382,6 @@ export type MarketSignalEvent = {
   sessionId?: string | null;
   position?: number | null;
   metadata?: Record<string, unknown>;
-  /**
-   * Optional telemetry (server-composed Market only). Each is sent only when
-   * it is known; servers that predate these fields reject them, and the
-   * signal queue then resends the events without them.
-   */
   occurredAt?: string;
   visibleMs?: number;
   epoch?: string;
@@ -407,7 +401,6 @@ export type MarketSignalBatchRequest = {
   batchId?: string;
   anonymousSessionId?: string;
   sessionId?: string;
-  /** Device send time; present only when an event carries telemetry. */
   sentAt?: string;
   events: MarketSignalEvent[];
 };
@@ -753,21 +746,6 @@ const unwrapData = <T,>(payload: unknown): T | null => {
   return (unwrapped ?? null) as T | null;
 };
 
-/**
- * The first paint of the chip row, and it MUST mirror the server taxonomy.
- *
- * These are what the Runway shows before `/feed/categories` resolves. They had
- * drifted from the real `FeedCategory` rows, so the row visibly rewrote itself
- * a moment after launch: "Discover for you" → "Discover", "African culture" →
- * "African Casual", "Casual" → "Casual Style".
- *
- * "Discover for you" was also wrong on its own terms — it welded together two
- * categories the server has always kept apart. Discover is the ranked feed;
- * For You is personalised. Collapsing them into one chip hid For You from the
- * row entirely until the fetch landed.
- *
- * Keep in sync with the FeedCategory seed. Every lane carries its stable key so ranking and cached pages stay separate.
- */
 export const DEFAULT_MARKET_FILTER_CHIPS: MarketFilterChip[] = RUNWAY_CATEGORIES.map(category => ({ id: category.key, label: category.label, tag: category.key }));
 
 const MARKET_FILTER_PREFERENCES: MarketFilterPreference[] = [
@@ -821,9 +799,6 @@ const mapSeededFiltersToChips = (payload: RawCategoryFiltersPayload): MarketFilt
     };
   });
   const uniqueChips = Array.from(new Map(chips.map((chip) => [chip.id, chip])).values());
-  // Lead with every BROAD chip, selected by its null tag rather than by index.
-  // The indexes were [0] and [1] back when exactly two broad chips existed;
-  // adding For You as its own category would silently have dropped it here.
   const broadChips = DEFAULT_MARKET_FILTER_CHIPS.filter((chip) => ['discover', 'explore', 'for-you'].includes(chip.id));
   return uniqueChips.length > 0 ? [...broadChips, ...uniqueChips] : DEFAULT_MARKET_FILTER_CHIPS;
 };
@@ -999,15 +974,10 @@ export const normalizeLegacyMarketFeedItem = (raw: RawMarketItem): MarketItem | 
   };
 };
 
-/**
- * Design feed for the Runway UI (backend Design domain).
- * Prefer `getRunwayFeed` at call sites; transport path may still be /collections/market.
- */
 export async function getRunwayFeed(params?: GetMarketFeedParams, config?: AxiosRequestConfig): Promise<MarketFeedResponse> {
   return getMarketFeed(params, config);
 }
 
-/** @deprecated Prefer getRunwayFeed — this is the design/Runway feed, not commerce Market. */
 export async function getMarketFeed(params?: GetMarketFeedParams, config?: AxiosRequestConfig): Promise<MarketFeedResponse> {
   feedContractDevLog('fetch-started', {
     cursor: params?.cursor ?? null,
@@ -1060,11 +1030,6 @@ export async function getMarketFeed(params?: GetMarketFeedParams, config?: Axios
   };
 }
 
-/**
- * SEARCH-CORE-4/5: Runway search-pinned feed (mobile parity). Reuses the exact
- * same item parsing as the default feed; the backend emits identical item DTOs
- * plus additive pinned metadata (anchor/exhaustion/route hints).
- */
 export async function getRunwayPinnedFeed(
   params: {
     query: string;
@@ -1218,7 +1183,6 @@ export async function resetFeedPreferences(
   return unwrapData<unknown>(response.data);
 }
 
-/** The shopper's Market personalisation choices (GET/PATCH /user/preferences/market). */
 export type MarketPreferences = {
   personalization: boolean;
   regionalOptIn: boolean;
@@ -1228,7 +1192,6 @@ export type MarketPreferences = {
   regionalAvailable: boolean;
 };
 
-/** `confirmAdult` is one-way: it can only be sent as true. */
 export type UpdateMarketPreferencesRequest = {
   personalization?: boolean;
   regionalOptIn?: boolean;
@@ -1267,12 +1230,6 @@ export async function getMarketFilterChips(): Promise<MarketFilterChip[]> {
   }
 }
 
-/**
- * SET the viewer's thread on one media item, rather than flip it: a flip from
- * a wrong local belief (an image whose state the app never loaded) removed a
- * thread the shopper had made. Asking for the state that already holds writes
- * nothing server-side and returns the truth.
- */
 export async function setCollectionMediaThread(
   mediaId: string,
   threaded: boolean,

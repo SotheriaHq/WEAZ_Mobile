@@ -27,20 +27,9 @@ type Props = {
   } | null;
   options: FloatingMenuOption[];
   onClose: () => void;
-  /** Optional menu width override. By default the dropdown fits its longest label. */
   width?: number;
 };
 
-/**
- * The one width every profile dropdown in the app uses.
- *
- * Studio's menu sized itself from the viewport (`round(width * 0.46)`, clamped
- * to 180–196) while the catalog header's used this component's flat 190 — so on
- * a 390pt phone the same menu was 180pt in Studio and 190pt in the catalog, and
- * the two screens visibly disagreed about how wide a profile menu is. The
- * viewport-relative rule is the better of the two (it holds its proportion on a
- * small phone and on a tablet), so it moves here and both callers read it.
- */
 export const PROFILE_MENU_MIN_WIDTH = 180;
 export const PROFILE_MENU_MAX_WIDTH = 196;
 
@@ -173,12 +162,6 @@ export function AppFloatingMenu({ visible, anchorRef, anchorMetrics, options, on
 
   const handleOptionPress = (optionOnPress: () => void) => {
     if (isClosing) return;
-    // Unmount the menu in the SAME commit as the option's navigation — no
-    // fade. A fade finishing after the navigation landed in a tab that had
-    // already been frozen, so the unmount never committed and the menu's
-    // window stayed over the app, empty, taking every touch (the Studio
-    // "stuck after sign-in" freeze; see src/navigation/openOverlays.ts).
-    // Still no InteractionManager wait: the destination paints immediately.
     fadeAnim.stopAnimation();
     scaleAnim.stopAnimation();
     setInternalVisible(false);
@@ -205,7 +188,6 @@ export function AppFloatingMenu({ visible, anchorRef, anchorMetrics, options, on
             StyleSheet.absoluteFill, 
             { 
               backgroundColor: 'transparent',
-              // Opacity isn't strictly necessary for transparent, but keeping it to match the view structure
               opacity: fadeAnim 
             }
           ]} 
@@ -221,7 +203,6 @@ export function AppFloatingMenu({ visible, anchorRef, anchorMetrics, options, on
             width: menuWidth,
             opacity: fadeAnim,
             transform: [{ scale: scaleAnim }],
-            // WhatsApp shadow style
             shadowColor: tokens.colors.shadow,
             shadowOffset: { width: 0, height: 4 },
             shadowOpacity: 0.16,
@@ -234,18 +215,12 @@ export function AppFloatingMenu({ visible, anchorRef, anchorMetrics, options, on
           const isFirst = index === 0;
           const isLast = index === options.length - 1;
 
-          // Acts while the finger is down (see QuickPressable); menu links
-          // waited for the finger to lift before the destination started.
           return (
             <QuickPressable
               key={option.key}
               disabled={isClosing || option.disabled}
               style={({ pressed }) => [
                 styles.option,
-                // Same row rhythm as the Studio profile menu: a hairline rule
-                // between entries so each link reads as its own target rather
-                // than one undivided block of text. The last row is left open so
-                // the rule never doubles up with the panel's own edge.
                 !isLast && { borderBottomWidth: 2, borderBottomColor: theme.colors.border },
                 isFirst && { borderTopLeftRadius: 11, borderTopRightRadius: 11 },
                 isLast && { borderBottomLeftRadius: 11, borderBottomRightRadius: 11 },

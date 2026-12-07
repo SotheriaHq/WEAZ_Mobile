@@ -5,23 +5,11 @@ import { AppText } from '@/components/ui/AppText';
 import { LiquidGlassFill } from '@/components/ui/LiquidGlassFill';
 import { tokens } from '@/src/styles/tokens';
 
-/**
- * A pill in a chip row: a filter value, a navigation link or an applied
- * filter that can be removed.
- *
- * Borderless glass in every state (selection is brand-tinted glass, never an
- * outline), a 44pt touch target around a 36pt pill, and a fixed height so a
- * row of them never shifts when a count arrives. `Chip` serves the creation
- * pickers; it draws an outline and does not compare `onPress`, so it does not
- * fit rows whose handlers change with the current filters.
- */
 export type FilterChipProps = {
   label: string;
-  /** Shown after the label, e.g. a facet count. */
   count?: number | null;
   selected?: boolean;
   disabled?: boolean;
-  /** `remove` adds the ✕ and announces the chip as removing a filter. */
   kind?: 'toggle' | 'link' | 'remove';
   onPress: () => void;
   accessibilityLabel?: string;

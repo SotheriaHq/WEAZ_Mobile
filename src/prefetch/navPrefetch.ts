@@ -1,16 +1,3 @@
-/**
- * Phase 5 high-level prefetch helpers.
- *
- * These wrap the existing primitives — `router.prefetch` (expo-router PRELOAD),
- * React Query prefetch via `preloadQuery`, and `prefetchResolvedImageAsset` —
- * and route every call through the budget scheduler + NAV_PERF instrumentation.
- *
- * Note: `router.prefetch(href)` mounts the destination screen off-screen, so its
- * mount effects (useCachedQuery, image warming) fire automatically. Route warming
- * therefore cascades into query + media warming for free (spec §2.3) — callers
- * usually only need `prefetchRoute`, plus an explicit hero-image warm for snappy
- * first paint.
- */
 import { router } from 'expo-router';
 import type { QueryKey } from '@tanstack/react-query';
 
@@ -50,7 +37,6 @@ export function prefetchQuery<T>(args: {
     lane: 'query',
     priority: args.priority ?? 'near',
     run: async (signal) => {
-      // Already-warm queries are a cache hit — skip the network entirely.
       if (isCachedQueryFresh(args.key, args.policy)) {
         navPerf.mark('prefetch_cache_hit');
         return;
@@ -89,10 +75,6 @@ export function prefetchMedia(
   });
 }
 
-/**
- * Tap-time detail warming: warm the destination route (which cascades to its
- * query) plus the hero image, at top priority. Call from `onPressIn`.
- */
 export function prefetchDetailOnPress(args: {
   href: Href;
   hero?: { src?: string | null; fileId?: string | null };

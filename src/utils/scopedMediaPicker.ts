@@ -38,7 +38,6 @@ export async function readPickerPermission(request: MediaPickerRequest) {
     required === 'library' ? ImagePicker.getMediaLibraryPermissionsAsync() : null;
 }
 
-/** Called only by an explicit user action. Android replay is bound to a durable subject. */
 export async function pickScopedMedia(
   scope: MediaPickerScope, request: MediaPickerRequest, isCurrent: () => boolean,
 ): Promise<ScopedMediaPickerResult> {
@@ -47,7 +46,6 @@ export async function pickScopedMedia(
   const operationId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   let persisted = false;
   try {
-    // Web launch must remain in the user's click stack; browser cancellation may never settle the SDK promise.
     if (Platform.OS === 'web') {
       const result = await (request.source === 'camera' ? ImagePicker.launchCameraAsync(request.options) :
         ImagePicker.launchImageLibraryAsync(request.options));

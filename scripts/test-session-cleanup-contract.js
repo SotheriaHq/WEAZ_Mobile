@@ -110,9 +110,6 @@ function loadSessionCleanup(options = {}) {
         return { clearCoalescedRequests: () => calls.clearCoalescedRequests++ };
       }
       if (request === '@/src/features/design-editor/designDraftSessionStore') {
-        // Real prefix, not a placeholder: cleanup matches AsyncStorage keys by
-        // it, so a rename on either side must fail here rather than quietly
-        // leave the previous account's in-progress drafts on the device.
         return { DESIGN_DRAFT_SESSION_STORAGE_PREFIX: DESIGN_DRAFT_SESSION_PREFIX };
       }
       if (request === '@/src/config/env') {
@@ -159,11 +156,6 @@ function loadSessionCleanup(options = {}) {
       if (request === '@/src/query/queryPersistor') {
         return {
           purgeMobilePersistedQueryCache: async () => calls.purgePersistedQueryCache++,
-          // Same `threadly.* -> wiez.*` rename: the export the mock published no
-          // longer matched the one sessionCleanup imports, so the constant read
-          // as `undefined` and the persisted query cache silently stopped being
-          // matched for removal on logout — in the test only, but that is
-          // exactly the regression this contract exists to catch.
           WIEZ_QUERY_CACHE_STORAGE_KEY: 'WIEZ_QUERY_CACHE_V1',
         };
       }
@@ -249,10 +241,6 @@ async function main() {
   assert.equal(calls.removeAccessToken, 1, 'logout should remove SecureStore access token');
   assert.equal(calls.removeRefreshToken, 1, 'logout should remove SecureStore refresh token');
   assert.equal(calls.removeCachedAuthUser, 1, 'logout should remove the token-bound cached user');
-  // These two keys are declared inside sessionCleanup.ts itself rather than
-  // mocked above, so they carry the real values. Both were renamed
-  // `threadly.*` -> `wiez.*` in the source without the assertions following,
-  // and this script has been failing on the rename ever since.
   assert.ok(calls.secureDelete.includes(cleanup.ACTIVE_BRAND_STORAGE_KEY), 'logout should clear active brand');
   assert.equal(cleanup.ACTIVE_BRAND_STORAGE_KEY, 'wiez.activeBrandId');
   assert.ok(calls.secureDelete.includes('wiez.pendingBagAction.v1'), 'logout should clear pending bag action');
@@ -278,8 +266,6 @@ async function main() {
   assert.equal(calls.clearDesignEditorBackgroundTasks, 1, 'logout should clear design editor tasks');
   assert.equal(calls.clearWarmScreenStateCache, 1, 'logout should clear warm screen state');
   assert.equal(calls.clearShopperProfileWarmups, 1, 'logout should detach in-flight shopper profile warm-ups');
-  // The on-disk half of that cache. A profile snapshot surviving sign-out would
-  // greet the next person on this device with the previous account's content.
   assert.equal(
     calls.clearPersistentScreenCache,
     1,
@@ -299,8 +285,6 @@ async function main() {
   assert.equal(skipPush.calls.deactivatePushToken, 0, 'no-session bootstrap should skip push deactivation');
 
   const authContextSource = fs.readFileSync(authContextPath, 'utf8');
-  // Sign-out hands over the outgoing account's token: push deactivation runs
-  // after the session is cleared and must still be sent as that account.
   assert.match(
     authContextSource,
     /clearMobilePrivateSessionState\(\{\s*client:\s*queryClient,\s*pushAccountToken:\s*token\s*\}\)/,

@@ -4,33 +4,13 @@ import { useSyncExternalStore } from 'react';
 import { brandApi } from '@/src/api/BrandApi';
 import { ProfileApi } from '@/src/api/ProfileApi';
 
-/**
- * The shopper's patched brands: ONE store for every screen.
- *
- * Patch state used to live in three places — the Runway's own Set, a 30-second
- * per-brand cache behind `useBrandPatchStatus`, and whatever the feed payload
- * said — so it disagreed between screens, reset to "Patch" when the cache
- * lapsed, and was gone after a restart. Now:
- *
- * - The account's full patched list is the truth (`/users/:id/patches`, keyed
- *   by the brand owner's user id, like the feed's `brandId`).
- * - It is persisted per account, so the first paint after a restart is right
- *   before any request returns, and wiped on sign-out with the other private
- *   keys (`PATCH_STORE_STORAGE_PREFIX` in `sessionCleanup`).
- * - A burst of taps on one brand settles into ONE request for the final
- *   state; tapping back to where you started sends nothing at all. The pill
- *   flips under the finger and reverts only if the server refuses.
- */
 
 export const PATCH_STORE_STORAGE_PREFIX = 'wiez.patches.v1:';
-/** Quiet period after the last tap before the final state is sent. */
 export const PATCH_SETTLE_MS = 400;
-/** A list fetched this recently is not fetched again on screen focus. */
 const LIST_REFRESH_MIN_MS = 60_000;
 const PERSIST_DELAY_MS = 250;
 
 export type PatchOutcome =
-  /** The server holds `patched`. `changed` is false when nothing had to be sent. */
   | { status: 'settled'; patched: boolean; changed: boolean }
   /** A later tap on the same brand owns the outcome; say nothing for this one. */
   | { status: 'superseded' }
@@ -48,9 +28,7 @@ let listFetchedAt = 0;
 let hydrateRun = 0;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** Last state the server acknowledged, for brands touched this session. */
 const confirmed = new Map<string, boolean>();
-/** What the shopper last asked for and the server has not yet confirmed. */
 const desired = new Map<string, boolean>();
 const inFlight = new Set<string>();
 const settleTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -88,7 +66,6 @@ function persistSoon() {
   }, PERSIST_DELAY_MS);
 }
 
-/** Replace the visible set, telling per-brand listeners exactly what moved. */
 function commit(next: Set<string>) {
   const previous = patched;
   const moved: Array<[string, boolean]> = [];
@@ -126,7 +103,6 @@ function settle(brandId: string, outcome: PatchOutcome) {
   waiter?.(outcome);
 }
 
-/** Server truth for the whole list, with the shopper's unsent taps on top. */
 function applyServerList(ids: Iterable<string>) {
   const next = new Set(ids);
   desired.forEach((want, id) => {
@@ -139,7 +115,6 @@ function applyServerList(ids: Iterable<string>) {
   commit(next);
 }
 
-/** Forget everything: sign-out, or a different account signing in. */
 export function resetPatchStore(nextOwner: string | null = null) {
   hydrateRun += 1;
   settleTimers.forEach((timer) => clearTimeout(timer));
@@ -160,11 +135,6 @@ export function resetPatchStore(nextOwner: string | null = null) {
   if (hadState) emit();
 }
 
-/**
- * Load the account's list: the persisted copy first (instant, offline-safe),
- * then the server's, which replaces it. Safe to call repeatedly; a newer call
- * or an account change makes an older one drop its result.
- */
 export async function hydratePatchStore(userId: string, options?: { force?: boolean }) {
   if (ownerId !== userId) resetPatchStore(userId);
   if (!options?.force && listLoaded && Date.now() - listFetchedAt < LIST_REFRESH_MIN_MS) return;
@@ -196,12 +166,6 @@ export async function hydratePatchStore(userId: string, options?: { force?: bool
   }
 }
 
-/**
- * A single brand's state from a source other than the list — the feed
- * payload's `viewerState.isPatched`, or a per-brand check. Ignored once the
- * full list has loaded (the list is the truth) and for brands with a tap in
- * progress (the shopper's intent wins).
- */
 export function seedBrandPatchStatus(brandId: string | null | undefined, value: boolean) {
   const id = normalize(brandId);
   if (!id || listLoaded || desired.has(id) || inFlight.has(id)) return;
@@ -209,7 +173,6 @@ export function seedBrandPatchStatus(brandId: string | null | undefined, value: 
   show(id, value);
 }
 
-/** Write a state the server has already confirmed through another path. */
 export function confirmBrandPatchStatus(brandId: string | null | undefined, value: boolean) {
   const id = normalize(brandId);
   if (!id || desired.has(id) || inFlight.has(id)) return;
@@ -232,7 +195,6 @@ async function flush(brandId: string) {
   if (want === undefined) return;
   const base = confirmed.get(brandId);
   if (base === want) {
-    // Tapped back to where it started: nothing to send, nothing to announce.
     desired.delete(brandId);
     refreshPending();
     settle(brandId, { status: 'settled', patched: want, changed: false });
@@ -264,8 +226,6 @@ async function flush(brandId: string) {
 
   const latest = desired.get(brandId);
   if (latest !== undefined && latest !== want) {
-    // Changed their mind while this was in flight. A pending timer will send
-    // it; without one (the tap landed before this request started), send now.
     refreshPending();
     if (!settleTimers.has(brandId)) void flush(brandId);
     return;
@@ -275,11 +235,6 @@ async function flush(brandId: string) {
   settle(brandId, { status: 'settled', patched: want, changed: true });
 }
 
-/**
- * Flip a brand's patch state for the shopper. The pill changes immediately;
- * the request goes once the taps stop. Resolves with the outcome — callers
- * toast only on `settled && changed`, or on `failed`.
- */
 export function toggleBrandPatch(brandId: string): Promise<PatchOutcome> {
   const id = normalize(brandId);
   if (!id) return Promise.resolve({ status: 'superseded' });
@@ -303,7 +258,6 @@ export function toggleBrandPatch(brandId: string): Promise<PatchOutcome> {
   return new Promise((resolve) => waiters.set(id, resolve));
 }
 
-/** Every brand's changes, for code outside React. */
 export function subscribeBrandPatchChanges(listener: BrandListener) {
   brandListeners.add(listener);
   return () => {
@@ -314,12 +268,10 @@ export function subscribeBrandPatchChanges(listener: BrandListener) {
 const getPatched = () => patched;
 const getPending = () => pending;
 
-/** The whole patched set. Identity changes only when membership does. */
 export function usePatchedBrandIds(): ReadonlySet<string> {
   return useSyncExternalStore(subscribe, getPatched, getPatched);
 }
 
-/** Brands with a tap not yet confirmed by the server. */
 export function usePendingPatchBrandIds(): ReadonlySet<string> {
   return useSyncExternalStore(subscribe, getPending, getPending);
 }

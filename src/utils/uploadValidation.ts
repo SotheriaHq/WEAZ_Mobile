@@ -1,12 +1,5 @@
 const MB = 1024 * 1024;
 
-/*
- * What the API really enforces is the smaller of `upload.maxSize.*` in
- * SystemConfig and its hard limits. These policies used to copy the hard limits
- * (5, 8, 10MB), while the live setting is 2MB for every image type used here. A
- * 3MB photo therefore passed every check on the phone, skipped compression and
- * was refused by the server.
- */
 const IMAGE_CEILING_BYTES = 2 * MB;
 const IMAGE_TARGET_BYTES = 1 * MB;
 
@@ -24,9 +17,7 @@ export type MobileUploadPolicy = {
   label: string;
   allowedMimeTypes: readonly string[];
   allowedExtensions: readonly string[];
-  // The hard ceiling. Above this the upload is refused.
   maxSizeBytes: number;
-  // What compression aims for. Anything up to the ceiling still uploads.
   preferredSizeBytes?: number;
   videoMaxSizeBytes?: number;
   maxFiles?: number;

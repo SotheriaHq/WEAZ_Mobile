@@ -19,19 +19,8 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 import { tokens } from '@/src/styles/tokens';
 import { getAvatarFallback, resolveProfileImageSource } from '@/src/utils/profileImage';
 
-/** Height of the Studio header, below the safe-area inset. */
 const STUDIO_HEADER_HEIGHT = 68;
 
-/**
- * The Studio's identity header — avatar, search, and the profile dropdown.
- *
- * This used to live inside `app/(tabs)/studio/webview.tsx` and therefore
- * existed on exactly one Studio screen. Studio is not one screen: Finance and
- * Staff are native, and a brand landing on either of them lost the avatar, the
- * profile menu, and every route that menu is the only way to reach. The header
- * is the Studio's chrome, so it belongs to the Studio rather than to the
- * WebView that happens to render most of it.
- */
 
 function getDisplayName(user: AuthUser | null) {
   if (!user) return 'Profile';
@@ -55,7 +44,6 @@ export function StudioHeaderActions({
   user: AuthUser | null;
   onSearchPress: () => void;
   onProfilePress: () => void;
-  /** Smaller controls, so they fit beside the title on one header row. */
   compact?: boolean;
 }) {
   const { theme } = useTheme();
@@ -118,7 +106,6 @@ export function StudioProfileMenu({
 }: {
   visible: boolean;
   user: AuthUser | null;
-  /** Defaults to sitting just under the Studio header. */
   topOffset?: number;
   onClose: () => void;
   onOpenProfile: () => void;
@@ -131,28 +118,14 @@ export function StudioProfileMenu({
   useAndroidOverlaySystemBars(visible, scheme, 'studio-profile-menu');
   const { height, width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  /*
-   * The header is a fixed 68pt below the safe area on every Studio screen, so
-   * the menu can place itself rather than making each caller pass the same
-   * number — which is the sort of duplication that quietly drifts apart.
-   */
   const topOffset = topOffsetProp ?? insets.top + STUDIO_HEADER_HEIGHT;
   const displayName = getDisplayName(user);
   const handle = user?.username ? `@${user.username}` : null;
   const avatar = resolveProfileImageSource(user);
   const avatarUri = useResolvedImageUri({ src: avatar.src, fileId: avatar.fileId, enabled: visible && Boolean(user) });
   const initials = getAvatarFallback(displayName, user?.username);
-  // Shared with the catalog header's profile menu so the two match. See
-  // `getProfileMenuWidth`.
   const menuWidth = getProfileMenuWidth(width);
   const maxHeight = Math.max(260, height - topOffset - tokens.spacing.lg);
-  /*
-    Account destinations only. A link the Studio island already carries is not
-    repeated here (owner, Nov 2026: "the staff link should be removed. any link
-    already on the studio island should not have to be repeated on the
-    dropdown"), so Finance — an island chip — and Staff are gone. "My Orders"
-    stays: it is the brand's own purchases, not the Studio's Orders chip.
-  */
   const items: StudioMenuItem[] = [
     {
       key: 'profile',
@@ -280,14 +253,6 @@ export function StudioProfileMenu({
 
 
 
-/**
- * Everything a Studio screen needs to show the profile header, in one call.
- *
- * The destinations behind this menu are the same wherever it is opened from, so
- * they live here rather than being re-declared per screen — that duplication is
- * how Finance and Staff ended up with no menu at all. A screen that needs
- * different behaviour for one entry overrides just that one.
- */
 export function useStudioProfileMenu(overrides?: {
   onOpenSearch?: () => void;
 }) {
@@ -331,8 +296,6 @@ export function useStudioProfileMenu(overrides?: {
   const handleSignOut = useCallback(() => {
     setVisible(false);
     void signOut();
-    // A Studio-only route cannot render a useful guest state. Leave the warm
-    // WebView behind immediately and land on the guest Runway.
     router.replace('/(tabs)' as never);
   }, [signOut]);
 

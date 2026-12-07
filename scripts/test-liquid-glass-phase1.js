@@ -1,19 +1,3 @@
-/**
- * Phase 1 Android Liquid Glass Component & Integration Tests
- *
- * Verifies:
- * 1. Optical transmission clarity across light & dark themes (91%+ transmission on native
- *    enhanced glass, eliminated heavy bottom depth shadows, outer-crescent-only reflection)
- * 2. Single hairline 0.85dp directional SVG rim in lightweight/fallback modes (no 2-ring
- *    dark metallic watch bezel)
- * 3. Android capability gating:
- *    - API 33+ native single-pass AGSL lens (micro-blur + meniscus refraction + chromatic edge)
- *    - API 31-32 native noise-free RenderEffect blur + JS hairline rim (0 Dimezis BlurView noise)
- *    - API < 31 / lightweight / unlinked native graceful fallback
- *    - `refraction={false}` toggle for benchmark & A/B parity
- * 4. Catalog banner integration (`BrandProfileHeader`) across light/dark & owner/visitor modes
- * 5. Scope transition boundaries (`Edit banner` & Android `NativeIslandBottomNav` graduated in Phase 3 without altering `USE_LIVE_BLUR`)
- */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -345,7 +329,6 @@ async function runTests() {
     path.join(ROOT, 'components', 'catalog', 'BrandProfileHeader.tsx'),
   );
 
-  // ── 1. Corrected Optical Clarity & Anti-Metallic Token Envelopes ────────────
   assert.equal(
     tokens.themes.light.colors.glassSurfaceStrong,
     'rgba(255,255,255,0.85)',
@@ -386,7 +369,6 @@ async function runTests() {
     );
   }
 
-  // Menu three-dot glyph contrast envelope & Android Island balanced sheen
   assert.equal(tokens.liquidGlass.menuGlyphFill, '#FFFFFF');
   assert.ok(
     parseRgbaAlpha(tokens.liquidGlass.menuGlyphStroke) >= 0.75,
@@ -416,7 +398,6 @@ async function runTests() {
     );
   }
 
-  // ── 2. Platform, API-Level & Refraction Capability Detection ────────────────
   harness.setPlatform('android', 36);
   harness.setNativeCaps({ available: true, runtimeShader: true, renderEffectBlur: true });
   assert.equal(getAndroidApiLevel(), 36);
@@ -440,7 +421,6 @@ async function runTests() {
   assert.equal(supportsEnhancedLiquidGlass(), true);
   assert.equal(supportsNativeLiquidGlassRefraction(), false);
 
-  // ── 3. Mode A (Lightweight) Optical Stack & Single Hairline Rim ────────────
   harness.setPlatform('android', 36);
   harness.setNativeCaps({ available: true, runtimeShader: true, renderEffectBlur: true });
   for (const scheme of ['light', 'dark']) {
@@ -495,9 +475,6 @@ async function runTests() {
       'Full border radius must clamp cleanly to min(120,40)/2 = 20',
     );
     assert.equal(flattenStyle(first.props.style).elevation, 0);
-    // Strong Lens material (no refraction): one SVG with key-light shoulder and exit
-    // caustic only. Borderless like the system media island: no edge shade, no rim
-    // filament, no stroked outline of any kind, no gradient haze layers.
     assert.equal(collectNodes(first, (n) => n.type === 'ExpoLinearGradient').length, 0);
     assert.equal(collectNodes(first, (n) => n.type === 'Svg').length, 1);
     assert.equal(collectNodes(first, (n) => n.type === 'SvgRadialGradient').length, 2, 'Specular shoulder + exit caustic');
@@ -517,7 +494,6 @@ async function runTests() {
     );
 
     const noHi = collectNodes(json, (n) => n.props?.testID === `lw-${scheme}-no-hi`)[0];
-    // highlightIntensity={false}: no reflections and no edge, so no material SVG at all.
     assert.equal(collectNodes(noHi, (n) => n.type === 'ExpoLinearGradient').length, 0);
     assert.equal(collectNodes(noHi, (n) => n.type === 'Svg').length, 0);
     assert.equal(
@@ -533,7 +509,6 @@ async function runTests() {
     await renderer.act(async () => tree.unmount());
   }
 
-  // Dynamic onLayout measurement + unique SVG gradient IDs
   harness.setScheme('light');
   {
     let tree;
@@ -574,7 +549,6 @@ async function runTests() {
     assert.equal(flattenStyle(dynamicMeasured.props.style).borderRadius, 20);
     assert.equal(collectNodes(dynamicMeasured, (n) => n.type === 'Svg').length, 1);
 
-    // Each glass owns its gradients (specular + caustic); ids never collide.
     const grads = collectNodes(tree.toJSON(), (n) => n.type === 'SvgLinearGradient' || n.type === 'SvgRadialGradient');
     assert.equal(grads.filter((g) => g.type === 'SvgLinearGradient').length, 0);
     assert.equal(grads.filter((g) => g.type === 'SvgRadialGradient').length, 6);
@@ -583,7 +557,6 @@ async function runTests() {
     await renderer.act(async () => tree.unmount());
   }
 
-  // ── 4. Mode B (Enhanced) API 33+ AGSL, API 31-32 Blur, API 29 Fallback ────
   function HarnessEnhanced({ mode = 'enhanced', tintMode = 'auto', refraction = true, pressed = false }) {
     const { targetRef, blurTargetRef, onTargetLayout } = useLiquidGlassBlurTarget();
     return React.createElement(
@@ -611,7 +584,6 @@ async function runTests() {
     );
   }
 
-  // Android API 36 (AGSL single-pass refraction + micro-blur): 0 Dimezis BlurView, 0 stacked JS SVG/gradients
   harness.setPlatform('android', 36);
   harness.setNativeCaps({ available: true, runtimeShader: true, renderEffectBlur: true });
   harness.setScheme('dark');
@@ -645,7 +617,6 @@ async function runTests() {
     await renderer.act(async () => tree.unmount());
   }
 
-  // Verify v2 Kotlin/AGSL Material-System optical shader invariants & crash/fringe fixes
   {
     const rendererSource = fs.readFileSync(
       path.join(
@@ -667,13 +638,11 @@ async function runTests() {
     assert.ok(agslMatch, 'LIQUID_GLASS_AGSL shader source must exist');
     const agsl = agslMatch[1];
 
-    // Valid AGSL only — no SkSL 'h' or 'f' float suffixes that crash Android RuntimeShader compilation
     assert.doesNotMatch(
       agsl,
       /\b\d+(?:\.\d+)?[hf]\b/,
       'AGSL source must NOT use SkSL half/float literal suffixes (h/f)',
     );
-    // Honest compile diagnostics (no swallowed silent compile failures)
     assert.match(
       rendererSource,
       /Log\.e\(LOG_TAG,\s*"AGSL RuntimeShader compilation failed/,
@@ -684,10 +653,8 @@ async function runTests() {
       /recordingCanvas\.drawColor\(config\.fallbackColorArgb\)/,
       'RenderNodes must NEVER fill fallbackColorArgb behind targetView (prevents dark #1A2230 perimeter fringe)',
     );
-    // Strong Lens shader invariants (owner-approved 14 Nov 2026).
     assert.match(agsl, /uniform float4 uShapeParams;/, 'Shader must accept dynamic curvature & thickness uniforms');
     assert.doesNotMatch(agsl, /\$/, 'AGSL inside a Kotlin raw string must not contain "$" templates');
-    // Single source of truth: every named lens constant equals tokens.liquidGlass.optics.lens.
     const lensConstants = {
       LENS_FALLOFF_K: 'falloffK',
       LENS_DEPTH_FRAC: 'depthFrac',
@@ -715,13 +682,11 @@ async function runTests() {
       'Every lens token must be mirrored by an AGSL constant',
     );
     assert.match(agsl, /float bezel = min\(min\(minHalf, LENS_BEZEL_MAX_DP \* density\)/, 'Bezel reach must derive from the short half-axis (full dome on capsules)');
-    // Same cap as the Web model: never past the corner radius (no capsule ring in a rounded rect).
     assert.match(agsl, /bezel = min\(bezel, max\(cornerR, 3\.0 \* density\)\);/, 'Bezel never exceeds the control corner radius');
     assert.match(agsl, /float2 q = abs\(p\) - \(halfSize - float2\(r2, r2\)\);/, 'Normals must come from the crease-free r2 rounded shape');
     assert.match(agsl, /float foldLimit = max\(0\.0, 0\.85 - magnify\) \* bezel \/ LENS_FALLOFF_K;/, 'Displacement must be hard-clamped so the sampling map never folds');
     assert.match(agsl, /fragCoord - n \* \(maxShift \* g\)/, 'Refraction must sample inward along the outward normal');
     assert.match(agsl, /float fres = 0\.04 \+ 0\.96 \* pow\(1\.0 - ct, 5\.0\);/, 'Reflection must use Schlick Fresnel on the tilted 3D normal');
-    // Borderless glass (owner, 15 Nov 2026): no rim filament and no edge shade ring.
     assert.doesNotMatch(agsl, /\bshade\b|\brim\b|LENS_RIM_DP|LENS_SHADE_GAIN/, 'Lens must not draw a rim filament or an edge shade ring');
     assert.match(agsl, /float highlight = clamp\(fres \* LENS_FRESNEL_GAIN \* reflStr \* 0\.9 \+ spec, 0\.0, 0\.95\);/, 'Highlight is Fresnel + specular only');
     assert.doesNotMatch(agsl, /float3\(0\.16,\s*0\.19,\s*0\.30\)/, 'Optical bevel shading must stay neutral achromatic instead of blue-lavender indigo');
@@ -742,7 +707,6 @@ async function runTests() {
       path.join(ROOT, 'modules', 'wiez-liquid-glass', 'android', 'src', 'main', 'java', 'expo', 'modules', 'wiezliquidglass', 'WiezLiquidGlassModule.kt'),
       'utf8',
     );
-    // Kotlin defaults must equal the token spec so a missing prop still renders the Strong Lens.
     const kotlinFloat = (value) => `${Number.isInteger(value) ? value.toFixed(1) : value}f`.replace('.', '\\.');
     const optics = tokens.liquidGlass.optics;
     const kotlinDefaults = [
@@ -767,7 +731,6 @@ async function runTests() {
     }
   }
 
-  // Android API 36 with `refraction={false}` opt-out (for A/B telemetry & fallback)
   {
     let tree;
     await renderer.act(async () => {
@@ -781,7 +744,6 @@ async function runTests() {
     await renderer.act(async () => tree.unmount());
   }
 
-  // Android API 31: Clean noise-free RenderEffect blur lens + single hairline JS SVG rim
   harness.setPlatform('android', 31);
   harness.setNativeCaps({ available: true, runtimeShader: false, renderEffectBlur: true });
   harness.setScheme('light');
@@ -804,7 +766,6 @@ async function runTests() {
     await renderer.act(async () => tree.unmount());
   }
 
-  // Android API 29: cleanly falls back to lightweight (0 native backdrop/lens, 0 BlurView)
   harness.setPlatform('android', 29);
   harness.setNativeCaps({ available: false, runtimeShader: false, renderEffectBlur: false });
   {
@@ -820,7 +781,6 @@ async function runTests() {
     await renderer.act(async () => tree.unmount());
   }
 
-  // Unlinked native module or omitted blurTarget gracefully degrades on API 36
   harness.setPlatform('android', 36);
   harness.setNativeCaps({ available: false, runtimeShader: false, renderEffectBlur: false });
   {
@@ -833,7 +793,6 @@ async function runTests() {
     await renderer.act(async () => tree.unmount());
   }
 
-  // ── 5. Catalog Integration (`BrandProfileHeader`) Light & Dark Tests ───────
   harness.setPlatform('android', 36);
   harness.setNativeCaps({ available: true, runtimeShader: true, renderEffectBlur: true });
   for (const scheme of ['light', 'dark']) {
@@ -923,7 +882,6 @@ async function runTests() {
     );
     assert.equal(collectNodes(json, (n) => n.type === 'BlurView').length, 0);
 
-    // Backdrop isolation: WiezLiquidGlassBackdropView wraps artwork ONLY, never buttons or lenses
     const backdropNode = collectNodes(json, (n) => n.type === 'WiezLiquidGlassBackdropView')[0];
     assert.ok(backdropNode, 'Banner must mount WiezLiquidGlassBackdropView on API 36');
     assert.equal(collectNodes(backdropNode, (n) => n.type === 'StableImage').length, 1);
@@ -936,7 +894,6 @@ async function runTests() {
       'Banner controls and glass lenses must remain sibling/outside WiezLiquidGlassBackdropView',
     );
 
-    // Edit banner square control graduated in Phase 3 to enhanced Liquid Glass
     const editBannerBtn = collectNodes(
       json,
       (n) => n.type === 'Pressable' && n.props?.accessibilityLabel === 'Edit banner',
@@ -958,7 +915,6 @@ async function runTests() {
     await renderer.act(async () => tree.unmount());
   }
 
-  // Non-owner visitor header configuration: Go back + Search + Share brand
   {
     harness.setScheme('light');
     let searchTapped = 0;
@@ -1002,7 +958,6 @@ async function runTests() {
     await renderer.act(async () => tree.unmount());
   }
 
-  // ── 6. NativeIslandBottomNav: Strong Lens when a backdrop target is safe, lightweight otherwise ──
   const islandSource = fs.readFileSync(
     path.join(ROOT, 'components', 'navigation', 'NativeIslandBottomNav.tsx'),
     'utf8',
@@ -1032,7 +987,6 @@ async function runTests() {
     /tintAlpha=\{scheme === 'dark' \? 0\.\d+/,
     'Island must not hard-code tint alphas',
   );
-  // The active indicator glides (one shared brand-soft glass droplet), it never jumps.
   assert.match(islandSource, /const IslandActiveIndicator = React\.memo/, 'Island has one shared active indicator');
   assert.equal(
     (islandSource.match(/^\s+showPill=\{false\}\s*$/gm) || []).length,
@@ -1040,23 +994,16 @@ async function runTests() {
     'Both docks turn off the per-chip crossfading pill',
   );
   assert.match(islandSource, /pressedKey\.value \?\? settled\.value/, 'Indicator follows the press on the UI thread at touch-down');
-  // Owner, 30 Nov 2026: the glide read as shaky, so the droplet snaps.
   assert.match(islandSource, /x\.value = next\[0\];/, 'Indicator lands on the pressed chip at once');
   assert.doesNotMatch(islandSource, /withSpring\(/, 'Indicator no longer glides');
   assert.match(islandSource, /glassRoleProps\('brandSoft'/, 'Indicator is brand-tinted Strong Lens glass from the role map');
   assert.equal((islandSource.match(/\{activeIndicator\}/g) || []).length, 2, 'Indicator mounts in both docks');
-  // Regression (15 Nov 2026, droplet stuck on Runway): Gesture Handler v3 wraps
-  // each dock button in a display:contents host, so onLayout offsets are ~0.
-  // Buttons must be measured against the dock layer instead.
   assert.match(islandSource, /node\.measureLayout\(\s*layer,/, 'Dock buttons are measured against the dock layer');
   assert.doesNotMatch(islandSource, /itemRect\.x \+ chipRect\.x/, 'Droplet frames never add onLayout offsets');
   assert.doesNotMatch(islandSource, /onChipLayout/, 'Chip onLayout reporting is gone');
   assert.match(islandSource, /<View ref=\{fixedLayerRef\} onLayout=\{remeasureDock\}/, 'Fixed dock layer is the measuring frame');
   assert.match(islandSource, /<View ref=\{scrollRowRef\} onLayout=\{remeasureDock\}/, 'Scrolling dock row is the measuring frame');
-  // The droplet wraps the whole tab (emoji + label), centred in its cell.
   assert.match(islandSource, /x: cell\.x \+ \(cell\.width - w\) \/ 2/, 'Droplet is centred on its tab cell');
-  // Owner, 16 Nov 2026: the droplet is plain glass BEHIND the labels (it must
-  // not refract the tab); the active route lifts its emoji and label instead.
   assert.doesNotMatch(islandSource, /dockBackdropRef|dropletRefracts|liquidGlass\.droplet/, 'Droplet does not refract the tab');
   assert.match(islandSource, /scale: isActive \? ACTIVE_LABEL_SCALE : 1 \}/, 'Active label scales up with its emoji');
   assert.match(islandSource, /scale: isActive \? ACTIVE_GLYPH_SCALE : 1 \}/, 'Active emoji scales up');
@@ -1066,8 +1013,6 @@ async function runTests() {
     /<WiezLiquidGlassBackdrop[\s\S]*?\{tabNavigatorTree\}[\s\S]*?<\/WiezLiquidGlassBackdrop>/,
     'The tab navigator is the backdrop the island refracts',
   );
-  // Owner, 16 Nov 2026: the island is the same refracting glass on every
-  // shopper tab, Runway included; only Studio (WebView) stays lightweight.
   assert.match(
     tabsLayoutSource,
     /const islandRefracts = Platform\.OS === 'android' && !inStudioIsland;/,
@@ -1084,7 +1029,6 @@ async function runTests() {
     'NativeIslandBottomNav Android surface must replace static LinearGradient sheen with WiezLiquidGlass',
   );
 
-  // ── 7. v2 Material System: Arbitrary Shapes, Optical Props & Capabilities ─
   harness.setPlatform('android', 36);
   harness.setNativeCaps({ available: true, runtimeShader: true, renderEffectBlur: true });
   {
@@ -1150,7 +1094,6 @@ async function runTests() {
     await renderer.act(async () => tree.unmount());
   }
 
-  // ── 8. Temporary Optical Lab Complete Removal & Unreachability Checks ─────
   assert.equal(
     fs.existsSync(path.join(ROOT, 'app', 'dev', 'liquid-glass-lab.tsx')),
     false,
@@ -1247,7 +1190,6 @@ async function runTests() {
     'AppText must not retain Optical Lab-only LIGHT_STAGE_THEME / onLightStage props',
   );
 
-  // Sweep all runtime source directories (app/, components/, src/) for stale Lab symbols
   function walkRuntimeFiles(dir, out = []) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const fullPath = path.join(dir, entry.name);
@@ -1272,8 +1214,6 @@ async function runTests() {
     }
   }
 
-  // ── 9. Phase 2 Consolidation & Regression Fixes ───────────────────────────
-  // 9a. Single-source optics spec in tokens = owner-approved Strong Lens (14 Nov 2026)
   assert.equal(tokens.liquidGlass.optics.curvature, 1);
   assert.equal(tokens.liquidGlass.optics.opticalThickness, 0.75);
   assert.equal(tokens.liquidGlass.optics.chromaticAberration, 0);
@@ -1281,7 +1221,6 @@ async function runTests() {
   assert.equal(tokens.liquidGlass.optics.reflectionStrength, 0.6);
   assert.equal(tokens.liquidGlass.optics.lensTintAlpha, 0.14);
 
-  // 9b. initialSize seeds first paint BEFORE layout, while onLayout updates flexible surfaces
   harness.setPlatform('android', 36);
   harness.setNativeCaps({ available: true, runtimeShader: true, renderEffectBlur: true });
   harness.setScheme('light');
@@ -1350,7 +1289,6 @@ async function runTests() {
     await renderer.act(async () => tree.unmount());
   }
 
-  // 9c. API 31-32 RenderEffect blur preset scaling & explicit 0 override vs AGSL 0dp invariance
   {
     function HarnessBlur({ intensity = 'regular', blurRadius }) {
       const { targetRef, blurTargetRef, onTargetLayout } = useLiquidGlassBlurTarget();
@@ -1388,7 +1326,6 @@ async function runTests() {
       await renderer.act(async () => tree.unmount());
     }
 
-    // Explicit blurRadius={0} opt-out honored on API 31-32
     {
       let tree;
       await renderer.act(async () => {
@@ -1402,7 +1339,6 @@ async function runTests() {
       await renderer.act(async () => tree.unmount());
     }
 
-    // API 33+ AGSL preserves strictly 0dp default even on prominent intensity
     harness.setPlatform('android', 37);
     harness.setNativeCaps({ available: true, runtimeShader: true, renderEffectBlur: true });
     {
@@ -1418,7 +1354,6 @@ async function runTests() {
     }
   }
 
-  // 9d. Numeric intensity bounds derive directly from tokens.liquidGlass with zero drift
   harness.setPlatform('android', 37);
   harness.setNativeCaps({ available: true, runtimeShader: true, renderEffectBlur: true });
   for (const scheme of ['light', 'dark']) {

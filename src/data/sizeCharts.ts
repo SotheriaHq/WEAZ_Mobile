@@ -1,53 +1,23 @@
-/**
- * Reference body-measurement charts for the Size Guide screen.
- *
- * **These are educational reference values, not operational chart data.** Size
- * recommendations shown on a product come from approved, versioned chart rows
- * held by the backend for that specific garment. This table exists so a buyer
- * can read their own tape measure against a conventional grade and understand
- * what a label like "UK 14" or "XL" generally means — which is the one thing
- * the guide screen previously did not do anywhere.
- *
- * Measurements are BODY measurements in centimetres (not garment measurements),
- * which is the grade UK/US/EU high-street sizing is conventionally built on.
- */
 
 import type { CoreMeasurementKey } from '@/src/features/sizing/measurementCatalog';
 
 export type LengthUnitPreference = 'CM' | 'IN';
 
 export type SizeChartRow = {
-  /** Alpha label (XS…4XL). Several numeric sizes can share one. */
   alpha: string;
   uk: string;
   us: string;
   eu: string;
-  /** Body measurements in cm, in the order of the chart's `measureLabels`. */
   measures: number[];
 };
 
 export type SizeChart = {
   id: string;
   label: string;
-  /** What the numeric columns are, e.g. ['Bust', 'Waist', 'Hip']. */
   measureLabels: string[];
   rows: SizeChartRow[];
-  /** How to take each measurement, same order as `measureLabels`. */
   howToMeasure: string[];
-  /**
-   * The measurement point behind each column, same order as `measureLabels`.
-   *
-   * What lets the screen read a shopper's own fittings against this table,
-   * light the matching point on the body diagram, and show the same
-   * where-to-put-the-tape line the fittings screen uses. A label like "Bust"
-   * is for reading; this is for joining.
-   */
   measureKeys: CoreMeasurementKey[];
-  /**
-   * The column a size is graded on (ISO 8559-2 primary dimension): bust or
-   * chest for tops, waist for trousers. It carries the most weight when
-   * finding the closest row, because it is the one the grade steps on.
-   */
   primaryKey: CoreMeasurementKey;
 };
 
@@ -126,14 +96,11 @@ export const SIZE_CHARTS: SizeChart[] = [
 
 const CM_PER_INCH = 2.54;
 
-/** Renders a cm value in the requested unit, rounded the way a tape is read. */
 export function formatMeasurement(
   centimetres: number,
   unit: LengthUnitPreference,
 ): string {
   if (unit === 'CM') return `${Math.round(centimetres)}`;
-  // Half-inch resolution: finer than a garment grade needs, coarse enough that
-  // the column stays readable.
   const inches = Math.round((centimetres / CM_PER_INCH) * 2) / 2;
   return Number.isInteger(inches) ? `${inches}` : inches.toFixed(1);
 }

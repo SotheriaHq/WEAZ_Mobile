@@ -8,11 +8,6 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 type Props = {
   title: React.ReactNode;
   wrapText?: boolean;
-  /**
-   * Keep everything on one row: the title shrinks (one line) instead of the
-   * actions wrapping onto a second row under it. For headers whose actions
-   * must stay beside the title (the Studio store header).
-   */
   singleRow?: boolean;
   subtitle?: string;
   left?: React.ReactNode;

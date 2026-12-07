@@ -1,13 +1,3 @@
-/**
- * "Your size", in the two shapes the app needs it.
- *
- * Explicit variants rather than one component with a `compact` boolean: the two
- * do genuinely different things. `ComputedSizeChip` is a value read at a glance
- * beside the avatar and only exists when there IS a value. `ComputedSizePanel`
- * is the answer the fittings screen is about, and it has to be just as
- * articulate when the answer is "not yet" — including saying WHOSE job the
- * missing piece is.
- */
 
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -32,14 +22,6 @@ function SizeHeaderLabel({ tone = 'muted' }: { tone?: 'muted' | 'inverse' }) {
   );
 }
 
-/**
- * Compact size readout for the profile header.
- *
- * Renders nothing when there is no computed size — the header is not the place
- * to explain a setup gap, and an empty-state slab beside the avatar is exactly
- * the dead space this was meant to fill. `ComputedSizePanel` carries the
- * explanation, on the screen that can act on it.
- */
 export function ComputedSizeChip({
   state,
   onPress,
@@ -48,22 +30,6 @@ export function ComputedSizeChip({
   onPress: () => void;
 }) {
 
-  /*
-    The one non-ready state the header does speak to.
-
-    The rule below — no empty-state slab beside the avatar — holds for the
-    states whose cause is somewhere else: an unpublished chart is ARU's setup
-    step, and a list of missing points is a job for the fittings screen. This one
-    is different: its cause is a number the shopper themselves saved, and it is
-    the reason the size slot is empty. Staying silent would leave a blank where
-    an answer belongs with nothing anywhere on the profile to explain it.
-
-    (It used to read "the measurement chips right beside it are already marked".
-    Those chips are gone — the profile shows the answer, not the workings — so
-    this chip is now the ONLY thing on the screen that can raise the flag, which
-    makes it more load-bearing than it was, not less. It routes to /fittings,
-    where the offending value and its reason are shown together.)
-  */
   if (state.kind === 'bad-measurements') {
     return (
       <Pressable
@@ -111,13 +77,6 @@ export function ComputedSizeChip({
   );
 }
 
-/**
- * The full readout, with an honest empty state.
- *
- * `charts-unavailable` deliberately does NOT offer an action: there is nothing
- * the shopper can do about an unpublished size chart, and a button that implies
- * otherwise sends them back through measurements they already gave us.
- */
 export function ComputedSizePanel({ state }: { state: ComputedSizeState }) {
   const frame = styles.panel;
   const glass = <LiquidGlassFill glassRole="control" borderRadius={tokens.radius.lg} />;
@@ -175,16 +134,6 @@ export function ComputedSizePanel({ state }: { state: ComputedSizeState }) {
     );
   }
 
-  /*
-    A measurement was given and it is wrong.
-
-    This branch exists because the other one is actively misleading here: the
-    engine counts a withheld measurement as missing, so a shopper whose chest
-    reads 45 cm would be told to "Add Chest / bust below" — pointing them at a
-    field that already holds a number. The server's own sentence names the value
-    and the likely mistake ("45 cm is about half a real chest/bust … did you mean
-    90 cm?"), which is the only wording that leads anywhere.
-  */
   if (state.kind === 'bad-measurements') {
     return (
       <View style={frame}>
@@ -222,14 +171,12 @@ export function ComputedSizePanel({ state }: { state: ComputedSizeState }) {
   );
 }
 
-/** "Chest / bust, Waist and Inseam" — a sentence, not a dot-separated dump. */
 function formatList(items: string[]): string {
   if (items.length === 1) return items[0];
   if (items.length === 2) return `${items[0]} and ${items[1]}`;
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
-// All size surfaces are borderless Strong Lens glass.
 const styles = StyleSheet.create({
   titleRow: {
     flexDirection: 'row',

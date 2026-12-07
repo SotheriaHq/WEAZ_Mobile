@@ -1,11 +1,6 @@
-/**
- * ARU Product Identity Migration — Mobile SecureStore Contract Suite (AUTH-T01 through AUTH-T08 & Section 4 Extended)
- * Governed by Document 26 (ARU-P1-CTR-026-REV2).
- */
 
 const assert = require('assert');
 
-// In-memory mock storage simulation of SecureStore
 class MockSecureStore {
   constructor() {
     this.store = new Map();
@@ -45,7 +40,6 @@ class MockSecureStore {
   }
 }
 
-// Canonical Mobile SecureStore Adapter implementation using injected storage
 class MobileSecureStoreAdapter {
   constructor(storage) {
     this.storage = storage;
@@ -62,7 +56,6 @@ class MobileSecureStoreAdapter {
   }
 
   async readCredentials() {
-    // 1. Read primary ARU credentials
     const primaryRaw = await this.storage.getItemAsync(this.PRIMARY_KEY);
     if (primaryRaw) {
       try {
@@ -75,7 +68,6 @@ class MobileSecureStoreAdapter {
       }
     }
 
-    // 2. Read legacy fallback credentials
     const legacyRaw = await this.storage.getItemAsync(this.LEGACY_KEY);
     if (!legacyRaw) {
       return null;
@@ -95,7 +87,6 @@ class MobileSecureStoreAdapter {
       return null;
     }
 
-    // 3. Durable migration: Write-Primary -> Verify -> Retire-Legacy
     try {
       await this.storage.setItemAsync(this.PRIMARY_KEY, legacyRaw);
       const verified = await this.storage.getItemAsync(this.PRIMARY_KEY);
@@ -115,14 +106,11 @@ class MobileSecureStoreAdapter {
 
   async setSessionTokens(accessToken, refreshToken) {
     const payload = JSON.stringify({ version: 2, accessToken, refreshToken });
-    // 1. Write primary
     await this.storage.setItemAsync(this.PRIMARY_KEY, payload);
-    // 2. Verify write
     const verified = await this.storage.getItemAsync(this.PRIMARY_KEY);
     if (verified !== payload) {
       throw new Error('Durable verification of primary credentials failed.');
     }
-    // 3. Purge legacy and historical keys
     const purgeTargets = [this.LEGACY_KEY, ...this.HISTORICAL_KEYS];
     await Promise.allSettled(purgeTargets.map((k) => this.storage.deleteItemAsync(k)));
     return true;
@@ -148,7 +136,6 @@ async function runTests() {
 
   console.log('--- RUNNING MOBILE AUTH-T01 THROUGH AUTH-T08 CONTRACT SUITE ---');
 
-  // AUTH-T01: Fresh App Installation
   mockStorage.clear();
   const creds1 = await adapter.readCredentials();
   assert.strictEqual(creds1, null, 'AUTH-T01: Expected null credentials on fresh installation');
@@ -157,7 +144,6 @@ async function runTests() {
   passed++;
   console.log('✓ AUTH-T01: Fresh App Installation passed.');
 
-  // AUTH-T02: Fresh User Sign-In
   mockStorage.clear();
   const signedIn = await adapter.setSessionTokens('tok_aru_123', 'ref_aru_123');
   assert.strictEqual(signedIn, true);
@@ -170,7 +156,6 @@ async function runTests() {
   passed++;
   console.log('✓ AUTH-T02: Fresh User Sign-In passed.');
 
-  // AUTH-T03: Legacy User Upgrade Migration
   mockStorage.clear();
   await mockStorage.setItemAsync(
     adapter.LEGACY_KEY,
@@ -187,7 +172,6 @@ async function runTests() {
   passed++;
   console.log('✓ AUTH-T03: Legacy User Upgrade Migration passed.');
 
-  // AUTH-T04: Token Refresh & Rotation
   mockStorage.clear();
   await adapter.setSessionTokens('tok_aru_old', 'ref_aru_old');
   await adapter.setSessionTokens('tok_aru_new', 'ref_aru_new');
@@ -199,7 +183,6 @@ async function runTests() {
   passed++;
   console.log('✓ AUTH-T04: Token Refresh & Rotation passed.');
 
-  // AUTH-T05: Explicit User Logout
   mockStorage.clear();
   await mockStorage.setItemAsync(adapter.PRIMARY_KEY, JSON.stringify({ version: 2, accessToken: 'tokA', refreshToken: 'refA' }));
   await mockStorage.setItemAsync(adapter.LEGACY_KEY, JSON.stringify({ version: 2, accessToken: 'tokW', refreshToken: 'refW' }));
@@ -210,7 +193,6 @@ async function runTests() {
   passed++;
   console.log('✓ AUTH-T05: Explicit User Logout passed.');
 
-  // AUTH-T06: Durable Write Interruption Simulation
   mockStorage.clear();
   await mockStorage.setItemAsync(
     adapter.LEGACY_KEY,
@@ -225,7 +207,6 @@ async function runTests() {
   passed++;
   console.log('✓ AUTH-T06: Durable Write Interruption Simulation passed.');
 
-  // AUTH-T07: Legacy Deletion Failure Handling
   mockStorage.clear();
   await mockStorage.setItemAsync(
     adapter.LEGACY_KEY,
@@ -242,7 +223,6 @@ async function runTests() {
   passed++;
   console.log('✓ AUTH-T07: Legacy Deletion Failure Handling passed.');
 
-  // AUTH-T08: Emergency Binary Downgrade Simulation
   mockStorage.clear();
   await adapter.setSessionTokens('tok_aru_cutover', 'ref_aru_cutover');
   assert.strictEqual(await mockStorage.getItemAsync(adapter.LEGACY_KEY), null);
@@ -253,7 +233,6 @@ async function runTests() {
 
   console.log('\n--- EXTENDED PRECEDENCE & SECURITY DURABILITY SCENARIOS (SECTION 4) ---');
 
-  // Scenario A: Dual-key precedence with matching credentials
   mockStorage.clear();
   await mockStorage.setItemAsync(adapter.PRIMARY_KEY, JSON.stringify({ version: 2, accessToken: 'tok_match', refreshToken: 'ref_match' }));
   await mockStorage.setItemAsync(adapter.LEGACY_KEY, JSON.stringify({ version: 2, accessToken: 'tok_match', refreshToken: 'ref_match' }));
@@ -262,7 +241,6 @@ async function runTests() {
   passed++;
   console.log('✓ Extended Scenario A: Dual-key matching precedence passed.');
 
-  // Scenario B: Dual-key precedence with conflicting credentials (ARU takes precedence)
   mockStorage.clear();
   await mockStorage.setItemAsync(adapter.PRIMARY_KEY, JSON.stringify({ version: 2, accessToken: 'tok_aru_active', refreshToken: 'ref_aru_active' }));
   await mockStorage.setItemAsync(adapter.LEGACY_KEY, JSON.stringify({ version: 2, accessToken: 'tok_wiez_stale', refreshToken: 'ref_wiez_stale' }));
@@ -271,7 +249,6 @@ async function runTests() {
   passed++;
   console.log('✓ Extended Scenario B: Conflicting credentials ARU precedence passed.');
 
-  // Scenario C: Dual-key with corrupted ARU primary drops corrupt primary and recovers legacy
   mockStorage.clear();
   await mockStorage.setItemAsync(adapter.PRIMARY_KEY, '{corrupted-non-json');
   await mockStorage.setItemAsync(adapter.LEGACY_KEY, JSON.stringify({ version: 2, accessToken: 'tok_wiez_recovered', refreshToken: 'ref_wiez_recovered' }));
@@ -281,7 +258,6 @@ async function runTests() {
   passed++;
   console.log('✓ Extended Scenario C: Corrupted primary dropped and legacy recovered passed.');
 
-  // Scenario D: Read-back verification mismatch prevents legacy key deletion
   mockStorage.clear();
   await mockStorage.setItemAsync(adapter.LEGACY_KEY, JSON.stringify({ version: 2, accessToken: 'tok_precious_legacy', refreshToken: null }));
   mockStorage.readbackMismatch = true;
@@ -291,7 +267,6 @@ async function runTests() {
   passed++;
   console.log('✓ Extended Scenario D: Read-back verification mismatch preserves legacy key passed.');
 
-  // Scenario E: Compound credential migration integrity with malformed version
   mockStorage.clear();
   await mockStorage.setItemAsync(adapter.LEGACY_KEY, JSON.stringify({ version: 1, accessToken: 'v1_dead_token' }));
   const credsOldVersion = await adapter.readCredentials();
@@ -299,7 +274,6 @@ async function runTests() {
   passed++;
   console.log('✓ Extended Scenario E: Compound credential version integrity passed.');
 
-  // Scenario F: Confidentiality: sensitive tokens are never exposed in log output
   const sensitiveToken = 'sensitive_secret_mobile_xyz_777';
   const originalWarn = console.warn;
   let loggedOutput = '';

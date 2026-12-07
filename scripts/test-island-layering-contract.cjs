@@ -5,8 +5,6 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-// 1. NativeIslandBottomNav removes Android elevation shadow artifact on transparent navWrap
-//    and enables calibrated optical frost blur on refracting shopper tabs.
 const islandSource = read('components/navigation/NativeIslandBottomNav.tsx');
 assert.match(
   islandSource,
@@ -19,8 +17,6 @@ assert.match(
   'Refracting shopper Island applies light 4dp optical frost while lightweight Studio/low-end fallback keeps 0 blur.',
 );
 
-// 2. Every screen inside app/(tabs) must declare explicit `edges=` on every <SafeAreaView>
-//    so React Native SafeAreaView never adds a default opaque bottom inset behind the floating Island.
 const tabFilesToCheck = [
   'app/(tabs)/me.tsx',
   'app/(tabs)/charts.tsx',

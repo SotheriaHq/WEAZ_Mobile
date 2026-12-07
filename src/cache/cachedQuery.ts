@@ -49,13 +49,6 @@ export function isCachedQueryFresh(
   policy: CachePolicy = cachePolicies.defaultQuery,
   client: QueryClient = defaultQueryClient,
 ) {
-  // An invalidated entry is never fresh, whatever its age. invalidateQueries
-  // sets state.isInvalidated but leaves dataUpdatedAt untouched, so an age-only
-  // check reported "fresh" for data we had explicitly declared stale — and the
-  // read paths below then served it until the TTL elapsed. That silently made
-  // every invalidation from this layer a no-op, including invalidateCache and
-  // invalidateByPrefix, which pass refetchType: 'none' precisely because they
-  // expect this function to force the revalidation on the next read.
   const state = client.getQueryState(key);
   if (!state || state.isInvalidated) return false;
   const ageMs = getCachedQueryAgeMs(key, client);
@@ -143,19 +136,6 @@ export async function getCachedQuery<T>(options: CachedQueryOptions<T>): Promise
   return revalidateCachedQuery({ ...options, policy, client, forceRefresh });
 }
 
-/**
- * Write a value into the shared cache from outside the hook.
- *
- * For the case where one screen performs a mutation whose fresh result another
- * screen is about to render. The extension-decision screen is the example: it
- * loads the order itself, answers the request, and routes back — and the order
- * screen behind it re-rendered from its own cached copy, still showing the
- * request as open. The shopper saw a notice for a decision they had just made,
- * and it only cleared after two manual refreshes.
- *
- * `useCachedQuery`'s own `mutate` already writes through for the screen that
- * owns the query. This is the same write, for the screen that does not.
- */
 export function writeCachedQueryData<T>(
   key: QueryKey,
   data: T,
@@ -283,22 +263,12 @@ export function useCachedQuery<T>({
     }
 
     let cancelled = false;
-    // T5/T6. The lookup is synchronous against the in-memory cache, so the
-    // interval is ~0 by construction — and that is the finding, not a
-    // non-result: the only thing that makes this answer `undefined` when data
-    // exists on disk is the persisted cache not having been rehydrated yet.
-    // `cache_restore_*` in the BOOT channel is the other half of that story.
     perfMark('cache_lookup_begin', { detail: cacheKey });
     const cached = client.getQueryData<T>(stableKey);
     perfMark('cache_result', {
       detail: `${cacheKey} ${cached === undefined ? 'miss' : 'hit'}`,
     });
     perfAnnotate(cached === undefined ? 'query_cache_miss' : 'query_cache_hit');
-    // Assign unconditionally, including `undefined`. The miss branch used to
-    // leave `data` untouched, so when the key changed to something uncached
-    // (opening a second brand, switching profile tabs) the screen kept
-    // rendering the PREVIOUS key's rows underneath the loading flag and then
-    // swapped them out when the fetch landed — wrong content first, then a jump.
     setData(cached);
     setIsLoading(cached === undefined);
 
@@ -346,8 +316,6 @@ export function useCachedQuery<T>({
     };
   }, [cancelOnUnmount, client, enabled, forceRefresh, policy, stableKey]);
 
-  // Optimistic local mutation that also writes through to the query cache so
-  // sibling readers and later revalidations start from the updated value.
   const mutate = useCallback(
     (updater: T | ((current: T | undefined) => T)) => {
       const next =

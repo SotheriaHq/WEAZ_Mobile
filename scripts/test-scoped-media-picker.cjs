@@ -196,7 +196,6 @@ test('Settings resume only rechecks permission and never opens another picker or
   });
 });
 
-// The composer's sequence over the real hook and picker: consume the param, launch, then let the empty-create redirect run.
 async function openComposerFromPlus(consumedParams) {
   const code = ts.transpileModule(fs.readFileSync(path.join(root, 'src/features/design-editor/designComposerEntry.ts'), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },

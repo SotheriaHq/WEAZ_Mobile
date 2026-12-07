@@ -15,17 +15,6 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 import { tokens } from '@/src/styles/tokens';
 import { MuseLoader } from '@/components/ui/MuseLoader';
 
-/**
- * Canonical ARU Button Variants
- * - primary   : High-contrast neutral action on Web; on Native preserved as brand/primary for backward compatibility.
- * - brand     : ARU interactive accent (violet). Brand-owned CTAs (follow, add to bag, subscribe).
- * - secondary : Tactile paper / neutral supporting action alongside primary (sunken Material & Surface Lab stone).
- * - outline   : Bordered low/medium emphasis action.
- * - ghost     : Borderless, minimal action in dense UI.
- * - danger    : Destructive action.
- * - link      : Textual navigation action.
- * - neumorphic : Compatibility alias for tactile secondary action.
- */
 export type ButtonVariant =
   | 'primary'
   | 'brand'
@@ -51,23 +40,9 @@ type Props = {
   textStyle?: StyleProp<TextStyle>;
   testID?: string;
   accessibilityLabel?: string;
-  /**
-   * Opt out of the built-in single-fire guard for controls where distinct
-   * rapid presses are a legitimate interaction (steppers, counters).
-   */
   allowRapidPress?: boolean;
 };
 
-/**
- * Every Button is single-fire by default. Under dev/SIT latency a press can
- * take seconds to produce visible feedback, and users respond by pressing
- * again — which used to submit duplicate mutations and stack duplicate
- * screens. Two layers close that:
- *   1. If onPress returns a promise, the button goes busy (spinner + disabled)
- *      until it settles — automatic loading state for async handlers.
- *   2. Sync handlers (fire-and-forget `void doAsync()` wrappers, navigation)
- *      get a rapid-press window: presses inside it are ignored.
- */
 const RAPID_PRESS_IGNORE_MS = 650;
 const BUTTON_LAYOUT_KEYS = new Set([
   'flex', 'flexBasis', 'flexGrow', 'flexShrink', 'alignSelf', 'aspectRatio',
@@ -86,11 +61,6 @@ function splitButtonStyle(style: StyleProp<ViewStyle>) {
   return { layout: layout as ViewStyle, appearance: appearance as ViewStyle };
 }
 
-/**
- * Resolves the correct size dimensions and typography from the token system.
- * - md (44px) and lg (52px) enforce minimum iOS/Android tap-target compliance.
- * - Font size maps to bodyBold (16px) for md/lg, smallBold (14px) for xs/sm.
- */
 function sizeStyles(size: ButtonSize) {
   const dim = tokens.button[size];
   const textVariant: 'bodyBold' | 'caption' = size === 'md' || size === 'lg' ? 'bodyBold' : 'caption';
@@ -120,19 +90,6 @@ export function Button({
   const { theme } = useTheme();
   const sz = sizeStyles(size);
   const { layout, appearance } = splitButtonStyle(style);
-  /*
-    A button that sizes itself to its label must keep that label on one line.
-
-    Labels are allowed to wrap so a button given a width (a `flex: 1` pair, a
-    full-width action) can fit a long title. But a button aligned to one side of
-    a column with no width of its own — "Forgot password?", "Back to sign in" —
-    has no width to wrap INTO: on Android the shrinkable, wrapping label was
-    measured against almost nothing, the button grew to well over a screen tall
-    with its label centred off-screen, and every control below it was pushed out
-    of reach while the invisible button swallowed taps on the "empty" space.
-    Here the label neither shrinks nor wraps, so the button is exactly as wide
-    as its text and one line tall.
-  */
   const sizesToLabel =
     !fullWidth &&
     layout.width === undefined &&
@@ -217,13 +174,6 @@ export function Button({
   const effectiveVariant = variant === 'neumorphic' ? 'secondary' : variant;
   const isTextOnly = effectiveVariant === 'link';
 
-  /*
-    Strong Lens glass for every button (owner decision, 15 Nov 2026): primary
-    and danger are system-coloured glass at high tint so white labels keep their
-    contrast; secondary/outline are neutral glass; ghost is barely-there glass;
-    link stays text. The 2px border is kept (transparent) so no button changes
-    size, and the glass bleeds under it.
-  */
   const glassRole: GlassRole | null = isTextOnly
     ? null
     : isInert
@@ -372,7 +322,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     minWidth: 20,
   },
-  /** For buttons that size to their label: measure the label at its full width. */
   noShrink: {
     flexShrink: 0,
   },

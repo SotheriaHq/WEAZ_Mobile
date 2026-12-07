@@ -12,10 +12,6 @@ const FOCUS_LABEL: Record<ReviewFocus, string> = {
   listing: 'Look at: the listing as a whole',
 };
 
-/**
- * What the reviewer asked for, at the top of the editor and above the
- * resubmit button: the reason, their note, what to do, and where.
- */
 export function ReviewFeedbackCard({ feedback }: { feedback: ReviewFeedback }) {
   const { theme } = useTheme();
   const changes = feedback.status === 'CHANGES_REQUESTED';
@@ -41,10 +37,6 @@ export function ReviewFeedbackCard({ feedback }: { feedback: ReviewFeedback }) {
   );
 }
 
-/**
- * The same feedback, small, beside the section it points at — so the brand
- * finds the field without hunting for it.
- */
 export function ReviewFieldHint({
   feedback,
   focus,

@@ -21,9 +21,6 @@ assert.doesNotMatch(
   /More settings are coming soon/,
   'profile settings action must not show the old placeholder toast',
 );
-// Verb-agnostic: the navigation refactor moved every call site onto the
-// intent helpers in `mobileNavigation`, so pinning the raw `router.push` here
-// asserted an implementation detail that no longer exists.
 assert.match(
   profile,
   /drillDownPush\('\/settings' as any\)|router\.push\('\/settings' as any\)/,
@@ -42,8 +39,6 @@ assert.match(
 );
 assert.match(
   authContext,
-  // Constant renamed THREADLY_→WIEZ_ with the brand; the behaviour asserted is
-  // the `forceRefresh ? 0 : <stale time>` bypass, not the identifier.
   /staleTime:\s*forceRefresh \? 0 : WIEZ_QUERY_STALE_TIME_MS/,
   'AuthContext validateToken must support force-refreshing the backend profile',
 );
@@ -83,9 +78,6 @@ assert.doesNotMatch(
 });
 
 assert.ok(!exists('app/settings/storage.tsx'), 'user-facing cache controls must be removed');
-// Location is a bio field, not a settings destination. It had its own screen
-// carrying one input plus a "Device access" card that only opened OS settings —
-// two taps of indirection for something that belongs beside the user's name.
 assert.ok(!exists('app/settings/location.tsx'), 'location must live in Your bio, not its own settings screen');
 assert.doesNotMatch(settingsIndex, /settings\/location|Device access/i, 'Settings must not link a standalone location screen');
 assert.match(settingsIndex, /title: 'Your bio'/, 'the profile editor row must read as Your bio');
@@ -103,22 +95,6 @@ assert.doesNotMatch(
 );
 assert.match(profile, /useUnreadNotificationCount\(\)/, 'shopper profile must render the shared unread notification count');
 assert.match(profile, /refreshUnreadNotificationCount/, 'shopper profile must refresh unread notifications from the backend');
-/*
-  The backdrop's two jobs run at two different moments, and both are load-bearing.
-
-  Dismissing the keyboard on touch-DOWN is why this was ever `onPressIn`: the
-  backdrop has to answer the first touch rather than swallow it while the IME is
-  up. Closing the sheet on touch-down, though, makes dismissal uncancellable —
-  a thumb that clips the sheet edge, or lands just outside one the keyboard has
-  pushed to an unfamiliar height, discards whatever the user had typed with no
-  warning and no undo. That is the "I entered my fittings, closed the form, and
-  nothing was saved" report.
-
-  So: keyboard on `onPressIn`, close on `onPress` (which completes on lift and
-  cancels if the finger leaves the bounds). Asserted separately, because
-  collapsing them back into one handler silently reintroduces whichever half is
-  dropped.
-*/
 assert.match(
   bottomSheet,
   /onPressIn=\{\(\) => \{\s*Keyboard\.dismiss\(\);\s*\}\}/,

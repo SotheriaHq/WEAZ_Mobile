@@ -29,35 +29,18 @@ async function readDevicePermissionStatus(): Promise<DevicePermissionStatus> {
   }
 }
 
-/*
-  One registration attempt at a time, app-wide.
-
-  The overview and a section screen are mounted together and both watch this
-  phone. Without a shared attempt, each would start its own registration on
-  first sight and on every return from the phone's settings.
-*/
 let attemptInFlight: { key: string; promise: Promise<unknown> } | null = null;
 let firstSightCheckedFor: string | null = null;
 
 export type NotificationDeviceController = {
   permission: DevicePermissionStatus;
   status: PushDeviceStatus;
-  /** A sentence explaining a failed or skipped registration, or null. */
   detail: string | null;
   retrying: boolean;
-  /** Try registering this phone again (the "Try again" button). */
   retry: () => void;
   openPhoneSettings: () => Promise<boolean>;
 };
 
-/**
- * This phone's side of push: the OS permission and whether ARU holds a token.
- *
- * Device recovery: coming back from the phone's settings re-reads the
- * permission, and if it has just been allowed while push is on in ARU, the
- * phone registers again by itself — the user should not have to find a retry
- * button after doing what the warning asked.
- */
 export function useNotificationDevice(pushEnabled: boolean): NotificationDeviceController {
   const { status: authStatus, token, user } = useAuth();
   const userId = authStatus === 'authenticated' ? user?.id ?? null : null;
@@ -108,7 +91,6 @@ export function useNotificationDevice(pushEnabled: boolean): NotificationDeviceC
     };
   }, [setPermission]);
 
-  // First sight of push being on with no outcome yet: check once per account.
   useEffect(() => {
     if (!userId) return;
     if (!pushEnabled) {
@@ -122,7 +104,6 @@ export function useNotificationDevice(pushEnabled: boolean): NotificationDeviceC
     void register(false);
   }, [attemptKey, pushEnabled, register, registration.result, userId]);
 
-  // Back from the phone's settings.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
       if (next !== 'active') return;
@@ -168,7 +149,6 @@ export function useNotificationDevice(pushEnabled: boolean): NotificationDeviceC
   };
 }
 
-/** Tests only. */
 export function resetNotificationDeviceAttempts() {
   attemptInFlight = null;
   firstSightCheckedFor = null;

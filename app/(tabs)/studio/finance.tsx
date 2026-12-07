@@ -40,8 +40,6 @@ import { MuseLoader } from '@/components/ui/MuseLoader';
 
 const MIN_PAYOUT = 5000;
 
-// Finance is the one place that shows kobo — payouts reconcile to the exact
-// figure. Everywhere else rounds to whole Naira.
 const formatMoney = (amount: number, currency = DEFAULT_CURRENCY) =>
   formatMoneyOr(Number(amount || 0), '₦0.00', currency, { withDecimals: true });
 
@@ -67,15 +65,6 @@ const holdTypeLabel = (value?: string | null) => {
 
 const stageLabel = (stage?: string | null) => humanize(stage || 'PAYMENT');
 
-/**
- * Returns an AppText TONE, not a colour.
- *
- * This used to hand back `theme.colors.*` and the call sites passed it as
- * `style={{ color }}` — an AppText colour override, which the design system
- * forbids precisely because it lets a screen decide something the text
- * component owns. The tone union already has exactly the four states finance
- * needs, so nothing is lost and the screen no longer touches the palette.
- */
 const statusTone = (status: string): 'success' | 'danger' | 'warning' | 'secondary' => {
   const s = status.toUpperCase();
   if (s === 'PAID' || s === 'RELEASED') return 'success';
@@ -142,14 +131,6 @@ export default function StudioFinanceScreen() {
     }
   }, [available, brandId, currency, financeQuery, toast]);
 
-  /**
-   * Finance is a Studio screen, so it carries the Studio's header.
-   *
-   * It is native rather than WebView-rendered, and the avatar and profile menu
-   * used to be declared inside the WebView screen — so arriving here dropped
-   * them and left a brand with no way back to Notifications, My Orders or Staff
-   * without first navigating out of Finance.
-   */
   const profileMenu = useStudioProfileMenu();
   const studioHeaderRight = (
     <StudioHeaderActions
@@ -234,8 +215,6 @@ export default function StudioFinanceScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[
             styles.content,
-            // Studio now sits inside (tabs), so the floating island overlays the
-            // bottom of this screen — reserve the shared clearance for it.
             { paddingBottom: standardScreenBottomPadding },
           ]}
           refreshControl={

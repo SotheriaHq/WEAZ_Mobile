@@ -35,27 +35,6 @@ import { useToast } from '@/src/toast/ToastContext';
 import { formatMoney } from '@/src/utils/money';
 import { normalizePhoneToE164 } from '@/src/utils/phoneNumber';
 
-/**
- * The custom order sheet — the native twin of the web composer.
- *
- * It runs the same sequence web does, in one sheet:
- *
- *   1. Measurements — the points THIS brand asked for, filled from fittings.
- *   2. Delivery     — the saved address book: choose, edit, or add another.
- *   3. Get price    — the server prices the request and holds that price,
- *                     and the breakdown is shown BEFORE anything is bagged.
- *   4. Add to bag   — only now does the request go into the bag, at the price
- *                     the shopper has just seen. Payment happens at checkout.
- *
- * It used to do steps 3 and 4 in one silent tap. The price-preview response was
- * reduced to three ids in the API client, so the sheet had no price to show,
- * and a shopper added a custom order without ever seeing what it cost.
- *
- * Delivery is here, not only at checkout, because a custom request is priced
- * WITH its delivery: the shipping fee is quoted from the address and locked
- * into the price in step 3, and the order keeps that address. Web collects it
- * in the same place for the same reason.
- */
 
 type BagProductInput = {
   id: string;
@@ -69,11 +48,6 @@ type Props = {
   visible: boolean;
   product: BagProductInput | null;
   status: ProductBagStatus | null;
-  /**
-   * The shopper came here straight from saving their fittings. The sheet then
-   * says it is the second step, so the two sheets read as one flow instead of
-   * two unrelated forms asking for the same numbers.
-   */
   afterFittings?: boolean;
   onClose: () => void;
   onCompleted: (nextStatus: ProductBagStatus) => void;
@@ -140,11 +114,6 @@ export default function CustomBagSheet({
   const [selectedAddress, setSelectedAddress] = useState<SavedDeliveryAddress | null>(null);
   const [addressEditing, setAddressEditing] = useState(false);
 
-  /**
-   * The held price. Cleared the moment anything it was computed from changes,
-   * so the button can never add a request at a price calculated for different
-   * measurements or a different address.
-   */
   const [quote, setQuote] = useState<CustomPricePreview | null>(null);
   const [queueSummary, setQueueSummary] = useState<BrandQueueSummary | null>(null);
   const [queueJumpSelected, setQueueJumpSelected] = useState(false);
@@ -157,12 +126,6 @@ export default function CustomBagSheet({
   }, [visible, product?.id, status?.custom.configurationId, user?.id]);
   const [noMatchAcknowledged, setNoMatchAcknowledged] = useState(false);
 
-  /**
-   * The signed-in account, as the prefill for a new address and the fallback
-   * for a saved one that lacks a contact. The account has the email and phone
-   * the shopper gave at sign-up — the profile endpoint this sheet used to read
-   * carries no phone at all, which is why the phone never prefilled.
-   */
   const accountName = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim();
   const accountEmail = user?.email?.trim() ?? '';
   const accountPhone = user?.phoneNumber?.trim() ?? '';
@@ -208,8 +171,6 @@ export default function CustomBagSheet({
           return acc;
         }, {});
         setValues(seeded);
-        // Fields only when something is missing; a complete set shows as a
-        // summary. Decided from the loaded values, not an effect.
         setEditingMeasurements(requiredKeys.some((key) => !seeded[key]));
       })
       .catch((nextError) => {
@@ -246,11 +207,6 @@ export default function CustomBagSheet({
   const deliveryEmail = selectedAddress?.contactEmail || accountEmail;
   const deliveryPhone = selectedAddress?.phone || accountPhone;
 
-  /**
-   * The address the order keeps — and the one its shipping fee is quoted from.
-   * It now carries the street: only city, state and country used to be sent, so
-   * a custom order placed from the app reached the brand with nowhere to deliver.
-   */
   const shippingAddress = selectedAddress
     ? {
         street: selectedAddress.street,
@@ -356,7 +312,6 @@ export default function CustomBagSheet({
     } catch (nextError) {
       if (generation !== requestGeneration.current) return;
       const message = toApiErrorMessage(nextError, 'Unable to add this custom request to your bag.');
-      // A lapsed hold is recoverable: drop the quote so the button asks again.
       if (/INTENT_EXPIRED/i.test(message)) {
         invalidateQuote();
         setError('The price hold ended before this was added. Get your price again.');
@@ -469,12 +424,6 @@ export default function CustomBagSheet({
                 ) : null}
               </View>
             ) : (
-              /*
-                A summary, not the same fields again. Straight after the fittings
-                sheet these numbers were just typed and saved; asking for them a
-                second time in an identical form is what made two sheets look
-                like two different, unrelated tasks.
-              */
               <Card padding="md" style={styles.summaryCard}>
                 <View style={styles.summaryHead}>
                   <AppText variant="captionBold" tone="muted">
@@ -543,10 +492,6 @@ export default function CustomBagSheet({
                   </AppText>
                 ) : null}
                 {quote.noDirectMatch ? (
-                  /*
-                    Web makes the shopper acknowledge this; the app used to send
-                    `noDirectMatchAcknowledged: true` without ever showing it.
-                  */
                   <View style={[styles.ackRow, { borderTopColor: theme.colors.border }]}>
                     <View style={styles.ackCopy}>
                       <AppText variant="captionBold" tone="warning">

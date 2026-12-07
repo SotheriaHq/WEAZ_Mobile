@@ -1,11 +1,3 @@
-/**
- * Studio warm entry contract.
- *
- * The first Studio entry after launch was ~5s of splash (handoff + the web app
- * booting in the WebView). The tab shell now boots Studio hidden while a brand
- * who uses it sits on their profile. These checks pin the rules that make that
- * safe: who is warmed, from where, and what a hidden Studio must never do.
- */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -42,13 +34,11 @@ async function main() {
   const now = Date.UTC(2026, 10, 9, 12, 0, 0);
   const day = 24 * 60 * 60 * 1000;
 
-  // Recency: two weeks, inclusive; junk never counts.
   assert.equal(warm.isRecentStudioOpen(String(now - 13 * day), now), true);
   assert.equal(warm.isRecentStudioOpen(String(now - 15 * day), now), false);
   assert.equal(warm.isRecentStudioOpen(null, now), false);
   assert.equal(warm.isRecentStudioOpen('not-a-number', now), false);
 
-  // Who and where.
   const base = {
     authenticated: true,
     isBrand: true,
@@ -67,14 +57,12 @@ async function main() {
   assert.equal(warm.shouldConsiderStudioWarm({ ...base, authenticated: false }), false);
   assert.equal(warm.shouldConsiderStudioWarm({ ...base, alreadyWarmed: true }), false, 'once per session');
 
-  // Marks are per user and round-trip through storage.
   await warm.markStudioOpened('user_a', now);
   assert.equal(await warm.wasStudioOpenedRecently('user_a', now + day), true);
   assert.equal(await warm.wasStudioOpenedRecently('user_b', now + day), false, 'one brand never warms for another');
   assert.equal(await warm.wasStudioOpenedRecently(null, now), false);
   assert.equal(store.size, 1);
 
-  // Wiring the module test cannot reach.
   const layout = read('app/(tabs)/_layout.tsx');
   assert.match(layout, /shouldConsiderStudioWarm\(\{/, 'the tab shell decides with the shared rule');
   assert.match(layout, /preloadIslandTab\('studio'\)/, 'warming is a hidden tab preload, not a navigation');
@@ -95,7 +83,6 @@ async function main() {
   );
   assert.match(studio, /markStudioOpened\(userIdForWarm\)/, 'only a Studio on screen counts as opened');
 
-  // A booted Studio belongs to one account and one brand (Item 3, Nov 2026).
   assert.match(
     studio,
     /const sessionOwner =\s*status === 'authenticated' && user\?\.id \? `\$\{user\.id\}:\$\{user\.activeBrandId \?\? ''\}` : null;/,
@@ -112,9 +99,6 @@ async function main() {
     'a sign-out or a different account/brand tears the WebView down; a token refresh does not',
   );
 
-  // A Studio page opened from the Catalogue goes back to the Catalogue (owner,
-  // Nov 2026: "the back emoji … is not smart enough to take me back to
-  // catalogue").
   assert.match(
     studio,
     /const catalogEntry = catalogEntryRef\.current;\s*if \(catalogEntry && !catalogEntry\.left\) \{\s*catalogEntryRef\.current = null;\s*webBackPendingRef\.current = false;\s*closeStudio\(\);\s*return;\s*\}/,
@@ -133,14 +117,10 @@ async function main() {
     'both Catalogue setup links are marked',
   );
 
-  // The avatar menu does not repeat island links (owner, Nov 2026: "the staff
-  // link should be removed. any link already on the studio island should not
-  // have to be repeated on the dropdown").
   const profileMenu = read('components/studio/StudioHeaderProfile.tsx');
   assert.doesNotMatch(profileMenu, /label: 'Staff'/, 'no Staff in the Studio avatar menu');
   assert.doesNotMatch(profileMenu, /label: 'Finance'/, 'no Finance in the Studio avatar menu (it is an island chip)');
 
-  // The brand name on the Studio header is never cut off (owner, Nov 2026).
   assert.match(
     studio,
     /numberOfLines=\{2\}\s*adjustsFontSizeToFit\s*minimumFontScale=\{0\.8\}\s*style=\{styles\.dashboardTitleText\}/,

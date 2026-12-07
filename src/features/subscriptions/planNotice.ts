@@ -1,14 +1,3 @@
-/**
- * The banner the billing screen shows while a plan is ending, has lapsed, or
- * is about to shrink (owner, Nov 2026: "ensure the user is notified as much
- * as possible, giving the user the option to subscribe or make plans … at
- * least be aware on all fronts"). The inbox, push and email say the same from
- * the backend (bthreadly src/subscriptions/subscription-notices.ts).
- *
- * A cancelled renewal can't be undone while the plan runs — choosing the same
- * plan again changes nothing — so the banner offers what does work: subscribe
- * again when it ends, or move to a bigger plan now.
- */
 
 export type PlanNoticeSubscription = {
   tierKey: string;
@@ -30,9 +19,7 @@ export type PlanNotice = {
 
 const DAY_MS = 86_400_000;
 
-/** Inside this many days an ending plan is a warning, not just information. */
 export const PLAN_ENDING_WARNING_DAYS = 7;
-/** Inside this many days a scheduled smaller plan is a warning. */
 export const DOWNGRADE_WARNING_DAYS = 3;
 
 export const FREE_PLAN_LINE =
@@ -45,12 +32,10 @@ const LAGOS_DAY = new Intl.DateTimeFormat('en-GB', {
   year: 'numeric',
 });
 
-/** A date as the billing notices write it: Lagos time, "13 Nov 2026". */
 export function lagosDay(iso: string): string {
   return LAGOS_DAY.format(new Date(iso));
 }
 
-/** Whole days left, rounded up: anything under a day is one. */
 export function daysLeft(iso: string, now: number): number {
   return Math.max(1, Math.ceil((Date.parse(iso) - now) / DAY_MS));
 }
@@ -115,7 +100,6 @@ export function planNotice(
     };
   }
 
-  // A lower tier is scheduled for the next renewal (upgrades apply at once).
   if (subscription.pendingTierKey && subscription.pendingTierKey !== subscription.tierKey) {
     const next = tiers.find((tier) => tier.tierKey === subscription.pendingTierKey);
     const nextName = tierName(subscription.pendingTierKey);

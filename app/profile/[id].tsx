@@ -131,10 +131,6 @@ export default function PublicProfileScreen() {
     navPerf.firstVisibleUi('profile_detail');
   }, []);
 
-  // T4 / T9 / T10. This screen's own warm snapshot makes it the clearest
-  // cached-vs-cold comparison in the app: the same tap either opens on content
-  // or opens on a skeleton, depending only on whether this profile has been
-  // visited before.
   useScreenArrival('profile_detail');
   useFirstMeaningfulRender(Boolean(profile), 'profile_detail');
   useDataUsable(Boolean(profile), 'profile_detail');
@@ -265,22 +261,6 @@ export default function PublicProfileScreen() {
       });
   }, [avatarUri, profile]);
 
-  /*
-    Your own profile is not a visitor surface.
-
-    This screen renders `isOwner={false}` in both of its branches, which is
-    correct for what it is — the public, patched-brands view of SOMEONE ELSE.
-    It has no session identity at all, so opening it with your own id showed
-    you yourself as a stranger: no owner controls, no edit, no drafts. The
-    Runway reaches it exactly that way, by pushing the id on the tapped card.
-
-    The owner surfaces already exist and the island routes to them by the same
-    rule, so send the request there rather than teaching this screen a second
-    identity. `replace`, not push, so Back still returns where the user came
-    from instead of landing back on a screen that would redirect again.
-
-    This runs after every hook above it, so the hook order is unconditional.
-  */
   if (isSelfIdentity(user, profileId)) {
     return <Redirect href={(isBrandAccount(user) ? '/catalog' : '/(tabs)/me') as never} />;
   }

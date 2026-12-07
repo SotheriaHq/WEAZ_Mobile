@@ -10,27 +10,14 @@ interface SkeletonProps {
   height?: DimensionValue;
   borderRadius?: number;
   style?: ViewStyle;
-  /**
-   * Render for a surface that is dark in BOTH themes — the Runway stage.
-   *
-   * The light palette shimmers a 90%-white band across a near-transparent base.
-   * That is correct on a white screen and violent on the deep-black runway
-   * matte: it reads as a strobing black-and-white sheet rather than a resting
-   * placeholder. On the dark stage the sweep drops to a soft 4% → 14% white so
-   * the skeleton sits *in* the theme instead of fighting it.
-   */
   onDarkStage?: boolean;
 }
 
-/** Deep-black-stage shimmer pair — subtle by design; do not brighten. */
 const DARK_STAGE_SKELETON = {
   base: tokens.themes.dark.colors.skeletonBase,
   highlight: tokens.themes.dark.colors.controlSurfaceActive,
 } as const;
 
-/**
- * Animated shimmer skeleton placeholder for loading states.
- */
 export function Skeleton({
   width = '100%',
   height = 16,
@@ -42,31 +29,6 @@ export function Skeleton({
 
   const shimmerAnim = useRef(new Animated.Value(0)).current;
 
-  /**
-   * `isInteraction: false` is not cosmetic here — it was the app's worst
-   * latency bug.
-   *
-   * `Animated.timing` defaults to `isInteraction: true`, which registers an
-   * InteractionManager handle for the life of the animation. An
-   * `Animated.loop` never finishes, so that handle NEVER cleared — and
-   * `useDeferredScreenWork`, which gates almost every screen's data fetch,
-   * waits on `InteractionManager.runAfterInteractions`.
-   *
-   * The result was circular: a screen mounts → renders this skeleton → the
-   * skeleton's infinite loop holds InteractionManager open → the screen's
-   * deferred data load never runs → the skeleton keeps shimmering. It only
-   * broke when something else happened to unmount the loader. That is the
-   * "5 seconds before I see the next screen" report, and the same trap was set
-   * in six components including the app-wide loader, which is on screen during
-   * every single load in the app.
-   *
-   * Its replacement, `MuseLoader`, is immune rather than opted out: Reanimated
-   * runs on the UI thread and never takes an InteractionManager handle. Any
-   * animation written with RN's own `Animated` still has to opt out by hand.
-   *
-   * Any looping or decorative animation MUST opt out. `NewDropBadge` already
-   * did, which is how the pattern was identified.
-   */
   useEffect(() => {
     const animation = Animated.loop(
       Animated.timing(shimmerAnim, {
@@ -124,9 +86,6 @@ export function Skeleton({
   );
 }
 
-// ─────────────────────────────────────────────────────────────
-// Pre-built Skeleton Variants
-// ─────────────────────────────────────────────────────────────
 
 interface SkeletonTextProps {
   lines?: number;
@@ -136,9 +95,6 @@ interface SkeletonTextProps {
   onDarkStage?: boolean;
 }
 
-/**
- * Multi-line text skeleton
- */
 export function SkeletonText({
   lines = 3,
   lineHeight = 14,
@@ -161,16 +117,10 @@ export function SkeletonText({
   );
 }
 
-/**
- * Avatar/Profile picture skeleton
- */
 export function SkeletonAvatar({ size = 48, onDarkStage = false }: { size?: number; onDarkStage?: boolean }) {
   return <Skeleton width={size} height={size} borderRadius={size / 2} onDarkStage={onDarkStage} />;
 }
 
-/**
- * Card skeleton for feed items, products, etc.
- */
 export function SkeletonCard() {
   const { theme } = useTheme();
 
@@ -214,9 +164,6 @@ export function SkeletonCard() {
   );
 }
 
-/**
- * Post/Feed item skeleton (TikTok style)
- */
 export function SkeletonPost() {
   const { theme } = useTheme();
 
@@ -251,9 +198,6 @@ export function SkeletonPost() {
   );
 }
 
-/**
- * Product card skeleton for shop/store
- */
 export function SkeletonProductCard() {
   const { theme } = useTheme();
 
@@ -280,9 +224,6 @@ export function SkeletonProductCard() {
   );
 }
 
-/**
- * Notification item skeleton
- */
 export function SkeletonNotification() {
   return (
     <View style={styles.notificationItem}>
@@ -295,9 +236,6 @@ export function SkeletonNotification() {
   );
 }
 
-/**
- * List of skeleton items
- */
 export function SkeletonList({
   count = 3,
   ItemComponent = SkeletonCard,

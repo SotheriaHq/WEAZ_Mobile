@@ -1,22 +1,3 @@
-/**
- * A row of labels with one rule that MOVES to the selected one.
- *
- * The app's tab rails drew the rule as a `borderBottomColor` on whichever item
- * was active, so switching tabs extinguished one line and lit another. Nothing
- * travels, so nothing connects the tab you left to the tab you are on — the
- * selection teleports, and at a glance it reads as two separate states rather
- * than one control.
- *
- * A single indicator that slides carries that relationship, and it is also the
- * cheaper thing to draw: the bar is ONE view, animated with `translateX` and
- * `scaleX`, so the whole movement runs on the native driver. Animating `left`
- * and `width` instead would be a layout pass per frame on the JS thread, which
- * is exactly where a tab press already competes with the work the new tab is
- * starting.
- *
- * The indicator is a glass pill laid out at the active segment's width;
- * `scaleX` (about the centre) bridges width changes while it glides.
- */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -36,7 +17,6 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 export type SegmentedTabItem<TKey extends string> = {
   key: TKey;
   label: string;
-  /** Rendered after the label, dimmer — e.g. how many rows the tab holds. */
   count?: number | null;
 };
 
@@ -48,7 +28,6 @@ export function SegmentedTabs<TKey extends string>({
   onChange,
   style,
 }: {
-  /** Few enough to share the width — this rail does not scroll. */
   items: ReadonlyArray<SegmentedTabItem<TKey>>;
   value: TKey;
   onChange: (key: TKey) => void;
@@ -58,7 +37,6 @@ export function SegmentedTabs<TKey extends string>({
   const [segments, setSegments] = useState<Record<string, Segment>>({});
   const translateX = useRef(new Animated.Value(0)).current;
   const scaleX = useRef(new Animated.Value(0)).current;
-  // The first measurement should place the bar, not slide it in from the left.
   const placedRef = useRef(false);
 
   const handleSegmentLayout = useCallback(
@@ -75,20 +53,12 @@ export function SegmentedTabs<TKey extends string>({
 
   const active = segments[value];
 
-  /*
-    The indicator is a Strong Lens glass pill (system purple, low tint) behind
-    the active segment, gliding like the island's indicator. The glass is laid
-    out once at the active segment's width; while gliding between segments of a
-    different width, scaleX bridges the difference so nothing re-lays-out per
-    frame.
-  */
   const [pillWidth, setPillWidth] = useState(0);
   const pillWidthRef = useRef(0);
   pillWidthRef.current = pillWidth;
   useEffect(() => {
     if (!active || active.width <= 0) return;
     const base = pillWidthRef.current > 0 ? pillWidthRef.current : active.width;
-    // scaleX pivots on the centre, so aim the centre and back off half the base.
     const nextTranslate = active.x + active.width / 2 - base / 2;
 
     if (!placedRef.current) {
@@ -116,7 +86,6 @@ export function SegmentedTabs<TKey extends string>({
       }),
     ]).start(({ finished }) => {
       if (!finished || active.width === base) return;
-      // Re-lay the glass at the exact width once the glide lands.
       setPillWidth(active.width);
       translateX.setValue(active.x);
       scaleX.setValue(1);

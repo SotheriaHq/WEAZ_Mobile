@@ -115,9 +115,6 @@ export default function ReviewsTab({ brandId, productId, compact = false, enable
     }
   }, [applyList, brandId, currentUserId, enabled, productId, queryClient, reviewLimit, reviewQueryKey]);
 
-  // Load once per identity. Depending on the whole `load` callback re-fired on
-  // every parent re-render (MarketCommerceViewer sheet churn) and, when the
-  // request 401'd, never filled the query cache so each fire hit the network.
   const loadIdentity = `${enabled ? 1 : 0}:${productId ?? ''}:${brandId ?? ''}:${currentUserId ?? ''}:${reviewLimit}`;
   const lastLoadIdentityRef = useRef<string | null>(null);
   useEffect(() => {

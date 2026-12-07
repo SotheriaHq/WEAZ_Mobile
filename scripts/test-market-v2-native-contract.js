@@ -1,23 +1,3 @@
-/**
- * Cross-repo contract for the server-composed Market on native.
- *
- * The app, the web and the API each declare the Market filter wire format,
- * the sort list and the optional signal telemetry. They share no package, so
- * this runs the real modules side by side:
- *
- * 1. Filter encoding: the same filters encoded by native and by web parse,
- *    through the API's own parser, to the same canonical filters and the same
- *    filter hash. The hash binds a signed cursor, so a mismatch would reject
- *    every second page. A web share link decoded on native also hashes the same.
- * 2. Sorts: native and web offer the same sorts, and the API accepts each.
- * 3. Limits: native and web enforce the API's per-key and total value limits.
- * 4. Signal telemetry: the optional event fields native sends are exactly the
- *    ones the API's DTO validates, and the batch carries `sentAt`.
- *
- * Sibling sources are read from each repo's `origin/SIT` (what is deployed),
- * falling back to the working tree. Skips with a printed reason when a sibling
- * repo is not checked out.
- */
 const assert = require('assert');
 const { execFileSync } = require('child_process');
 const crypto = require('crypto');
@@ -51,7 +31,6 @@ function loadTs(source, requireStub = () => ({})) {
   return module.exports;
 }
 
-/** Enough of Prisma.Decimal for `money()`: the input is already bounded to two decimals. */
 class BoundedDecimal {
   constructor(raw) {
     this.value = Number(raw);
@@ -120,8 +99,6 @@ const canonical = (pairs) => {
   const params = new URLSearchParams();
   for (const [key, value] of pairs) params.append(key, value);
   const filters = backend.parseMarketFilters(params);
-  // Parameter order is not part of the contract: the API re-encodes in one
-  // fixed order before hashing, so compare values (any key order) and hashes.
   return { filters, hash: backend.marketFilterHash(filters) };
 };
 const nativeCanonical = (filters) => canonical(native.encodeMarketV2Filters(filters));
@@ -134,7 +111,6 @@ const ID = {
   brandB: '3ebd7c4b-af50-4182-8d4e-5f6a7b8c9dae',
 };
 
-/** Each case states one shopper's filters in both clients' own shapes. */
 const CASES = [
   {
     name: 'no filters',
@@ -232,7 +208,6 @@ check('native telemetry fields are exactly the ones the API validates', () => {
   assert.ok(declared, 'MARKET_SIGNAL_TELEMETRY_FIELDS not found in src/api/MarketApi.ts');
   const nativeFields = [...declared[1].matchAll(/'([A-Za-z]+)'/g)].map((match) => match[1]).sort();
 
-  // The in-class marker; a file-level comment above the class also mentions telemetry.
   const block = backendSignalDtoSource.match(/\n\s+\/\/ Optional telemetry:[\s\S]*?\n}\n/);
   assert.ok(block, 'optional telemetry block not found in market-signal.dto.ts');
   const apiFields = [...block[0].matchAll(/^\s+([A-Za-z]+)\?:/gm)].map((match) => match[1]).sort();

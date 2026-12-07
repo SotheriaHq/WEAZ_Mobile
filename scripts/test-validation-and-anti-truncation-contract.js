@@ -2,7 +2,6 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-// Test 1: Email validation RFC 5322 edgecases
 const emailRegex = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
 
 function isValidEmail(email) {
@@ -27,7 +26,6 @@ function isValidEmail(email) {
   return true;
 }
 
-// Invalid emails that must fail
 assert.strictEqual(isValidEmail('jayde.@yopmail.com'), false, 'Trailing dot in local part must fail');
 assert.strictEqual(isValidEmail('.jayde@yopmail.com'), false, 'Leading dot in local part must fail');
 assert.strictEqual(isValidEmail('jay..de@yopmail.com'), false, 'Consecutive dots must fail');
@@ -35,12 +33,10 @@ assert.strictEqual(isValidEmail('jayde@yopmail'), false, 'Domain without TLD mus
 assert.strictEqual(isValidEmail('jayde@yopmail.-com'), false, 'Leading dash in TLD must fail');
 assert.strictEqual(isValidEmail(''), false, 'Empty email must fail');
 
-// Valid emails that must pass
 assert.strictEqual(isValidEmail('jayde@yopmail.com'), true, 'Valid email must pass');
 assert.strictEqual(isValidEmail('test.user+tag@domain.co.uk'), true, 'Tagged email must pass');
 console.log('✓ Email RFC 5322 validator tests passed');
 
-// Test 2: Anti-truncation verification in viewer and search
 const viewerFile = fs.readFileSync(
   path.resolve(__dirname, '../src/features/market/components/MarketCommerceViewer.tsx'),
   'utf8',
@@ -55,7 +51,6 @@ assert(
 );
 console.log('✓ Anti-truncation & responsive scaling in MarketCommerceViewer verified');
 
-// Test 3: Keyboard aware form scroll double-counting prevention
 const scrollFile = fs.readFileSync(
   path.resolve(__dirname, '../components/ui/KeyboardAwareFormScroll.tsx'),
   'utf8',
@@ -66,7 +61,6 @@ assert(
 );
 console.log('✓ KeyboardAwareFormScroll Android resize logic verified');
 
-// Test 4: Finance page tabular numerals and progress threshold
 const financeMobileFile = fs.readFileSync(
   path.resolve(__dirname, '../app/(tabs)/studio/finance.tsx'),
   'utf8',

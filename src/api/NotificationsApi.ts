@@ -152,11 +152,6 @@ export const NotificationsApi = {
     return unwrap<EmailNotificationSettings>(response.data);
   },
 
-  /**
-   * `asAccount` pins the write to the access token of the account that started
-   * it (see `_accountToken` in httpClient): the server hands a device token to
-   * whoever registers it last.
-   */
   async registerPushToken(
     payload: RegisterPushTokenPayload,
     options: { asAccount?: string | null } = {},

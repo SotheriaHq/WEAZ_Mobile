@@ -26,13 +26,6 @@ export function writeWarmScreenState<T>(key: string, value: T) {
   notifyWarmScreenStateListeners(key);
 }
 
-/**
- * Observe a specific warm entry arriving after a screen has mounted.
- *
- * Persistent snapshots and predictive profile prefetch both complete
- * asynchronously. A screen that only reads the Map during `useState` setup
- * can miss either one by a few milliseconds and still paint an empty shell.
- */
 export function subscribeWarmScreenState(key: string, listener: () => void): () => void {
   const listeners = warmScreenStateListeners.get(key) ?? new Set<() => void>();
   listeners.add(listener);
@@ -44,8 +37,6 @@ export function subscribeWarmScreenState(key: string, listener: () => void): () 
   };
 }
 
-// Use this wrapper for small route lifetime state such as selected tabs/filters.
-// Server data should stay with React Query or feature-owned caches.
 export function readWarmScreenUiState<T>(key: string): T | null {
   return readWarmScreenState<T>(`${UI_STATE_PREFIX}${key}`);
 }

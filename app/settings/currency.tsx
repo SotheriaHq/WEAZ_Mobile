@@ -17,10 +17,6 @@ import { currencySymbol } from '@/src/utils/money';
 
 type Option = { code: string; label: string };
 
-/**
- * Which currency prices are shown in. Display only: the shopper always pays in
- * Naira, and brands are always paid in Naira. Twin of the web Currency tab.
- */
 export default function CurrencySettingsScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();

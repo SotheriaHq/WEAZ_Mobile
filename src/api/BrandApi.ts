@@ -1,9 +1,5 @@
 import { getMediaUrlIdentity, isRenewableMediaUrl, isUsableMediaUrl, mediaUrlCacheExpiresAt } from '@/src/utils/mediaUrlPolicy';
 import { getMediaSessionEpoch, advanceMediaSessionEpoch } from '@/src/utils/mediaUrlSession';
-/**
- * Brand API - Mobile
- * Handles all brand-related API calls for catalog, collections, profile management
- */
 
 import { apiClient } from './httpClient';
 import { invalidateCoalesced } from '@/src/api/coalesceRequest';
@@ -15,9 +11,6 @@ import {
 } from '@/src/utils/uploadValidation';
 import type { ProfilePhotoViewState } from '@/src/types/profilePhoto';
 
-// ─────────────────────────────────────────────────────────────
-// Types
-// ─────────────────────────────────────────────────────────────
 
 export interface BrandProfileDto {
   id: string;
@@ -47,11 +40,6 @@ export interface BrandProfileDto {
   brandCountry: string | null;
   brandState: string | null;
   brandCity: string | null;
-  /**
-   * Exact street address. Owner-only and additionally gated on the brand's
-   * show/hide-location setting, both enforced server-side — the API returns
-   * null for anyone else, so this is safe to render whenever it is present.
-   */
   streetAddress?: string | null;
   country?: string | null;
   state?: string | null;
@@ -127,7 +115,6 @@ export interface CollectionDto {
   ownerId: string;
   createdAt: string;
   updatedAt: string;
-  // Client-side status for publishing state
   clientStatus?: 'publishing' | 'publish-failed';
   clientStatusMessage?: string;
   clientProgress?: number;
@@ -148,7 +135,6 @@ export type CollectionPublicationStatus =
   | 'REMOVED'
   | 'UNKNOWN';
 
-/** Owner list paging: 100 per request, at most 1,000 items per scope. */
 const OWNER_CATALOGUE_PAGE_SIZE = 100;
 const OWNER_CATALOGUE_MAX_PAGES = 10;
 
@@ -240,12 +226,6 @@ export interface UpdateBrandProfilePayload {
   brandCountry?: string;
   brandState?: string;
   brandCity?: string;
-  /**
-   * WRITE key is `brandStreetAddress`; the READ key on the profile is
-   * `streetAddress`. They genuinely differ on the backend (see
-   * `UpdateBrandProfileDto` vs the brand profile response), so do not
-   * "tidy" these into one name — sending `streetAddress` is silently dropped.
-   */
   brandStreetAddress?: string;
   brandTags?: string[];
   socialInstagram?: string;
@@ -269,9 +249,6 @@ export interface UploadAssetDto {
   updatedAt: string;
 }
 
-// ─────────────────────────────────────────────────────────────
-// Caching
-// ─────────────────────────────────────────────────────────────
 
 const SIGNED_URL_TTL_MS = 4 * 60 * 1000;
 const SIGNED_URL_REFRESH_SKEW_MS = 30 * 1000;
@@ -359,9 +336,6 @@ export function clearBrandApiSessionCaches() {
   brandProfilePending.clear();
 }
 
-// ─────────────────────────────────────────────────────────────
-// Helper Functions
-// ─────────────────────────────────────────────────────────────
 
 function unwrapData<T>(payload: unknown): T {
   if (payload && typeof payload === 'object' && 'data' in (payload as any)) {
@@ -455,10 +429,6 @@ function normalizeVisibility(value: unknown): 'PUBLIC' | 'PRIVATE' {
   return String(value ?? '').toUpperCase() === 'PRIVATE' ? 'PRIVATE' : 'PUBLIC';
 }
 
-// Exhaustively map every backend CollectionStatus to a client publication
-// status. HARD RULE: only an explicit backend "PUBLISHED" may resolve to
-// PUBLISHED. Review-state, processing, missing, or unknown statuses must NEVER
-// default to PUBLISHED, otherwise unapproved content leaks onto public surfaces.
 function normalizeStatus(value: unknown): CollectionPublicationStatus {
   const raw = String(value ?? '').toUpperCase();
   switch (raw) {
@@ -467,7 +437,6 @@ function normalizeStatus(value: unknown): CollectionPublicationStatus {
     case 'DRAFT':
       return 'DRAFT';
     case 'PROCESSING':
-      // Upload/media processing in progress — treated as non-public, never PUBLISHED.
       return 'PROCESSING';
     case 'IN_REVIEW':
       return 'IN_REVIEW';
@@ -482,7 +451,6 @@ function normalizeStatus(value: unknown): CollectionPublicationStatus {
     case 'REMOVED':
       return 'REMOVED';
     default:
-      // Unknown/missing status — fail closed (hidden), never PUBLISHED.
       return 'UNKNOWN';
   }
 }
@@ -624,8 +592,6 @@ function normalizeBrandProfile(payload: unknown): BrandProfileDto | null {
       null,
     brandTags: tagSource
       .map((tag) => {
-        // Tags may arrive as plain strings or as objects ({ name|label|tag|value }).
-        // Resolve both shapes so brand tags reliably populate in the UI.
         if (typeof tag === 'string') return asString(tag);
         const tagRecord = asRecord(tag);
         return (
@@ -649,16 +615,7 @@ function normalizeBrandProfile(payload: unknown): BrandProfileDto | null {
     socialWebsite:
       asString(source.socialWebsite) ??
       asString(socialLinks.website),
-    /**
-     * The brand's PUBLISHED contact address, separate from `email` above.
-     *
-     * `email` is the account credential and the API returns it only to the
-     * owner. `publicContactEmail` is an address the brand chose to publish, and
-     * the API returns it to everyone once they switch it on — so a shopper
-     * finally has a way to reach a brand from their catalog.
-     */
     publicContactEmail: asString(contactInfo.publicEmail),
-    /** Owner-only: whether the address above is currently published. */
     contactEmailPublic:
       typeof contactInfo.contactEmailPublic === 'boolean'
         ? contactInfo.contactEmailPublic
@@ -857,14 +814,8 @@ function extractUploadAsset(payload: unknown): UploadAssetDto | null {
   };
 }
 
-// ─────────────────────────────────────────────────────────────
-// Brand API
-// ─────────────────────────────────────────────────────────────
 
 export const brandApi = {
-  /**
-   * Get current brand's profile
-   */
   async getProfile(): Promise<BrandProfileDto | null> {
     try {
       const meResponse = await apiClient.get('/users/me/profile');
@@ -880,17 +831,8 @@ export const brandApi = {
     }
   },
 
-  /**
-   * Get brand profile by ID (for viewing other brands)
-   */
   async getProfileById(
     brandId: string,
-    /**
-     * `throwOnError` hands the real failure back instead of `null`. Returning
-     * null for EVERY failure made an offline phone, an expired session and a
-     * missing brand all read as "Could not load brand profile." — with the
-     * actual reason only in a console line a release build never shows.
-     */
     opts?: { forceRefresh?: boolean; throwOnError?: boolean },
   ): Promise<BrandProfileDto | null> {
     try {
@@ -955,9 +897,6 @@ export const brandApi = {
     brandProfilePending.clear();
   },
 
-  /**
-   * Update brand profile
-   */
   async updateProfile(brandId: string, payload: UpdateBrandProfilePayload): Promise<BrandProfileDto | null> {
     try {
       await apiClient.patch(`/brands/${brandId}`, payload);
@@ -969,14 +908,6 @@ export const brandApi = {
     }
   },
 
-  /**
-   * Patch a brand profile.
-   */
-  /**
-   * Patching changes the user's patch list, so the coalesced read of
-   * `/users/:id/patches` must not be allowed to serve its short-TTL copy
-   * afterwards — the profile would show the old set for a few seconds.
-   */
   async patchBrand(brandId: string): Promise<boolean> {
     try {
       const response = await apiClient.post(`/brands/${brandId}/patches`);
@@ -989,9 +920,6 @@ export const brandApi = {
     }
   },
 
-  /**
-   * Unpatch a brand profile.
-   */
   async unpatchBrand(brandId: string): Promise<boolean> {
     try {
       const response = await apiClient.delete(`/brands/${brandId}/patches`);
@@ -1004,9 +932,6 @@ export const brandApi = {
     }
   },
 
-  /**
-   * Check whether the current user has patched a brand.
-   */
   async checkPatchStatus(brandId: string): Promise<boolean> {
     try {
       const response = await apiClient.get(`/brands/${brandId}/patches/check`);
@@ -1018,9 +943,6 @@ export const brandApi = {
     }
   },
 
-  /**
-   * Get brand's collections
-   */
   async getCollections(args?: {
     brandId?: string;
     visibility?: 'PUBLIC' | 'PRIVATE';
@@ -1100,12 +1022,6 @@ export const brandApi = {
     }
   },
 
-  /**
-   * Every catalogue item the owner can see, in both scopes and across every
-   * page, fetched once. The owner buckets (Published, In Review, Needs
-   * Attention) are derived from this one list, so a status filter never runs
-   * after a server page limit has already cut the list short.
-   */
   async getOwnerCatalogue(
     ownerId: string,
     opts?: { forceRefresh?: boolean },
@@ -1135,9 +1051,6 @@ export const brandApi = {
     return [...store, ...design];
   },
 
-  /**
-   * Get draft collections (owner only)
-   */
   async getDrafts(opts?: {
     forceRefresh?: boolean;
     ownerId?: string | null;
@@ -1170,24 +1083,9 @@ export const brandApi = {
         storeDraftsRequest,
       ]);
 
-      // A failed read is not an empty catalogue. Let Query retain its last
-      // successful list and retry instead of caching a partial/empty success.
       if (designDraftsResult.status === 'rejected') throw designDraftsResult.reason;
       if (storeDraftsResult.status === 'rejected') throw storeDraftsResult.reason;
 
-      /**
-       * Pin BOTH status fields.
-       *
-       * This used to set only `status`, leaving `publicationStatus` at whatever
-       * normalization produced — 'UNKNOWN' whenever the draft payload carries no
-       * explicit publication status. Every consumer that reads
-       * `publicationStatus ?? status` therefore saw 'UNKNOWN' for a draft, and
-       * `??` does not fall through for a present-but-wrong value. That is why
-       * tapping a draft opened the read-only viewer instead of the editor: the
-       * routing rule was correct, the status it read was not.
-       *
-       * These come from draft-only endpoints, so DRAFT is not an assumption.
-       */
       const designDrafts =
         designDraftsResult.status === 'fulfilled'
           ? normalizeCollectionListPayload(designDraftsResult.value.data).items.map(
@@ -1223,9 +1121,6 @@ export const brandApi = {
     }
   },
 
-  /**
-   * Get categories
-   */
   async getCategories(force = false): Promise<CategoryDto[]> {
     if (!force && categoriesCache.items.length && Date.now() - categoriesCache.lastFetched < CATEGORIES_TTL_MS) {
       return categoriesCache.items;
@@ -1259,9 +1154,6 @@ export const brandApi = {
     }
   },
 
-  /**
-   * Get reviews for brand
-   */
   async getReviews(brandId?: string): Promise<{ items: ReviewDto[]; averageRating: number; totalCount: number }> {
     try {
       const url = brandId ? `/brands/${brandId}/reviews` : '/brands/reviews';
@@ -1285,18 +1177,12 @@ export const brandApi = {
     }
   },
 
-  /**
-   * Resolve public media first, then fall back to private signed media.
-   * Existing callers keep this behavior; query-owned paths use the explicit
-   * public/private methods so public URLs can be persisted separately.
-   */
   async getSignedFileUrl(fileId: string, context?: SignedFileUrlDebugContext): Promise<string | null> {
     const publicUrl = await this.getPublicFileUrl(fileId, context);
     if (publicUrl) return publicUrl;
     return this.getPrivateSignedFileUrl(fileId, context);
   },
 
-  /** Renew the exact source through trusted-origin parsing and file authorization. */
   async getSignedMediaSourceUrl(source: string, options?: SignedFileUrlDebugContext & { allowSignedFallback?: boolean }): Promise<string | null> {
     if (!source || !isRenewableMediaUrl(source)) return null;
     const epoch = getMediaSessionEpoch();
@@ -1323,8 +1209,6 @@ export const brandApi = {
             }
             continue;
           }
-          // Compatibility fallback when the deployed API lacks source batching.
-          // Do not put expiring bearer credentials in API query strings/logs.
           const response = await apiClient.get(path, {
             params: { url: identity, ...(options?.forceRefresh ? { _cb: Date.now() } : {}) },
             ...(options?.forceRefresh ? { headers: { 'Cache-Control': 'no-cache' } } : {}),
@@ -1473,9 +1357,6 @@ export const brandApi = {
     return promise;
   },
 
-  /**
-   * Get one collection with medias
-   */
   async getCollectionDetail(
     collectionId: string,
     opts?: { scope?: CollectionScope; forceRefresh?: boolean },
@@ -1497,12 +1378,9 @@ export const brandApi = {
       return unwrapData<CollectionDetailDto>(response.data);
     } catch (error: any) {
       console.error('Error fetching collection detail:', error);
-      // Propagate the error so components can handle permission/not-found cases
-      // Don't return null - throw the error to allow proper error handling
       if (error?.response?.status === 404 || error?.response?.status === 403) {
         throw error;
       }
-      // For other errors, return null for backward compatibility
       return null;
     }
   },
@@ -1525,9 +1403,6 @@ export const brandApi = {
     }
   },
 
-  /**
-   * Upload avatar image
-   */
   async uploadAvatar(uri: string, mimeType: string): Promise<UploadAssetDto | null> {
     try {
       const formData = new FormData();
@@ -1555,9 +1430,6 @@ export const brandApi = {
     }
   },
 
-  /**
-   * Upload banner image
-   */
   async uploadBanner(uri: string, mimeType: string): Promise<UploadAssetDto | null> {
     try {
       const formData = new FormData();
@@ -1585,9 +1457,6 @@ export const brandApi = {
     }
   },
 
-  /**
-   * Create a new collection
-   */
   async createCollection(payload: {
     title: string;
     description?: string;
@@ -1630,10 +1499,6 @@ export const brandApi = {
     }
   },
 
-  /**
-   * Delete a design (domain rule: design actions call design endpoints —
-   * the only caller deletes catalog design drafts).
-   */
   async deleteDesign(designId: string): Promise<boolean> {
     try {
       await apiClient.delete(`/designs/${designId}`);
@@ -1644,14 +1509,6 @@ export const brandApi = {
     }
   },
 
-  /**
-   * Get store status.
-   *
-   * Rethrows rather than answering `isSetupComplete: false` on failure. This
-   * result gates the Studio entry point, and a swallowed network error that
-   * reads as "not set up" would lock a live brand out of its own store. The
-   * caller decides what an unknown status means; it must not be told a lie.
-   */
   async getStoreStatus(): Promise<{ hasStore: boolean; storeId: string | null; brandId: string | null; isSetupComplete: boolean }> {
     const response = await apiClient.get('/store/status');
     const data = unwrapData<any>(response.data);

@@ -14,7 +14,6 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { SettingsSectionHeading } from '@/components/settings/SettingsSectionHeading';
 
-/** The section label each tab opens with ("Order preferences" carries its own). */
 const SUBSCRIPTION_TAB_HEADINGS = {
   plans: 'Plans',
   payments: 'Billing history',
@@ -44,14 +43,6 @@ import { backOrNavigate, drillDownPush } from '@/src/utils/mobileNavigation';
 import { useStoreSetupStatus } from '@/src/hooks/useStoreSetupStatus';
 import { SecurityVerificationCancelled } from '@/src/auth/securityChallenge';
 
-/*
-  Billing lives in Settings, not Studio. Leaving it returns to wherever the
-  owner came from (Studio's Upgrade button, the plan notice, Settings), and to
-  Settings when there is no history. A brand that has not finished store setup
-  must never be sent into Studio from here: the only Studio route open to it is
-  setup itself (owner, 30 Nov 2026).
-*/
-/** A cancelled verification is the owner's answer; retrying would reopen it. */
 const retryUnlessCancelled = (failures: number, error: unknown) =>
   failures < 1 && !(error instanceof SecurityVerificationCancelled);
 const leaveBilling = () => backOrNavigate('/settings' as never);
@@ -170,8 +161,6 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
     enabled: owner,
   });
 
-  // Only an explicit false locks: a slow or failed status check must never
-  // hide verification from a brand whose store is live.
   const storeLocked = useStoreSetupStatus().isSetupComplete === false;
 
   const isBrandVerified =
@@ -202,11 +191,6 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
     retry: retryUnlessCancelled,
   });
 
-  /*
-    Consent names, and checkout sends, the Payment Policy version the server
-    enforces (as signup and card checkout already do), so an app built before
-    a policy update can still subscribe. The bundled version is the fallback.
-  */
   const legalVersions = useQuery({
     queryKey: ['legal-versions'],
     queryFn: () => getLegalVersions(),
@@ -355,14 +339,9 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
     subscription,
     billing.data?.tiers ?? [],
     tierName,
-    // Days are counted on the server's clock, not the device's.
     billing.data?.serverNow ? Date.parse(billing.data.serverNow) : undefined,
   );
 
-  /*
-    "See plans" lands on the tier list. Its position is known once the Plans
-    tab has laid out, so coming from another tab waits for that layout.
-  */
   const scrollRef = useRef<ScrollView>(null);
   const tiersY = useRef<number | null>(null);
   const scrollToTiersOnLayout = useRef(false);
@@ -469,8 +448,6 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
                 <AppText>Loading subscription details…</AppText>
               </Card>
             ) : billing.isError && billing.error instanceof SecurityVerificationCancelled ? (
-              /* Billing is a sensitive view. Cancelling verification leaves the
-                 owner here with a way forward, never in an empty Studio. */
               <Card variant="elevated">
                 <AppText variant="bodyBold">Verification needed</AppText>
                 <AppText variant="body" tone="muted">
@@ -696,7 +673,6 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
                     </View>
                   </Card>
                 ) : (
-                  /* Favored Free Tier Hero Card with 4 Mini Cards */
                   <Card variant="liquidGlass" padding="lg" style={{ borderWidth: 0 }}>
                     <View style={styles.headerRow}>
                       <View style={{ flexShrink: 1 }}>
@@ -1405,7 +1381,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: tokens.spacing.sm,
   },
-  // A bare Rule 37 section: heading, then content; no card around it.
   section: { gap: tokens.spacing.md },
   content: {
     padding: tokens.spacing.lg,

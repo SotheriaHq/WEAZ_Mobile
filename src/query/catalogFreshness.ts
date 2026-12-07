@@ -1,6 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
 
-/** Keep cached cards visible while revalidating only the routed catalogue. */
 export async function refreshCatalogQueries(
   queryClient: QueryClient,
   ownerId: string | null | undefined,

@@ -1,10 +1,3 @@
-/**
- * Tabs - Mobile
- * Top-level tab navigation with a gliding brand underline under the active
- * tab (sub-tab chip rows use the glass pill instead). The underline
- * initialises immediately on first layout (no flicker), then glides on
- * subsequent changes and follows page swipes on the UI thread.
- */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { LayoutChangeEvent, ScrollView, StyleSheet, View } from 'react-native';
@@ -23,9 +16,6 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 import { AppText } from '@/components/ui/AppText';
 import { tokens } from '@/src/styles/tokens';
 
-// ─────────────────────────────────────────────────────────────
-// Types
-// ─────────────────────────────────────────────────────────────
 
 interface Tab {
   key: string;
@@ -38,19 +28,10 @@ interface TabsProps {
   activeTab: string;
   onTabChange: (key: string) => void;
   scrollable?: boolean;
-  /**
-   * Horizontal alignment of tabs in scrollable mode. Defaults to 'center'
-   * (existing behavior). Use 'start' for left-aligned tabs (e.g. the Messages
-   * inbox, where All / Unread / Orders should begin at the far left).
-   * Ignored in non-scrollable (equal-width) mode.
-   */
   align?: 'center' | 'start';
   swipeProgress?: SharedValue<number>;
 }
 
-// ─────────────────────────────────────────────────────────────
-// TabItem Component
-// ─────────────────────────────────────────────────────────────
 
 interface TabItemProps {
   tab: Tab;
@@ -81,7 +62,6 @@ function TabItem({ tab, tabIndex, activeTab, swipeProgress, handlePress, handleT
     };
   }, [activeTab, swipeProgress, tab.key, tabIndex, theme]);
 
-  // Acts while the finger is down, scroll-safe (see QuickPressable).
   return (
     <QuickPressable
       key={tab.key}
@@ -119,18 +99,12 @@ function TabItem({ tab, tabIndex, activeTab, swipeProgress, handlePress, handleT
   );
 }
 
-// ─────────────────────────────────────────────────────────────
-// Main Component
-// ─────────────────────────────────────────────────────────────
 
-/** The active underline spans this share of the tab, centred under the label. */
 const UNDERLINE_WIDTH_RATIO = 0.5;
 
 export function Tabs({ tabs, activeTab, onTabChange, scrollable = false, align = 'center', swipeProgress }: TabsProps) {
   const { theme } = useTheme();
 
-  // Mutable ref stores each tab's measured position/width.
-  // Using ref (not state) prevents layout-triggered re-renders.
   const tabLayouts = useRef<Record<string, { x: number; width: number }>>({});
 
   const underlineX = useSharedValue(-999);
@@ -144,7 +118,6 @@ export function Tabs({ tabs, activeTab, onTabChange, scrollable = false, align =
     indicatorLayouts.value = next as Array<{ x: number; width: number }>;
   }, [indicatorLayouts, tabs]);
 
-  // Called when any tab is measured. If this is the active tab, snap or slide.
   const handleTabLayout = useCallback(
     (key: string, x: number, width: number) => {
       tabLayouts.current[key] = { x, width };
@@ -153,7 +126,6 @@ export function Tabs({ tabs, activeTab, onTabChange, scrollable = false, align =
       if (key !== activeTab) return;
 
       if (!initialised.current) {
-        // First paint: snap, no animation
         underlineX.value = x;
         underlineW.value = width;
         initialised.current = true;
@@ -165,7 +137,6 @@ export function Tabs({ tabs, activeTab, onTabChange, scrollable = false, align =
     [activeTab, syncIndicatorLayouts, underlineX, underlineW],
   );
 
-  // Animate underline when the active tab key changes.
   const handlePress = useCallback(
     (key: string) => {
       onTabChange(key);
@@ -191,13 +162,6 @@ export function Tabs({ tabs, activeTab, onTabChange, scrollable = false, align =
     underlineW.value = withTiming(layout.width, { duration: 200, easing: Easing.out(Easing.cubic) });
   }, [activeTab, underlineX, underlineW]);
 
-  /*
-    The active indicator is a brand underline under the active tab. Position
-    and width stay on the UI thread (including the finger-driven swipe
-    interpolation); the line is laid out once at the active tab's width
-    (`pillBase`) and scaleX bridges any width difference mid-glide, so a swipe
-    never re-lays-out the indicator per frame.
-  */
   const [pillBase, setPillBase] = useState(0);
   const pillBaseSV = useSharedValue(0);
   useEffect(() => {
@@ -226,7 +190,6 @@ export function Tabs({ tabs, activeTab, onTabChange, scrollable = false, align =
           Extrapolation.CLAMP,
         )
       : underlineW.value;
-    // The underline is half the tab's width, centred under its label.
     const lineW = w * UNDERLINE_WIDTH_RATIO;
     const base = pillBaseSV.value > 0 ? pillBaseSV.value * UNDERLINE_WIDTH_RATIO : Math.max(lineW, 1);
     return {
@@ -279,9 +242,6 @@ export function Tabs({ tabs, activeTab, onTabChange, scrollable = false, align =
   );
 }
 
-// ─────────────────────────────────────────────────────────────
-// Styles
-// ─────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
   container: {
@@ -297,8 +257,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: tokens.spacing.xs,
   },
-  // Left-aligned scrollable tabs (Messages inbox): start at the far left with no
-  // centering flex-grow, so the underline measures/aligns from the first tab.
   scrollContentStart: {
     flexGrow: 0,
     justifyContent: 'flex-start',
@@ -311,13 +269,11 @@ const styles = StyleSheet.create({
     paddingVertical: tokens.spacing.md,
     gap: tokens.spacing.xs,
   },
-  // Equal-width when inside a non-scrollable container
   tabFixed: {
     flex: 1,
     justifyContent: 'center',
     paddingHorizontal: tokens.spacing.md,
   },
-  // Auto-width in scrollable mode
   tabScrollable: {
     paddingHorizontal: tokens.spacing.lg,
   },

@@ -18,19 +18,6 @@ export type StudioWebNavigationClassification =
   | { type: 'external'; url: string }
   | { type: 'blocked'; reason: string; path?: string };
 
-/**
- * Every `?tab=` value `StudioHome` (web) can render, MINUS `finance`, which is
- * a native screen.
- *
- * This list is a contract with `fthreadly/src/pages/studio/StudioHome.tsx` — a
- * tab missing here is not a small gap. `StudioHome` writes the tab with
- * `setSearchParams(..., { replace: true })`, the injected history shim reports
- * every replaceState as `ROUTE_CHANGED`, and anything that classified as
- * `blocked` used to raise "Open this from the ARU app" at a user who was
- * already inside the app and had gone nowhere. `overview` and `store` were both
- * absent, so the Dashboard and Manage Store tabs — the two most-used screens in
- * Studio — each fired that toast on arrival.
- */
 const STUDIO_TAB_VALUES = new Set([
   'overview',
   'dashboard',
@@ -88,17 +75,10 @@ function isAllowedStudioRoute(url: URL): boolean {
   if (pathname === '/settings/collections') return true;
   if (pathname === '/studio') {
     const tab = url.searchParams.get('tab');
-    // finance is native-owned; do not keep it inside the Studio WebView.
     if (tab === 'finance') return false;
     return !tab || STUDIO_TAB_VALUES.has(tab);
   }
 
-  // Store-management settings (store-general, store-hours, store-policies,
-  // store-payments, …) are web-app screens owned by the studio. Render them
-  // inside the studio WebView rather than bouncing to the NATIVE user-settings
-  // screen (which the generic `/settings` block would do). This is what makes
-  // the Business Hours capture — and the working-hours hard-gate redirect —
-  // reachable on mobile without a separate native screen.
   if (pathname === '/settings') {
     const tab = url.searchParams.get('tab');
     if (tab && (tab.startsWith('store-') || tab === 'billing')) return true;
@@ -147,7 +127,6 @@ function classifyNativeOwnedPath(
     };
   }
 
-  // Native brand finance (held funds, incoming, payouts) — not WebView.
   if (pathname === '/studio/finance') {
     return { type: 'native', path, nativeRoute: '/studio/finance' as Href };
   }
@@ -405,7 +384,6 @@ function classifyMessagePath(
   const pathname = url.pathname.replace(/\/+$/g, '') || '/';
   const path = pathWithSearch(url);
 
-  // Message list paths
   const messageListPaths = new Set([
     '/studio/messages',
     '/studio/inbox',
@@ -420,7 +398,6 @@ function classifyMessagePath(
     '/brand/inbox',
   ]);
 
-  // Detail path patterns
   const detailPatterns = [
     { pattern: /^\/studio\/messages\/([^/]+)$/, param: 'threadId' },
     { pattern: /^\/studio\/inbox\/([^/]+)$/, param: 'threadId' },
@@ -436,7 +413,6 @@ function classifyMessagePath(
 
   const params: Record<string, unknown> = {};
 
-  // Check for detail path
   for (const { pattern, param } of detailPatterns) {
     const match = pathname.match(pattern);
     if (match) {
@@ -445,7 +421,6 @@ function classifyMessagePath(
     }
   }
 
-  // Add query params
   for (const [key, value] of url.searchParams) {
     if (
       [
@@ -463,14 +438,6 @@ function classifyMessagePath(
     }
   }
 
-  /**
-   * A messaging link that came from inside Studio is still Studio.
-   *
-   * The native inbox doubles as the shopper's inbox, so the island picks its
-   * dock from this flag rather than from the pathname (which cannot tell the
-   * two apart). Without it, following "Messages" out of Studio silently swapped
-   * the Studio dock for the shopper one.
-   */
   const fromStudio = pathname === '/studio' || pathname.startsWith('/studio/');
   const surfaceParams = fromStudio
     ? { [STUDIO_SURFACE_PARAM]: STUDIO_SURFACE_PARAM_VALUE }
@@ -481,7 +448,6 @@ function classifyMessagePath(
       : '/(tabs)/inbox'
   ) as Href;
 
-  // If it's a message list path or has params, intercept
   if (messageListPaths.has(pathname) || Object.keys(params).length > 0) {
     const target = getMessageNotificationTarget(params);
     if (!target) {
@@ -532,16 +498,12 @@ export function classifyStudioWebUrl(
   }
 
   if (!trustedOrigins.has(url.origin)) {
-    // Only web links leave Studio for the system browser. `intent:`, `file:`,
-    // `content:`, `javascript:` and other app schemes reached from a page
-    // (a link in brand content, or an OPEN_EXTERNAL message) are refused.
     if (url.protocol !== 'https:' && url.protocol !== 'http:') {
       return { type: 'blocked', reason: 'unsupported_external_scheme' };
     }
     return { type: 'external', url: url.toString() };
   }
 
-  // Billing callbacks carry brandId too; this is not a conversation target.
   const billingPath = url.pathname.replace(/\/+$/g, '');
   if (
     (billingPath === '/settings' &&
@@ -573,21 +535,8 @@ export function classifyStudioWebUrl(
   };
 }
 
-/**
- * The Studio WebView's `originWhitelist`. react-native-webview hands every
- * navigation that misses the whitelist straight to `Linking.openURL`, before
- * `onShouldStartLoadWithRequest` runs. A list of only the trusted origins
- * therefore let `intent:`, `market:`, `content:` or another app's scheme launch
- * an app without passing through `classifyStudioWebUrl`. Every navigation
- * reaches the Studio handler instead, and the handler decides (CYCLE-H-H16-02).
- */
 export const STUDIO_WEBVIEW_NAVIGATION_GATE: readonly string[] = ['*'];
 
-/**
- * Sub-frame loads are not taps, so they never open anything outside the app.
- * They load only from a trusted ARU origin (or `about:blank`), which is what
- * the old origin whitelist allowed.
- */
 export function shouldLoadStudioSubFrame(
   value: string,
   trustedOrigins: Set<string> = getTrustedStudioOrigins(),

@@ -66,10 +66,6 @@ export function ContentReviewDecisionSheet({
   const missingSlots = decision?.slotCompleteness?.missing ?? [];
 
   return (
-    // The app's sheet. It was a transparent Modal on the platform's own slide,
-    // so a brand reading why their submission was rejected got a panel that
-    // opened unlike every other panel in the studio, and could not be swiped
-    // away.
     <AppBottomSheet
       visible={open}
       title={isRejected ? 'Rejected' : 'Changes requested'}

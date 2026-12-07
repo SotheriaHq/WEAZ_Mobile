@@ -27,7 +27,6 @@ interface VisibilityFilterProps {
 
 type SegmentFrame = { x: number; y: number; width: number; height: number };
 
-/** Same quick, smooth glide as the island's active droplet (~240ms, no bounce). */
 const DROPLET_SPRING = { duration: 240, dampingRatio: 0.85 } as const;
 
 interface SegmentProps {
@@ -38,12 +37,6 @@ interface SegmentProps {
   badge?: number;
 }
 
-/*
-  One chip. It never draws its own selection: a single shared droplet glides
-  behind the active chip (see `VisibilityFilter`). The label keeps ONE weight in
-  both states, so selecting a chip never changes any chip's width and the row
-  never shifts under the finger; the active state is colour plus the droplet.
-*/
 const VisibilitySegment = React.memo(function VisibilitySegment({
   label,
   isActive,
@@ -58,7 +51,6 @@ const VisibilitySegment = React.memo(function VisibilitySegment({
   );
 
   return (
-    // Acts while the finger is down, scroll-safe (see QuickPressable).
     <QuickPressable
       onPress={onPress}
       onLayout={handleLayout}
@@ -99,13 +91,6 @@ export function VisibilityFilter({
 }: VisibilityFilterProps) {
   const reduceMotion = useReducedMotion();
 
-  /*
-    The gliding droplet. Chips are direct children of the scroll content, so
-    their `onLayout` frames share the droplet's coordinates and it scrolls with
-    them. Position and width spring on the UI thread; the glass is laid out once
-    at the active chip's width (`baseWidth`) and `scaleX` bridges the difference
-    mid-glide, so no glass is re-laid-out per frame.
-  */
   const framesRef = React.useRef<Partial<Record<VisibilityOption, SegmentFrame>>>({});
   const x = useSharedValue(0);
   const y = useSharedValue(0);
@@ -148,7 +133,6 @@ export function VisibilityFilter({
     glideTo(framesRef.current[selected]);
   }, [glideTo, selected]);
 
-  // Glide on the press itself, before the parent re-renders with `selected`.
   const select = React.useCallback(
     (value: VisibilityOption) => {
       glideTo(framesRef.current[value]);
@@ -247,7 +231,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: tokens.spacing.xs,
     borderRadius: tokens.radius.full,
-    // Transparent, kept for the chip's box (Rule 35 size); the droplet is the selection.
     borderWidth: 2,
     borderColor: 'transparent',
     paddingHorizontal: tokens.spacing.sm,

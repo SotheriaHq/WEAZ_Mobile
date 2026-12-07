@@ -9,12 +9,6 @@ import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.views.ExpoView
 import java.lang.ref.WeakReference
 
-/**
- * Container for background media sampled by Android [WiezLiquidGlassLensView] instances.
- *
- * Uses React Native / Yoga child layout bounds (no LinearLayout pass) and notifies
- * registered sibling glass lenses only when descendant visuals actually invalidate.
- */
 @SuppressLint("ViewConstructor")
 class WiezLiquidGlassBackdropView(
   context: Context,
@@ -40,12 +34,10 @@ class WiezLiquidGlassBackdropView(
   }
 
   override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-    // React Native Yoga / UIManager owns exact child placement.
   }
 
   @SuppressLint("MissingSuperCall")
   override fun requestLayout() {
-    // Terminated here so async child image decodes do not trigger LinearLayout passes.
   }
 
   fun registerLens(lens: WiezLiquidGlassLensView) {

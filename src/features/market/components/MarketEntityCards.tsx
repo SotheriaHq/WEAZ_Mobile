@@ -11,24 +11,9 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 
 const PIECES_PILL_GLASS_SIZE = { width: 84, height: 26 } as const;
 
-/**
- * Cards for everything on Market that is not a single product.
- *
- * Products always render as `UnifiedProductCard`. These cover the other
- * entities a section can hold, each in the shape that suits it — the way a
- * video feed mixes portrait shorts, landscape videos and channel marks on one
- * page. Variety by entity is deliberate: a run of identical rails makes every
- * section look like the last one, and the eye loses its place. The web app has
- * the same three cards in `fthreadly/src/components/market/MarketEntityCards.tsx`.
- */
 
 export type CoverSource = { src?: string | null; fileId?: string | null };
 
-/**
- * One cover image. Resolution goes through the shared, cached and de-duplicated
- * resolver, and a direct URL needs no request at all — so a collage of three
- * product photos costs nothing extra when those products are already on screen.
- */
 const CoverImage = memo(function CoverImage({
   source,
   style,
@@ -63,21 +48,13 @@ const hasCover = (source: CoverSource) => Boolean(source.src || source.fileId);
 type CollectionShelfCardProps = {
   width: number;
   title: string;
-  /** "Brand · 6 pieces" — whatever is known; empty parts are dropped by the caller. */
   facts?: string | null;
   priceLabel?: string | null;
   piecesLabel?: string | null;
-  /** Cover photos of the collection's products, lead piece first. */
   covers: ReadonlyArray<CoverSource>;
   onPress: () => void;
 };
 
-/**
- * A collection as a wide card: a collage of its products' cover photos with
- * the title and facts underneath, like a playlist in a video feed. A
- * collection IS a group of pieces, so showing the pieces says what it is faster
- * than any label could.
- */
 export const CollectionShelfCard = memo(function CollectionShelfCard({
   width,
   title,
@@ -150,7 +127,6 @@ export const CollectionShelfCard = memo(function CollectionShelfCard({
   );
 });
 
-/** A brand as a rounded-square mark with its name — never a circle. */
 export const BrandTile = memo(function BrandTile({
   width,
   name,
@@ -180,7 +156,6 @@ export const BrandTile = memo(function BrandTile({
   );
 });
 
-/** A style or category as a short photo tile with its name on a band at the bottom. */
 export const CategoryTile = memo(function CategoryTile({
   width,
   title,
@@ -212,7 +187,6 @@ export const CategoryTile = memo(function CategoryTile({
           </View>
         </>
       ) : (
-        /* No photo for this style yet: a tinted label tile, never an empty box. */
         <View style={[styles.categoryFallback, { backgroundColor: theme.colors.primarySoft }]}>
           <AppText variant="title">{String.fromCodePoint(0x1f3a8)}</AppText>
           <AppText variant="smallBold" numberOfLines={2}>{title}</AppText>

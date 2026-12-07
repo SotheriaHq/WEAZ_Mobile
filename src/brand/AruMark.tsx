@@ -5,18 +5,12 @@ import { Image } from 'expo-image';
 import { LOGO_ACCESSIBILITY_LABEL } from '@/src/brand/identity';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
-/**
- * Statically analyzable relative paths for Metro bundler.
- * Retains Temporary Legacy Visual Assets per Product Owner Decision 1.2.
- */
 const MARK_LIGHT = require('../../assets/images/wiez-mark-light.png');
 const MARK_DARK = require('../../assets/images/wiez-mark-dark.png');
 
 export type AruMarkProps = {
-  /** Rendered edge length. */
   size?: number;
   style?: StyleProp<ViewStyle>;
-  /** Omit when adjacent text already names the brand. */
   label?: string;
 };
 

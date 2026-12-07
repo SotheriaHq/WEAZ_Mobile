@@ -33,8 +33,6 @@ import { readRecommendationSnapshot } from '@/src/utils/sizeRecommendation';
 import { formatMoney } from '@/src/utils/money';
 
 function formatCurrency(amount: number, currency = 'NGN') {
-  // `formatMoney` returns null for an unformattable amount; the tiles need a
-  // string, and an em dash is the honest rendering of "no figure".
   return formatMoney(amount, currency) ?? '—';
 }
 
@@ -53,7 +51,6 @@ function statusTone(status: string) {
   return 'neutral';
 }
 
-/** `IN_PRODUCTION` is a database value, not a sentence. */
 function humanizeToken(value?: string | null) {
   const raw = String(value ?? '').trim();
   if (!raw) return '—';
@@ -64,7 +61,6 @@ function humanizeToken(value?: string | null) {
     .replace(/^\w/, (character) => character.toUpperCase());
 }
 
-/** The stages a buyer sees, in order, so progress can be drawn as a fraction. */
 const BUYER_STAGE_ORDER = [
   'ORDER_PLACED',
   'ORDER_RECEIVED',
@@ -80,14 +76,6 @@ function stageFraction(stage?: string | null) {
   return (index + 1) / BUYER_STAGE_ORDER.length;
 }
 
-/**
- * One metric, as an object on the card rather than a line of text on it.
- *
- * The fill, the edge and the radius are what stop four numbers in a row reading
- * as a paragraph — the "everything is flat" complaint. `progress` draws the
- * stage as a bar under the label, because a stage name alone never says how far
- * through it is.
- */
 function StatTile({
   label,
   value,
@@ -103,22 +91,11 @@ function StatTile({
   emphasis?: boolean;
   marker?: string;
   progress?: number | null;
-  /** Render the value in the money tier: heavier, tighter, tabular figures. */
   money?: boolean;
 }) {
   const { theme } = useTheme();
 
   return (
-    /*
-      `tinted`, not a grey fill.
-
-      These tiles were `surfaceAlt` — a blue-grey plate inside a white card,
-      which is both the "some containers are grey and some are white" problem
-      and, on its own, a flat rectangle with a number on it. The tinted variant
-      gives each tile a faint vertical wash of the brand purple: not enough to
-      read as a coloured box, enough that the tile has a surface rather than
-      being a hole cut in the card.
-    */
     <Card variant="tinted" padding="md" style={styles.statTile}>
       <AppText variant="statLabel" tone="muted">
         {label.toUpperCase()}
@@ -210,8 +187,6 @@ export default function BuyerOrderDetailScreen() {
 
   const [saving, setSaving] = useState(false);
 
-  // Cache-first: a previously viewed order paints instantly, then revalidates.
-  // `prefer` avoids a guaranteed 404 RTT when the notification already knows the kind.
   const orderQuery = useCachedQuery<BuyerOrderDetail>({
     key: queryKeys.orders.detail(orderId, preferKind),
     fetcher: () =>
@@ -233,12 +208,6 @@ export default function BuyerOrderDetailScreen() {
     void refetchOrder({ forceRefresh: true });
   }, [refetchOrder]);
 
-  /**
-   * A request for more time waiting on this shopper.
-   *
-   * Nothing on this screen mentioned extensions before, which is why tapping
-   * "your maker needs more time" landed somewhere with no answer to give.
-   */
   const openExtension = useMemo(() => {
     if (!order || order.kind !== 'CUSTOM') return null;
     return (
@@ -247,7 +216,6 @@ export default function BuyerOrderDetailScreen() {
     );
   }, [order]);
 
-  /** ARU's own notes on the order — read-only, no reply path. */
   const adminNotices = useMemo(() => {
     if (!order || order.kind !== 'CUSTOM') return [];
     return order.timelineEvents
@@ -256,7 +224,6 @@ export default function BuyerOrderDetailScreen() {
         const type = event.eventType.toUpperCase();
         if (type === 'ADMIN_NOTICE_SENT') {
           const audience = String(event.payload.audience ?? '').toUpperCase();
-          // A note written to the brand alone is not the shopper's to read.
           return audience === 'BUYER' || audience === 'BOTH';
         }
         return type === 'ADMIN_INTERVENTION_RESOLVED';
@@ -270,7 +237,6 @@ export default function BuyerOrderDetailScreen() {
       !order.adminInterventionResolvedAt,
   );
 
-  /** The shopper's own open lateness complaint — the only kind they can close. */
   const openDelayDispute = useMemo(() => {
     if (!order || order.kind !== 'CUSTOM') return null;
     return (
@@ -307,13 +273,6 @@ export default function BuyerOrderDetailScreen() {
     }
   }, [order, saving, toast, mutateOrder]);
 
-  /**
-   * A settlement this shopper has been asked to agree to.
-   *
-   * Only one that binds the BUYER: a proposal awaiting the brand is not this
-   * screen's business, and offering it here would put a decision in front of
-   * someone it does not belong to.
-   */
   const proposalDispute = useMemo(() => {
     if (!order || order.kind !== 'CUSTOM') return null;
     return (
@@ -390,14 +349,6 @@ export default function BuyerOrderDetailScreen() {
     }
   }, [order, saving, toast, mutateOrder]);
 
-  /**
-   * Everything waiting on the shopper, in one list, worst first.
-   *
-   * Assembled here rather than rendered inline so the screen shows a single
-   * summary row instead of a column of outlined boxes, and so the severity
-   * ordering lives in one place. The panel sorts by tone; this decides what
-   * each state's tone, wording and action are.
-   */
   const attentionItems = useMemo<AttentionItem[]>(() => {
     if (!order) return [];
     const items: AttentionItem[] = [];
@@ -424,13 +375,6 @@ export default function BuyerOrderDetailScreen() {
       });
     }
 
-    /*
-      A proposed settlement outranks everything else.
-
-      It is the only item in this list where ARU is waiting on the SHOPPER
-      rather than the other way round, so it carries the top tone and sits
-      above the delay states that would otherwise just say "we're on it".
-    */
     if (proposalDispute?.proposal) {
       const { proposal } = proposalDispute;
       const days = proposal.extraDays ?? 0;
@@ -483,8 +427,6 @@ export default function BuyerOrderDetailScreen() {
             order.delayDispute.basis === 'DELIVERY'
               ? 'This order is past its delivery date'
               : 'This order is past its production date',
-          // The reassurance goes BEFORE the button, every time. Without it
-          // "report a problem" reads as "cancel my order", which it is not.
           body:
             'If your maker has not explained the delay, bring ARU in. This does not cancel or refund your order — it freezes their payment and puts a person on it.',
           action: {
@@ -562,7 +504,6 @@ export default function BuyerOrderDetailScreen() {
     handleAckNotices,
   ]);
 
-  /** The measurement snapshot, as labelled tiles. Six fit a phone comfortably. */
   const measurementTiles = useMemo(() => {
     if (!order || order.kind !== 'CUSTOM') return [];
     return Object.entries(order.measurementSnapshot)
@@ -879,8 +820,6 @@ export default function BuyerOrderDetailScreen() {
                       Originally {formatDate(order.originalPromisedDeliveryAt)}
                     </AppText>
                   ) : order.schedule.deliveryEstimated ? (
-                    // A date worked out from the brand's published lead times
-                    // is not a promise they made on this order. Say which it is.
                     <AppText variant="captionRegular" tone="muted">
                       Estimated from this brand's stated turnaround
                     </AppText>
@@ -967,8 +906,6 @@ const styles = StyleSheet.create({
     flexBasis: '48%',
     flexGrow: 1,
     minWidth: 0,
-    // Border, radius and padding now come from ; only the layout is
-    // the tile's own business.
     gap: tokens.spacing.xs,
   },
   statValueRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spacing.xs },
@@ -1027,7 +964,6 @@ const styles = StyleSheet.create({
     gap: tokens.spacing.xs,
     flex: 1,
   },
-  // Badges are borderless Strong Lens glass.
   pill: {
     paddingHorizontal: tokens.spacing.sm,
     paddingVertical: 4,

@@ -92,7 +92,6 @@ export const LEGACY_USER_KEYS = ['WIEZ_USER', 'THREADLY_USER'];
 export type Credentials = { version: 2; accessToken: string | null; refreshToken: string | null };
 
 export const readCredentialsRaw = async (): Promise<Credentials | null> => {
-  // 1. Read primary ARU credentials
   const primaryRaw = await getSecureItem(PRIMARY_CREDENTIALS_KEY);
   if (primaryRaw) {
     try {
@@ -101,12 +100,10 @@ export const readCredentialsRaw = async (): Promise<Credentials | null> => {
         return parsed;
       }
     } catch {
-      // Corrupt primary: remove and try fallback
       await removeSecureItem(PRIMARY_CREDENTIALS_KEY).catch(() => undefined);
     }
   }
 
-  // 2. Read legacy fallback credentials
   const legacyRaw = await getSecureItem(LEGACY_CREDENTIALS_KEY);
   if (!legacyRaw) {
     return null;
@@ -126,7 +123,6 @@ export const readCredentialsRaw = async (): Promise<Credentials | null> => {
     return null;
   }
 
-  // 3. Durable migration: Write-Primary -> Verify -> Retire-Legacy
   try {
     await writeRaw(PRIMARY_CREDENTIALS_KEY, legacyRaw);
     const verified = await getSecureItem(PRIMARY_CREDENTIALS_KEY);
@@ -152,16 +148,13 @@ export const setSessionTokens = (
   if (!stillCurrent()) return false;
   const payload = JSON.stringify({ version: 2, accessToken, refreshToken });
 
-  // 1. Strict single-write to primary key
   await writeRaw(PRIMARY_CREDENTIALS_KEY, payload);
 
-  // 2. Verify write succeeded
   const verified = await getSecureItem(PRIMARY_CREDENTIALS_KEY);
   if (verified !== payload) {
     throw new Error('Durable verification of primary credentials failed.');
   }
 
-  // 3. Purge legacy and historical keys asynchronously
   const purgeTargets = [
     LEGACY_CREDENTIALS_KEY,
     ...HISTORICAL_CREDENTIALS_KEYS,

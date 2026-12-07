@@ -1,21 +1,3 @@
-/**
- * Sign-in actions stay visible and in reach.
- *
- * On a phone, the password step showed the password field and then nothing:
- * SIGN IN, "Forgot password?", Google and "Create an account" were gone, and
- * taps on the empty card opened Forgot password. The cause was the ghost
- * "Forgot password?" Button: aligned right with no width of its own, its
- * shrinkable, wrapping label measured against almost nothing on Android, so the
- * button grew taller than the screen with its label centred off-screen and
- * pushed every control below it out of reach.
- *
- * This renders the REAL Button and pins the decisions:
- *   - a button that sizes to its label (aligned to one side, no width/flex)
- *     gets a one-line, non-shrinking label;
- *   - a button given a width (flex: 1, fullWidth, plain stretch) still wraps,
- *     which is what the long side-by-side consent buttons need;
- *   - the sign-in "Forgot password?" is a link (InlineNavLink), not a Button.
- */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -71,7 +53,6 @@ function load(file) {
       return { AppText: (props) => React.createElement('Text', props, props.children) };
     }
     if (name === '@/components/ui/MuseLoader') return { MuseLoader: () => React.createElement('View') };
-    // Glass is decoration here; this contract is about labels staying visible.
     if (name === '@/components/ui/LiquidGlassFill') return { LiquidGlassFill: () => null };
     if (name === '@/src/theme/ThemeProvider') return { useTheme: () => ({ theme: tokens.themes.dark }) };
     const base = name.startsWith('@/') ? path.join(root, name.slice(2)) : path.resolve(path.dirname(file), name);
@@ -103,7 +84,6 @@ function renderLabel(props) {
   renderer.act(() => {
     tree = renderer.create(React.createElement(Button, { title: 'Forgot password?', onPress: () => {}, ...props }));
   });
-  // Walk past component instances (AppText) to the nearest host views.
   const hostParent = (node) => {
     let parent = node.parent;
     while (parent && typeof parent.type !== 'string') parent = parent.parent;

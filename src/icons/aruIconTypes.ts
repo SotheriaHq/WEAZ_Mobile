@@ -6,10 +6,6 @@ export type IconThemeMode = 'light' | 'dark';
 
 export type IconGradientRef = `grad:${AruSharedGradientKey}`;
 
-/**
- * 4-state tuple [lightNeutral, lightActive, darkNeutral, darkActive] referencing
- * canonical color primitives or shared named gradients. Zero hex literals live here.
- */
 export type IconColorEntry = IconColorPrimitiveKey | IconGradientRef | 'none';
 
 export type IconColor =

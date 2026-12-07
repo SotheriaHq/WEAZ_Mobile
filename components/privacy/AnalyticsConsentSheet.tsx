@@ -11,10 +11,6 @@ import { saveAnalyticsConsent, useConsent } from '@/src/privacy/consent';
 import { tokens } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
-/**
- * Screens the prompt never covers: mid-flow sign-in steps, and the policy the
- * prompt links to. Same list as `GenderPromptSheet`.
- */
 const SKIP_PATH_PARTS = [
   '/login',
   '/signup',
@@ -26,13 +22,6 @@ const SKIP_PATH_PARTS = [
   '/account-reactivation',
 ];
 
-/**
- * Asks once whether analytics may run on this install.
- *
- * Both answers carry equal weight and nothing optional runs until one is
- * chosen. It waits for the gender prompt, so two sheets never stack. Push
- * permission is a separate system prompt and is not affected by this choice.
- */
 export function AnalyticsConsentSheet() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -47,7 +36,6 @@ export function AnalyticsConsentSheet() {
   if (!open) return null;
 
   return (
-    // Not dismissible, like the gender prompt: the choice is the only way out.
     <Modal visible transparent animationType="slide" onRequestClose={() => undefined}>
       <View style={[styles.scrim, { paddingBottom: insets.bottom + tokens.spacing.lg }]}>
         <View

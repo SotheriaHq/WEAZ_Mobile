@@ -13,7 +13,6 @@ export const NATIVE_ISLAND_KEYS = {
 
 export type NativeIslandKey = (typeof NATIVE_ISLAND_KEYS)[keyof typeof NATIVE_ISLAND_KEYS];
 
-/** Studio dock keys — mirror `fthreadly` StudioSidebar / IslandBottomNav. */
 export const STUDIO_ISLAND_KEYS = {
   overview: 'overview',
   store: 'store',
@@ -34,8 +33,6 @@ export const NATIVE_ISLAND_ICONS: Record<NativeIslandKey | 'signIn', string> = {
   designs: String.fromCodePoint(0x1f457),
   market: String.fromCodePoint(0x1f3ea),
   bag: MY_BAG_EMOJI,
-  // The triangular rule — the same mark as the Size Guide entry in Settings
-  // and the size chip on the profile, so the three read as one feature.
   charts: String.fromCodePoint(0x1f4d0),
   inbox: String.fromCodePoint(0x2709, 0xfe0f),
   profile: String.fromCodePoint(0x1f464),
@@ -44,18 +41,9 @@ export const NATIVE_ISLAND_ICONS: Record<NativeIslandKey | 'signIn', string> = {
 
 const normalizePathname = (pathname: string) => pathname.replace(/^\/\(tabs\)/, '') || '/';
 
-/**
- * Marks a native screen as being entered from — and still part of — the Studio.
- *
- * Most Studio destinations live under `/studio/...`, so the pathname is enough.
- * Messaging does not: the native inbox is the Studio's messages screen AND the
- * shopper's inbox, and the two need different docks. The pathname cannot tell
- * them apart, so the navigation that got you there says which one it is.
- */
 export const STUDIO_SURFACE_PARAM = 'surface';
 export const STUDIO_SURFACE_PARAM_VALUE = 'studio';
 
-/** True while the brand is inside the Studio surface (should show studio dock). */
 export function isStudioIslandPath(pathname: string, surfaceParam?: string | null): boolean {
   if (surfaceParam === STUDIO_SURFACE_PARAM_VALUE) return true;
   const normalized = normalizePathname(pathname);
@@ -66,10 +54,6 @@ export function isStudioIslandKey(key: string): key is StudioIslandKey {
   return Object.values(STUDIO_ISLAND_KEYS).includes(key as StudioIslandKey);
 }
 
-/**
- * Studio WebView sub-routes (create product, verification, …) map onto the
- * nearest primary dock tab so the active chip still makes sense.
- */
 const STUDIO_ROUTE_KEY_TO_ISLAND: Record<string, StudioIslandKey> = {
   overview: STUDIO_ISLAND_KEYS.overview,
   store: STUDIO_ISLAND_KEYS.store,
@@ -99,7 +83,6 @@ export function mapPathnameToStudioIslandKey(
 ): StudioIslandKey {
   const normalized = normalizePathname(pathname);
 
-  // Reached through the Studio dock's Messages chip (see `isStudioIslandPath`).
   if (
     normalized === '/inbox' ||
     normalized === '/messages' ||
@@ -129,32 +112,11 @@ type StudioIslandTarget = {
   params?: Record<string, string>;
 };
 
-/**
- * Native targets for each Studio dock chip. Finance and Staff are native
- * screens; everything else reuses the Studio WebView with a `routeKey`.
- */
 export function getStudioIslandTarget(key: string): StudioIslandTarget {
-  // Finance stays native (wallet UI). Everything else — including Staff — stays
-  // inside the Studio WebView so island hops do not unmount/re-handoff the shell.
   if (key === STUDIO_ISLAND_KEYS.finance) {
     return { pathname: '/studio/finance' };
   }
 
-  /**
-   * Messages is native, so go there directly instead of via the web route.
-   *
-   * This chip used to load `/studio/messages` in the WebView — a URL the
-   * navigation bridge is guaranteed to reject, because `classifyMessagePath`
-   * runs before the allowed-Studio-routes check and hands every messaging path
-   * to the native inbox. So the tap painted the web messages screen, then threw
-   * it away and pushed the native one: the flicker, and a wasted page load
-   * every time.
-   *
-   * `surface: 'studio'` is what tells the island this is still Studio. Without
-   * it the dock reads the pathname, sees `/inbox`, and swaps the Studio dock for
-   * the shopper one — so a brand who tapped a Studio chip ends up looking at the
-   * buyer island with no way back to the rest of Studio.
-   */
   if (key === STUDIO_ISLAND_KEYS.messages) {
     return { pathname: '/(tabs)/inbox', params: { surface: STUDIO_SURFACE_PARAM_VALUE } };
   }
@@ -165,38 +127,10 @@ export function getStudioIslandTarget(key: string): StudioIslandTarget {
   return { pathname: '/studio', params: { routeKey: key } };
 }
 
-/**
- * Same primary set as web `StudioSidebar` / mobile web IslandBottomNav —
- * INCLUDING its setup gating, which this had been missing entirely.
- *
- * Rule 1 of the Studio is that its links are inactive until store setup is
- * complete. Web enforced that; this dock did not carry `requiresSetup` at all,
- * so every chip rendered live. It went unnoticed because the two look
- * interchangeable, but they are not interchangeable in the one place that
- * matters: inside the native app `StudioScaffold` skips `StudioSidebar`
- * (`!isEmbeddedMobile`), so the web gate is not merely bypassed — the entire
- * component that owns it is never rendered. This dock IS the Studio nav on
- * native, and it is the only thing that can gate it.
- *
- * `Store` is the one always-open destination: it is where setup lives, so
- * locking it would lock the brand out of finishing.
- */
 export function buildStudioIslandItems(args: {
   activeKey: string;
   messagesBadge?: number;
-  /**
-   * Tri-state, matching `useStoreSetupStatus`: false = incomplete, true =
-   * complete, null/undefined = not known yet. Only an explicit `false` locks.
-   * A slow or failed status check must never strand a brand whose store is
-   * live — the same stance the web guard takes.
-   */
   storeSetupComplete?: boolean | null;
-  /**
-   * True while the brand is on a setup screen. Proof that setup is unfinished
-   * that costs no network, which matters because `storeSetupComplete` is null
-   * for as long as the status request is in flight — exactly the window the
-   * brand spends walking through setup.
-   */
   isOnSetupRoute?: boolean;
 }): NativeIslandNavItem[] {
   const items: Array<{
@@ -209,17 +143,6 @@ export function buildStudioIslandItems(args: {
   }> = [
     { key: STUDIO_ISLAND_KEYS.overview, label: 'Dashboard', emoji: '📊', icon: 'dashboard', requiresSetup: true },
     { key: STUDIO_ISLAND_KEYS.store, label: 'Store', emoji: '🛍️', icon: 'market', requiresSetup: false },
-    /*
-      Reviews and Staff are desktop-sidebar sections, not dock chips.
-
-      Same reasoning as the web dock in `StudioSidebar.tsx`: this strip is
-      phone-width and every chip added takes width from Store, Orders and
-      Messages — the three a brand actually works out of. Both remain in
-      STUDIO_ISLAND_KEYS and keep their `mapStudioPathnameToIslandKey` entries
-      so an existing deep link still resolves through
-      `mapPathnameToStudioIslandKey` to a known key instead of
-      falling through to a wrong chip.
-    */
     { key: STUDIO_ISLAND_KEYS.orders, label: 'Orders', emoji: '📦', icon: 'orders', requiresSetup: true },
     {
       key: STUDIO_ISLAND_KEYS.messages,
@@ -253,12 +176,6 @@ export function buildStudioIslandItems(args: {
   });
 }
 
-/**
- * Catalogue sub-routes that belong to the OWNER, not to a visited brand.
- *
- * `/catalog/<anything-else>` is a brand id, i.e. somebody else's catalogue.
- * Keep in step with `FOCUSED_CATALOG_FLOW` in `app/(tabs)/_layout.tsx`.
- */
 const CATALOG_OWNER_SUBROUTES = new Set(['view', 'create-design', 'create-collection', 'edit-profile']);
 
 function isVisitorCatalogPath(normalized: string): boolean {
@@ -267,7 +184,6 @@ function isVisitorCatalogPath(normalized: string): boolean {
   return segment.length > 0 && !CATALOG_OWNER_SUBROUTES.has(segment);
 }
 
-/** The chip to light for a pathname, or `null` when none of them is true. */
 export function mapPathnameToIslandKey(pathname: string): NativeIslandKey | null {
   const normalized = normalizePathname(pathname);
 
@@ -289,22 +205,6 @@ export function mapPathnameToIslandKey(pathname: string): NativeIslandKey | null
 
   if (normalized === '/inbox' || normalized.startsWith('/messages/')) return NATIVE_ISLAND_KEYS.inbox;
 
-  /*
-    Somebody else's catalogue or profile is NOT the Me surface.
-
-    These two used to map to the profile chip along with the owner's own
-    screens, so standing on another brand's catalogue — or any stranger's
-    public profile — lit the user's own avatar in the island. Combined with a
-    tab jump that did not pop the nested stack, that is how a brand came to
-    believe they were looking at their own account in visitor mode: the island
-    said "me" and the screen showed someone else.
-
-    They return no key at all. Both are push-reached drill-downs with a Back
-    affordance of their own, and no island chip is a true statement about where
-    you are. The owner's own catalogue sub-flows (`create-design`,
-    `edit-profile`, ...) are NOT affected — they stay on the profile chip, and
-    the tab shell hides the island for them anyway.
-  */
   if (normalized.startsWith('/profile/') || isVisitorCatalogPath(normalized)) return null;
 
   if (
@@ -319,8 +219,6 @@ export function mapPathnameToIslandKey(pathname: string): NativeIslandKey | null
     normalized.startsWith('/reviews/') ||
     normalized === '/settings' ||
     normalized.startsWith('/settings/') ||
-    // Studio uses its own dock while open; outside Studio the entry still
-    // lives under the brand Profile / Me surface.
     normalized === '/studio' ||
     normalized.startsWith('/studio/')
   ) {
@@ -331,14 +229,11 @@ export function mapPathnameToIslandKey(pathname: string): NativeIslandKey | null
 }
 
 export function buildNativeIslandItems(args: {
-  /** `null` when the current route is nobody's tab — then no chip is active. */
   activeKey: NativeIslandKey | null;
   isBrand: boolean;
-  /** A signed-in shopper (cached or live). Bag exists only for them. */
   canShop: boolean;
   profileLabel: string;
   profileIcon: string;
-  /** Canonical ARU icon key for the profile chip (`'me'` when signed in). */
   profileIconName?: AruIconLookupName;
   profileAvatarUri?: string | null;
   profileBadge?: number;
@@ -393,15 +288,6 @@ export function buildNativeIslandItems(args: {
     },
   ];
 
-  // Brands do not shop. Bag is a buyer surface, and leaving it on the brand
-  // island gave sellers a route into their own checkout — and from there into
-  // the buyer orders screen, which is not their orders at all.
-  //
-  // Charts goes with it, for the same reason: it reads a SHOPPER's fittings
-  // against size grades, and a brand has no fittings to read.
-  //
-  // A guest has no bag either: there is nothing to put in it until they sign
-  // in, and bagging from a product already asks them to.
   return baseItems.filter((item) => {
     if (item.key === NATIVE_ISLAND_KEYS.bag) return args.canShop && !args.isBrand;
     if (item.key === NATIVE_ISLAND_KEYS.charts) return !args.isBrand;

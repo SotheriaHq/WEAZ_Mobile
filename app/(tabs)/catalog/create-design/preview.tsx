@@ -95,13 +95,10 @@ export default function CreateDesignPreviewScreen() {
   } = useDesignEditor();
   const { scheme, theme } = useTheme();
   const insets = useSafeAreaInsets();
-  // A design the reviewer sent back: show their notes here too, and name the
-  // button for what it does — "Create" read as making a new design.
   const reviewFeedback = useReviewFeedback({ designId: activeDesignId, status: activeDesignStatus });
   const resubmitting = statusMayCarryFeedback(activeDesignStatus);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [deletePhrase, setDeletePhrase] = React.useState('');
-  // Index of the photo open in the full-screen gallery, or null when closed.
   const [galleryIndex, setGalleryIndex] = React.useState<number | null>(null);
 
   const subCategory = subCategories.find((entry) => entry.id === form.subCategoryId) ?? null;

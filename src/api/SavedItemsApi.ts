@@ -22,7 +22,6 @@ const savedPayloadForCatalogTarget = (target: CatalogTargetInput) => {
   if (legacyTarget.targetType === 'PRODUCT') {
     throw new Error('Product favorites use the wishlist API, not /saved.');
   }
-  // Two fields, never the mapper's breadcrumbs — see `toSavedItemRequest`.
   return toSavedItemRequest(legacyTarget);
 };
 

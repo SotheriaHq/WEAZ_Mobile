@@ -21,16 +21,6 @@ const getAspectClass = (aspectRatio?: number | null) => {
   return 'square';
 };
 
-/*
-  Active page: mount EVERY angle when the design has a normal count (a design
-  has ~5), so any swipe lands on an image that is already mounted and loading.
-  The old ±2 window moved only when a swipe "settled", and Android drops that
-  settle signal on some releases, so the 3rd-5th angle could still be
-  unmounted (blank / still loading) when the finger got there. Larger sets
-  keep the bounded ±2 window. Inactive pages (above/below the vertical feed):
-  mount ONLY the current angle — five full-bleed pages each mounting five
-  images was the progressive "gets shakier after a few scrolls" tax.
-*/
 const EAGER_MOUNT_MAX_ANGLES = 6;
 const shouldMountSlide = (index: number, activeIndex: number, isActivePage: boolean, count: number) => {
   if (!isActivePage) return index === activeIndex;
@@ -43,33 +33,11 @@ type FeedMediaCarouselProps = {
   pageHeight: number;
   isActive: boolean;
   initialActiveIndex?: number;
-  /**
-   * The owning page's chrome fade, from RunwayFeedItem. The dot row is the one
-   * piece of chrome that lives inside the carousel rather than in the page's
-   * chrome layer, so without this it stays at full opacity through a vertical
-   * swipe while the action rail, meta card and badge all fade — leaving two rows
-   * of bright white pills as the most prominent moving thing on screen. Native
-   * driven, so binding it costs no JS work per frame.
-   */
   chromeOpacity?: Animated.AnimatedInterpolation<number>;
   onActiveIndexChange: (nextIndex: number) => void;
   onContentPress?: () => void;
 };
 
-/**
- * Horizontal image carousel for a single feed item.
- *
- * Uses ScrollView (not FlatList) so Android's NestedScrollingChild3
- * protocol is exercised directly. This prevents the outer vertical FlatList
- * from stealing horizontal gestures on low-end Android devices.
- *
- * The onScroll handler is intentionally omitted: dot-indicator position updates
- * only on momentum end, keeping the JS thread free during the drag so the
- * native scroll layer can respond instantly to touch on budget CPUs.
- * Every angle keeps a fixed-width frame for exact paging, but only the current
- * and adjacent frames mount media. This preserves direct ScrollView gestures
- * without paying the image/component cost for every angle.
- */
 export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
   collectionId,
   mediaItems,
@@ -91,10 +59,6 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
   const hasMultipleItems = mediaItems.length > 1;
   const [activeIndex, setActiveIndex] = useState(initialActiveIndex);
   const safeActiveIndex = mediaItems.length > 0 ? Math.min(activeIndex, mediaItems.length - 1) : 0;
-  // Slide frames sit on the runway stage. `runwayStage` rather than `bg`: a
-  // not-yet-painted slide entering the viewport shows this colour, so it has to
-  // be the stage matte exactly, and in the light theme the stage is a settled
-  // neutral so the frame does not flash paper white on the way in.
   const slideFrameStyle = useMemo(
     () => [styles.slide, { width, backgroundColor: theme.colors.runwayStage }],
     [theme.colors.runwayStage, width],
@@ -143,14 +107,8 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
     });
   }, [collectionId, isActive, safeActiveIndex, stableMediaItems.length, uniqueDisplayUrls, uniqueMediaIds]);
 
-  // Prefetch adjacent images in BOTH directions (and one extra ahead) so a
-  // swipe left or right always reveals an already-cached image — never a
-  // shimmer that resolves seconds later.
   useEffect(() => {
     if (stableMediaItems.length < 2) return;
-    // On the page being viewed, warm EVERY angle (nearest first) so later
-    // angles are cached before the finger reaches them; off-screen pages only
-    // warm their immediate neighbours.
     const candidateIndices = (
       isActive && stableMediaItems.length <= EAGER_MOUNT_MAX_ANGLES
         ? stableMediaItems
@@ -162,9 +120,6 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
     candidateIndices.forEach((candidateIndex) => {
       const candidate = stableMediaItems[candidateIndex];
       if (!candidate) return;
-      // Keyed exactly as the slide's `FeedImage` renders it. This used to pass
-      // `fileId: null` and the raw URL, while the slide reads
-      // `runway:<fileId>:detail` — so every side-swipe downloaded again.
       const target = resolveFeedImagePrefetchTarget({
         displayUrl: candidate.displayUrl ?? candidate.url,
         previewUrl: candidate.previewUrl,
@@ -186,13 +141,10 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
     });
   }, [isActive, safeActiveIndex, stableMediaItems]);
 
-  // Keep initialActiveIndex accessible in the reset effect without making it a dep.
   useEffect(() => {
     initialActiveIndexRef.current = initialActiveIndex;
   }, [initialActiveIndex]);
 
-  // Reset carousel when collection identity, media identity, or screen width changes.
-  // Never fires on a normal parent re-render with a new activeIndex after a user swipe.
   useEffect(() => {
     const collectionChanged = prevCollectionIdRef.current !== collectionId;
     const identityChanged = prevMediaIdentityRef.current !== mediaIdentity;
@@ -213,7 +165,6 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
     });
   }, [collectionId, mediaIdentity, stableMediaItems.length, width]);
 
-  // Clamp active index when media item count shrinks below current position.
   useEffect(() => {
     if (!stableMediaItems.length) return;
     setActiveIndex((prev) => {
@@ -223,7 +174,6 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
     });
   }, [stableMediaItems.length]);
 
-  // Scroll to initial position after mount when starting beyond index 0.
   useEffect(() => {
     if (initialActiveIndex <= 0 || !stableMediaItems.length) return;
     requestAnimationFrame(() => {
@@ -272,12 +222,6 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
     [onActiveIndexChange, stableMediaItems, width],
   );
 
-  // Momentum end is the primary settle signal, but Android drops it when the
-  // finger releases exactly on a page boundary (zero velocity → no momentum
-  // phase). A stale activeIndex then left the upcoming slide unmounted and the
-  // dots frozen until the NEXT full swipe — the "swipe waits/holds" symptom.
-  // Drag end with ~zero horizontal velocity is that missing settle signal; the
-  // index math is idempotent, so double-firing with momentum end is harmless.
   const handleScrollEndDrag = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       const velocityX = event.nativeEvent.velocity?.x ?? 0;
@@ -329,10 +273,6 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
         nestedScrollEnabled={false}
         overScrollMode="never"
         showsHorizontalScrollIndicator={false}
-        // Only the settled vertical page accepts horizontal pans. Inactive
-        // rows would otherwise compete with the outer FlatList for the
-        // gesture at the start of a vertical drag — the "drags then goes"
-        // feel that horizontal swipes never had.
         scrollEnabled={isActive}
         onMomentumScrollEnd={settleToMeasuredIndex}
         onScrollEndDrag={handleScrollEndDrag}

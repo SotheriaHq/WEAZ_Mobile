@@ -68,17 +68,6 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
   useCommitCost('P:BagFlow');
   const pathname = usePathname();
   const { status: authStatus, user } = useAuth();
-  /**
-   * Brands do not shop.
-   *
-   * Guarding here rather than at each button is deliberate: every bag surface in
-   * the app — the island Bag tab, "Bag it" on a product card, the custom-order
-   * flow, the fittings sheets — opens through this provider. One refusal here
-   * cannot be routed around by a screen that forgets to check, and a brand who
-   * reaches a bag by deep link or stale UI still cannot open it. A brand tapping
-   * Bag used to land in their own checkout and from there on the *buyer* orders
-   * screen, which is not their orders at all.
-   */
   const isBrandAccount = hasActiveBrandMembership(user);
   const toast = useToast();
   const { refreshGlobalBagCount } = useBagCount();
@@ -87,11 +76,6 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
   const [customTarget, setCustomTarget] = useState<BagFlowTarget | null>(null);
   const [fittingsTarget, setFittingsTarget] = useState<BagFlowTarget | null>(null);
   const [staleTarget, setStaleTarget] = useState<BagFlowTarget | null>(null);
-  /**
-   * The custom sheet was reached by saving fittings first. Both sheets then say
-   * which step they are, so "save your measurements" and "custom order" read as
-   * one flow rather than two unrelated sheets asking for the same numbers.
-   */
   const [customAfterFittings, setCustomAfterFittings] = useState(false);
   const [summaryTarget, setSummaryTarget] = useState<BagFlowTarget | null>(null);
   const [myBagVisible, setMyBagVisible] = useState(false);
@@ -99,9 +83,6 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
 
   const pendingResumeRef = useRef<PendingAuthResume | null>(null);
 
-  // The address is on the account before anyone presses Bag it. Load it with
-  // the session so the custom sheet opens on the saved address, or on the
-  // profile fields, and never on a loading row that then dismisses.
   useEffect(() => {
     if (authStatus !== 'authenticated') {
       clearDeliveryAddressCache();
@@ -230,10 +211,6 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, [routeResolvedStatus]);
 
-  /**
-   * Closes every bag surface and refuses the request. Returns true when it
-   * handled things, so each opener can bail in one line.
-   */
   const refuseForBrandAccount = useCallback(() => {
     if (!isBrandAccount) return false;
     setPendingAuth(null);
@@ -309,16 +286,6 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
     setStaleTarget({ product, status });
   }, [refuseForBrandAccount]);
 
-  /**
-   * Read through a ref, never as a dependency.
-   *
-   * `openAuthPrompt` once listed `pathname` in its deps, which minted a new
-   * context `value` on EVERY navigation. Market and Runway read this context
-   * and stay mounted behind the tabs, so each tab press re-rendered both — the
-   * device capture of 2026-10-15 measured Market alone at 400-1250ms per press,
-   * on tabs it was not even showing. The path is only needed at the moment the
-   * prompt opens, so a ref gives the same answer without the broadcast.
-   */
   const pathnameRef = useRef(pathname);
   pathnameRef.current = pathname;
 
@@ -360,7 +327,6 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const openMyBag = useCallback(() => {
-    // The island only offers Bag to shoppers; this holds for any other caller.
     if (authStatus !== 'authenticated' || !user) return;
     if (refuseForBrandAccount()) return;
     setPendingAuth(null);

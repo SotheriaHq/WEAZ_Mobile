@@ -36,7 +36,6 @@ export const fetchMeasurementPointsQuery = (gender?: 'MEN' | 'WOMEN' | 'UNISEX')
     staleTime: WIEZ_CATEGORY_FILTER_STALE_TIME_MS,
   });
 
-/** Warm creation options on explicit creator intent, without blocking navigation. */
 export const warmDesignEditorMetadata = () => Promise.allSettled([
   fetchDesignCategoriesQuery(),
   fetchDesignFilterDimensionsQuery(),

@@ -235,13 +235,6 @@ async function main() {
 
   const catalogSource = fs.readFileSync(catalogPath, 'utf8');
   assert.match(catalogSource, /getBrandBadges\(/);
-  // The query still outranks held state. What changed is the FALLBACK: held
-  // `profile` state survives a param change on this one component (it serves
-  // both `/catalog` and `/catalog/[brandId]`), so falling back to it
-  // unconditionally kept another brand's catalogue on screen after the route
-  // had already moved on, and the queries then followed that stale `profile.id`.
-  // The old shape is asserted absent rather than merely replaced, because it is
-  // the bug and not a style preference.
   assert.match(catalogSource, /const queriedProfile = profileQuery\.data !== undefined \? profileQuery\.data : null/);
   assert.match(catalogSource, /const heldProfile = profileIsForTarget\(profile, targetBrandId, user\) \? profile : null/);
   assert.match(catalogSource, /const effectiveProfile = queriedProfile \?\? heldProfile/);
@@ -269,15 +262,6 @@ async function main() {
   assert.match(badgeSource, /accessibilityLabel=\{badge\.accessibilityLabel\}/);
   assert.doesNotMatch(badgeSource, /rotate:\s*'45deg'/);
 
-  /*
-    Verification renders as the SEAL, not as a chip.
-
-    Native used to draw a bordered "✦ Verified" pill while web drew the
-    scalloped seal, so the same brand made two different-looking claims
-    depending on which app you opened. These pin the split: verification
-    variants go to `VerifiedSeal`, email verification collapses to a bare tick,
-    and everything else is still a chip.
-  */
   assert.match(badgeSource, /VerifiedSeal/);
   assert.match(badgeSource, /EmailVerifiedTick/);
   assert.match(badgeSource, /const SEAL_VARIANTS[\s\S]*brand_verified: 'brand'/);
@@ -301,10 +285,6 @@ async function main() {
   assert.match(sealSource, /'store-closed'/);
   assert.match(sealSource, /'store-limited'/);
   if (webSealPath) {
-    /*
-      Phase 5 unified both clients onto canonical `<AruIcon name="verification-seal" />`
-      sourced from identical Web and Mobile `definitions/verification-seal.ts` modules.
-    */
     const webSealSource = fs.readFileSync(webSealPath, 'utf8');
     assert.ok(
       sealSource.includes('name="verification-seal"') &&
@@ -329,14 +309,7 @@ async function main() {
 
   const brandHeaderSource = fs.readFileSync(brandHeaderPath, 'utf8');
   assert.match(brandHeaderSource, /function StoreStatusBadge/);
-  /*
-    The store-status indicator renders a shop emoji on a themed background
-    (green for open, muted for closed, warning for limited) with an interactive
-    explanation toast on tap, without requiring a redundant text label.
-  */
   assert.match(brandHeaderSource, /storeStatusBadge:/);
-  // Store status is drawn on the same scalloped seal as verification (a wavy
-  // edge, not a round dot with a 🛍️ emoji), with the state carried by colour.
   assert.match(brandHeaderSource, /<StoreStatusSeal status=\{sealStatus\}/);
   assert.match(brandHeaderSource, /toast\.info\(/);
   assert.doesNotMatch(
@@ -350,30 +323,17 @@ async function main() {
   assert.match(brandHeaderSource, /See more/);
   assert.match(brandHeaderSource, /See less/);
 
-  // The avatar edit affordance is a bare glyph, not a filled purple disc, and it
-  // sits in the bottom-RIGHT corner.
   assert.doesNotMatch(
     brandHeaderSource,
     /styles\.avatarEditBadge, \{ backgroundColor: theme\.colors\.primary/,
   );
   assert.match(brandHeaderSource, /avatarEditBadge:[\s\S]*?right: tokens\.spacing\.xs/);
   assert.match(brandHeaderSource, /avatarEditGlyph:[\s\S]*?textShadowColor/);
-  // An owner with no location gets an actionable hint, not a silently absent row.
   assert.match(brandHeaderSource, /📍 Add your location/);
-  // Contact rows (email, website, socials, QR code) read in the body colour.
   assert.doesNotMatch(brandHeaderSource, /QR code[\s\S]{0,80}tone="primary"/);
-  // The invariant is "a marker, then a body-toned label" — NOT which library
-  // draws the marker. This used to pin `<FontAwesome5 name="qrcode">`, so it
-  // failed the moment the contact rows moved to emoji markers under Rule 5
-  // even though the behaviour it exists to protect was unchanged.
   assert.match(brandHeaderSource, /🔳[\s\S]{0,220}tone="default"/);
-  // Rule 5 applies to this file as a whole: no icon-library glyphs at all.
   assert.doesNotMatch(brandHeaderSource, /<(FontAwesome5?|MaterialIcons)\b/);
 
-  // --- Brand profile save: the payload the API will actually accept ---------
-  //
-  // Both halves of this were 400s in the field: `@IsUrl()` rejects a bare
-  // handle, and `@ArrayMaxSize(BRAND_PROFILE_TAG_LIMIT)` rejects the 8th tag.
   const { normalizeSocialLink, ensureHttps } = loadSocialLinks();
 
   assert.equal(normalizeSocialLink('instagram', '@maisonvant'), 'https://instagram.com/maisonvant');
@@ -381,12 +341,10 @@ async function main() {
   assert.equal(normalizeSocialLink('twitter', '@maison'), 'https://x.com/maison');
   assert.equal(normalizeSocialLink('facebook', 'maison.vant'), 'https://facebook.com/maison.vant');
   assert.equal(normalizeSocialLink('website', 'maisonvant.com'), 'https://maisonvant.com');
-  // Already-absolute URLs pass through untouched.
   assert.equal(
     normalizeSocialLink('instagram', 'https://instagram.com/maisonvant'),
     'https://instagram.com/maisonvant',
   );
-  // Empty stays undefined: the DTO field is optional and '' fails @IsUrl().
   assert.equal(normalizeSocialLink('website', '   '), undefined);
   assert.equal(normalizeSocialLink('website', null), undefined);
   assert.equal(ensureHttps('wiez.com'), 'https://wiez.com');
@@ -395,7 +353,6 @@ async function main() {
     assert.ok(/^https?:\/\//i.test(value), `${platform} must normalize to an absolute URL`);
   }
 
-  // The mobile tag cap must equal the API's, or the save 400s with no field hint.
   const brandTagsSource = fs.readFileSync(brandTagsPath, 'utf8');
   const mobileTagLimit = Number(
     /BRAND_TAG_SELECTION_LIMIT\s*=\s*(\d+)/.exec(brandTagsSource)?.[1],
@@ -418,23 +375,12 @@ async function main() {
   assert.match(editProfileSource, /socialWebsite: normalizeSocialLink\('website'/);
   assert.match(editProfileSource, /brandTags: form\.brandTags\.slice\(0, BRAND_TAG_SELECTION_LIMIT\)/);
   assert.match(editProfileSource, /maxSelected=\{BRAND_TAG_SELECTION_LIMIT\}/);
-  // A 400 must name the field, not hide behind a generic failure line.
   assert.match(editProfileSource, /function getProfileSaveErrorMessage/);
   assert.match(editProfileSource, /toast\.error\(getProfileSaveErrorMessage\(error\)\)/);
-  // The tags sheet carries no explanatory subtitle.
   assert.doesNotMatch(editProfileSource, /Pick the specialties that describe this brand/);
 
-  // --- Store setup gating ---------------------------------------------------
-  //
-  // A brand mid-setup is offered setup, never a store it does not have, and the
-  // Studio re-checks on entry so a deep link cannot bypass the menu.
   assert.match(catalogSource, /storeSetupComplete === false/);
   assert.match(catalogSource, /title: 'Set up store'/);
-  // `essentials`, NOT `setup`. Store setup is two phases — Essentials, then the
-  // creation wizard — and `setup` is the wizard alone. Pointing there skipped
-  // phase one outright: every brand began setup on the Social step having never
-  // been asked for their essentials. Essentials forwards to the wizard itself
-  // when it is already complete, so it is the correct entry from any state.
   assert.match(catalogSource, /routeKey: 'essentials'/);
   assert.doesNotMatch(catalogSource, /routeKey: 'setup'/);
 
@@ -444,45 +390,19 @@ async function main() {
     studioSource,
     /storeSetupComplete === false && !STORE_SETUP_EXEMPT_ROUTES\.has\(resolvedRouteKey\)/,
   );
-  // The gate sits AHEAD of the warm-session shortcut, otherwise an island hop
-  // reaches a gated route through an already-booted WebView.
   assert.ok(
     studioSource.indexOf('STORE_SETUP_EXEMPT_ROUTES.has(resolvedRouteKey)') <
       studioSource.indexOf('// Warm session: island tab switch'),
     'store setup gate must run before the warm-session shortcut',
   );
-  // An unknown status must never lock out a brand whose store is live.
   assert.doesNotMatch(studioSource, /storeSetupComplete !== true/);
 
-  /*
-    The canonical owner id comes from the fetched profile, not from the route.
-
-    A brand is reachable under two ids — `/brands/:id` resolves by OWNER USER
-    id while the DTO's `id` is the brand id (the dual-id note in
-    `src/auth/brandAccess.ts`). The collections, products and reviews
-    endpoints key on the canonical one, so deriving the owner id from the route
-    param worked only when the route happened to carry that id, and the Shop
-    and Reviews tabs came up empty the rest of the time — on other brands and
-    on the account's own catalogue.
-  */
   assert.match(
     catalogSource,
     /const collectionOwnerId = queriedProfile\?\.id \?\? getCollectionOwnerId\(effectiveProfile\)/,
     'the canonical owner id must come from the profile fetched for this target',
   );
 
-  /*
-    And the queried profile is never re-checked by id.
-
-    `useBrandProfileQuery` is keyed on `targetBrandId` with no
-    `placeholderData` and no `keepPreviousData`, so its data is for the current
-    key or it is `undefined`. An id comparison on top of that guarantee adds
-    nothing and rejects every brand reached by its other id, which is what
-    stopped `setProfile` from ever running for a visited brand.
-
-    The held-state gate is a different thing and must stay: that is the one
-    that can actually leak another brand's catalogue across a param change.
-  */
   assert.doesNotMatch(
     catalogSource,
     /if \(data && !profileIsForTarget\(data, targetBrandId, user\)\) return;/,
@@ -494,9 +414,6 @@ async function main() {
     'the held profile must still be gated, or another brand leaks across a param change',
   );
 
-  // One "Pending", not two (owner, Nov 2026: "two buttons or links under the
-  // location that reads pending"): a store held for verification and a
-  // verification under review are the same fact.
   const pendingBadgeSource = fs.readFileSync(path.join(repoRoot, 'components', 'catalog', 'ProfileBadge.tsx'), 'utf8');
   assert.match(
     pendingBadgeSource,

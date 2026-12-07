@@ -50,7 +50,6 @@ verifyPresentation(local);
 const sibling = path.resolve(root, '../fthreadly/src/features/orders/customOrderQueuePresentation.ts');
 if (fs.existsSync(sibling)) {
   verifyPresentation(load(sibling));
-  // A regression in the sibling's inclusive close boundary must fail this guard.
   const drifted = load(sibling, {}, (source) => source.replace(/now\s*<=\s*closes/g, 'now < closes'));
   assert.throws(() => verifyPresentation(drifted), assert.AssertionError);
   console.log('Web/native queue decisions agree; inclusive-boundary drift is detected.');

@@ -5,16 +5,6 @@ import {
   type ContentReviewHistoryItem,
 } from '@/src/api/ContentIntegrityApi';
 
-/**
- * What the reviewer asked for, where the brand will act on it.
- *
- * A "changes requested" notification used to open the editor with nothing on
- * it about the review — the brand had to remember the notification text, find
- * the field themselves, and guess that "Create" meant "resubmit" (owner,
- * Nov 2026). The review lives in ContentSubmission as one reason code plus the
- * reviewer's note, so the editor now shows them at the top, marks the part of
- * the form the reason points at, and names the submit button for what it does.
- */
 
 export type ReviewFocus = 'media' | 'details' | 'listing';
 
@@ -23,7 +13,6 @@ export type ReviewFeedback = {
   reasonLabel: string | null;
   reasonNote: string | null;
   focus: ReviewFocus;
-  /** One sentence on what to do about it. */
   guidance: string;
   reviewedAt: string | null;
 };
@@ -58,11 +47,6 @@ export function reviewFocusFor(reasonCode?: string | null): ReviewFocus {
   return 'listing';
 }
 
-/**
- * The feedback to show for an item, or null. Only the NEWEST review cycle
- * counts: once the brand resubmits, that cycle is IN_REVIEW and the old notes
- * are no longer what stands between them and going live.
- */
 export function feedbackFromHistory(items: readonly ContentReviewHistoryItem[]): ReviewFeedback | null {
   const latest = items[0];
   if (!latest) return null;
@@ -78,23 +62,15 @@ export function feedbackFromHistory(items: readonly ContentReviewHistoryItem[]):
   };
 }
 
-/** Statuses for which the editor looks the review up at all. */
 export function statusMayCarryFeedback(status?: string | null): boolean {
   const value = String(status ?? '').toUpperCase();
   return value === 'CHANGES_REQUESTED' || value === 'REJECTED' || value === 'FAILED';
 }
 
-/** The submit button's name for an item in this state. */
 export function submitLabelFor(status?: string | null, fallback = 'Create'): string {
   return statusMayCarryFeedback(status) ? 'Resubmit for review' : fallback;
 }
 
-/**
- * The latest review feedback for a design or product the brand owns.
- *
- * Cached under the private `design` root (purged on sign-out) so returning to
- * the editor shows the notes at once; refetched in the background.
- */
 export function useReviewFeedback(target: {
   designId?: string | null;
   productId?: string | null;

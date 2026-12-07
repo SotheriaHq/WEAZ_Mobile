@@ -64,12 +64,6 @@ const isScopeDebugFlagEnabled = (scope: DebugScope) => {
 };
 
 export const isWiezDebugEnabled = (scope: DebugScope) => {
-  // Debug scopes are opt-in via EXPO_PUBLIC_DEBUG_<SCOPE> flags. We honor the
-  // flag even outside __DEV__ so performance can be measured against a
-  // production-mode JS bundle (`expo start --no-dev --minify`) — release-speed JS
-  // without needing a native release build / Android SDK. A shipped store build
-  // must NOT define these EXPO_PUBLIC_DEBUG_* flags; when undefined they default
-  // to disabled, so production stays silent.
   return isScopeDebugFlagEnabled(scope);
 };
 

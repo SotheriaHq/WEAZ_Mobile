@@ -16,7 +16,6 @@ import type { PushDeviceStatus } from '@/src/notifications/pushTokenRegistration
 import { tokens } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
-/** A switch row. The whole row is the control; the label and sentence describe it. */
 export const NotificationToggleRow = memo(function NotificationToggleRow({
   item,
   value,
@@ -25,7 +24,6 @@ export const NotificationToggleRow = memo(function NotificationToggleRow({
 }: {
   item: NotificationToggle;
   value: boolean;
-  /** Its save is in flight: shows progress and refuses a second flip of the same switch. */
   pending: boolean;
   onToggle: (item: NotificationToggle, nextValue: boolean) => void;
 }) {
@@ -48,7 +46,6 @@ export const NotificationToggleRow = memo(function NotificationToggleRow({
           </AppText>
         ) : null}
         {item.id === 'messaging.readReceipts' ? (
-          // The receipt states in the tones the conversation itself uses.
           <View style={styles.receiptLegend} importantForAccessibility="no-hide-descendants">
             <AppText variant="captionRegular" tone="muted">✓ Sent</AppText>
             <AppText variant="captionRegular" tone="muted">✓✓ Delivered</AppText>
@@ -72,7 +69,6 @@ export const NotificationToggleRow = memo(function NotificationToggleRow({
   );
 });
 
-/** One row on the overview: a section, where it stands, and the way in. */
 export const NotificationSectionRow = memo(function NotificationSectionRow({
   emoji,
   title,
@@ -191,11 +187,6 @@ function toneFor(value: string): StatusTone {
   return 'warning';
 }
 
-/**
- * Push takes four things to reach this phone, and each can fail on its own:
- * the ARU preference, the phone's permission, a push token from the phone,
- * and ARU saving that token. One line each, so "it doesn't work" names which.
- */
 export function DeviceStatusPanel({
   permission,
   status,
@@ -259,7 +250,6 @@ export function QuietHoursPanel({
   onToggle: (item: NotificationToggle, nextValue: boolean) => void;
   onPatch: (patch: NotificationSettingPatchDescriptor) => void;
 }) {
-  // The times only mean something while quiet hours are on.
   const showTimes = pushControlVisibility(settings.push).quietHourTimes;
   const [openPicker, setOpenPicker] = useState<'start' | 'end' | null>(null);
   const commit = useCallback(

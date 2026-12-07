@@ -86,8 +86,6 @@ async function main() {
   const pushRowIndex = settingsHomeSource.indexOf("title: 'Push notifications'");
   assert.notEqual(pushRowIndex, -1, 'Settings home must keep a Push notifications row.');
   const pushRowBlock = settingsHomeSource.slice(pushRowIndex, pushRowIndex + 260);
-  // Destination pinned, helper not: `drillDownPush` replaced `router.push` to add
-  // the navigation lock. The negative assertion still guards the wrong route.
   assert.match(pushRowBlock, /(?:router\.push|drillDownPush)\('\/settings\/notifications'/);
   assert.doesNotMatch(pushRowBlock, /(?:router\.push|drillDownPush)\('\/notifications'/);
 
@@ -133,8 +131,6 @@ async function main() {
     body: { push: { enabled: false } },
   });
 
-  // Overview + one screen per section. The wiring moved out of the old single
-  // screen into the shared hooks and parts; pin it where it lives now.
   const read = (relative) => fs.readFileSync(path.join(repoRoot, relative), 'utf8');
   const settingsHook = read('src/notifications/useNotificationSettings.ts');
   const deviceHook = read('src/notifications/useNotificationDevice.ts');
@@ -163,7 +159,6 @@ async function main() {
       `${name}: the last row clears the home indicator`,
     );
   }
-  // Accessibility: rows announce what they are and where they stand.
   assert.match(parts, /accessibilityRole="switch"/);
   assert.match(parts, /accessibilityHint=\{item\.description\}/);
   assert.match(parts, /accessibilityLabel=\{`\$\{title\}, \$\{summary\}`\}/);
@@ -175,7 +170,6 @@ async function main() {
   console.log('Notification settings contract tests passed.');
 }
 
-/* ---- behaviour: sections and summaries ---------------------------------- */
 
 function loadTs(relative, requireMap = {}) {
   const filePath = path.join(repoRoot, relative);
@@ -210,8 +204,6 @@ function baseSettings() {
 async function checkSections() {
   const sections = loadTs('src/notifications/notificationSections.ts');
   const settings = baseSettings();
-  // Array.from builds the array in THIS realm; vm-made arrays carry another
-  // realm's prototype and never deep-equal a literal.
   const ids = (list) => Array.from(list, (section) => section.id);
 
   assert.deepEqual(ids(sections.visibleNotificationSections(settings)), ['security', 'reviews', 'fit', 'alerts', 'quiet-hours', 'device', 'activity', 'commerce', 'messaging']);
@@ -245,10 +237,8 @@ async function checkSections() {
   assert.equal(sections.getNotificationSection(undefined), null);
 }
 
-/* ---- behaviour: the save queue ------------------------------------------ */
 
 async function checkSaveQueue() {
-  // Exercise the actual shared store, including account/session transitions.
   await require('./test-notification-session-queue.cjs').run();
 }
 

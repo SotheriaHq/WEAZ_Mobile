@@ -24,7 +24,6 @@ if (fs.existsSync(webPath)) {
   const web = load(fs.readFileSync(webPath, 'utf8'));
   const compare = other => { for (const state of states) assert.deepEqual(other(state), native(state), `Refund state drift: ${state}`); };
   compare(web);
-  // Prove the contract catches a real incorrect completion decision.
   const broken = load(nativeSource.replace("case 'SETTLED':", "case 'PROCESSING':"));
   assert.throws(() => compare(broken), /Refund state drift/);
   console.log('PASS native/web refund decisions and negative drift control');

@@ -190,9 +190,6 @@ export const resolveImageUri = async ({
   finally { if (pendingResolutions.get(cacheKey) === promise) pendingResolutions.delete(cacheKey); }
 };
 
-// Prefetch decodes at thumbnail size: the point is the disk entry, which Glide
-// writes from the original bytes whatever size is decoded. Decoding a 1440px
-// bitmap per neighbour page would just be memory pressure on low-RAM phones.
 const PREFETCH_DECODE_PX = 64;
 
 export const prefetchResolvedImageAsset = async ({
@@ -202,11 +199,6 @@ export const prefetchResolvedImageAsset = async ({
   debugContext,
   cacheKey,
 }: UseResolvedImageUriArgs & {
-  /**
-   * The `cacheKey` the rendering `<Image>` passes. Required whenever it passes
-   * one: `ExpoImage.prefetch` caches under the raw URL, which a custom-keyed
-   * image never reads, so the prefetch would be a wasted second download.
-   */
   cacheKey?: string | null;
 }) => {
   const uri = await resolveImageUri({ src, fileId, allowSignedFallback, debugContext });
@@ -216,8 +208,6 @@ export const prefetchResolvedImageAsset = async ({
 
   try {
     if (cacheKey) {
-      // `loadAsync` builds the same custom-key Glide model the view does, so
-      // the source bytes land in the disk entry the visible image reads.
       const ref = await ExpoImage.loadAsync(
         { uri, cacheKey },
         Platform.OS === 'android'
@@ -251,7 +241,6 @@ export function useResolvedImageUri({
   const session = useSyncExternalStore(subscribeMediaSession, getMediaSessionEpoch, getMediaSessionEpoch);
   const activeKey = `${session}:${cacheKey ?? (directSrc ? `direct:${directSrc}` : 'none')}`;
   const epoch = session;
-  // Surviving instances must authorize new payloads after any account change.
   const mountEpoch = useRef(epoch);
   const accountChanged = mountEpoch.current !== epoch;
   const previousKeyRef = useRef<string | null>(activeKey);
@@ -302,8 +291,6 @@ export function useResolvedImageUri({
       return;
     }
 
-    // Never carry a URI across source identities. Callers that want stale-while-
-    // revalidate rendering keep their own identity-bound preview layer.
     resolvedKeyRef.current = null;
     setResolvedUri(null);
   }, [activeKey, cacheKey, directSrc, epoch]);

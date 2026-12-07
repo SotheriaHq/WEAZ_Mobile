@@ -32,8 +32,6 @@ export const CatalogEntityCard = React.memo(function CatalogEntityCard({
   }
 
   if (branch === 'product') {
-    // Product rows should use product-specific cards. Preserve collection-compatible
-    // rendering here if a legacy product-shaped row enters the old grid surface.
     return (
       <CatalogCollectionCard
         {...props}

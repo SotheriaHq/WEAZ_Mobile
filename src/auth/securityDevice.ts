@@ -4,7 +4,6 @@ import { uuid } from 'expo-modules-core';
 const KEY = 'wiez.security-device.v1';
 let device: Promise<string> | null = null;
 
-/** Essential account-security grouping hint; never a credential or analytics ID. */
 export function getSecurityDeviceId(): Promise<string> {
   if (!device) device = (async () => {
     let saved: string | null = null;

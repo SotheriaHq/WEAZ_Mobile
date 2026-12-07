@@ -1,6 +1,3 @@
-// Display currency on native: suggested from the edge country, overridden by the
-// person's choice, Naira when rates are unavailable, and charges never change.
-// Runs the real module and money formatter with in-memory storage and fakes.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -104,7 +101,6 @@ async function main() {
     assert.equal(currency.foreignDisplayCurrency(currency.getDisplayCurrencyState()), null);
   }
 
-  // Naira formatting is unchanged by the new symbols.
   assert.equal(money.formatMoney(40000), '₦40,000');
   assert.equal(money.formatMoney(12.5, 'GHS', { withDecimals: true }), 'GH₵12.50');
 

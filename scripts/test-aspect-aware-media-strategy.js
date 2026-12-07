@@ -72,14 +72,7 @@ const imageAspects = {
   'ultra-wide': 2,
 };
 
-// Phase 10 contract: square media must never share landscape's treatment.
-//   • edge        → immersive cover (crop <= 0.28 of the image)
-//   • letter-solid → contained image on a clean dominant-color matte (square / non-fitting portrait)
-//   • letter-blur  → contained image on a subtle, image-reflective blur (landscape / ultra-wide)
 const matrix = {
-  // Portrait media only edge-fills when the cover crop stays within tolerance
-  // (<= 0.28). Beyond that it contains on the solid matte — cover-filling badly
-  // mismatched portrait media hid 30%+ of near-square shots off-screen.
   'ultra-portrait': {
     'ultra-tall': 'edge',
     tall: 'edge',
@@ -181,10 +174,6 @@ check(
   resolveMediaStrategy({ containerWidth: 0, containerHeight: 0, imageAspectRatio: 0.7 }),
   'edge',
 );
-// Square and landscape must resolve to DIFFERENT strategies (subtle vs stronger ambient).
-// Content viewers (allowCrop: false) never cover-fit: a snug portrait that
-// would otherwise go edge-to-edge is contained, before AND after the container
-// is measured, so the photo neither crops nor zooms once it has appeared.
 check(
   'viewer: snug portrait is contained, not cover-fit',
   resolveMediaStrategy({ containerWidth: 400, containerHeight: 800, imageAspectRatio: 0.56, allowCrop: false }),
@@ -234,18 +223,6 @@ if (safePortraitRunway.coverCropFraction > RUNWAY_SAFE_COVER_CROP_TOLERANCE) {
   failures.push('runway edge strategy exceeded the safe crop tolerance');
 }
 
-// RUNWAY FIT POLICY (2026-08-04) — decided by image SHAPE, not crop percentage.
-//
-//   tall (aspect < RUNWAY_FILL_MAX_ASPECT)  → 'edge', fills the screen
-//   square-favouring (3:4, 4:5, 1:1)        → 'letter-solid', padded uncropped
-//   landscape / wide                        → 'letter-solid', padded uncropped
-//
-// This supersedes the old 0.12/0.20 crop caps, which put a cliff in the middle
-// of the common phone-photo range (0.5235 filled, 0.5625 letterboxed — the
-// "inconsistent rendering" report). Blur/soft ambient backdrops stay banned.
-//
-// The SAME numbers are duplicated in the web twin,
-// fthreadly/src/components/runway/runwayMediaFit.ts. Change both together.
 const nearSquarePortraitRunway = resolveRunwayMediaStrategy({
   viewportWidth: 400,
   viewportHeight: 800,
@@ -277,8 +254,6 @@ check('runway 9:16 on a 20:9 phone stays immersive', tallPhonePortraitRunway.str
 check('runway square uses the solid black matte', squareSpecificRunway.strategy, 'letter-solid');
 check('runway landscape uses the solid black matte', landscapeSpecificRunway.strategy, 'letter-solid');
 
-// The cliff regression guard: the two neighbouring shots that used to land on
-// opposite sides of the old 0.20 crop cap must now agree. Both are tall.
 const cliffLow = resolveRunwayMediaStrategy({
   viewportWidth: 411,
   viewportHeight: 937,
@@ -292,8 +267,6 @@ const cliffHigh = resolveRunwayMediaStrategy({
 check('runway neighbouring tall shots agree (low)', cliffLow.strategy, 'edge');
 check('runway neighbouring tall shots agree (high)', cliffHigh.strategy, 'edge');
 
-// Shape decision must be viewport-independent, so the pre-layout paint and the
-// settled paint agree and no image visibly re-fits after measurement.
 for (const aspect of [9 / 16, 2 / 3, 0.75, 1, 1.4]) {
   const measured = resolveRunwayMediaStrategy({
     viewportWidth: 411,
@@ -329,19 +302,6 @@ for (const [label, result] of [
   }
 }
 
-// Feed image tiering is DETAIL-FIRST as of 2026-07-27. These assertions used to
-// describe the older progressive path (start on the card tier, upgrade to detail
-// once the page went active) and were left behind when the policy changed, so
-// this file had been failing ever since.
-//
-// The upgrade was removed on purpose: swapping tiers after activation changed the
-// ExpoImage recyclingKey + cacheKey and remounted the image every time a page
-// became active — the per-scroll "blink", which also repeated on revisit when
-// windowSize-evicted rows remounted. A lower tier still rides along as the
-// placeholder so the decode gap shows a soft image rather than a black frame.
-//
-// `hasDetailUpgrade === false` is the anti-blink invariant. If it ever reads true
-// again, the blink is back.
 const progressiveSources = resolveFeedImageSourcePolicy({
   displayUrl: 'https://cdn.threadly.test/look-detail.webp',
   previewUrl: 'https://cdn.threadly.test/look-card.webp',
@@ -350,8 +310,6 @@ const progressiveSources = resolveFeedImageSourcePolicy({
 check('feed source starts at the detail tier', progressiveSources.initialUrl, 'https://cdn.threadly.test/look-detail.webp');
 check('feed source reports the detail tier', progressiveSources.initialTier, 'detail');
 check('feed source detail target equals the initial url', progressiveSources.detailUrl, 'https://cdn.threadly.test/look-detail.webp');
-// The placeholder is the CARD (preview) tier: a 240px THUMB stretched to a
-// full-screen page reads as the photo losing quality while the detail loads.
 check('feed source uses the CARD tier as placeholder', progressiveSources.placeholderUrl, 'https://cdn.threadly.test/look-card.webp');
 check(
   'feed source falls back to the thumbnail placeholder without a preview',
@@ -364,9 +322,6 @@ check(
 );
 check('feed source must not re-introduce a per-activation upgrade', progressiveSources.hasDetailUpgrade, false);
 
-// Degradation path: the policy has to start at the best tier that actually
-// exists, and must never hand back a placeholder identical to the image it is
-// standing in for (that would render the same decode twice).
 const previewOnlySources = resolveFeedImageSourcePolicy({
   displayUrl: null,
   previewUrl: 'https://cdn.threadly.test/look-card.webp',

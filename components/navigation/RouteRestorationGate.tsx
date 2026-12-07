@@ -15,21 +15,6 @@ import {
 } from '@/src/navigation/routeRestoration';
 import { handleInitialNotification } from '@/src/utils/notificationRouting';
 
-/**
- * Survive the app being killed in the background.
- *
- * Reported as "I minimised the app to verify my email, came back, it showed the
- * loader and dropped me on the Runway". The SIT request log shows a full
- * cold-start fan-out on every one of those returns: Android had killed the
- * process while the person was in Gmail. Nothing the app does can stop the OS
- * from doing that, so the app has to come back to the same place instead.
- *
- * - SAVE: when the app goes to the background, remember the current route.
- * - RESTORE: on the next cold start, if that was recent, for the same account,
- *   and this launch was not itself a fresh link or notification tap, go back.
- *
- * Rendered next to the root navigator; renders nothing.
- */
 export function RouteRestorationGate() {
   const pathname = usePathname();
   const params = useGlobalSearchParams();
@@ -40,9 +25,6 @@ export function RouteRestorationGate() {
   latestRef.current = { pathname, params, userId };
 
   const restoreAttemptedRef = useRef(false);
-  // Until the restore decision is made the app is sitting on its cold-start
-  // route; backgrounding during that window must not overwrite the snapshot we
-  // are about to restore with "/".
   const restoreSettledRef = useRef(false);
 
   useEffect(() => {
@@ -69,12 +51,8 @@ export function RouteRestorationGate() {
         const snapshot = await takeRouteSnapshot();
         if (!snapshot) return;
         if (Date.now() - snapshot.savedAt > ROUTE_RESTORE_MAX_AGE_MS) return;
-        // Signed out, or a different account, since: their old screen is not theirs.
         if (snapshot.userId !== latestRef.current.userId) return;
 
-        // A fresh link or notification tap is a destination the person just
-        // chose; it wins over where they used to be. A REPLAYED launch link is
-        // Android reviving the task, which is exactly the case to restore.
         const launchUrl = await Linking.getInitialURL();
         if (
           launchUrl &&
@@ -86,7 +64,6 @@ export function RouteRestorationGate() {
         const { notification } = await handleInitialNotification();
         if (notification) return;
 
-        // Something already moved the app off its cold-start route.
         if (latestRef.current.pathname !== '/') return;
         if (snapshot.href === latestRef.current.pathname) return;
 

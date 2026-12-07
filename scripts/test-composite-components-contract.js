@@ -1,20 +1,9 @@
-/**
- * Native Composite UI Components Contract Test (Wave 3)
- *
- * Verifies that canonical mobile composite UI components conform to the design system contracts:
- * 1. AppConfirmDialog: consumes canonical Button with protected tactile neumorphic variants.
- * 2. CollapsibleSearch: composes canonical Input, AppText, and semantic tokens.
- * 3. VisibilityFilter: consumes semantic tokens and satisfies Rule 35 border width.
- * 4. SegmentedTabs: consumes semantic accent tokens for sliding indicator and satisfies Rule 35.
- * 5. ScreenState: composes Card, AppText, and canonical Button without overriding button tactile depth.
- */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 
-// ── 1. AppConfirmDialog Contract ───────────────────────────────────────────
 const confirmDialogSource = fs.readFileSync(
   path.join(ROOT, 'components', 'ui', 'AppConfirmDialog.tsx'),
   'utf8'
@@ -37,7 +26,6 @@ assert.ok(
   'AppConfirmDialog must be built on AppBottomSheet'
 );
 
-// ── 2. CollapsibleSearch Contract ──────────────────────────────────────────
 const collapsibleSearchSource = fs.readFileSync(
   path.join(ROOT, 'components', 'ui', 'CollapsibleSearch.tsx'),
   'utf8'
@@ -60,7 +48,6 @@ assert.ok(
   'CollapsibleSearch iconButton must satisfy 44x44 minimum touch target'
 );
 
-// ── 3. VisibilityFilter Contract ───────────────────────────────────────────
 const visibilityFilterSource = fs.readFileSync(
   path.join(ROOT, 'components', 'catalog', 'VisibilityFilter.tsx'),
   'utf8'
@@ -79,7 +66,6 @@ assert.ok(
   'VisibilityFilter must consume semantic action tokens'
 );
 
-// ── 4. SegmentedTabs Contract ──────────────────────────────────────────────
 const segmentedTabsSource = fs.readFileSync(
   path.join(ROOT, 'components', 'ui', 'SegmentedTabs.tsx'),
   'utf8'
@@ -89,8 +75,6 @@ assert.ok(
   segmentedTabsSource.includes('borderBottomWidth: 2'),
   'SegmentedTabs must declare bottom border of at least 2px'
 );
-// The indicator is a gliding Strong Lens glass pill behind the active segment
-// (it replaced the 2px underline in the November 2026 glass rollout).
 assert.ok(
   /indicator:\s*\{[\s\S]*?position: 'absolute',[\s\S]*?top: \d+,[\s\S]*?bottom: \d+,/.test(segmentedTabsSource),
   'SegmentedTabs indicator must be an absolutely positioned pill inset from top and bottom'
@@ -104,7 +88,6 @@ assert.ok(
   'SegmentedTabs indicator must consume semantic action brand token'
 );
 
-// ── 5. ScreenState Contract ────────────────────────────────────────────────
 const screenStateSource = fs.readFileSync(
   path.join(ROOT, 'components', 'ui', 'ScreenState.tsx'),
   'utf8'

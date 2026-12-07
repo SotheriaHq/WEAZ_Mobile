@@ -85,10 +85,6 @@ export const ARU_ICON_DEFINITIONS = {
 
 export type AruIconName = keyof typeof ARU_ICON_DEFINITIONS;
 
-/**
- * Semantic reuse aliases (one canonical definition serves every matching call site
- * without duplicating geometry).
- */
 export const ARU_ICON_ALIASES = {
   'studio-store': ARU_ICON_DEFINITIONS.market,
   'bag-it': ARU_ICON_DEFINITIONS.bag,

@@ -129,13 +129,6 @@ export function MobileCheckoutScreen() {
     [form.firstName, form.lastName],
   );
 
-  /*
-    Delivery comes from the shared address book — the same one web and the
-    custom-order sheet use. It replaced a nine-field form that silently copied
-    the FIRST saved address in, with no way to choose another, edit it, or add a
-    new one, plus its own copy of the country/state/city pickers. The chosen
-    address becomes the checkout details below.
-  */
   const [customBag, setCustomBag] = useState<CustomBagState | null>(null);
   const [bagError, setBagError] = useState<string | null>(null);
   const [bagVersion, setBagVersion] = useState(0);
@@ -195,7 +188,6 @@ export function MobileCheckoutScreen() {
       setForm({
         firstName: address.firstName || first,
         lastName: address.lastName || rest.join(' '),
-        // A saved address may predate contact fields; the account fills gaps.
         email: address.contactEmail || auth.user?.email || '',
         phone: address.phone || auth.user?.phoneNumber || '',
         street: address.street,
@@ -209,8 +201,6 @@ export function MobileCheckoutScreen() {
     [auth.user],
   );
 
-  // Dev-only nav timing for bag→checkout. The checkout shell + form render at
-  // mount; data is ready once the required legal acceptances load settles.
   useEffect(() => {
     navPerf.screenMounted('bag→checkout');
     navPerf.firstVisibleUi('bag→checkout');
@@ -264,8 +254,6 @@ export function MobileCheckoutScreen() {
     }
     const missing = missingRequiredFields(trimmed);
     if (!selectedAddressId || missing.length > 0) {
-      // The book validates on save, so a gap here means an older saved address
-      // is missing something. Editing it is the fix.
       toast.error(
         selectedAddressId
           ? 'This address is missing details. Tap Edit on it to complete it.'

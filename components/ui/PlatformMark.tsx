@@ -1,23 +1,3 @@
-/**
- * Real marks for third-party platforms.
- *
- * The contact row used emoji stand-ins — 📸 for Instagram, 📘 for Facebook,
- * ✖️ for X — on the reasoning that Rule 5 prefers an emoji over a custom SVG.
- * That reading does not survive contact with the thing it produced: a camera
- * next to a link that opens Instagram is not a weaker version of the Instagram
- * mark, it is a different symbol that says "photo". A shopper reads the row as
- * a photo gallery, presses it, and lands somewhere else entirely.
- *
- * Rule 5 governs OUR vocabulary — our actions, our states, our nouns — where an
- * emoji is warmer than a drawn icon and nothing is lost by choosing one. A
- * platform's mark is not our vocabulary. It is that platform's identity, it is
- * the only glyph a user recognises for it, and no emoji is a synonym for it.
- * So: when ARU references another platform anywhere in the UI, it uses that
- * platform's own mark.
- *
- * Everything that is genuinely ours (email, phone, website, QR) stays emoji,
- * because for those the emoji IS the recognised symbol.
- */
 import React from 'react';
 import { View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -26,7 +6,6 @@ import { AppText } from '@/components/ui/AppText';
 
 export type PlatformKey = 'instagram' | 'facebook' | 'x' | 'twitter';
 
-/** Emoji markers for the non-platform rows — ours, so Rule 5 applies normally. */
 const OWN_MARKERS: Record<string, string> = {
   email: '✉️',
   phone: '📞',
@@ -41,15 +20,6 @@ const PLATFORM_KEYS: Record<string, PlatformKey> = {
   twitter: 'twitter',
 };
 
-/**
- * Brand colours are deliberately NOT used.
- *
- * A contact row is a list, and six differently-coloured logos in a column read
- * as advertising rather than as information. The marks are drawn in the row's
- * own ink, which is how every platform draws third-party marks in a settings
- * list. `currentColor` is not a thing in react-native-svg, so the colour is
- * passed explicitly.
- */
 export function PlatformMark({
   platform,
   size = 16,
@@ -95,13 +65,6 @@ export function PlatformMark({
   }
 }
 
-/**
- * One marker for a contact row, whichever kind it is.
- *
- * Callers pass the row's label rather than deciding for themselves which of the
- * two vocabularies applies — that decision belongs in one place, or the next
- * platform added elsewhere gets an emoji again.
- */
 export function ContactMarker({
   label,
   color,

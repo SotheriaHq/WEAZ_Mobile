@@ -375,7 +375,6 @@ export function useMobileBagging() {
 
   const bagProduct = useCallback(
     async (product: BagProductInput, callbacks: BagInteractionCallbacks & BagFlowBagOptions = {}) => {
-      // Brand accounts are sellers only — never bag (project rule).
       const accountType = String((user as { type?: string } | null | undefined)?.type ?? '').toUpperCase();
       if (accountType === 'BRAND') {
         toast.info('Brand accounts cannot bag items. Use a buyer account to shop.');

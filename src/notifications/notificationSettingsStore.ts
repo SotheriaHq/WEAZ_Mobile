@@ -35,8 +35,6 @@ function createStore(client: QueryClient, userId: string | null, identity: strin
   };
   const save = (patch: NotificationSettingPatchDescriptor): Promise<boolean> => {
     if (!isCurrent() || !client.getQueryData(key)) return Promise.resolve(false);
-    // Cache holds confirmed server data. Optimistic edits are an account/session
-    // scoped overlay, so a failed save cannot undo another switch or survive logout.
     publish([...state.pending, patch], null);
     const run = async () => {
       if (!isCurrent()) { publish(state.pending.filter(item => item !== patch), null); return false; }
@@ -46,7 +44,6 @@ function createStore(client: QueryClient, userId: string | null, identity: strin
         const answer = await NotificationsApi.updateSettings(
           buildNotificationSettingsPatch(patch.section, patch.key, patch.value), config);
         if (!isCurrent()) return false;
-        // A refresh started during this save must not replace its newer answer.
         await client.cancelQueries({ queryKey: key, exact: true });
         if (!isCurrent()) return false;
         client.setQueryData<NotificationSettings>(key, answer);
@@ -76,14 +73,11 @@ function createStore(client: QueryClient, userId: string | null, identity: strin
     dismiss: () => { if (isCurrent()) publish(state.pending, null); },
   };
 }
-// At most one current model per QueryClient. Retired models are retained only
-// by their outstanding requests, never by a growing account-history map.
 const stores = new WeakMap<QueryClient, ReturnType<typeof createStore>>();
 const deniedStores = new WeakMap<QueryClient, ReturnType<typeof createStore>>();
 export function getNotificationSettingsStore(client: QueryClient, userId: string | null) {
   const identity = getApiSecurityIdentity(), scope = getApiSessionScope();
   if (!userId || !identity || identity.split(':')[0] !== userId) {
-    // A stale observer must not evict the current account's in-flight queue.
     let denied = deniedStores.get(client);
     if (!denied) { denied = createStore(client, null, null, -1); deniedStores.set(client, denied); }
     return denied;

@@ -180,12 +180,6 @@ export function routeForSearchItem(item: SearchItem): RouterTarget {
     case 'profile': {
       const routeProfileId =
         profileUserId ?? ownerId ?? parseHrefId(item.href, /\/profile\/([^/?#]+)/) ?? item.id;
-      // Backend search `dedupeIdentity` collapses a brand result into its richer
-      // owner profile row, so brand identities (e.g. Avery) arrive here as a
-      // `profile` item carrying brand metadata. Route those to the brand
-      // catalogue/store visitor screen, not the generic public/patched-brands
-      // profile. `/brands/:id` resolves by owner user id, which is `profileUserId`
-      // (== ownerId == item.id for profiles), matching how `brand` items route.
       const brandName = typeof metadata.brandName === 'string' ? metadata.brandName.trim() : '';
       const isBrandProfile = Boolean(brandId) || brandName.length > 0;
       if (isBrandProfile && routeProfileId) {
@@ -234,31 +228,10 @@ export function routeForDesignTarget(
   options: {
     openComments?: boolean;
     commentId?: string | null;
-    /**
-     * The cover already decoded on the calling screen. Handing it over lets the
-     * viewer paint on its FIRST frame instead of holding a loader for the
-     * detail request — measured at ~1.7s between screen_mounted and data_ready.
-     */
     coverImage?: string | null;
     coverFileId?: string | null;
   } = {},
 ): RouterTarget {
-  /*
-    THE content viewer is `/market-viewer`. There is no second one.
-
-    This used to return `/designs/[designId]`, which rendered
-    `CollectionDetailViewer` — a completely different screen: a left-hand action
-    rail, its own back pill, its own share sheet, no metadata sheet. Which of
-    the two designs a shopper saw depended entirely on how they arrived. Tapping
-    a design in a brand's catalogue gave the modern viewer; opening the SAME
-    design from a comment notification, a search result, saved items, or a
-    Studio link gave the old one. Same content, same account, two apps.
-
-    Nothing about that was a decision — the catalogue was migrated to
-    `/market-viewer` and these builders were not, so the old screen survived on
-    the routes nobody re-tested. `legacyCollectionId` went with it: the viewer
-    resolves designs by id directly and never needed the collection alias.
-  */
   return {
     pathname: '/market-viewer',
     params: {
@@ -279,8 +252,6 @@ export function routeForStoreCollectionTarget(
     commentId?: string | null;
   } = {},
 ): RouterTarget {
-  // Store collections have their own viewer (`/collection-viewer`); same
-  // consolidation as `routeForDesignTarget` above.
   return {
     pathname: '/collection-viewer',
     params: {
@@ -330,11 +301,6 @@ function routeForProductTarget(notification: MobileNotification): RouterTarget {
   return '/(tabs)/discover' as Href;
 }
 
-/**
- * Who is reading the notification. Account-lifecycle notifications point at
- * "your profile", and which screen that is depends on the account type — a brand
- * owner's home is their catalogue, not the shopper profile.
- */
 export type NotificationViewer = {
   type?: 'BRAND' | 'REGULAR' | string | null;
   activeBrandId?: string | null;
@@ -343,11 +309,9 @@ export type NotificationViewer = {
 const viewerIsBrand = (viewer: NotificationViewer): boolean =>
   Boolean(viewer && (viewer.type === 'BRAND' || viewer.activeBrandId));
 
-/** The viewer's own profile home, by account type. */
 const routeForOwnProfile = (viewer: NotificationViewer): RouterTarget =>
   (viewerIsBrand(viewer) ? '/catalog' : '/(tabs)/me') as Href;
 
-/** Review events the brand still has to act on (or wait on): open the editor. */
 const CONTENT_REVIEW_EDIT_TYPES = new Set([
   'CONTENT_SUBMITTED_FOR_REVIEW',
   'CONTENT_RESUBMITTED',
@@ -356,7 +320,6 @@ const CONTENT_REVIEW_EDIT_TYPES = new Set([
   'CONTENT_REVIEW_FAILED',
   'CONTENT_PUBLISH_FAILED',
 ]);
-/** Review events that end with the piece live: open it where the brand manages it. */
 const CONTENT_REVIEW_LIVE_TYPES = new Set(['CONTENT_REVIEW_APPROVED', 'CONTENT_PUBLISHED']);
 
 export function routeForNotification(
@@ -377,16 +340,6 @@ export function routeForNotification(
   const targetId = target?.id ?? null;
   const actorId = notification.actor?.id ?? null;
 
-  /*
-    Content review: the brand's own item, so never the shopper view.
-
-    These had no branch and fell through to the generic DESIGN target, which
-    opens the public viewer — a brand tapping "sent for review" landed on the
-    shopper screen (owner, Nov 2026). Anything still in the brand's hands
-    (in review, changes requested, not approved, failed) opens the EDITOR,
-    where the reviewer's notes now show; approved/published opens it where
-    the brand manages it (see below).
-  */
   if (CONTENT_REVIEW_EDIT_TYPES.has(type) || CONTENT_REVIEW_LIVE_TYPES.has(type)) {
     const text = (value: unknown) =>
       typeof value === 'string' && value.trim() ? value.trim() : null;
@@ -397,19 +350,9 @@ export function routeForNotification(
       text(payload.legacyCollectionId) ??
       (targetType === 'DESIGN' || targetType === 'COLLECTION' ? targetId : null);
     if (CONTENT_REVIEW_LIVE_TYPES.has(type)) {
-      /*
-        Approved/published is still the BRAND's notice about its own piece, so
-        it opens where the brand manages it — never the shopper product page or
-        design viewer (owner, Nov 2026: "Notifications routing brands to view
-        screens. That is bad."). A product opens in the Studio editor, where
-        an owner's own product always opens from the catalogue; a design opens
-        the catalogue's Public shelf, as on web.
-      */
       if (productId) {
         return { pathname: '/studio', params: { routeKey: 'editProduct', productId } } as unknown as Href;
       }
-      // The shelf the design now sits on — Private if it was set private —
-      // with the card itself blinking (owner, Nov 2026).
       return {
         pathname: '/catalog',
         params: {
@@ -438,18 +381,13 @@ export function routeForNotification(
     notification.subTargetId ??
     (typeof payload.commentId === 'string' ? payload.commentId : null);
 
-  // Patch (user↔brand) routing is action-aware and must beat the generic
-  // USER-target handler below (which would send every patch notification to the
-  // brand catalog regardless of who it is for).
   if (type === 'PATCH') {
     const action = typeof payload.action === 'string' ? payload.action : null;
     const brandId = targetType === 'USER' ? targetId : null;
     if (action === 'USER_PATCH_CONFIRMED' && brandId) {
-      // The buyer's own confirmation opens the patched brand's catalog.
       return { pathname: '/catalog/[brandId]', params: { brandId } } as Href;
     }
     if (action === 'PROFILE_PATCHED' || action === 'PROFILE_UNPATCHED') {
-      // Brand-facing patch notification opens the patcher's profile.
       if (actorId) {
         return { pathname: '/profile/[id]', params: { id: actorId } } as Href;
       }
@@ -472,9 +410,6 @@ export function routeForNotification(
   }
 
   if (targetType === 'COLLECTION' && targetId) {
-    // Backend notifications can still use COLLECTION for legacy
-    // collection-backed design alerts. Keep routing old payloads to the
-    // design alias until Phase D separates persistence.
     return routeForLegacyCollectionBackedDesignTarget(targetId, Boolean(commentId), commentId);
   }
 
@@ -520,10 +455,6 @@ export function routeForNotification(
   }
 
   if (type.startsWith('ORDER_') || type.startsWith('CUSTOM_ORDER_')) {
-    // Route to the EXACT order when we can identify it (matches the web fix), so
-    // taps land on the order screen instead of the generic list. Brand/admin
-    // previews (/studio/*, /admin/*) fall through to the buyer orders list, which
-    // is the existing safe behaviour for non-buyer recipients on mobile.
     const previewPath = readString(target?.preview);
     const isBuyerContext = !previewPath || previewPath.startsWith('/custom-orders/') || previewPath.startsWith('/orders/');
     const isCustom =
@@ -536,12 +467,6 @@ export function routeForNotification(
       (previewPath ? parseHrefId(previewPath, /\/(?:custom-orders|orders)\/([^/?#]+)/) : null) ||
       null;
 
-    /*
-      An extension notification names the REQUEST, and the decision lives on its
-      own screen. This branch used to drop `requestId` on the floor and land the
-      shopper on the order — which, before extensions were mapped at all, showed
-      no sign that anything was waiting on them. That is the reported bug.
-    */
     const extensionRequestId =
       typeof payload.requestId === 'string' && payload.requestId ? payload.requestId : null;
     if (
@@ -561,7 +486,6 @@ export function routeForNotification(
         pathname: '/orders/[orderId]',
         params: {
           orderId: explicitOrderId,
-          // Skip the standard-order 404 hop when we already know the kind.
           kind: isCustom ? 'CUSTOM' : 'STANDARD',
         },
       } as Href;
@@ -570,18 +494,6 @@ export function routeForNotification(
   }
 
   if (type.startsWith('SIZE_FIT_')) {
-    /*
-      The reminder to refresh your measurements opens the measurements, and
-      every other size-fit notice stays on the profile.
-
-      All of them used to land on the Me tab, because this branch ran before
-      the `targetUrl` block and swallowed the whole family. For the SHARE
-      notices that is right — the fittings screen has two tabs, measurements
-      and sizes, and no shares section, so sending a "someone shared their fit
-      with you" notice there would arrive at a screen that cannot show it. For
-      the update reminder it is wrong: the measurements ARE its subject, and
-      they were left one unnamed tap away.
-    */
     if (type === 'SIZE_FIT_UPDATE_REMINDER') {
       return '/fittings' as Href;
     }
@@ -616,9 +528,6 @@ export function routeForNotification(
   }
 
   if (type === 'LOGIN' || type === 'LOGOUT' || type === 'LOGOUT_ALL' || type === 'SIGNUP') {
-    // Was hard-coded to '/(tabs)/me'. A brand tapping their own "welcome, your
-    // account is created" notification therefore landed on the SHOPPER profile
-    // rendering their own account — the right data in the wrong home.
     return routeForOwnProfile(viewer);
   }
 
@@ -642,8 +551,6 @@ export function routeForNotification(
       });
     }
     if (collectionId) {
-      // Historical shared links used /collections/:id for design-backed rows.
-      // Keep that compatibility path until backend target URLs are fully typed.
       return routeForLegacyCollectionBackedDesignTarget(collectionId, Boolean(commentId), commentId);
     }
     if (productId) {
@@ -658,11 +565,6 @@ export function routeForNotification(
     if (path === '/profile') {
       const tab = new URL(targetUrl, 'https://wiez.mobile').searchParams.get('tab')?.toLowerCase();
       if (tab === 'orders') return '/orders' as Href;
-      /*
-        The fittings screen itself. The "update your size/fits profile"
-        reminder used to arrive as a bare `/profile` and land on the Me tab,
-        leaving its subject behind a further tap the notification never named.
-      */
       if (tab === 'fits') return '/fittings' as Href;
       return '/(tabs)/me' as Href;
     }
@@ -698,11 +600,6 @@ export function routeForNotification(
   return '/notifications' as Href;
 }
 
-/**
- * Normalize a notification or deep-link payload into message context params.
- * Handles notification payload fields: threadId, conversationId, messageId, orderId,
- * customOrderId, brandId, customerId, actorUserId, etc.
- */
 export function normalizeNotificationContext(
   payload: Record<string, unknown> | null | undefined,
   contextOverrides: MessageContextParams = {},
@@ -738,22 +635,6 @@ export function normalizeNotificationContext(
   };
 }
 
-/**
- * Adapt an Expo push notification `data` payload into the canonical
- * `MobileNotification` shape consumed by `routeForNotification`.
- *
- * The backend (`push-notifications.service.ts buildPushMessage`) ships routing
- * metadata in the push `data` object: `notificationId`, `type`, `target`
- * (`{ type, id, preview }`), `targetUrl`, `subTargetId`, plus per-type routing
- * fields (e.g. `collectionId`, `productId`, `designId`, `orderId`,
- * `customOrderId`, `brandId`, `postId`, `commentId`, `actorId`, and the message
- * routing fields). Mapping it back to a `MobileNotification` lets a tapped push
- * reuse the SAME comprehensive router as the in-app notification inbox, so every
- * notification type routes to exactly the content it references — not just
- * messages.
- *
- * Returns `null` when the payload carries no routable signal at all.
- */
 export function buildNotificationFromPushData(
   data: Record<string, unknown> | null | undefined,
 ): MobileNotification | null {
@@ -777,7 +658,6 @@ export function buildNotificationFromPushData(
     }
   }
 
-  // Nothing to route on: not a notification payload (e.g. an unrelated data push).
   if (!type && !target && !targetUrl) {
     return null;
   }
@@ -799,42 +679,29 @@ export function buildNotificationFromPushData(
     target,
     subTargetId: readString(data.subTargetId) ?? readString(data.commentId) ?? null,
     targetUrl,
-    // Pass the full data object through as the payload so `routeForNotification`
-    // can read per-type fields (collectionId / productId / designId / orderId /
-    // customOrderId / brandId / postId / legacyCollectionId / message fields).
     payload: data,
   };
 }
 
-/**
- * Determine the target route for a message notification payload.
- * Prioritizes threadId/conversationId for direct navigation, then falls back
- * to resolver-capable params (messageId, orderId, customOrderId, brandId, etc.)
- * Returns null for generic message notifications without context.
- */
 export function getMessageNotificationTarget(
   payload: Record<string, unknown> | null | undefined,
 ): MessageNotificationTarget | null {
   const context = normalizeNotificationContext(payload);
 
-  // Check for unsupported design/product context first
   if (context._hasUnsupportedContext) {
     return { type: 'unsupported', params: context };
   }
 
   const { threadId, conversationId, messageId, orderId, customOrderId, brandId, customerId } = context;
 
-  // Direct thread navigation
   if (threadId || conversationId) {
     return { type: 'thread', params: context };
   }
 
-  // Context that can be resolved by the ChatThread resolver
   if (messageId || orderId || customOrderId || brandId || customerId) {
     return { type: 'thread', params: context };
   }
 
-  // Generic message notification without specific context - route to inbox
   if (isMessageNotificationPayload(payload)) {
     return { type: 'inbox', params: context };
   }

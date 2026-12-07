@@ -15,11 +15,6 @@ export type MobileAuthRoute =
 const GROUPED_RESET_PASSWORD_ROUTE = '/(auth)/reset-password';
 const GROUPED_VERIFY_EMAIL_ROUTE = '/(auth)/verify-email';
 
-/**
- * `/verify-email`, `/verify-email/<token>`, and the grouped route forms.
- * The token lives in the path because an Android intent URL drops `?token=`
- * on the way into the app. The query form is still accepted.
- */
 const AUTH_ROUTE_PATTERN =
   /^\/(?:\(auth\)\/)?(verify-email|reset-password)(?:\/([^/?#]+))?$/;
 

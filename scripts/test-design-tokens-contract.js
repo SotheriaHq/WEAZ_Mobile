@@ -1,13 +1,3 @@
-/**
- * Cross-Repository Design Tokens Contract Test
- *
- * Verifies semantic compatibility and token vocabulary parity across ARU Web and Native.
- * Ensures that primitives, semantic tokens, radius scale, motion durations, and typography
- * hierarchies stay synchronized between platforms without forcing identical internal implementations.
- *
- * Patterned after `test-product-identity-contract.js`.
- * Skips with a printed reason if a sibling repo is not checked out.
- */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -49,7 +39,6 @@ function loadTsModule(filePath) {
 
 const ROOT = path.join(__dirname, '..', '..');
 
-// Support both primary workspace (fthreadly) and isolated design worktree (fthreadly-design)
 const WEB_TOKEN_CANDIDATES = [
   path.join(ROOT, 'fthreadly-design', 'src', 'design-system'),
   path.join(ROOT, 'fthreadly', 'src', 'design-system'),
@@ -65,15 +54,12 @@ if (!webDir || !fs.existsSync(mobileDir)) {
   process.exit(0);
 }
 
-// ── 1. Load Primitives and Semantic Tokens ────────────────────────────────────
 const webPrimitives = loadTsModule(path.join(webDir, 'primitives.ts'));
 const webSemantic = loadTsModule(path.join(webDir, 'semantic.ts'));
 
 const mobilePrimitives = loadTsModule(path.join(mobileDir, 'primitives.ts'));
 const mobileSemantic = loadTsModule(path.join(mobileDir, 'semantic.ts'));
 
-// ── 2. Assert Primitive Token Parity ──────────────────────────────────────────
-// ARU Brand Violet Ramp Anchors
 assert.strictEqual(
   webPrimitives.brandPrimitives.violet[800],
   '#6015e2',
@@ -105,7 +91,6 @@ assert.strictEqual(
   'Mobile component accent violet must be #9333ea',
 );
 
-// Standardized Radius Scale
 const REQUIRED_RADIUS_KEYS = ['none', 'xs', 'sm', 'md', 'lg', 'xl', 'modal', 'full'];
 for (const key of REQUIRED_RADIUS_KEYS) {
   assert.ok(key in webPrimitives.radiusPrimitives, `Web missing radius.${key}`);
@@ -119,7 +104,6 @@ for (const key of REQUIRED_RADIUS_KEYS) {
 assert.strictEqual(webPrimitives.radiusPrimitives.modal, 28, 'Standard modal radius must be 28px');
 assert.strictEqual(mobilePrimitives.radiusPrimitives.modal, 28, 'Standard modal radius must be 28px');
 
-// Motion Durations
 const REQUIRED_MOTION_DURATIONS = ['instant', 'fast', 'normal', 'slow'];
 for (const dur of REQUIRED_MOTION_DURATIONS) {
   assert.ok(dur in webPrimitives.motionPrimitives.duration, `Web missing motion.duration.${dur}`);
@@ -131,7 +115,6 @@ for (const dur of REQUIRED_MOTION_DURATIONS) {
   );
 }
 
-// Elevation Levels
 const REQUIRED_ELEVATION_LEVELS = ['none', 'sm', 'md', 'lg', 'modal', 'recessed'];
 for (const level of REQUIRED_ELEVATION_LEVELS) {
   assert.ok(
@@ -144,7 +127,6 @@ for (const level of REQUIRED_ELEVATION_LEVELS) {
   );
 }
 
-// ── 3. Assert Semantic Token Parity ───────────────────────────────────────────
 const REQUIRED_SEMANTIC_DOMAINS = ['brand', 'action', 'focus', 'surface', 'text', 'border', 'status', 'button'];
 
 function verifySemanticTheme(themeName, webTokens, mobileTokens) {
@@ -169,7 +151,6 @@ function verifySemanticTheme(themeName, webTokens, mobileTokens) {
     }
   }
 
-  // Runway stage matte exception verification (must remain deep black in both themes)
   assert.strictEqual(
     webTokens.surface.stage,
     '#080a0f',
@@ -185,7 +166,6 @@ function verifySemanticTheme(themeName, webTokens, mobileTokens) {
 verifySemanticTheme('lightSemanticTokens', webSemantic.lightSemanticTokens, mobileSemantic.lightSemanticTokens);
 verifySemanticTheme('darkSemanticTokens', webSemantic.darkSemanticTokens, mobileSemantic.darkSemanticTokens);
 
-// Canonical Identity Mappings Agreement
 assert.strictEqual(
   webSemantic.lightSemanticTokens.brand.mark,
   mobileSemantic.lightSemanticTokens.brand.mark,
@@ -202,7 +182,6 @@ assert.strictEqual(
   'brand.accent must match across Web and Mobile',
 );
 
-// Brand State Distinction (Section 17): markStrong (#4e11b8) vs accentPressed (#6b21a8)
 assert.strictEqual(
   webSemantic.lightSemanticTokens.brand.markStrong,
   '#4e11b8',
@@ -229,7 +208,6 @@ assert.notStrictEqual(
   'brand.markStrong and brand.accentPressed must represent distinct semantic roles',
 );
 
-// ── 4. Verify Native tokens.ts Integration ────────────────────────────────────
 const tokensModule = loadTsModule(path.join(ROOT, 'threadly-mobile', 'src', 'styles', 'tokens.ts'));
 assert.ok(tokensModule.tokens, 'Mobile tokens.ts must export tokens object');
 assert.strictEqual(tokensModule.tokens.radius.modal, 28, 'Mobile tokens.radius.modal must be 28');

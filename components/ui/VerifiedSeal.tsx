@@ -1,9 +1,3 @@
-/**
- * Canonical Phase 5 Trust & Storefront Availability Seals.
- *
- * Keeps direct structural & token parity with Web (`VerifiedBrandBadge.tsx` and
- * `StoreStatusBadge.tsx`) by rendering canonical 40-icon registry artwork via `<AruIcon>`.
- */
 import React from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -11,7 +5,6 @@ import Svg, { Path } from 'react-native-svg';
 import { AruIcon } from '@/components/icons/AruIcon';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
-/** Under this threshold seal details lose legibility across screens. */
 export const MIN_LEGIBLE_SIZE = 20;
 
 export type VerifiedSealTone = 'brand' | 'store';
@@ -80,10 +73,6 @@ export function StoreStatusSeal({
   );
 }
 
-/**
- * Email verification is a TICK, not a brand badge.
- * Preserved deliberately separate from `VerifiedSeal`.
- */
 export function EmailVerifiedTick({ size = 14 }: { size?: number }) {
   const { theme } = useTheme();
   return (
@@ -98,7 +87,6 @@ export function EmailVerifiedTick({ size = 14 }: { size?: number }) {
   );
 }
 
-/** Brand header size matching Web's header prominence. */
 export const SEAL_HEADER_SIZE = 26;
 
 export default VerifiedSeal;

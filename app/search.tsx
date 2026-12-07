@@ -217,7 +217,6 @@ function SearchResultRow({
 }
 
 export default function SearchScreen() {
-  // First, so it times this screen's whole first render (see commitCost.ts).
   useCommitCost('Search');
   const flowKey = 'search';
   React.useEffect(() => {
@@ -244,10 +243,6 @@ export default function SearchScreen() {
       ? initialType
       : 'all',
   );
-  // The full results page is shown only after an explicit submit (keyboard
-  // search, recent/popular tap, or autoSubmit). While the user is still typing,
-  // the live debounced search keeps results warm in the background, but the view
-  // stays on suggestions so they never flash away mid-keystroke.
   const [submitted, setSubmitted] = useState(initialAutoSubmit);
   const [suggestions, setSuggestions] = useState<SearchSuggestionResponse | null>(null);
   const [suggestionsLoading, setSuggestionsLoading] = useState(true);
@@ -398,8 +393,6 @@ export default function SearchScreen() {
 
   useEffect(() => {
     let mounted = true;
-    // Local storage reads are cheap — do not wait for InteractionManager (can
-    // stall for seconds while other animations settle).
     Promise.all([getLocalRecentSearches(), getHiddenSearches()])
       .then(([recent, hidden]) => {
         if (!mounted) return;
@@ -460,9 +453,7 @@ export default function SearchScreen() {
 
   const openSearchItem = useCallback((item: SearchItem) => {
     navPerf.tap(`search→${item.type}`);
-    // Recent-search persistence is fire-and-forget; navigation must not wait on it.
     void saveRecentSearch(getRecentQueryForSearchItem(item));
-    // Phase 2: use guarded drill to avoid duplicate search result pushes
     const { drillDownPush } = require('@/src/utils/mobileNavigation');
     drillDownPush(routeForSearchItem(item));
   }, []);
@@ -475,8 +466,6 @@ export default function SearchScreen() {
 
   const onChangeQuery = useCallback((value: string) => {
     setQuery(value);
-    // Editing the query returns the screen to suggestion mode so suggestions
-    // never flash away while the user is still typing.
     setSubmitted(false);
   }, []);
 
@@ -588,9 +577,6 @@ export default function SearchScreen() {
       </View>
 
       {submitted && resultState.status === 'ready' ? (
-        // Results render in a single virtualized list (not a FlatList nested in a
-        // non-scrolling ScrollView) so large result sets recycle rows. Only shown
-        // after an explicit submit so live typing never swaps suggestions out.
         <FlatList
           data={resultState.items}
           keyExtractor={(item) => `${item.type}-${item.id}`}

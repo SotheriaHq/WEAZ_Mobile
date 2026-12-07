@@ -50,15 +50,6 @@ export default function AccountSecuritySettingsScreen() {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const { status, user, validateToken, updateUser } = useAuth();
-  /**
-   * Which concern this screen was opened for.
-   *
-   * "Phone & email" and "Password & security" are different jobs, and both used
-   * to land here showing the same four sections under the same heading —
-   * identical destinations that made the two rows look like a bug. The screen
-   * now shows only what the caller asked for and titles itself accordingly;
-   * with no `focus` (deep link, back-stack) it still shows everything.
-   */
   const { focus: focusParam } = useLocalSearchParams<{ focus?: string | string[] }>();
   const focus = Array.isArray(focusParam) ? focusParam[0] : focusParam;
   const showEmail = focus !== 'password';
@@ -84,8 +75,6 @@ export default function AccountSecuritySettingsScreen() {
   const [emailBusy, setEmailBusy] = useState(false);
   const [emailPending, setEmailPending] = useState<string | null>(null);
 
-  // Phone change: request emails a 6-digit code, confirm applies it. Two-step,
-  // so the screen tracks which step it is on rather than two separate forms.
   const [newPhone, setNewPhone] = useState('');
   const [phoneCode, setPhoneCode] = useState('');
   const [phoneBusy, setPhoneBusy] = useState(false);

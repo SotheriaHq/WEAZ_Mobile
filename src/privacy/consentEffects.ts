@@ -3,11 +3,6 @@ import { clearDeviceId } from '@/src/utils/deviceId';
 
 import { analyticsPermitted, loadConsent, subscribeConsent } from './consent';
 
-/**
- * Without analytics this install keeps no discovery signals and no analytics
- * id, including anything an earlier app version stored before the choice
- * existed. Sentry tracing needs nothing here: it samples per transaction.
- */
 const forgetAnalyticsData = () => {
   void clearMobileMarketSignalQueue();
   void clearDeviceId();

@@ -59,7 +59,6 @@ function stripInvisibleAuthSpacing(value: string): string {
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {
-  // Check structured field-level errors from backend ValidationPipe
   const errors = (error as any)?.response?.data?.errors;
   if (Array.isArray(errors) && errors.length > 0) {
     const first = errors[0];
@@ -114,12 +113,6 @@ export default function LoginScreen() {
   const params = useLocalSearchParams<{ reason?: string; next?: string }>();
   const insets = useSafeAreaInsets();
 
-  /**
-   * One auth action at a time. Every control below either runs THROUGH
-   * `authFlow.run` (submissions) or THROUGH `authFlow.guard` (navigation), so
-   * a second press during the Google account chooser does nothing instead of
-   * quietly pushing a route behind it.
-   */
   const authFlow = useAuthFlowLock();
 
   const [email, setEmail] = useState('');
@@ -226,9 +219,6 @@ export default function LoginScreen() {
 
   const normalizedEmail = stripInvisibleAuthSpacing(email).trim().toLowerCase();
   const showAuthRequired = params.reason === 'auth_required';
-  // The server gives every address the same sign-in options (it used to reveal
-  // whether an account existed), so password setup is offered from the code
-  // sign-in step rather than only when the server flagged the account.
   const canRequestPasswordSetup =
     Boolean(loginOptions?.methods.passwordSetupAvailable) || loginStep === 'code-login';
   const showGoogleAction =
@@ -310,8 +300,6 @@ export default function LoginScreen() {
     }
   };
 
-  // Every address now lands on the password step, so the code sign-in that
-  // Google accounts were routed to automatically is offered from there.
   const startCodeLogin = async () => {
     setFlowError('');
     setPasswordError('');
@@ -380,7 +368,6 @@ export default function LoginScreen() {
         structuredCode === 'LOGIN_TEMPORARILY_LOCKED' ||
         structuredCode === 'ACCOUNT_SUSPENDED_LOGIN_LOCKOUT'
       ) {
-        // Progressive lockout: surface the backend wait/suspension guidance.
         const message =
           (typeof responseData?.message === 'string' && responseData.message) ||
           'Too many failed sign-in attempts. Try again later.';
@@ -417,16 +404,10 @@ export default function LoginScreen() {
       toast.success('Welcome back!');
       setPendingNavigation(true);
     } catch (error) {
-      // Backing out of the Google sheet is a decision, not a failure. Toasting
-      // it just nags someone who already knows what they did.
       if (error instanceof GoogleSignInError && error.reason === 'cancelled') {
         return;
       }
 
-      // No ARU account for this Google email. The API refuses to create one
-      // from the login screen on purpose — an account needs a type and current
-      // legal acceptances — so hand the user to signup instead of showing them
-      // a dead end they cannot resolve from here.
       if (error instanceof AuthRequestError && error.code === 'GOOGLE_NO_ACCOUNT') {
         toast.info("No ARU account for that Google email yet — let's get you signed up.");
         router.replace('/(auth)/signup');
@@ -798,16 +779,6 @@ export default function LoginScreen() {
             ) : null}
 
             {loginStep === 'password' ? (
-              /*
-                A link, drawn as one: the shared single-line link primitive.
-
-                This was a ghost Button aligned to the right with no width of
-                its own. On Android its wrapping label measured against nothing
-                and the button grew taller than the screen — invisible, because
-                its label was centred far below the fold — pushing SIGN IN, the
-                Google button and "Create an account" out of reach, and turning
-                every tap on the apparently empty card into "Forgot password".
-              */
               <InlineNavLink
                 label="Forgot password?"
                 onPress={authFlow.guard(() =>
@@ -1083,11 +1054,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexWrap: 'wrap',
   },
-  /**
-   * Held while another auth action owns the flow lock. Dimming is the visible
-   * half of the guard: `authFlow.guard` already refuses the press, and this is
-   * what tells someone why before they make it.
-   */
   linkBlocked: {
     opacity: 0.4,
   },

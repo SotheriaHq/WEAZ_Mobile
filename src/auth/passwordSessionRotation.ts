@@ -1,6 +1,5 @@
 import { securityIdentityFromToken } from './securityChallenge';
 
-/** Only the explicit password command may advance this session's revision. */
 export function isPasswordSessionRotation(before: string | null, after: string | null, decode: (value: string) => string): boolean {
   const previous = securityIdentityFromToken(before, decode)?.split(':');
   const replacement = securityIdentityFromToken(after, decode)?.split(':');

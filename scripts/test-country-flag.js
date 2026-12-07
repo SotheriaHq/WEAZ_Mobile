@@ -1,11 +1,3 @@
-/**
- * Flags are derived from the ISO code, never stored.
- *
- * The picker showed no flags because FALLBACK_COUNTRIES carried `flag: ''` for
- * every entry and the only other source was an SVG URL that React Native
- * cannot render through `Image`. Deriving removes both failure modes, so this
- * pins the derivation and checks the fallback data still resolves.
- */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -34,22 +26,15 @@ for (const bad of ['', 'N', 'NGA', 'N1', '12', null, undefined, '  ']) {
   assert.strictEqual(flagEmojiFromIso2(bad), '', `rejects ${JSON.stringify(bad)}`);
 }
 
-// Derives when the stored value is the empty string the data actually holds.
 assert.strictEqual(
   countryFlag({ flag: '', iso2: 'NG', code: 'NG' }),
   '\u{1F1F3}\u{1F1EC}',
   'empty stored flag must fall through to derivation',
 );
-// A stored override still wins.
 assert.strictEqual(countryFlag({ flag: '\u{1F3F4}', iso2: 'NG' }), '\u{1F3F4}');
-// `code` is accepted as the deprecated alias of iso2.
 assert.strictEqual(countryFlag({ code: 'GH' }), '\u{1F1EC}\u{1F1ED}');
 assert.strictEqual(countryFlag(null), '');
 
-// Every fallback country must resolve, since those are what render offline.
-// Exercise the exported countries, including factory-built entries. A regex
-// over object-literal syntax stopped checking data after the service adopted
-// toCountryOption(), despite every actual entry having a valid flag.
 const { FALLBACK_COUNTRIES } = loadTs(
   path.join(__dirname, '..', 'src', 'services', 'locationService.ts'),
   {

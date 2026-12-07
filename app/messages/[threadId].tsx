@@ -77,12 +77,7 @@ const REALTIME_REFRESH_DEBOUNCE_MS = 300;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const MAX_PENDING_ATTACHMENTS = 4;
-// Lightweight curated emoji set inserted into the composer — no extra dependency
-// and no heavy picker. Opens an inline row the user can tap to append an emoji.
 
-// A locally-picked attachment in the composer. `fileId` is set once the upload
-// to the existing /uploads/message-image contract succeeds; only uploaded
-// attachments (real ids) are ever sent — never fabricated.
 type PendingAttachment = {
   localId: string;
   uri: string;
@@ -193,14 +188,6 @@ function classifyError(error: unknown, context: MessageContextParams) {
   };
 }
 
-/**
- * Everything needed to send a message, and to send it AGAIN if it fails.
- *
- * Held whole rather than rebuilt from the rendered bubble: attachments resolve
- * to file ids the bubble does not carry, and the content reference is not
- * visible in the text at all, so a retry assembled from the UI would silently
- * drop both.
- */
 type OutgoingDraft = {
   clientMessageId: string;
   bodyText: string;
@@ -211,17 +198,9 @@ type OutgoingDraft = {
   targetBrandId: string | null;
 };
 
-/**
- * The bubble shown while a message is in flight.
- *
- * Keyed by `clientMessageId` so the server's row can replace it exactly, and
- * shaped as a full `MessageItem` so every renderer — sorting, ticks, the
- * reference card — treats it like any other message with no special cases.
- */
 function buildOptimisticMessage(input: {
   draft: OutgoingDraft;
   currentUserId: string | null;
-  /* A brand account writing from the native app is not a BUYER. */
   senderRole: MessageItem['senderRole'];
   threadId: string;
   reference: MessageContentReference | null;
@@ -249,8 +228,6 @@ function buildOptimisticMessage(input: {
         kind: entry.mimeType?.startsWith('image/') ? 'IMAGE' : 'DOCUMENT',
         file: {
           id: entry.fileId ?? null,
-          // The LOCAL uri, so the picture the sender chose is on screen
-          // immediately instead of waiting on a signed remote URL.
           url: entry.uri ?? null,
           originalName: entry.name ?? null,
           mimeType: entry.mimeType ?? null,
@@ -313,19 +290,6 @@ function applyReadReceipt(
   return changed ? nextMessages : current;
 }
 
-/**
- * One tick → two, the moment the recipient's device has the message.
- *
- * Delivery used to be inferred only when the recipient opened the thread and
- * fetched it, and the sender only found out on their next refetch — so a
- * message sat on a single tick long after it had arrived, then jumped to two
- * and to read almost together. The server now reports arrival directly, and
- * this applies it to the bubbles it names.
- *
- * READ is further along than DELIVERED, so a delivery event that arrives late
- * (or out of order) is ignored rather than being allowed to walk a read tick
- * backwards.
- */
 function applyDeliveryReceipt(
   current: MessageItem[],
   payload: MessageDeliveredRealtimeEvent,
@@ -371,12 +335,6 @@ function startOfDay(timestamp: number) {
   return date.getTime();
 }
 
-/**
- * A thread with no day markers is a wall of times that all look equally
- * recent: "17:05" reads as this afternoon whether it was today or in March.
- * The bubbles keep their clock time; the marker says which day that clock
- * belongs to, and only where the day actually changes.
- */
 function formatDayLabel(timestamp: number) {
   const day = startOfDay(timestamp);
   const elapsedDays = Math.round((startOfDay(Date.now()) - day) / DAY_MS);
@@ -400,14 +358,6 @@ type ThreadRow =
   | { kind: 'message'; key: string; message: MessageItem }
   | { kind: 'day'; key: string; label: string };
 
-/**
- * Interleave day markers into the message list.
- *
- * `messages` is newest-first and the list is INVERTED, so a marker for day D
- * belongs AFTER the oldest message of day D in array order — that is where it
- * renders above the day's first bubble on screen. Getting this backwards puts
- * every date under the day it labels.
- */
 function buildThreadRows(messages: MessageItem[]): ThreadRow[] {
   const rows: ThreadRow[] = [];
 
@@ -505,16 +455,6 @@ function AttachmentPreview({ attachment, mine }: { attachment: MessageAttachment
 
 const SWIPE_REPLY_THRESHOLD = 56;
 
-/*
-  One tick means the server has it; two means the other device has it; two in
-  the success tone means it was read. Sending shows a clock rather than a
-  premature tick — claiming "sent" before the request resolves is the one thing
-  a delivery indicator must never do.
-
-  The glyphs themselves live in `MessageReceiptTicks`, which draws the pair
-  STACKED rather than side by side; the labels stay here because they are also
-  the accessibility strings used elsewhere in this screen.
-*/
 const DELIVERY_STATUS_LABEL: Record<
   NonNullable<MessageItem['deliveryStatus']>,
   string
@@ -767,20 +707,6 @@ const MessageBubble = memo(function MessageBubble({
   );
 });
 
-/**
- * The header avatar, and the menu behind it.
- *
- * The avatar used to be decoration: it showed you who you were talking to and
- * did nothing when pressed, so a shopper mid-conversation about a piece had no
- * way back to the brand's catalogue except leaving the thread, going to
- * Runway/Market and finding them again. The one control that already identifies
- * the other party is the obvious place to put "go to them".
- *
- * A menu rather than a direct tap, for two reasons: an avatar that navigates on
- * a single tap is easy to hit by accident while reaching for the header, and
- * this is the natural home for the next per-conversation action (mute, report,
- * view shared content) rather than a second control appearing beside it.
- */
 function ThreadAvatar({
   participant,
   onViewProfile,
@@ -843,8 +769,6 @@ function ThreadAvatar({
     fallback
   );
 
-  // With no id there is nowhere to go, so the avatar stays inert rather than
-  // opening a menu with nothing in it.
   if (menuOptions.length === 0) return avatar;
 
   return (
@@ -932,9 +856,6 @@ export default function ChatThreadScreen() {
   const paramParticipantAvatarUrl = firstParam(params.participantAvatarUrl);
   const paramParticipantId = firstParam(params.participantId);
 
-  // Participant identity handed down from the inbox row (when navigated from the
-  // list). Used as an immediate, reliable header source so the chat never shows
-  // "Conversation / Participant unavailable" when the identity is already known.
   const routeParticipant = useMemo<ConversationParticipant | null>(() => {
     if (!paramParticipantName && !paramParticipantUsername && !paramParticipantAvatarUrl) {
       return null;
@@ -975,12 +896,6 @@ export default function ChatThreadScreen() {
   const [stateTitle, setStateTitle] = useState('Loading conversation');
   const [stateBody, setStateBody] = useState('Preparing the thread.');
   const [activeContext, setActiveContext] = useState<MessageContextParams | null>(null);
-  /*
-    Read by `dispatchSend`, which a retry can invoke long after the send that
-    captured it — reading the ref means a retry uses the context the thread is
-    in NOW (it may have gained a real threadId in between) rather than a stale
-    copy closed over at first attempt.
-  */
   const activeContextRef = useRef<MessageContextParams | null>(null);
   activeContextRef.current = activeContext;
   const [resolvedRoute, setResolvedRoute] = useState<ResolvedConversationRoute | null>(null);
@@ -997,16 +912,6 @@ export default function ChatThreadScreen() {
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const { width: windowWidth } = useWindowDimensions();
-  /*
-    The emoji panel opens at the KEYBOARD's height, so the two swap without the
-    transcript moving.
-
-    Seeded from `Keyboard.metrics()` because listeners only report future
-    transitions: opening the panel from an already-raised keyboard would
-    otherwise use the fallback height on the very first toggle, which is the one
-    toggle where the difference is visible as a jump. Same rule the keyboard
-    primitives in `components/ui/` follow.
-  */
   const [lastKeyboardHeight, setLastKeyboardHeight] = useState<number>(
     () => Keyboard.metrics()?.height ?? 0,
   );
@@ -1018,22 +923,12 @@ export default function ChatThreadScreen() {
     });
     return () => subscription.remove();
   }, []);
-  /*
-    The content this screen was opened from, waiting to be attached to the next
-    message. Seeded once from the route params — arriving here from a design or
-    a product IS the statement that the message is about it — and cleared when
-    that message is sent, so the second message in the thread is not silently
-    tagged with the first one's subject.
-  */
   const [pendingContentReference, setPendingContentReference] =
     useState<MessageContentReference | null>(() =>
       contentReferenceFromParams(params as Record<string, string | string[]>),
     );
-  /** Payloads for messages that failed, keyed by `clientMessageId`. */
   const failedDraftsRef = useRef<Map<string, OutgoingDraft>>(new Map());
 
-  // Dev-only nav timing for inbox→thread. Shell (header + skeleton) renders at
-  // mount; primary data is ready when the load phase settles to 'ready'.
   useEffect(() => {
     navPerf.screenMounted('inbox→thread');
     navPerf.firstVisibleUi('inbox→thread');
@@ -1058,13 +953,6 @@ export default function ChatThreadScreen() {
     [messages, user?.id],
   );
 
-  /**
-   * Identity for a brand conversation that has no messages yet.
-   *
-   * Fetched only when we have a `brandId` and nothing better — an existing
-   * thread supplies its own participant from the messages, so this never runs
-   * for the common case. `getProfileById` is cached and deduped.
-   */
   const [brandParticipant, setBrandParticipant] = useState<ConversationParticipant | null>(null);
   const headerBrandId = validId(activeContext?.brandId) ?? validId(routeContext.brandId);
 
@@ -1099,17 +987,6 @@ export default function ChatThreadScreen() {
       active = false;
     };
   }, [headerBrandId]);
-  // Header identity priority: the actual message sender (most authoritative,
-  // carries the real avatar) → the participant passed from the inbox row →
-  // the brand we were asked to message → null.
-  //
-  // That third source is why this screen looked "random". Opening a brand
-  // conversation that does not exist yet gives us a `brandId` and nothing
-  // else: there are no messages to derive a sender from, and no inbox row was
-  // involved, so the header fell through to the literal string "Message brand".
-  // The user could not tell WHICH brand they were about to write to — the one
-  // fact the screen exists to establish. The brand profile is already cached by
-  // `getProfileById`, so naming it costs nothing on the common path.
   const participant = messageParticipant ?? routeParticipant ?? brandParticipant;
   const participantName = getParticipantName(participant);
   const firstOrder = orders[0] ?? null;
@@ -1118,21 +995,10 @@ export default function ChatThreadScreen() {
     ...resolvedRoute?.context,
     threadId: activeContext?.threadId ?? directThreadId,
   });
-  // "Message brand" survives only as the brief gap before the brand profile
-  // resolves — never as the resting state of an identified conversation.
   const title = participantName ?? (validId(activeContext?.brandId) && !activeThreadId ? 'Message brand' : 'Conversation');
   const subtitle =
     orderLabel ??
     (participant ? undefined : validId(activeContext?.brandId) && !activeThreadId ? 'Start the conversation' : 'Participant unavailable');
-  /*
-    Nothing here is "a send is in flight".
-
-    There WAS a `sending` flag in this expression. It was never once set — dead
-    since the composer went optimistic — and it is just as well, because a
-    composer that locks itself until the last message is acknowledged is the
-    behaviour being complained about. Messages queue; the thread shows each
-    one's own state on its own bubble.
-  */
   const canSend =
     phase === 'ready' &&
     Boolean(activeThreadId || validId(activeContext?.brandId)) &&
@@ -1199,19 +1065,6 @@ export default function ChatThreadScreen() {
       hasNextPageRef.current = response.hasNextPage;
       setHasNextPage(response.hasNextPage);
       setThread(response);
-      /*
-        A reset replaces the server's messages but must KEEP the local ones.
-
-        Sending no longer triggers one — see `dispatchSend` — but a pull to
-        refresh, a screen focus or a retry still does, and any of those can
-        land while a message is in flight. Dropping it then would wipe the
-        bubble off the screen mid-send; its request would carry on and the
-        message would arrive seconds later out of nowhere.
-
-        Messages still in flight, or failed and waiting to be retried, exist
-        only on this device: nothing the server sends can contain them, so they
-        are carried across every reset until they resolve.
-      */
       setMessages((current) => {
         if (!isReset) return mergeMessages(current, response.messages);
         const localOnly = current.filter(
@@ -1397,17 +1250,6 @@ export default function ChatThreadScreen() {
     setStateTitle('Resolving conversation');
     setStateBody('Finding the authorized message thread for this context.');
 
-    /*
-      An order context OPENS its conversation rather than looking one up.
-
-      The resolver only matches a thread already linked to the order, so an
-      order nobody had written about — every custom order paid through unified
-      checkout — resolved to 404 "Conversation not found", even with a live chat
-      with that brand. `openOrderConversation` reuses the one buyer<->brand
-      thread (creating it only if none exists) and links the order into it.
-      A 403 falls back to the resolver: brand staff can read a thread they are
-      a participant of without being the order's buyer or brand owner.
-    */
     const orderRef = validId(routeContext.messageId)
       ? null
       : validId(routeContext.orderId)
@@ -1526,21 +1368,6 @@ export default function ChatThreadScreen() {
     });
   }, []);
 
-  /**
-   * Put the message in the thread, THEN send it.
-   *
-   * The composer used to clear only after the round trip resolved, so pressing
-   * send did nothing visible for as long as the network took — on a slow
-   * connection people press again, and the text sits in the box looking unsent.
-   * Every app people already use does the opposite: the bubble appears at once
-   * and its state is reported from inside the thread.
-   *
-   * The optimistic bubble is a real `MessageItem` carrying the `clientMessageId`
-   * as its id, so it sorts, renders and keys like any other. When the server
-   * answers, `reconcileSentMessage` swaps it for the persisted row; when the
-   * send fails it flips to `FAILED` and offers Resend / Delete rather than
-   * vanishing, because a message that disappears takes the writing with it.
-   */
   const dispatchSend = useCallback(
     async (draft: OutgoingDraft) => {
       const {
@@ -1584,26 +1411,11 @@ export default function ChatThreadScreen() {
 
         const nextThreadId = validId(response.threadId) ?? targetThreadId ?? null;
 
-        /*
-          Replace the placeholder rather than merging alongside it — they are
-          the same message under two ids, and merging shows it twice.
-        */
         setMessages((current) => {
           const withoutDraft = current.filter(
             (message) => message.id !== clientMessageId,
           );
           if (!response.message) return withoutDraft;
-          /*
-            A tick must survive the swap from draft to persisted row.
-
-            `deliveryStatus` is computed server-side from the receipt table and
-            was historically only present on the LIST response, so the row
-            returned by a send could arrive without it — and the bubble renders
-            a tick only when the field is set, so the message landed with no
-            indicator at all. The server now says SENT explicitly; this keeps the
-            tick for any build that does not, since a row that came back from a
-            successful send IS, at minimum, sent.
-          */
           const persisted = response.message as MessageItem;
           const sent: MessageItem = persisted.deliveryStatus
             ? persisted
@@ -1611,23 +1423,6 @@ export default function ChatThreadScreen() {
           return mergeMessages([sent], withoutDraft);
         });
 
-        /*
-          A send does NOT reload the thread.
-
-          It used to, on both branches, and that is what made writing two
-          messages in a row feel like waiting your turn. The refetch replaces
-          `messages` wholesale a beat after the bubble has already settled, so
-          the list re-renders under the caret — and the composer is inside that
-          same tree, so the keystrokes typed during the swap compete with it.
-          Nothing was ever "blocked"; the screen was just busy re-drawing a
-          conversation it already had.
-
-          It is also redundant. `response.message` IS the persisted row and is
-          merged above; receipts arrive on their own channel. The one thing a
-          send can genuinely change about the thread is its IDENTITY — the
-          first message to a brand creates the conversation — so that case
-          updates the context and nothing else.
-        */
         if (nextThreadId && nextThreadId !== targetThreadId) {
           setThread((current) =>
             current
@@ -1643,11 +1438,6 @@ export default function ChatThreadScreen() {
       } catch (error) {
         const message = getErrorMessage(error);
         setSendError(message);
-        /*
-          The draft is KEPT and marked failed. Retry needs the payload — the
-          attachments and the content reference included — and re-deriving it
-          from the bubble would lose both.
-        */
         failedDraftsRef.current.set(clientMessageId, draft);
         setMessages((current) =>
           current.map((entry) =>
@@ -1668,8 +1458,6 @@ export default function ChatThreadScreen() {
     const attachmentFileIds = pendingAttachments
       .filter((entry) => entry.status === 'ready' && entry.fileId)
       .map((entry) => entry.fileId as string);
-    // Block while any attachment is still uploading; require either text or at
-    // least one successfully-uploaded attachment.
     if (
       (!targetThreadId && !targetBrandId) ||
       pendingAttachments.some((entry) => entry.status === 'uploading') ||
@@ -1684,10 +1472,6 @@ export default function ChatThreadScreen() {
       bodyText,
       attachmentFileIds,
       replyToMessageId: replyToMessage?.id ?? null,
-      /*
-        The content this thread was opened from rides along with the FIRST
-        message that follows, which is the one actually remarking on it.
-      */
       contentFields: contentReferenceToSendFields(pendingContentReference),
       targetThreadId,
       targetBrandId,
@@ -1710,8 +1494,6 @@ export default function ChatThreadScreen() {
       ),
     );
 
-    // Cleared on dispatch, not on success: the writing is now in the thread,
-    // and a failed send keeps it there rather than in the box.
     setComposerText('');
     setReplyToMessage(null);
     setPendingAttachments([]);
@@ -1729,7 +1511,6 @@ export default function ChatThreadScreen() {
     user?.id,
   ]);
 
-  /** Try a failed message again, from the bubble it failed in. */
   const handleRetryMessage = useCallback(
     (messageId: string) => {
       const draft = failedDraftsRef.current.get(messageId);
@@ -1740,7 +1521,6 @@ export default function ChatThreadScreen() {
     [dispatchSend],
   );
 
-  /** Discard a failed message. Only ever reachable on a message that never sent. */
   const handleDiscardMessage = useCallback((messageId: string) => {
     failedDraftsRef.current.delete(messageId);
     setMessages((current) => current.filter((entry) => entry.id !== messageId));
@@ -2296,7 +2076,6 @@ const styles = StyleSheet.create({
     gap: tokens.spacing.md,
     marginTop: tokens.spacing.xs,
   },
-  /* The "about this piece" chip the composer shows before the message is sent. */
   composerReference: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2384,16 +2163,11 @@ const styles = StyleSheet.create({
   composerShell: {
     borderTopWidth: 2,
     paddingHorizontal: tokens.spacing.md,
-    // Was `md` top with an `sm` gap around a 52pt field and 40pt buttons: about
-    // 100pt of message bar under every conversation. The bar is chrome; the
-    // conversation is the screen.
     paddingTop: tokens.spacing.sm,
     gap: tokens.spacing.sm,
   },
   composerBar: {
     flexDirection: 'row',
-    // `flex-end` so a composer that has grown to three lines keeps Send on the
-    // last one, level with the caret, instead of floating at the middle.
     alignItems: 'flex-end',
     gap: tokens.spacing.sm,
   },
@@ -2410,9 +2184,6 @@ const styles = StyleSheet.create({
   composerInput: {
     flex: 1,
     minWidth: 0,
-    // The field's own left padding is what put a gap between the pill edge and
-    // the first character; `bare` removes it and the pill's icons set the
-    // rhythm instead.
     justifyContent: 'center',
   },
   composerIconButton: {

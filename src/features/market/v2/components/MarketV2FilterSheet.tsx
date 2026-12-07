@@ -37,13 +37,11 @@ type Props = {
   filters: MarketV2Filters;
   sort: MarketV2Sort | null;
   sortMenu: MarketV2Sort[];
-  /** The list's own order when no sort is chosen ('source' for curated lists). */
   defaultSort: string | null;
   facets: MarketV2Facets | null;
   facetsLoading: boolean;
   facetsError: MarketV2ErrorInfo | null;
   onRetryFacets?: () => void;
-  /** Filters this surface fixes (a category page keeps its category). */
   fixed?: Partial<Record<MarketV2ListFilterKey, true>>;
   onClose: () => void;
   onApply: (filters: MarketV2Filters, sort: MarketV2Sort | null) => void;
@@ -75,12 +73,6 @@ const truncationNote = (facets: MarketV2Facets | null, key: string) => {
   return entry ? `Showing the top ${entry.returned} of ${entry.available}. Search finds the rest.` : null;
 };
 
-/**
- * Sort and filter for a Market list. Changes are a draft until Apply, so no
- * request runs while the shopper is still choosing; Reset returns the draft
- * to what is applied. Values with no pieces stay visible, disabled, so the
- * sheet never rearranges itself under a finger.
- */
 export function MarketV2FilterSheet({
   visible,
   filters,

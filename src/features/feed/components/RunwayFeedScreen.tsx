@@ -1,9 +1,5 @@
 import { startMarketSignalRuntime } from '@/src/services/marketSignals';
 import { QueueBrandNotices } from '@/components/orders/QueueBrandNotices';
-/**
- * RunwayFeedScreen — native design feed (UI label: Runway).
- * Backend domain: Design. Not the commerce Market tab (`MarketScreen` / discover).
- */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, FlatList, InteractionManager, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -82,52 +78,19 @@ import { RunwayFeedList } from '@/src/features/feed/components/RunwayFeedList';
 import type { FeedListEntry, FeedViewerMedia } from '@/src/features/feed/components/feedComponentTypes';
 import { formatMoney } from '@/src/utils/money';
 
-/**
- * Module-level feed cache - stale-while-revalidate.
- * Persists across component remounts within the same app session.
- * Key: tag (null = 'all'), Value: last successful page 1 response.
- */
-// Persists across tab switches / component remounts within the same app session.
 let feedScrollOffset = 0;
 let feedActiveIndex = 0;
 let feedMountCount = 0;
 
-/**
- * Has the feed been revalidated against the network yet in THIS app session?
- *
- * Module scope on purpose: it survives screen remounts (tab hops must stay
- * cheap) but resets when the process does, which is exactly the boundary we
- * need. Opening the app is when a user expects a fresh feed, and without this
- * the persisted cache was served whole for its 5-minute TTL — so every restart
- * inside that window replayed the identical order, while a pull-to-refresh
- * reshuffled correctly because it always hits the network. That is the
- * "same content in the same stream" report.
- */
 let feedRevalidatedThisSession = false;
 const carouselIndexMap = new Map<string, number>();
 
 const devLog = __DEV__ ? (prefix: string, ...args: any[]) => feedDevLog(prefix, { args }) : () => {};
 
-/**
- * Whether the feed pays for scroll instrumentation this session.
- *
- * Read once, at module load, because the FlatList viewability props derived from
- * it must keep a stable identity for the list's whole lifetime — FlatList throws
- * on `onViewableItemsChanged` changing on the fly.
- */
 const SCROLL_DIAGNOSTICS_ENABLED = isWiezDebugEnabled('scroll');
 
-/** How many pages from the end the next page request fires. */
 const FEED_PREFETCH_LEAD_PAGES = 4;
 
-/**
- * The server's message, when it has one.
- *
- * Patch failures are specific and actionable — "Only end users can patch
- * brands", "Cannot patch yourself", "Patch connection not found" — and the feed
- * replaced all of them with "Failed to patch brand", which tells the shopper
- * nothing and tells us nothing when they report it.
- */
 function resolvePatchErrorMessage(error: unknown, fallback: string): string {
   const data = (error as any)?.response?.data;
   for (const candidate of [data?.message, data?.data?.message, data?.error]) {
@@ -146,7 +109,6 @@ const toCompactCount = (value: number | null | undefined) => {
   return `${(n / 1000000).toFixed(n % 1000000 === 0 ? 0 : 1)}m`;
 };
 
-/** How long chrome stays up after a tap before it bows out on its own. */
 const META_OVERLAY_AUTO_HIDE_MS = 6000;
 
 const formatMetricCountLabel = (
@@ -232,15 +194,6 @@ const isValidMediaItem = (item: MarketItem): boolean => {
   return Boolean(hasUri);
 };
 
-/**
- * The feed's price line.
- *
- * Returns null rather than a placeholder when there is no price: a design that
- * is not for sale is a normal case on the Runway, and "—" or "Price on request"
- * would be inventing a commercial state the brand never set. Sale price wins
- * when present, and a genuine range renders as a range instead of collapsing to
- * a single number the buyer might not actually be able to pay.
- */
 const formatFeedAmount = (amount: number, currency = 'NGN') => {
   return formatMoney(amount, currency);
 };
@@ -259,7 +212,6 @@ const formatFeedPrice = (item: MarketItem): string | null => {
   return formatFeedAmount(min);
 };
 
-// Preserve server ranking in the instant cache paint; background refresh supplies a new session.
 const sortFeedItemsForDisplay = (feedItems: MarketItem[]) =>
   [...feedItems].sort((a, b) => {
     const aValid = isValidMediaItem(a);
@@ -269,24 +221,6 @@ const sortFeedItemsForDisplay = (feedItems: MarketItem[]) =>
     return 0;
   });
 
-/**
- * Merge a revalidated first page into what is already on screen WITHOUT moving
- * the design the viewer is currently looking at.
- *
- * `GET /collections/market` is a ranked + ROTATED feed: it reseeds a weighted
- * shuffle per request, so two calls seconds apart legitimately return the same
- * designs in a different order. Stale-while-revalidate then painted cache order
- * A and replaced it wholesale with network order B — the design under the
- * viewer's eyes changed identity mid-look. That is the "one content was shown,
- * the system blinked, then another content, different from the first" report;
- * it was never an image-loading bug.
- *
- * Everything up to and including the active page is held exactly as-is; the
- * fresh page supplies everything below it, minus anything already held. Cold
- * loads (no previous items) return `incoming` untouched, and explicit
- * pull-to-refresh deliberately does NOT come through here — asking for new
- * content is exactly when a reshuffle is wanted.
- */
 const reconcileFeedItems = (
   previous: MarketItem[],
   incoming: MarketItem[],
@@ -412,7 +346,6 @@ const FeedBrandAvatar = React.memo(function FeedBrandAvatar({
   );
 });
 
-/** Quiet period after the last thread tap before its final state is sent. */
 const THREAD_SETTLE_MS = 400;
 
 type FeedActionRailProps = {
@@ -661,20 +594,6 @@ type FeedMetaOverlayProps = {
   onBrandPress: () => void;
 };
 
-/**
- * The caption band.
- *
- * This was a bordered, blurred card floating over the media. Two problems: the
- * hairline border drew a hard rectangle around the text — the "too compact"
- * look — and a fixed-size card cannot guarantee contrast, because the media
- * behind it is arbitrary.
- *
- * A full-width gradient wash solves both. It has no edge to read as a box, and
- * because it darkens the media itself rather than covering it with a panel, the
- * text stays legible over a white dress and a night shot alike. The band spans
- * the full page width so the gradient has nowhere to terminate visibly; the
- * text keeps its own inset (clear of the action rail) inside it.
- */
 const FeedMetaOverlay = React.memo(function FeedMetaOverlay({
   itemId,
   mediaId,
@@ -687,8 +606,6 @@ const FeedMetaOverlay = React.memo(function FeedMetaOverlay({
   visible,
   onBrandPress,
 }: FeedMetaOverlayProps) {
-  // The stage matte is themed; the meta's legibility depends on which one is
-  // behind it whenever the media is letterboxed rather than full-bleed.
   const { scheme } = useTheme();
   const isLightStage = scheme !== 'dark';
 
@@ -701,30 +618,6 @@ const FeedMetaOverlay = React.memo(function FeedMetaOverlay({
     >
       <LinearGradient
         pointerEvents="none"
-        /*
-         * Ramp fast, then hold — and hold harder on a light stage.
-         *
-         * Two things were wrong. First, the ramp's steep section was in the
-         * WRONG PLACE: the band is bottom-anchored with
-         * `paddingBottom: bottomClearance + sm` (~110pt of island clearance),
-         * so the text actually sits between roughly 25% and 55% down the band
-         * while the gradient did not pass 0.46 until 68%. The darkest part of
-         * the wash was spent on empty padding below the text.
-         *
-         * Second, the premise in the screen-level comment above — "chrome that
-         * sits on the media stays light-on-dark, because a photograph is dark
-         * in either theme" — does not hold for LETTERBOXED media. A portrait
-         * that does not fill the page leaves `runwayStage` matte top and
-         * bottom, and in the light theme that matte is a pale neutral. The meta
-         * then sits on near-white, and at 0.18 scrim white text on white is
-         * exactly the reported "you can't see anything".
-         *
-         * So: reach full strength by the top of the text and stay flat through
-         * it (a constant tail has no edge to read as a panel, which is what the
-         * full-width wash was chosen to avoid), and take the light theme to
-         * 0.86 because it has to survive a white ground. The dark theme keeps a
-         * lighter tail since its matte is already near-black.
-         */
         colors={
           isLightStage
             ? [tokens.scrim(0), tokens.scrim(0.5), tokens.scrim(0.86), tokens.scrim(0.86)]
@@ -780,13 +673,6 @@ const FeedMetaOverlay = React.memo(function FeedMetaOverlay({
   );
 });
 
-// Feed Skeleton Component for loading state.
-//
-// Placeholders resolve the ambient scheme. They used to be pinned `onDarkStage`
-// because the stage was black in both themes and the light palette's 90%-white
-// shimmer strobed across it on cold start — the "shiny black and white" report.
-// Now the stage is themed, so the light sweep lands on a light matte and the
-// dark sweep on a dark one; the placeholder recedes into the stage either way.
 const FeedSkeleton = ({
   pageHeight,
   topOffset,
@@ -867,24 +753,9 @@ const FeedSkeleton = ({
   );
 };
 
-/**
- * The runway follows the ambient theme like every other screen.
- *
- * It used to be a deep-black stage in BOTH themes, which is why the chrome on it
- * is threaded with dark-stage overrides — the island resolved dark tokens for
- * this route, placeholders forced their dark shimmer, and the ARU mark tinted
- * itself with `theme.colors.text` and vanished into the black. All of that goes
- * away here: the stage is `theme.colors.runwayStage`, a token with a value per
- * theme, so the same components read correctly in both without opting in.
- *
- * Chrome that sits on the *media* rather than on the stage — the meta card, the
- * action rail, the bottom gradient — stays light-on-dark, because a photograph
- * is dark in either theme.
- */
 export function RunwayFeedScreen() {
   useCommitCost('Runway');
   const flowKey = 'runway';
-  // Phase 1 instrumentation - safe, gated, no behavior change
   React.useEffect(() => {
     navPerf.screenMounted(flowKey);
   }, []);
@@ -894,8 +765,6 @@ export function RunwayFeedScreen() {
   }, []);
 
   React.useEffect(() => {
-    // Approximate first visible UI on initial mount (shell + basic structure)
-    // More precise placement (e.g. after first media or list item layout) can be added later.
     navPerf.firstVisibleUi(flowKey);
   }, []);
 
@@ -904,8 +773,6 @@ export function RunwayFeedScreen() {
   const toast = useToast();
   const { refuseIfBrand } = useShopperOnlyAction();
   const requireAuth = useAuthAction();
-  // Single shared notification source — same store the catalog/profile bell and
-  // the island "Me" badge read from, so every 🔔 count stays in sync with web.
   const unreadNotificationCount = useUnreadNotificationCount();
   const {
     insets,
@@ -915,8 +782,6 @@ export function RunwayFeedScreen() {
   } = useScreenChrome();
   const deferredWorkReady = useDeferredScreenWork();
   
-  // Invalidate market feed when app comes to foreground
-  // Prevents stale data after backgrounding
   useAppStateListener([['market', 'feed'], ['market', 'sections']], 5 * 60 * 1000);
 
   const initialFeedChip = DEFAULT_MARKET_FILTER_CHIPS.find(chip => chip.id === (status === 'authenticated' ? 'discover' : 'explore'))!;
@@ -930,16 +795,11 @@ export function RunwayFeedScreen() {
   const initialFeedSnapshot = initialFeedCacheRef.current?.snapshot ?? null;
   
   const feedListRef = useRef<FlatList<FeedListEntry> | null>(null);
-  // Drives the per-page transit scrim (see RunwayFeedItem). Native-driven, so it
-  // never touches the JS thread and cannot regress the paging work above.
   const feedScrollY = useRef(new Animated.Value(0)).current;
   const handleFeedScroll = useMemo(
     () => Animated.event([{ nativeEvent: { contentOffset: { y: feedScrollY } } }], { useNativeDriver: true }),
     [feedScrollY],
   );
-  // Scale is OFF while RUNWAY_PAGE_SCALE_MIN === 1 (vertical GPU cost). Always
-  // call useReduceMotion — never gate the hook behind `false &&` (short-circuit
-  // skips the call and breaks React's rules-of-hooks queue).
   const reduceMotion = useReduceMotion();
   const pageScaleEnabled = !reduceMotion && RUNWAY_PAGE_SCALE_MIN < 1;
   const initializedLoopKeyRef = useRef<string | null>(null);
@@ -949,31 +809,7 @@ export function RunwayFeedScreen() {
   const [activePageIndex, setActivePageIndex] = useState(0);
   const [measuredFeedViewportHeight, setFeedViewportHeight] = useState(0);
   const [commentsTarget, setCommentsTarget] = useState<{ collectionId: string; title: string } | null>(null);
-  /**
-   * The Runway page scales down into the band above the comment sheet.
-   *
-   * Opening comments used to paint an opaque black scrim over the whole screen,
-   * so the design you were commenting on simply vanished. The model users
-   * expect (Reels, IG) keeps it visible: the sheet takes the bottom, and the
-   * page SCALES — uniformly, nothing cropped — until the whole frame fits the
-   * remaining strip, then scales back as the sheet goes down.
-   *
-   * `commentsProgress` is handed to the sheet, which drives it and interpolates
-   * its own slide from it. One value, so the two motions cannot drift: the page
-   * is exactly as small as the sheet is tall, on every frame, including a drag
-   * released half way.
-   */
   const commentsProgress = useRef(new Animated.Value(0)).current;
-  /*
-    DERIVED, not measured.
-
-    This was `useState(0)` filled by the sheet's `onLayout`, which lands a frame
-    or two after the open animation has already begun — so on the first open
-    `commentsStageStyle` was still `null`, the page did not scale down WITH the
-    sheet, and it snapped to its smaller size once the measurement arrived. The
-    sheet is a fixed fraction of the window now and both sides read the same
-    function, so the rearrangement is something the user watches happen.
-  */
   const [commentsSheetHeight, setCommentsSheetHeight] = useState(() =>
     getCommentsSheetHeight(windowHeight),
   );
@@ -999,16 +835,9 @@ export function RunwayFeedScreen() {
       ? sortFeedItemsForDisplay(initialFeedSnapshot.items)
       : [],
   );
-  /**
-   * What is currently painted, readable synchronously from async callbacks.
-   * `loadFirstPage` needs it AFTER awaiting the network to decide what to pin
-   * (see `reconcileFeedItems`), and by then its captured `items` closure is a
-   * render or two stale.
-   */
   const itemsRef = useRef<MarketItem[]>(items);
   const [collectionMediaMap, setCollectionMediaMap] = useState<Record<string, FeedViewerMedia[]>>({});
   const collectionMediaMapRef = useRef<Record<string, FeedViewerMedia[]>>({});
-  // Carousel index is tracked in module-level carouselIndexMap (persists across remounts).
   const [threadStateByMedia, setThreadStateByMedia] = useState<Record<string, { threaded: boolean; count: number }>>({});
   const [savedLookByCollectionId, setSavedLookByCollectionId] = useState<Record<string, boolean>>({});
   const [savingLookByCollectionId, setSavingLookByCollectionId] = useState<Record<string, boolean>>({});
@@ -1016,10 +845,6 @@ export function RunwayFeedScreen() {
   const savedLookByCollectionIdRef = useRef<Record<string, boolean>>({});
   const lastSavedCheckKeyRef = useRef<string | null>(null);
   const savingLookByCollectionIdRef = useRef<Record<string, boolean>>({});
-  /**
-   * Per-media thread sync: what the shopper wants, what the server last said,
-   * and the pending send. See `handleThreadPress`.
-   */
   const threadSyncRef = useRef(
     new Map<
       string,
@@ -1033,8 +858,6 @@ export function RunwayFeedScreen() {
     >(),
   );
   const viewedFeedItemKeysRef = useRef<Set<string>>(new Set());
-  // The shared patch store: the same pills as the catalog and every other
-  // screen, persisted across restarts (src/features/patches/patchStore.ts).
   const patchedBrandIds = usePatchedBrandIds();
   const [nextCursor, setNextCursor] = useState<string | null>(() => initialFeedSnapshot?.nextCursor ?? null);
   const [hasNextPage, setHasNextPage] = useState(() => initialFeedSnapshot?.hasNextPage ?? false);
@@ -1045,12 +868,9 @@ export function RunwayFeedScreen() {
   const [hasLoadedFirstPage, setHasLoadedFirstPage] = useState(() => Boolean(initialFeedSnapshot));
   const hasLoadedFirstPageRef = useRef(Boolean(initialFeedSnapshot));
 
-  // Staleness guards - prevent refetch on every tab focus
 
   const showBlockingLoader = loading && !hasLoadedFirstPage;
 
-  // Dev-only nav timing for tabs→runway. Shell (skeleton or cached items)
-  // renders at mount; data is ready once the initial feed load settles.
   useEffect(() => {
     navPerf.screenMounted('tabs→runway');
     navPerf.shellVisible('tabs→runway');
@@ -1066,7 +886,6 @@ export function RunwayFeedScreen() {
   useEffect(() => {
     if (!loading) navPerf.dataReady('tabs→runway');
   }, [loading]);
-  // T10 from the flag that actually decides whether a skeleton is on screen.
   useScreenArrival('tabs→runway');
   useSkeletonTiming(loading, 'tabs→runway');
 
@@ -1094,39 +913,16 @@ export function RunwayFeedScreen() {
     }
   }, [showBlockingLoader, skeletonOpacity]);
 
-  /** Throttled inside the store: at most one list fetch a minute. */
   const loadPatchedBrands = useCallback(async () => {
     if (status !== 'authenticated' || !user?.id || user?.type === 'BRAND') return;
     await hydratePatchStore(user.id);
   }, [status, user?.id, user?.type]);
 
-  /**
-   * Pre-measurement stand-in for the stage height.
-   *
-   * This is NOT `windowHeight`. The feed renders inside `SafeAreaView edges={[]}`
-   * — deliberately full-bleed — so the stage spans the whole screen, insets
-   * included, while `useWindowDimensions` reports the height *excluding* the
-   * system bars. On the reported device that was 892.19 vs a real 937.14
-   * (892.19 + 28.95 top + 16 bottom): every row, `getItemLayout` offset and snap
-   * interval was 5% short until `handleFeedViewportLayout` landed, and then all
-   * of them changed underneath a live scroll position. That mid-flight resize is
-   * the "settles, shakes up and down, settles again" report — and it also made
-   * the skeleton a different height from the feed it hands off to.
-   *
-   * Unrounded, for the same reason `pageHeight` is (see below).
-   */
   const fallbackPageHeight = useMemo(
     () => Math.max(1, (windowHeight || 0) + insets.top + insets.bottom),
     [insets.bottom, insets.top, windowHeight],
   );
   const measuredBasePageHeight = measuredFeedViewportHeight > 0 ? measuredFeedViewportHeight : fallbackPageHeight;
-  // Deliberately NOT rounded to whole dp. Native paging snaps to multiples of the
-  // scroll view's own pixel height, so the row height has to describe that same
-  // box exactly. Rounding put row k at round(k * pageHeight * density) while
-  // paging targeted k * viewportPx; on fractional-density devices (2.625, 2.75,
-  // 3.5) those drift ~0.5px per page until a sliver of the neighbouring page
-  // shows at the edge. Sub-dp measurement jitter cannot thrash this: the height
-  // is locked on the first measure per window geometry (handleFeedViewportLayout).
   const pageHeight = Math.max(1, measuredBasePageHeight || fallbackPageHeight);
   const feedViewportHeight = pageHeight;
   const feedViewportReady = measuredFeedViewportHeight > 0;
@@ -1155,17 +951,6 @@ export function RunwayFeedScreen() {
     [activeTag, feedLoopEnabled],
   );
 
-  /**
-   * Circular buffer: [ghost(last)] [item0...itemN] [ghost(first)]
-   *
-   * When user scrolls to ghost(first) at index N+2, we silently teleport to
-  * item0 at index 1 - same content, zero visual difference.
-   * When user scrolls to ghost(last) at index 0, we teleport to itemN at
-  * index N+1 - same content, zero visual difference.
-   *
-   * The teleport uses scrollToOffset({ animated: false }) SYNCHRONOUSLY inside
-  * the same onMomentumScrollEnd handler - no RAF gap, no frame flash.
-   */
   const canPatchBrands = user?.type !== 'BRAND';
 
   const feedItems = useMemo<FeedListEntry[]>(() => {
@@ -1204,19 +989,6 @@ export function RunwayFeedScreen() {
   );
   const bottomClearance = immersiveOverlayBottomClearance;
 
-  /**
-   * Scale so the WHOLE page fits the strip left above the sheet, then lift it
-   * so the shrink happens toward the top edge rather than about the centre.
-   *
-   * A `scale` transform contracts around the view's midpoint, which would leave
-   * the page floating in the middle of the strip with dead space above it. The
-   * compensating translate is half the height the page just lost, minus the
-   * safe-area top so it sits under the status bar rather than behind it.
-   *
-   * The sheet height is derived from the window, not measured after layout, so
-   * this is never null on the frame the animation starts. The guard below is
-   * kept for a degenerate window size, not for a pending measurement.
-   */
   const commentsStageStyle = useMemo(() => {
     if (commentsSheetHeight <= 0 || pageHeight <= 0) {
       return null;
@@ -1243,10 +1015,6 @@ export function RunwayFeedScreen() {
     };
   }, [commentsProgress, commentsSheetHeight, insets.top, pageHeight]);
   const overlayScrollPadding = bottomClearance;
-  // `overlaySurface` (pinned dark glass for the caption card) lived here. The
-  // caption is a gradient wash now — see FeedMetaOverlay — so there is no pane
-  // to colour. The concern it encoded still holds and is why the wash is a fixed
-  // dark ramp rather than a themed one: it sits on the photograph, not the stage.
 
   useEffect(() => {
     feedMountCount += 1;
@@ -1297,7 +1065,6 @@ export function RunwayFeedScreen() {
   }, [bottomClearance, feedViewportHeight, insets.bottom, insets.top, measuredFeedViewportHeight, pageHeight, windowHeight]);
 
   const handleFeedViewportLayout = useCallback((event: LayoutChangeEvent) => {
-    // Unrounded on purpose — see the pageHeight note above.
     const nextHeight = event.nativeEvent.layout.height;
     if (nextHeight <= 0) return;
 
@@ -1374,14 +1141,6 @@ export function RunwayFeedScreen() {
     collectionMediaMapRef.current = collectionMediaMap;
   }, [collectionMediaMap]);
 
-  /**
-   * Seed the pill from the feed payload itself.
-   *
-   * `viewerState.isPatched` is hydrated server-side with the page, so a brand
-   * the shopper already patched paints correctly before the patch list lands.
-   * The store ignores it once the full list has loaded, and for any brand with
-   * a tap in progress.
-   */
   useEffect(() => {
     if (status !== 'authenticated' || items.length === 0) return;
     for (const item of items) {
@@ -1412,11 +1171,6 @@ export function RunwayFeedScreen() {
     });
   }, [activePageIndex, items, pageHeight]);
 
-  // Warm the image cache as soon as feed rows exist, rather than waiting for
-  // deferred non-visual work. A user can swipe before idle work runs, which
-  // previously left the incoming design competing with its own download.
-  // The shared prefetch helper deduplicates requests for five minutes, so this
-  // remains bounded when paging appends rows.
   useEffect(() => {
     const candidateIndices = [
       activePageIndex + 1,
@@ -1428,8 +1182,6 @@ export function RunwayFeedScreen() {
       const candidateItem = candidateIndex >= 0 ? items[candidateIndex] : null;
       const candidateMedia = candidateItem ? buildFallbackMediaItems(candidateItem)[0] : null;
       if (!candidateMedia) return;
-      // Same source and cache key `FeedMediaSlide` -> `FeedImage` renders, or
-      // the prefetch lands under a key the visible image never reads.
       const target = resolveFeedImagePrefetchTarget({
         displayUrl: normalizeStableUri(candidateMedia.displayUrl) ?? normalizeStableUri(candidateMedia.url),
         previewUrl: candidateMedia.previewUrl,
@@ -1498,7 +1250,6 @@ export function RunwayFeedScreen() {
     setIsNetworkError(false);
     setCommentsTarget(null);
 
-    // Stale-while-revalidate: serve cached data immediately, skip the loading spinner.
     const cacheIdentity = buildFeedCacheIdentity({
       tag: activeTag,
       userId: status === 'authenticated' ? user?.id ?? null : null,
@@ -1524,8 +1275,6 @@ export function RunwayFeedScreen() {
         isModernAdre: item.collectionTitle?.includes('Modern Ad') || false,
       })));
       setItems(sortedCachedItems);
-      // Set synchronously too: the revalidation below reads this straight after
-      // awaiting the network and must not race the sync effect.
       itemsRef.current = sortedCachedItems;
       setNextCursor(cached.snapshot.nextCursor);
       setHasNextPage(cached.snapshot.hasNextPage);
@@ -1538,28 +1287,14 @@ export function RunwayFeedScreen() {
         itemCount: sortedCachedItems.length,
       });
       if (cached.isFresh && feedRevalidatedThisSession) {
-        // Fresh cache AND we have already talked to the server this session —
-        // nothing to gain from another round trip.
-        //
-        // The session check is the important half. Skipping purely on freshness
-        // meant a cold start inside the 5-minute TTL replayed the previous
-        // session's exact order; the feed is a per-request reshuffle, so a
-        // restart must go and get a new one. The cached page is still painted
-        // first, so this costs nothing visible.
         setLoading(false);
         return;
       }
-      // Stale cache - show content immediately but revalidate silently
       setLoading(false);
       navPerf.mark('stale_ui_rendered', 'tabs→runway');
       navPerf.mark('background_refresh_started', 'tabs→runway');
       didStartBackgroundRefresh = true;
     } else {
-      // No cache for THIS identity. Only fall back to the blocking skeleton if
-      // the screen is genuinely empty. A cache miss can also mean the identity
-      // changed under us (sign-in resolving, then the 401 sign-out), and
-      // blanking painted content back to a skeleton for that is the second
-      // flash in the cold-start blink report.
       setLoading(!hasLoadedFirstPageRef.current);
       navPerf.mark('cache_miss', 'tabs→runway');
       if (wasColdLoad) navPerf.mark('cold_skeleton_rendered', 'tabs→runway');
@@ -1593,12 +1328,6 @@ export function RunwayFeedScreen() {
         title: item.collectionTitle,
         isModernAdre: item.collectionTitle?.includes('Modern Ad') || false,
       })));
-      // The server ranker rotates every response. A persisted snapshot gives us
-      // the instant first frame, so its visible head is already the reader's
-      // current context by the time this request returns. Preserve it on every
-      // silent revalidation — including the first one this session — and merge
-      // new results below it. Pull-to-refresh remains the explicit way to ask
-      // for a newly ordered first page.
       feedRevalidatedThisSession = true;
       const nextItems = reconcileFeedItems(itemsRef.current, sortedItems, feedActiveIndex);
       setItems(nextItems);
@@ -1622,7 +1351,6 @@ export function RunwayFeedScreen() {
         itemCount: sortedItems.length,
       });
     } catch (err) {
-      // If we already have cached content, don't overwrite with an error state
       if (!cached) {
         const message = toErrorMessage(err);
         setError(message);
@@ -1644,8 +1372,6 @@ export function RunwayFeedScreen() {
       (Array.isArray(item.mediaItems) && item.mediaItems.length > 0) || item.primaryMedia,
     );
     if (hasStrictFeedMedia) {
-      // The market DTO already contains every angle. Avoid copying identical
-      // arrays into parent state, which previously rerendered every visible row.
       hydratedCollectionIdsRef.current.add(collectionId);
       return;
     }
@@ -1723,9 +1449,6 @@ export function RunwayFeedScreen() {
           [collectionId]: normalizedMediaItems,
         };
       });
-      // Only write thread state when there are NEW keys. A no-op map clone was
-      // re-rendering every visible row after each settle hydration — the
-      // progressive "shakier after a few scrolls" report.
       setThreadStateByMedia((prev) => {
         let changed = false;
         const next = { ...prev };
@@ -1748,11 +1471,6 @@ export function RunwayFeedScreen() {
     }
   }, []);
 
-  // Hydrate the current design and its immediate runway before the swipe
-  // settles. Legacy feed rows need their angle list from the detail endpoint;
-  // waiting for InteractionManager after landing made a left/right swipe race
-  // the request. The refs inside `hydrateCollectionMedia` deduplicate and bound
-  // this to the current page, two forward pages, and one backward page.
   useEffect(() => {
     if (!items.length) return;
     const candidateIndices = [
@@ -1771,19 +1489,6 @@ export function RunwayFeedScreen() {
     });
   }, [activePageIndex, hydrateCollectionMedia, items]);
 
-  // Viewability is DIAGNOSTICS ONLY here — `latestViewableIndexRef` is read in
-  // exactly one place, the `vertical-settle-warning` in handleFeedMomentumEnd.
-  // Paging, prefetch and the active row all key off the settle handler, never
-  // off viewability.
-  //
-  // It is therefore attached only when the scroll debug scope is on. A live
-  // `onViewableItemsChanged` makes VirtualizedList build a viewability tuple and
-  // run `_updateViewableItems` inside `_onScroll` — JS work on EVERY scroll
-  // event, in both directions, for a value nothing in the product reads. That is
-  // the frame budget the drag start and the pre-settle leg were spending.
-  //
-  // Read once at module scope so the props keep a stable identity for the whole
-  // session; FlatList throws if `onViewableItemsChanged` changes on the fly.
   const viewabilityConfigRef = useRef(
     SCROLL_DIAGNOSTICS_ENABLED
       ? {
@@ -1845,8 +1550,6 @@ export function RunwayFeedScreen() {
         });
       }
 
-      // Strict feed DTO rows already contain all media. Legacy rows alone need
-      // detail hydration, bounded to the settled row and one forward neighbor.
       void hydrateCollectionMedia(activeItem);
       if (adjacentItem) void hydrateCollectionMedia(adjacentItem);
       scrollDevLog('settled-work-complete', {
@@ -1878,7 +1581,6 @@ export function RunwayFeedScreen() {
     setCommentsTarget(null);
   }, []);
 
-  /** Paint one media item's thread state (ref first, for the async paths). */
   const paintThreadState = useCallback(
     (mediaId: string, next: { threaded: boolean; count: number }) => {
       const current = threadStateByMediaRef.current[mediaId];
@@ -1889,14 +1591,6 @@ export function RunwayFeedScreen() {
     [],
   );
 
-  /**
-   * Send the shopper's latest wish for one media item, once their taps stop.
-   *
-   * What is painted is always derived from (server truth, wish): the count the
-   * server last returned, plus or minus one while the wish differs. So a tap
-   * moves the count and the "threaded" state at once, a reply never makes the
-   * number jump backwards, and a refusal lands exactly on the server's state.
-   */
   const flushThreadIntent = useCallback(
     async (mediaId: string) => {
       const entry = threadSyncRef.current.get(mediaId);
@@ -1948,7 +1642,6 @@ export function RunwayFeedScreen() {
         paintThreadState(mediaId, confirmed);
         return;
       }
-      // Changed their mind while this was in flight: show it, then send it.
       paintThreadState(mediaId, {
         threaded: entry.desired,
         count: Math.max(0, confirmed.count + (entry.desired ? 1 : -1)),
@@ -1958,12 +1651,6 @@ export function RunwayFeedScreen() {
     [paintThreadState],
   );
 
-  /**
-   * Thread / unthread. The spool and the count change on the tap; the request
-   * goes 400ms after the last tap, as a SET of the final state, so a double tap
-   * sends nothing and a burst sends one request. No spinner: the button stays
-   * live, which is what lets a second tap take the first back.
-   */
   const handleThreadPress = useCallback(
     (
       mediaId: string | null | undefined,
@@ -2021,20 +1708,6 @@ export function RunwayFeedScreen() {
     [activePageIndex, flushThreadIntent, paintThreadState, status],
   );
 
-  /**
-   * Patch/unpatch, applied OPTIMISTICALLY.
-   *
-   * The button used to wait for the round trip before it changed, so a tap on
-   * a feed that had just settled did nothing visible for a beat and then
-   * flipped — a state change arriving late on a still screen, which is what
-   * reads as the feed shaking. The pill now flips on the tap and reverts only
-   * if the server refuses, so the common path has exactly one visual change and
-   * it happens under the finger.
-   *
-   * `setBrandPatchStatus` publishes into the shared patch cache, so the catalog
-   * header and design viewer follow without refetching (and the effect below
-   * subscribes, so this feed follows them).
-   */
   const handlePatchBrand = useCallback(
     (brandId?: string | null, brandName?: string | null) => {
       const normalizedBrandId = typeof brandId === 'string' ? brandId.trim() : '';
@@ -2042,14 +1715,10 @@ export function RunwayFeedScreen() {
 
       requireAuth(
         async () => {
-          // Flips the pill now; rapid taps settle into one request. Toast once,
-          // for a change that actually happened, never per tap.
           const outcome = await toggleBrandPatch(normalizedBrandId);
           if (outcome.status === 'settled' && outcome.changed) {
             toast.success(`${outcome.patched ? 'Patched' : 'Unpatched'} ${brandName ?? 'brand'}`);
           } else if (outcome.status === 'failed') {
-            // `patched` is the state it went back to, so the attempt was the
-            // opposite. The server's message is the only actionable one.
             toast.error(
               resolvePatchErrorMessage(
                 outcome.error,
@@ -2072,9 +1741,6 @@ export function RunwayFeedScreen() {
       brandId: normalizedBrandId,
       feedPosition: activePageIndex,
     });
-    // Your own card is the owner catalogue, not a public `[brandId]` screen.
-    // Pushing the public route is what left the owner looking at visitor
-    // controls, and it parked that screen for the next Me press.
     if (isOwnCatalogueTarget(user, normalizedBrandId, username)) {
       if (isBrandAccount(user)) {
         popIslandTabStackToRoot('catalog');
@@ -2091,8 +1757,6 @@ export function RunwayFeedScreen() {
 
   const handleOpenSearch = useCallback(() => {
     perfMark('runway-search-tap');
-    // drillDownPush is single-flight: rapid re-taps while the route is slow
-    // must not stack N search screens (same for notifications below).
     drillDownPush('/search' as any);
   }, []);
 
@@ -2109,7 +1773,6 @@ export function RunwayFeedScreen() {
   }, [status]);
 
   const handleSaveLook = useCallback((item: MarketItem) => {
-    // Brand accounts sell; they do not save looks.
     if (refuseIfBrand('saving looks')) return;
     const collectionId = item.collectionId?.trim();
     if (!collectionId) return;
@@ -2195,29 +1858,9 @@ export function RunwayFeedScreen() {
       clearTimeout(metaOverlayHideTimerRef.current);
       metaOverlayHideTimerRef.current = null;
     }
-    // Bail when already hidden so every drag does not re-render every row
-    // (rowRenderVersion includes isMetaVisible).
     setVisibleMetaCollectionId((current) => (current == null ? current : null));
   }, []);
 
-  /**
-   * Tap toggles. It does not "show, then dissolve on a timer".
-   *
-   * A tap used to call this unconditionally, which set the overlay visible and
-   * armed a 4-second self-dismiss. So tapping again while it was up just reset
-   * that timer — the overlay stayed, then vanished on its own a moment later,
-   * and the user's second tap appeared to do nothing. What they were seeing
-   * dismiss it was the timeout, not their finger.
-   *
-   * Toggling makes the control honest: tap on, tap off, and the same tap
-   * target either way. The timer survives only as a courtesy for the show
-   * direction — chrome should not sit on a photograph forever if the viewer
-   * walks away — and is cancelled the moment a tap dismisses it, so the two
-   * can never race.
-   *
-   * This is a Pressable's `onPress`, so scroll and horizontal swipe are
-   * unaffected: a gesture that moves is a scroll and never becomes a press.
-   */
   const toggleMetaOverlay = useCallback((collectionId: string) => {
     if (metaOverlayHideTimerRef.current) {
       clearTimeout(metaOverlayHideTimerRef.current);
@@ -2244,8 +1887,6 @@ export function RunwayFeedScreen() {
     };
   }, []);
 
-  // Every input `renderFeedItem` reads. Whichever of these moves when a screen
-  // is pushed over Runway is what re-renders all the rows behind it.
   useRenderCause('Runway', {
     activePageIndex,
     bottomClearance,
@@ -2348,12 +1989,6 @@ export function RunwayFeedScreen() {
           pageHeight={pageHeight}
           pageIndex={index}
           scrollY={feedScrollY}
-          // The stage colour, not `theme.colors.bg`. A receding page dissolves
-          // toward whatever the matte behind it is, so this has to track the
-          // stage exactly; scrimming toward `bg` would make mid-swipe a brighter
-          // frame than either page in the light theme — the "my eyes were
-          // starting to bother me" report. `runwayStage` is a settled neutral
-          // in light rather than paper white for the same reason.
           scrimColor={theme.colors.runwayStage}
           pageScaleEnabled={pageScaleEnabled}
           mediaItems={mediaItems}
@@ -2521,13 +2156,6 @@ export function RunwayFeedScreen() {
       settledFromIndexRef.current = previousIndex;
       feedActiveIndex = measuredRealIndex;
       setActivePageIndex(measuredRealIndex);
-      // Four pages of runway, not two. `loadMore` resolves into `setItems`,
-      // which rebuilds `fallbackMediaByCollection`, `feedItems` and therefore
-      // every mounted row. At a two-page lead that landed while the next swipe
-      // was already in flight — a full list re-render mid-gesture, felt as the
-      // stall just before the page settles. Four pages puts the mutation inside
-      // a dwell instead. Also defer one frame past the settle setState so the
-      // active-row paint commits before pagination mutates the list.
       if (measuredRealIndex >= items.length - FEED_PREFETCH_LEAD_PAGES && hasNextPage) {
         requestAnimationFrame(() => {
           void loadMore();
@@ -2537,11 +2165,6 @@ export function RunwayFeedScreen() {
     [activePageIndex, feedItems, feedLoopEnabled, feedLoopHeadOffset, hasNextPage, items.length, pageHeight],
   );
 
-  // Android drops onMomentumScrollEnd when the finger releases exactly on a
-  // page boundary (zero velocity → no momentum phase). A stale activePageIndex
-  // then froze detail upgrades, prefetch, and settled work until the next full
-  // fling. Drag end with ~zero vertical velocity is the missing settle signal;
-  // the index math is idempotent with the momentum handler.
   const handleFeedScrollEndDrag = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
       const velocityY = e.nativeEvent.velocity?.y ?? 0;
@@ -2560,22 +2183,6 @@ export function RunwayFeedScreen() {
     [pageHeight],
   );
 
-  /*
-    The list's last two unstable props.
-
-    MEASURED on `636fec4`: `commits=RunwayList=8956.5ms×27` — the list
-    committing twenty-seven times in one flow at ~400ms each, which accounts
-    for the whole of that flow's `blockedMs=8358`. `FeedItem` is absent or at
-    ×1-2 on those same flows, so the ROWS were memoizing correctly and the cost
-    was the list shell being re-rendered over and over.
-
-    `RunwayFeedList` is memoized now, which makes an unchanged re-render free.
-    But `React.memo` compares props shallowly, and an inline arrow and an inline
-    element are a fresh reference on every single render — either one alone
-    defeats the comparison completely and keeps the old behaviour while looking
-    like it was fixed. Every other prop on the list is already a `useCallback`,
-    a `useMemo` or a primitive; these two were the whole gap.
-  */
   const feedKeyExtractor = useCallback((entry: FeedListEntry) => entry.listKey, []);
 
   const handleScrollToIndexFailed = useCallback(({ index }: { index: number }) => {
@@ -2625,7 +2232,6 @@ export function RunwayFeedScreen() {
     try {
       const res = await fetchMarketFeedPage({ cursor: null, tag: activeTag, counts: 'combined' });
       const sortedItems = sortFeedItemsForDisplay(res.items);
-      // An explicit pull IS a revalidation, so the next mount need not force one.
       feedRevalidatedThisSession = true;
       setItems(sortedItems);
       setNextCursor(res.nextCursor ?? null);
@@ -2655,14 +2261,6 @@ export function RunwayFeedScreen() {
     }
   }, [activeTag, items.length, status, user?.id]);
 
-  /*
-    Hoisted out of the list's props, where it was a fresh element every render.
-
-    `RunwayFeedList` is `React.memo`'d, and `React.memo` compares props
-    shallowly — so one inline element among forty props defeats the comparison
-    entirely and keeps the measured `RunwayList=...×27` behaviour while looking
-    as though it was fixed. See the note on the memo itself.
-  */
   const feedRefreshControl = useMemo(
     () => (
       <RefreshControl
@@ -2676,29 +2274,17 @@ export function RunwayFeedScreen() {
   );
 
   useEffect(() => {
-    // `loadFirstPage` is keyed on the auth identity (it rides in the feed cache
-    // key). Auth boots as 'loading', so running here would fetch an anonymous
-    // feed, then refetch the moment the stored session resolves — a guaranteed
-    // extra cold load on every launch. Wait for auth to settle; the memory
-    // snapshot already gives us something to paint in the meantime.
     if (status === 'loading' && !hasLoadedFirstPageRef.current) return;
     loadFirstPage();
   }, [loadFirstPage, status]);
 
   useFocusEffect(
     useCallback(() => {
-      // A realtime content event (e.g. a design approval/publish) flagged the
-      // feed as stale while we were away. Silently revalidate so the newly
-      // surfaced content shows on return without a manual pull-to-refresh.
       if (consumeMarketFeedDirty()) {
         void onRefresh();
       }
-      // The store refetches at most once a minute, so every visit can ask.
       void loadPatchedBrands();
-      // Clear any stale comments target on tab focus
       setCommentsTarget(null);
-      // Native interval snapping owns the resting position. Observe drift on
-      // refocus, but never teleport the visible list back into place.
       if (feedScrollOffset > 0 && pageHeight > 0) {
         const safeIndex = Math.max(0, Math.min(feedActiveIndex, feedItems.length - 1));
         const expectedOffset = safeIndex * pageHeight;
@@ -2721,11 +2307,6 @@ export function RunwayFeedScreen() {
   return (
     <SafeAreaView
       edges={[]}
-      // `runwayStage`, not `bg`: the matte behind letterboxed media is a
-      // deliberate surface per theme, and it must be the same colour everywhere
-      // the stage shows through — root, skeleton, inter-page scrim — or the feed
-      // flashes a different shade the moment it has nothing to paint (empty,
-      // error, or pre-first-page).
       style={[styles.root, { backgroundColor: theme.colors.runwayStage }]}
     >
       {/* Status bar icons contrast with the stage, which now follows the theme. */}
@@ -2870,52 +2451,15 @@ export function RunwayFeedScreen() {
           {!feedViewportReady ? (
             <FeedSkeleton pageHeight={fallbackPageHeight} topOffset={insets.top} bottomClearance={bottomClearance} />
           ) : (
-          /* Two initial rows so the next page is already painted when the first
-             swipe starts (IG-style). A five-row window keeps previous/next fully
-             rendered; clipping stays off because detached full-screen Android
-             image rows can flash blank when reattached. */
           <RunwayFeedList
             ref={feedListRef}
             key={feedListKey}
             data={feedItems}
             keyExtractor={feedKeyExtractor}
-            /* Native paging — NOT snapToInterval + disableIntervalMomentum.
-               That combination is what made every swipe track the finger
-               smoothly and then speed up and slam into the next page:
-                 · Android (ReactScrollView.flingAndSnap) — disableIntervalMomentum
-                   throws away the velocity projection and uses the raw offset at
-                   finger-lift, then the snap branch runs
-                   `velocityY += (largerOffset - targetOffset) * 10`. That boost is
-                   sized for small carousel items; here the term is up to a FULL
-                   PAGE of remaining travel, so it injects ~10x the page remainder
-                   as synthetic velocity into an OverScroller fling clamped to
-                   min=max=target. The last leg rockets, then stops dead.
-                 · iOS (RCTEnhancedScrollView) — the same flag retargets from the
-                   raw lift offset and ceil()s on any positive velocity, so a 5%
-                   flick commits to a whole page that UIScrollView then has to
-                   cover under decelerationRate="fast".
-               pagingEnabled routes iOS to UIScrollView's own paging curve and
-               Android to smoothScrollAndSnap (one-page clamp, no boost), so the
-               drag and the settle are one continuous motion.
-               snapToAlignment must stay off as well: any explicit value keeps
-               Android on the boosted branch even with no interval set. And
-               decelerationRate stays default — "fast" shortens Android's fling
-               projection, which biases smoothScrollAndSnap into snapping BACK on
-               gentle flicks ("the swipe didn't take"). */
             pagingEnabled
             getItemLayout={getFeedItemLayout}
             directionalLockEnabled
             nestedScrollEnabled={false}
-            /* Pull-to-refresh needs overscroll to exist, and these two flags
-               removed it everywhere. The RefreshControl below was mounted and
-               correctly gated to the first page, but `bounces={false}` /
-               `overScrollMode="never"` meant the pull that arms it could never
-               happen — the control was unreachable, not broken.
-
-               They are still right for every OTHER page, where an overscroll at
-               a page boundary reads as a failed swipe. So overscroll is enabled
-               exactly where refresh lives (the first design) and nowhere else,
-               which leaves the paging feel documented above untouched. */
             bounces={activePageIndex === 0}
             overScrollMode={activePageIndex === 0 ? 'auto' : 'never'}
             removeClippedSubviews={false}
@@ -2928,9 +2472,6 @@ export function RunwayFeedScreen() {
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             onScrollBeginDrag={handleFeedScrollBeginDrag}
-            /* Native-driven offset for the per-page transit scrim. This is the
-               ONLY onScroll on the list and it carries no JS listener, so the
-               per-frame work stays entirely on the native thread. */
             onScroll={handleFeedScroll}
             scrollEventThrottle={16}
             style={styles.feedList}
@@ -2939,10 +2480,6 @@ export function RunwayFeedScreen() {
             onScrollToIndexFailed={handleScrollToIndexFailed}
             onMomentumScrollEnd={handleFeedMomentumEnd}
             onScrollEndDrag={handleFeedScrollEndDrag}
-            /* Pull-to-refresh only at the first page. On Android a live
-               RefreshControl on a paging FlatList steals the start of many
-               downward drags ("it drags, then scrolls"), which is the exact
-               asymmetry vs the horizontal angle carousel that has no PTR. */
             refreshControl={feedRefreshControl}
             renderItem={renderFeedItem}
           />
@@ -2998,7 +2535,6 @@ const styles = StyleSheet.create({
   },
   headerChipsContent: {
     flexGrow: 1,
-    // Text tabs, not pills: the space between words is what separates them.
     gap: 20,
     justifyContent: 'center',
     paddingHorizontal: 12,
@@ -3036,8 +2572,6 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 5,
   },
-  // No-bg count: the number renders in the system/brand color, bold, matching
-  // the catalog/profile bell + island convention (single source of truth).
   headerBadge: {
     position: 'absolute',
     top: -tokens.spacing.xs,
@@ -3090,8 +2624,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    // No fill: a themed `surfaceAlt` plate here was a bright white slab on the
-    // black stage in light mode. The mark carries itself.
     backgroundColor: 'transparent',
   },
   feedSkeletonChips: {
@@ -3120,17 +2652,6 @@ const styles = StyleSheet.create({
   feedList: {
     backgroundColor: 'transparent',
   },
-  /**
-   * Action rail inset.
-   *
-   * The visible gap was never `right` — it was the 88pt item boxes. Each rail
-   * control is a 44pt circle centred in an 88pt column, so 22pt of empty
-   * column sat between every glyph and the screen edge on top of the 12pt
-   * inset: the glyphs floated ~34pt in from the edge while the caption widths
-   * they were sized for needed nothing like that. The column is now sized to
-   * the control it holds plus room for a short count, and the rail sits closer
-   * to the edge, which is what pushes the content out.
-   */
   rail: {
     position: 'absolute',
     right: 8,
@@ -3273,8 +2794,6 @@ const styles = StyleSheet.create({
     textShadowRadius: 3,
   },
   meta: {
-    // Full-bleed so the gradient has no visible left/right termination. The
-    // text inset that used to live here moved to `metaContent`.
     position: 'absolute',
     left: 0,
     right: 0,
@@ -3284,13 +2803,9 @@ const styles = StyleSheet.create({
   },
   metaContent: {
     paddingLeft: 16,
-    // Clear of the action rail: rail inset (8) + column width (56), rounded up
-    // to the grid. Narrowing the rail hands this text 24pt it did not have.
     paddingRight: 72,
     gap: 3,
   },
-  // Belt and braces with the gradient: on a blown-out highlight the wash alone
-  // can still leave white-on-white, and a shadow costs nothing on text this size.
   metaTextShadow: {
     textShadowColor: tokens.scrim(0.55),
     textShadowOffset: { width: 0, height: 1 },

@@ -1,25 +1,3 @@
-/**
- * Market read contract for the server-composed Market (page, catalogue,
- * section See All and facets).
- *
- * Pure module: no React Native, no network. The screens and the API client
- * use it, and `scripts/test-market-v2-native-contract.js` runs it against the
- * backend's own filter parser so the two cannot drift apart silently.
- *
- * Decisions this module encodes:
- * - The server owns order. Sections render in the order `/market/page` returns
- *   them, with the titles it sends. Loaded pages are never re-sorted here and
- *   no client mixer or popularity score is applied.
- * - A list is merged by `entityType:id`; a card that moves between pages of a
- *   live list is shown once.
- * - A re-anchored page (`pagination.reanchored`) replaces the list. It is the
- *   start of a new order, so appending it would repeat or skip cards.
- * - A continuation repeats the first request's filters and sort exactly:
- *   the signed cursor is bound to both.
- * - Restored data belongs to one viewer, is at most 48 hours old and is always
- *   refreshed. It never carries a cursor, an expired media address or a claim
- *   (low stock, trending) that its own six-hour epoch no longer supports.
- */
 
 export type MarketV2Sort =
   | 'newest'
@@ -91,7 +69,6 @@ export type MarketV2Item = {
   stats: { views: number | null; threads: number | null; products: number | null };
   target: { type: string; id: string | null; key: string | null; route: string | null };
   createdAt: string | null;
-  /** The slot the server gave this card in its section; null in plain lists. */
   position: number | null;
 };
 
@@ -100,10 +77,8 @@ export type MarketV2Section = {
   template: string | null;
   title: string;
   subtitle: string | null;
-  /** Why this section is here, when the server has an honest reason to give. */
   reason: string | null;
   layout: string;
-  /** Ranking policy and its version, e.g. `trend@2`; echoed on signals. */
   policyVersion: string | null;
   personal: boolean;
   items: MarketV2Item[];
@@ -122,14 +97,12 @@ export type MarketV2FacetOption = {
   label: string;
   count: number;
   disabled: boolean;
-  /** Garment types name the category they sit under. */
   categoryId: string | null;
 };
 
 export type MarketV2FacetDimension = {
   key: string;
   name: string;
-  /** A single-choice detail replaces its value; the server refuses two. */
   isMulti: boolean;
   values: MarketV2FacetOption[];
 };
@@ -149,9 +122,7 @@ export type MarketV2Facets = {
   inStockOnly: MarketV2FacetOption[];
   dimensions: MarketV2FacetDimension[];
   price: { min: number; max: number; currency: string; bands: MarketV2PriceBand[] } | null;
-  /** Custom-fit pieces can match any size; the sheet says so beside sizes. */
   customFitAnySize: boolean;
-  /** Filters the server shortened, by wire key: how many of how many are listed. */
   truncation: Record<string, { returned: number; available: number }>;
 };
 
@@ -162,7 +133,6 @@ export type MarketV2ListPage = {
   hasNextPage: boolean;
   nextCursor: string | null;
   reanchored: boolean;
-  /** Sorts the server will accept for this list; empty when it offers none. */
   availableSorts: Array<MarketV2Sort | 'source'>;
   requestedSort: string | null;
   effectiveSort: string | null;
@@ -183,7 +153,6 @@ export type MarketV2SectionPage = MarketV2ListPage & {
   };
 };
 
-// ─── Sorts ────────────────────────────────────────────────────────────────
 
 export const MARKET_V2_SORTS: readonly MarketV2Sort[] = [
   'popular',
@@ -215,13 +184,6 @@ export function isMarketV2Sort(value: unknown): value is MarketV2Sort {
   return typeof value === 'string' && (MARKET_V2_SORTS as readonly string[]).includes(value);
 }
 
-/**
- * The sort menu shown for a list.
- *
- * A continuation of an ordered sort lists only the always-available sorts, so
- * the menu is taken from the first page and kept. Evidence-backed sorts never
- * disappear because a later page omitted them. Order follows the server.
- */
 export function retainMarketV2SortMenu(
   firstPageSorts: ReadonlyArray<string>,
   pageSorts: ReadonlyArray<string>,
@@ -238,14 +200,12 @@ export function retainMarketV2SortMenu(
   return menu;
 }
 
-/** Honest wording when the server served another sort than the one asked for. */
 export function marketV2FallbackCopy(page: Pick<MarketV2ListPage, 'fallbackReason' | 'requestedSort' | 'effectiveSort'>): string | null {
   if (page.fallbackReason !== 'INSUFFICIENT_EVIDENCE') return null;
   if (!page.effectiveSort || page.effectiveSort === page.requestedSort) return null;
   return `Showing ${marketV2SortLabel(page.effectiveSort).toLowerCase()} first — there is not enough shopping activity yet to rank by ${marketV2SortLabel(page.requestedSort).toLowerCase()}.`;
 }
 
-// ─── Filters ──────────────────────────────────────────────────────────────
 
 export const MARKET_V2_FILTER_LIMITS = {
   valuesPerKey: 8,
@@ -292,7 +252,6 @@ const validPrice = (value: unknown): value is number =>
   value >= 0 &&
   value <= MARKET_V2_FILTER_LIMITS.maxPrice;
 
-/** Drops empty and duplicate values so two equal selections encode the same. */
 export function normalizeMarketV2Filters(filters: MarketV2Filters | null | undefined): MarketV2Filters {
   const result: MarketV2Filters = {};
   if (!filters) return result;
@@ -337,12 +296,6 @@ export function hasMarketV2Filters(filters: MarketV2Filters): boolean {
   return countMarketV2FilterValues(filters) > 0;
 }
 
-/**
- * Why a value cannot be added, or null when it can. The server rejects more
- * than eight values for one filter and more than twenty-four in all, so the
- * sheet stops the selection with a reason instead of sending a request that
- * fails.
- */
 export function marketV2FilterLimitReason(filters: MarketV2Filters, field: MarketV2ListFilterKey | `dim.${string}`): string | null {
   const normalized = normalizeMarketV2Filters(filters);
   const current = field.startsWith('dim.')
@@ -360,7 +313,6 @@ export function priceRangeError(min: number | undefined, max: number | undefined
   return null;
 }
 
-/** Whole naira or kobo-precise input, as the server accepts at most two decimals. */
 export function parseMarketV2PriceInput(raw: string): number | undefined | null {
   const value = raw.replace(/[,\s₦]/g, '');
   if (!value) return undefined;
@@ -369,12 +321,6 @@ export function parseMarketV2PriceInput(raw: string): number | undefined | null 
   return validPrice(parsed) ? parsed : null;
 }
 
-/**
- * Wire encoding the backend's canonical parser accepts. Lists use one CSV key
- * unless a value contains a comma, in which case each value gets its own
- * `key[]` entry (the two encodings are never mixed for one key). Output order
- * is deterministic, so equal filters produce an equal request.
- */
 export function encodeMarketV2Filters(filters: MarketV2Filters): Array<[string, string]> {
   const normalized = normalizeMarketV2Filters(filters);
   const entries: Array<[string, string]> = [];
@@ -426,11 +372,6 @@ export function toggleMarketV2DimensionValue(
   return normalizeMarketV2Filters({ ...filters, dimensions: { ...(filters.dimensions ?? {}), [dimension]: next } });
 }
 
-/**
- * Reads filters back from the encoded form (route params). Unknown keys and
- * values the server would refuse are dropped, so a hand-edited link opens the
- * list with the filters that still make sense instead of failing.
- */
 export function decodeMarketV2Filters(encoded: string | null | undefined): MarketV2Filters {
   const lists: Record<string, string[]> = {};
   const dimensions: Record<string, string[]> = {};
@@ -492,7 +433,6 @@ export function decodeMarketV2Filters(encoded: string | null | undefined): Marke
   return normalizeMarketV2Filters(filters);
 }
 
-/** The filters as one query string, for route params. */
 export function encodeMarketV2FilterParam(filters: MarketV2Filters): string {
   return marketV2QueryString(encodeMarketV2Filters(filters));
 }
@@ -500,18 +440,12 @@ export function encodeMarketV2FilterParam(filters: MarketV2Filters): string {
 export type MarketV2AppliedFilter = {
   id: string;
   label: string;
-  /** The filters without this value. */
   without: MarketV2Filters;
 };
 
 const facetLabel = (options: ReadonlyArray<MarketV2FacetOption> | undefined, value: string) =>
   options?.find((option) => option.value === value)?.label ?? null;
 
-/**
- * Every applied filter as a removable entry, named from the facets. A value
- * whose name is not known yet (facets still loading) is described by its kind
- * rather than shown as an id.
- */
 export function describeMarketV2Filters(
   filters: MarketV2Filters,
   facets: MarketV2Facets | null,
@@ -585,7 +519,6 @@ export function describeMarketV2Filters(
   return applied;
 }
 
-// ─── Requests ─────────────────────────────────────────────────────────────
 
 export const MARKET_V2_PAGE_SECTION_LIMIT = 8;
 export const MARKET_V2_LIST_LIMIT = 24;
@@ -600,7 +533,6 @@ export function marketV2QueryString(entries: ReadonlyArray<[string, string]>): s
   return entries.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join('&');
 }
 
-/** Guests may name their session so hidden items stay hidden; nothing else is accepted. */
 const ANONYMOUS_SESSION_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 
 export function marketV2GuestSession(viewerKey: string, deviceId: string | null | undefined): string | null {
@@ -621,12 +553,10 @@ export function marketV2PageQuery(filters: MarketV2Filters, guestSession?: strin
 
 export type MarketV2ListRequest = {
   filters: MarketV2Filters;
-  /** Absent means the server's default for this list; repeated as-is on every page. */
   sort?: MarketV2Sort | null;
   cursor?: string | null;
   includeFacets?: boolean;
   limit?: number;
-  /** Captured when the list starts and repeated: the cursor is bound to the viewer. */
   guestSession?: string | null;
 };
 
@@ -663,7 +593,6 @@ export class MarketV2CursorShapeError extends Error {
   }
 }
 
-// ─── Responses ────────────────────────────────────────────────────────────
 
 type Raw = Record<string, unknown>;
 const record = (value: unknown): Raw | null =>
@@ -676,7 +605,6 @@ const bool = (value: unknown) => value === true;
 const slot = (value: unknown): number | null =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 
-/** The API wraps responses as `{ data, message, statusCode }`; unwrap once. */
 export function unwrapMarketV2Envelope(payload: unknown): unknown {
   const outer = record(payload);
   if (outer && record(outer.data) && ('statusCode' in outer || 'message' in outer)) return outer.data;
@@ -778,7 +706,6 @@ function parseSorts(raw: unknown): MarketV2Sort[] {
 
 const POLICY_VERSION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.@:-]{0,39}$/;
 
-/** `{ policy: 'trend', policyVersion: 2 }` is reported on signals as `trend@2`. */
 function parsePolicyVersion(policy: unknown, version: unknown): string | null {
   const name = text(policy);
   const number = slot(version);
@@ -804,7 +731,6 @@ export function parseMarketV2Page(payload: unknown): MarketV2PageResponse {
   };
 }
 
-/** `stored` sections are this module's own shape read back from disk. */
 function parseMarketV2Sections(raw: ReadonlyArray<unknown>, stored: boolean): MarketV2Section[] {
   const sections: MarketV2Section[] = [];
   const seenKeys = new Set<string>();
@@ -951,11 +877,6 @@ export function parseMarketV2Catalog(payload: unknown): MarketV2ListPage {
   return parseListBody(body, record(body.pagination), parseItems(body.items));
 }
 
-/**
- * A See All response from the server-composed pipeline carries the list
- * controls (`availableSorts`, `sort`, `meta`) beside the section. The retained
- * section reader returns only `{ generatedAt, section }`.
- */
 export function isMarketV2SectionPayload(payload: unknown): boolean {
   const body = record(unwrapMarketV2Envelope(payload));
   return Boolean(body && record(body.section) && Array.isArray(body.availableSorts) && record(body.sort) && record(body.meta));
@@ -986,22 +907,15 @@ export class MarketV2ContractError extends Error {
   }
 }
 
-// ─── Merging pages ────────────────────────────────────────────────────────
 
 export type MarketV2MergeMode = 'reset' | 'append';
 
 export type MarketV2MergeResult = {
   items: MarketV2Item[];
-  /** True when the server restarted the order; the caller shows the notice and returns to the top. */
   reanchored: boolean;
   added: number;
 };
 
-/**
- * Applies one page to a list. Appending skips anything already shown (a live
- * list can move a card onto the next page). A re-anchored continuation is the
- * start of a fresh order, so it replaces the list instead of extending it.
- */
 export function mergeMarketV2Page(
   current: ReadonlyArray<MarketV2Item>,
   page: Pick<MarketV2ListPage, 'items' | 'reanchored'>,
@@ -1023,7 +937,6 @@ export function mergeMarketV2Page(
   };
 }
 
-// ─── Errors ───────────────────────────────────────────────────────────────
 
 export type MarketV2ErrorKind =
   | 'unavailable'
@@ -1050,7 +963,6 @@ const ERROR_COPY: Record<MarketV2ErrorKind, string> = {
   server: 'The Market could not load. Try again.',
 };
 
-/** Reads an Axios-style failure without depending on Axios. */
 export function classifyMarketV2Error(error: unknown): MarketV2ErrorInfo {
   const value = record(error);
   if (error instanceof MarketV2CursorShapeError) return { kind: 'invalid-cursor', message: ERROR_COPY['invalid-cursor'] };
@@ -1074,32 +986,22 @@ export function classifyMarketV2Error(error: unknown): MarketV2ErrorInfo {
   return { kind: 'server', message: ERROR_COPY.server };
 }
 
-// ─── Restore and freshness ────────────────────────────────────────────────
 
-/** The server composes a new Market every six hours, on UTC boundaries. */
 export const MARKET_V2_EPOCH_MS = 6 * 60 * 60 * 1000;
-/** Coming back to content younger than this does not ask the server again. */
 export const MARKET_V2_FRESH_MS = 3 * 60 * 1000;
 export const MARKET_V2_RESTORE_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 export const MARKET_V2_SNAPSHOT_VERSION = 3;
-/** Items kept in a persisted snapshot: the first screens, not the whole scroll. */
 export const MARKET_V2_SNAPSHOT_ITEM_LIMIT = 48;
 export const MARKET_V2_GUEST_VIEWER = 'guest';
 
 export const marketV2EpochWindow = (at: number) => Math.floor(at / MARKET_V2_EPOCH_MS);
 
-/** Content on screen that a return to the screen should refresh behind it. */
 export function marketV2NeedsRefresh(savedAt: number | null, now: number): boolean {
   if (savedAt === null) return true;
   const age = now - savedAt;
   return age < 0 || age >= MARKET_V2_FRESH_MS || marketV2EpochWindow(savedAt) !== marketV2EpochWindow(now);
 }
 
-/**
- * The viewer a Market cache belongs to. Null while the session is still being
- * restored: nothing is requested or read until the viewer is known, so a
- * signed-in person never starts on a guest's answer.
- */
 export function marketV2ViewerKey(status: string, userId: string | null | undefined): string | null {
   if (status === 'authenticated') return userId ? `user:${userId}` : null;
   return status === 'unauthenticated' ? MARKET_V2_GUEST_VIEWER : null;
@@ -1135,24 +1037,13 @@ export function createMarketV2HomeSnapshot(
   };
 }
 
-/** Claims that are only true of the moment they were made. */
 const MOMENTARY_TEMPLATES = new Set(['LOW_STOCK', 'TREND']);
 
 export type MarketV2RestoredHome = {
   snapshot: MarketV2HomeSnapshot;
-  /** The server has composed a newer Market since this was saved. */
   previousEpoch: boolean;
 };
 
-/**
- * What a saved Market home may show, or null when it may show nothing.
- *
- * Never another viewer's, from a future clock, from an older contract or older
- * than 48 hours. Media addresses that have expired are removed, so an expired
- * capability is never asked for a picture; the card waits for the refresh. A
- * snapshot from an earlier epoch also loses the sections whose claim was about
- * that moment ("Almost gone", "Hot right now").
- */
 export function restoreMarketV2Home(
   stored: unknown,
   viewerKey: string,
@@ -1176,7 +1067,6 @@ export function restoreMarketV2Home(
       : null,
   });
   const previousEpoch = marketV2EpochWindow(savedAt) !== marketV2EpochWindow(now);
-  // Everything read back from disk goes through the same parsers as a response.
   const sections = parseMarketV2Sections(value.sections, true)
     .filter((section) => !previousEpoch || !MOMENTARY_TEMPLATES.has(section.template ?? ''))
     .map((section) => ({ ...section, items: section.items.map(clean) }));
@@ -1215,19 +1105,13 @@ function parseStoredFacets(stored: unknown): MarketV2Facets | null {
   });
 }
 
-// ─── Signals ──────────────────────────────────────────────────────────────
 
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})$/;
 
-/**
- * The epoch as signals may carry it: an ISO instant. The Market page names its
- * epoch by id, which the signal endpoint refuses, so that form is not sent.
- */
 export function marketV2SignalEpoch(epoch: string | null | undefined): string | undefined {
   return epoch && ISO_INSTANT.test(epoch) && Number.isFinite(Date.parse(epoch)) ? epoch : undefined;
 }
 
-// ─── Images ───────────────────────────────────────────────────────────────
 
 function hashPath(value: string): string {
   let hash = 0x811c9dc5;
@@ -1238,14 +1122,6 @@ function hashPath(value: string): string {
   return hash.toString(36);
 }
 
-/**
- * Image cache identity `fileId:variant`.
- *
- * Media URLs are signed per response and expire within minutes, so caching by
- * URL downloads the same picture again on every refresh. The variant is the
- * signed object's path (asset version and rendition), never its signature, so
- * a re-signed URL hits the cache and a new rendition does not.
- */
 export function marketV2ImageCacheKey(media: Pick<NonNullable<MarketV2Item['media']>, 'fileId' | 'url' | 'thumbnailUrl'> | null | undefined): string | null {
   const fileId = media?.fileId?.trim();
   if (!fileId) return null;
@@ -1255,9 +1131,7 @@ export function marketV2ImageCacheKey(media: Pick<NonNullable<MarketV2Item['medi
   return `${fileId}:${path ? hashPath(path) : 'original'}`;
 }
 
-// ─── Presentation helpers ─────────────────────────────────────────────────
 
-/** A card can be bought: a product, or anything that takes a custom order. */
 export function isMarketV2Buyable(item: MarketV2Item): boolean {
   return item.entityType === 'PRODUCT' || (item.entityType === 'DESIGN' && Boolean(item.availability?.customOrderEnabled));
 }
@@ -1267,7 +1141,6 @@ export function marketV2PriceAmount(item: MarketV2Item): number | null {
   return typeof amount === 'number' && amount > 0 ? amount : null;
 }
 
-/** A price line, or null when there is nothing honest to show. */
 export function marketV2PriceLabel(
   item: MarketV2Item,
   formatPrice: (amount: number, currency: string) => string | null,
@@ -1285,7 +1158,6 @@ export function marketV2PriceLabel(
   return null;
 }
 
-/** Sold out: ready-to-wear only, with no stock left and no custom order. */
 export function isMarketV2SoldOut(item: MarketV2Item): boolean {
   return (
     item.entityType === 'PRODUCT' &&
@@ -1294,17 +1166,12 @@ export function isMarketV2SoldOut(item: MarketV2Item): boolean {
   );
 }
 
-/** Rows of a two-column grid inside one vertical list; a lone item keeps its row. */
 export function chunkMarketV2Rows<T>(items: ReadonlyArray<T>, columns: number): T[][] {
   const rows: T[][] = [];
   for (let index = 0; index < items.length; index += columns) rows.push(items.slice(index, index + columns));
   return rows;
 }
 
-/**
- * Keep Market category options in a stable order and prevent options from
- * vanishing when active filters narrow results or return an empty list.
- */
 export function mergeStableMarketV2Categories(
   baseline: ReadonlyArray<MarketV2FacetOption>,
   current: ReadonlyArray<MarketV2FacetOption> | undefined,
@@ -1342,11 +1209,6 @@ export function mergeStableMarketV2Categories(
   return merged;
 }
 
-/**
- * Return facets with a stable category list backed by `baselineCategories`.
- * When filtered results return empty and `facets` is null, still surfaces
- * baseline categories (disabled with count 0 unless selected) if any exist.
- */
 export function withStableMarketV2CategoryFacets(
   facets: MarketV2Facets | null,
   baselineCategories: ReadonlyArray<MarketV2FacetOption>,

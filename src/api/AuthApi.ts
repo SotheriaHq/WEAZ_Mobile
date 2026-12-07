@@ -13,12 +13,6 @@ export type AuthTokensResponse = {
 
 export type GoogleAuthParams = {
   idToken: string;
-  /**
-   * Which screen the user started from. The API refuses to create an account
-   * from a `LOGIN` (it answers `GOOGLE_NO_ACCOUNT`) and refuses to log into an
-   * existing one from a `SIGNUP` (`EMAIL_ALREADY_EXISTS`). Sending it removes
-   * the need for the backend to infer intent from whether `type` is present.
-   */
   intent?: 'LOGIN' | 'SIGNUP';
   type?: AuthUserType;
   brandFullName?: string;
@@ -185,10 +179,6 @@ export async function requestEmailChange(params: {
   return unwrapData<MessageResponse & { pendingEmail?: string }>(response.data);
 }
 
-/**
- * Phone changes are authorised by a 6-digit code sent to the account's VERIFIED
- * email — a number nobody has proven control of cannot authorise adding itself.
- */
 export async function requestPhoneChange(phoneNumber: string) {
   const response = await apiClient.post<MessageResponse & { expiresInSeconds?: number }>(
     '/auth/change-phone/request',

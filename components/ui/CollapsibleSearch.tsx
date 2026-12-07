@@ -1,7 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-// Type-only: this component renders the shared <Input>; TextInput appears here
-// solely as the ref target and prop shape, so it needs no runtime import.
 import type { TextInput, TextInputProps } from 'react-native';
 
 import { AruIcon } from '@/components/icons/AruIcon';

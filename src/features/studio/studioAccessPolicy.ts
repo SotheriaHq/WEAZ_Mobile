@@ -1,4 +1,3 @@
-/** Setup is an explicit capability; unknown is never an approval. */
 export function resolveStudioSetupAccess(
   route: string,
   complete: boolean | null,

@@ -46,9 +46,7 @@ import { MuseLoader } from '@/components/ui/MuseLoader';
 type CollectionCommerceViewerProps = {
   collectionId: string;
   fallbackHref?: string;
-  /** Open the comments sheet on arrival — see the sheet at the end of render. */
   openComments?: boolean;
-  /** Scroll to and highlight one comment (a reply notification's target). */
   initialCommentId?: string | null;
 };
 
@@ -376,11 +374,6 @@ export function CollectionCommerceViewer({
       toast.info('Messaging is disabled for your own brand.');
       return;
     }
-    /*
-      Carry the collection with the tap. Messaging a brand FROM a piece of
-      content is a remark about that content — sending it bare left the brand
-      reading a sentence with no subject.
-    */
     drillDownPush({
       pathname: '/messages/[threadId]',
       params: {

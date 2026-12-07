@@ -1,12 +1,3 @@
-/**
- * The profile shows exactly one size, and never an empty slot.
- *
- * The card used to render a pill per computed category. Reducing it to one
- * introduces a failure the many-pill version could not have: a stored
- * preference that no longer resolves — measurements removed, a chart
- * withdrawn, a category renamed — would leave the profile showing nothing at
- * all. resolveDisplayCategory is what prevents that, so it gets a test.
- */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');

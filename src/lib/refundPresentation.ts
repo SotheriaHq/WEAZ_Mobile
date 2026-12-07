@@ -1,4 +1,3 @@
-/** Provider processing and credit to a shopper's bank are separate events. */
 export function describeRefund(status: unknown): { title: string; description: string } | null {
   if (typeof status !== 'string' || !status.trim()) return null;
   switch (status.trim().toUpperCase()) {

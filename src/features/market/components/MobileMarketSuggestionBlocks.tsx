@@ -83,16 +83,6 @@ const formatPrice = (item: MarketSectionItem) => {
   return formatMoney(value, currency);
 };
 
-/**
- * Types a card can OPEN as a piece of content.
- *
- * A `PRODUCT_DETAIL` response is not all pieces: "New Designers to Watch" is a
- * BRAND block and "Category" cards are searches. Those are legitimate rows, but
- * they are not what a card press means to a shopper who has just been shown
- * "Similar pieces" — pressing one took them to a catalogue with no way to tell
- * beforehand, which is the "some cards go to the brand instead" report. Cards
- * that are pieces open the piece; cards that are not say what they are.
- */
 const CONTENT_TARGET_TYPES = new Set(['PRODUCT', 'COLLECTION', 'DESIGN']);
 
 const isContentSuggestion = (item: MarketSectionItem) =>
@@ -116,8 +106,6 @@ const navigateToSuggestion = (item: MarketSectionItem) => {
     return;
   }
   if (targetType === 'DESIGN') {
-    // Shop context opens the shop viewer — /designs/[designId] is the
-    // comment-anchored detail viewer reserved for notification/comment links.
     drillDownPush({ pathname: '/market-viewer', params: { sourceType: 'DESIGN', sourceId: targetId } } as any);
     return;
   }
@@ -161,11 +149,6 @@ function SuggestionCard({
   const opensContent = isContentSuggestion(item);
   const brandId = item.brand?.id?.trim() || null;
   const brandName = item.brand?.name?.trim() || null;
-  /*
-    The brand line is only its own control on a CONTENT card. On a brand card
-    the whole card already goes to that brand, so a second control inside it
-    doing the same thing is just a smaller target for the same destination.
-  */
   const showBrandLink = opensContent && Boolean(brandId && brandName);
   const caption = showBrandLink ? null : item.subtitle?.trim() || null;
 

@@ -1,24 +1,3 @@
-/**
- * The dispute queue: ownership, mediation, and the bug that hid every dispute.
- *
- * The failure this pins down was structural, not cosmetic. Disputes live in two
- * unrelated tables. `CustomOrderDispute` is where everything the PLATFORM
- * raises lands — a rejected extension, a reported delay, a complaint about what
- * arrived — and the generic `Dispute` table is what an admin creates by hand.
- * The admin Disputes page read only the second one. So a shopper rejecting a
- * request for more time opened a dispute, flipped the order to DISPUTED and
- * raised an admin intervention, and the console showed an empty queue.
- *
- * The rules that replaced it are easy to erode one convenience at a time:
- *   - every dispute enters the queue with a claim deadline;
- *   - ownership can be handed on but never simply dropped;
- *   - the departing admin cannot approve their own release;
- *   - a remedy that gives away someone's rights is PROPOSED, not imposed;
- *   - a mediated extension still spends the order's extension budget, and
- *     still cannot touch a rush order.
- *
- * Each of those is one "just let them..." away from being gone.
- */
 const fs = require('fs');
 const path = require('path');
 
@@ -51,7 +30,6 @@ const permissions = read(BACKEND, 'src/admin/constants/permissions.ts');
 const controller = read(BACKEND, 'src/custom-order-admin/custom-order-admin.controller.ts');
 const schema = read(BACKEND, 'prisma/schema.prisma');
 
-// ── 1. Disputes are reachable at all ────────────────────────────────────────
 check(
   'the admin console has a queue endpoint for custom-order disputes',
   /@Get\('dispute-queue'\)/.test(controller),
@@ -76,7 +54,6 @@ check(
   'Promise.all would let a new bug in one half hide the half that works.',
 );
 
-// ── 2. Every dispute enters owing someone an owner ──────────────────────────
 check(
   'all three dispute creation sites set a claim deadline',
   (orders.match(/claimDueAt: resolveClaimDueAt\(/g) || []).length === 3,
@@ -104,7 +81,6 @@ check(
   'Sending an admin somewhere they cannot act turns an alert into noise.',
 );
 
-// ── 3. Ownership is handed on, never dropped ────────────────────────────────
 check(
   'claiming is atomic against a concurrent claim',
   /updateMany\(\{[\s\S]{0,200}?claimedByAdminId: null/.test(service),
@@ -133,7 +109,6 @@ check(
   /assertOwnedBy/.test(service),
 );
 
-// ── 4. Mediation, not override ──────────────────────────────────────────────
 check(
   'more time is put to the shopper rather than imposed',
   /MEDIATED_EXTENSION\]: DisputeConsentParty\.BUYER/.test(policy),
@@ -169,7 +144,6 @@ check(
   /buyerDeclinedAt\) return 'DECLINED'/.test(policy),
 );
 
-// ── 5. Dispute-only admin accounts are possible ─────────────────────────────
 check(
   'claiming, resolving and refunding are separate grants',
   /DISPUTES_CLAIM: 'disputes\.claim'/.test(permissions) &&
@@ -186,7 +160,6 @@ check(
     /disputes\.claim/.test(read(WEB, 'src/constants/adminPermissions.ts')),
 );
 
-// ── 6. A disputed order is findable in the orders table ─────────────────────
 check(
   'the order list carries its open disputes',
   /openDisputes/.test(read(BACKEND, 'src/custom-order-admin/custom-order-admin.service.ts')),
@@ -203,7 +176,6 @@ check(
   /openDisputes\?\.length/.test(read(WEB, 'src/pages/admin/AdminCustomOrdersPage.tsx')),
 );
 
-// ── 7. The parties can answer ───────────────────────────────────────────────
 check(
   'a shopper can accept or decline a proposed resolution',
   /proposal\/respond/.test(
@@ -221,7 +193,6 @@ check(
   'A queue that cannot tell "waiting on us" from "waiting on them" cannot triage.',
 );
 
-// ── 8. A claim that goes quiet is still a failure ───────────────────────────
 check(
   'the stale-claim policy is actually read by something',
   /DISPUTE_CLAIM_POLICY\.staleClaimHours/.test(cron),
@@ -246,7 +217,6 @@ check(
   ),
 );
 
-// ── 9. Handover and consent have screens, not just endpoints ────────────────
 const drawer = read(WEB, 'src/pages/admin/disputes/DisputeQueueDetailDrawer.tsx');
 check(
   'the console can request, approve and refuse a handover',

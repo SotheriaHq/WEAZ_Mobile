@@ -1,6 +1,3 @@
-// Analytics consent on native: nothing optional runs until the person allows
-// it, withdrawing deletes what analytics stored, and error reports carry no
-// tokens or ids from addresses. Runs the real modules with in-memory storage.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -56,7 +53,6 @@ const loadConsent = (storageModule) =>
   });
 
 async function main() {
-  // Addresses in error reports.
   const { telemetryUrl, telemetryPath } = load('src/privacy/telemetryUrl.ts', {});
   assert.equal(
     telemetryUrl('https://api.weaz.me/payments/verify?reference=PAY-123&trxref=x#done'),
@@ -71,7 +67,6 @@ async function main() {
   assert.equal(telemetryUrl(''), '');
   assert.equal(telemetryUrl(undefined), '');
 
-  // First launch: nothing allowed while reading, nothing decided after.
   {
     const storage = memoryStorage();
     const consent = loadConsent(storage);
@@ -84,7 +79,6 @@ async function main() {
     );
     assert.equal(consent.analyticsPermitted(), false);
 
-    // Allow, then the next launch remembers it.
     consent.saveAnalyticsConsent(true);
     assert.equal(consent.analyticsPermitted(), true);
     await flush();
@@ -93,13 +87,11 @@ async function main() {
     await relaunched.loadConsent();
     assert.equal(relaunched.analyticsPermitted(), true);
 
-    // Withdraw.
     relaunched.saveAnalyticsConsent(false);
     assert.equal(relaunched.analyticsPermitted(), false);
     assert.equal(relaunched.getConsentState().decided, true);
   }
 
-  // Expired, outdated and malformed choices ask again.
   {
     const now = Date.parse('2026-10-27T12:00:00Z');
     const { parseConsentRecord } = loadConsent(memoryStorage());
@@ -112,7 +104,6 @@ async function main() {
     assert.equal(parseConsentRecord(record({ analytics: 'yes' }), now).analytics, false);
   }
 
-  // A choice made while storage is still being read is not overwritten.
   {
     const storage = memoryStorage({
       'wiez.consent': JSON.stringify({ version: 1, decidedAt: new Date().toISOString(), analytics: true }),
@@ -135,7 +126,6 @@ async function main() {
     assert.equal(consent.analyticsPermitted(), false);
   }
 
-  // The analytics id exists only while analytics are allowed.
   {
     let allowed = false;
     const storage = memoryStorage();
@@ -157,7 +147,6 @@ async function main() {
     allowed = false;
     assert.equal(deviceId.getCachedDeviceId(), null);
 
-    // A read in flight when analytics are withdrawn cannot bring the id back.
     allowed = true;
     const inFlight = deviceId.getDeviceId();
     await deviceId.clearDeviceId();
@@ -165,7 +154,6 @@ async function main() {
     assert.equal(storage.storage.map.has('wiez.device.id.v1'), false);
   }
 
-  // Discovery signals: not recorded or sent until allowed.
   {
     let allowed = false;
     const sent = [];
@@ -187,7 +175,6 @@ async function main() {
     await signals.flushMarketSignals();
     assert.equal(signals.__marketSignalQueueTestUtils.getQueueLength(), 0);
     assert.equal(sent.length, 0);
-    // No discovery attribution either: the touch was never recorded.
     allowed = true;
     assert.deepEqual(attribution.discoveryAttributionFor('PRODUCT', 'p1'), {});
 
@@ -199,7 +186,6 @@ async function main() {
     assert.equal(sent[0].events.length, 1);
   }
 
-  // Launch without a choice clears data from older versions; withdrawal clears again.
   {
     const cleared = { queue: 0, id: 0 };
     const consent = loadConsent(memoryStorage());
@@ -218,8 +204,6 @@ async function main() {
     assert.deepEqual(cleared, { queue: 2, id: 2 });
   }
 
-  // Wiring: tracing samples only with consent, the prompt is mounted, and push
-  // permission stays independent of the analytics choice.
   const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
   const sentry = read('src/observability/sentry.ts');
   assert.match(sentry, /tracesSampler: \(\) => \(analyticsPermitted\(\) \? tracesSampleRate : 0\)/);

@@ -14,7 +14,6 @@ type ScrubbableEvent = {
   transaction?: string;
 };
 
-/** Reports carry the route, never the tokens, emails or references in its address. */
 const scrubEvent = <T extends ScrubbableEvent>(event: T): T => {
   if (event.request) {
     if (event.request.url) event.request.url = telemetryUrl(event.request.url);
@@ -37,11 +36,6 @@ const scrubBreadcrumb = (breadcrumb: Sentry.Breadcrumb): Sentry.Breadcrumb => {
   return scrubSecurityTelemetry(breadcrumb);
 };
 
-/**
- * Error reports are essential (no personal data) and start at launch.
- * Performance tracing measures how people use the app, so it samples only
- * while they allow analytics — see `src/privacy/consent`.
- */
 export function initMobileSentry(): void {
   if (!dsn) {
     return;

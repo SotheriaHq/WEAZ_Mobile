@@ -2,28 +2,12 @@ import appLinkPaths from './appLinkPaths.json';
 import { env } from '@/src/config/env';
 import { deriveStudioRouteKeyFromPath } from '@/src/features/studio/studioRoutes';
 
-/**
- * Opens an ARU web link on the native screen that shows the same thing.
- *
- * Emails carry ordinary https links to the web app. Android hands the paths in
- * `appLinkPaths.json` to this app once the domain is verified (App Links, see
- * app.config.js), so the same button opens the app on a phone that has it and
- * the website everywhere else, laptops included. This is the other half: which
- * screen the app shows for the link it was given.
- *
- * Every claimed prefix lands somewhere. A claimed link the app cannot place
- * would strand the person inside the app instead of on the page they asked
- * for, so each family falls back to its own list rather than to nothing.
- */
 export const APP_LINK_PATH_PREFIXES: readonly string[] = appLinkPaths.pathPrefixes;
 
-/** Same rule Android applies to `pathPrefix`: a plain string prefix. */
 export function isClaimedAppLinkPath(pathname: string): boolean {
   return APP_LINK_PATH_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
     appLinkPaths.paths.includes(pathname) ||
     appLinkPaths.pathPatterns.some((pattern) => {
-      // The manifest uses fixed-length simple globs, supported on Android
-      // before API 31 too. Each dot matches one character, not a regex '*'.
       const expression = pattern.split('.').map((part) =>
         part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
       ).join('[^/]');
@@ -31,7 +15,6 @@ export function isClaimedAppLinkPath(pathname: string): boolean {
     });
 }
 
-/** The web app's host and its `www.` twin, when the web app is served over https. */
 export function appLinkHosts(webAppUrl: string = env.webAppUrl): Set<string> {
   try {
     const { protocol, hostname } = new URL(webAppUrl);
@@ -59,7 +42,6 @@ function nativePath(pathname: string, query: Record<string, string | null | unde
   return search ? `${pathname}?${search}` : pathname;
 }
 
-/** One decoded path segment usable as a route id, or null. */
 function idFrom(value: string | null | undefined): string | null {
   if (!value) return null;
   try {
@@ -87,13 +69,11 @@ function studioPath(path: string, search: string, parts: string[]): string {
   }
   const routeKey = deriveStudioRouteKeyFromPath(`${path}${search}`) ?? 'overview';
   if (routeKey === 'overview') return '/studio';
-  // /studio/store/products/:id[/edit] and /studio/custom-orders/:orderId
   const productId = parts[1] === 'store' && parts[2] === 'products' ? idFrom(parts[3]) : null;
   const orderId = parts[1] === 'custom-orders' ? idFrom(parts[2]) : null;
   return nativePath('/studio', { routeKey, productId, orderId });
 }
 
-/** The native path for a claimed web path. Never null: see the file comment. */
 export function nativePathForWebPath(pathname: string, search = ''): string {
   const path = pathname.replace(/\/+$/, '') || '/';
   const parts = path.split('/').filter(Boolean);
@@ -162,11 +142,6 @@ export function nativePathForWebPath(pathname: string, search = ''): string {
   }
 }
 
-/**
- * The native path for an https link to the web app on a claimed path, or null
- * for anything else: native paths, custom schemes, other hosts and web paths
- * the app does not claim all pass through untouched.
- */
 export function nativePathForWebLink(url: string, hosts: Set<string> = appLinkHosts()): string | null {
   let parsed: URL;
   try {

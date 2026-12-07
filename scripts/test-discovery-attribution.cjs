@@ -1,7 +1,3 @@
-// Discovery attribution on native: a consented section touch rides along with
-// the next cart or bag-all add, in exactly the shapes the server validates,
-// and nothing is recorded or attached without analytics consent.
-// Runs the real module with a stubbed consent switch.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');

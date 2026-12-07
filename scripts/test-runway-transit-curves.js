@@ -1,11 +1,3 @@
-/**
- * Behavioural tests for the Runway transit curves.
- *
- * The responsiveness contract test asserts *source text*, which is the right
- * tool for "this prop must never come back" but proves nothing about geometry —
- * a reformat breaks it and a sign error slips through. These tests evaluate the
- * curves at real scroll offsets and assert what they output.
- */
 const fs = require('fs');
 const path = require('path');
 const ts = require('typescript');
@@ -60,8 +52,6 @@ const near = (actual, expected, message, tolerance = 1e-9) => {
   }
 };
 
-// Realistic viewports plus the degenerate values the screen guards against, so
-// the curves are proven safe even if that guard is ever refactored away.
 const PAGE_HEIGHTS = [820, 844.6666564941406, 915.4285888671875, 640, 1, 0, -5, NaN];
 const PAGE_INDICES = [0, 1, 2, 37, 500];
 
@@ -72,9 +62,6 @@ const curveBuilders = [
   ['chrome', (i, h) => buildChromeCurve(i, h)],
 ];
 
-// --- Invariant 1: inputRange strictly increasing --------------------------
-// Animated.interpolate throws on a non-monotonic inputRange. That is a crash,
-// not a visual glitch, so it is checked at every height including the bad ones.
 for (const [name, build] of curveBuilders) {
   for (const height of PAGE_HEIGHTS) {
     for (const index of PAGE_INDICES) {
@@ -96,9 +83,6 @@ for (const [name, build] of curveBuilders) {
   }
 }
 
-// --- Invariant 2: an idle feed is untouched -------------------------------
-// The single most important property. A centred page must read exactly its rest
-// value, or shipping this blind would change how a stationary feed looks.
 for (const height of PAGE_HEIGHTS) {
   for (const index of PAGE_INDICES) {
     const centre = index * (Number.isFinite(height) && height > 1 ? height : 1);
@@ -108,9 +92,6 @@ for (const height of PAGE_HEIGHTS) {
   }
 }
 
-// --- Invariant 3: symmetry where it is claimed ----------------------------
-// Scale and chrome carry no directional bias, so they must read identically
-// either side of centre. The scrim is deliberately excluded — Invariant 10.
 {
   const height = 820;
   const index = 4;
@@ -129,7 +110,6 @@ for (const height of PAGE_HEIGHTS) {
   }
 }
 
-// --- Invariant 4: clamping ------------------------------------------------
 {
   const height = 820;
   const index = 3;
@@ -146,8 +126,6 @@ for (const height of PAGE_HEIGHTS) {
   }
 }
 
-// --- Invariant 5: outputs stay in legal ranges ----------------------------
-// Opacity outside [0,1] and scale outside (0,1] are both undefined behaviour.
 {
   const height = 820;
   const index = 2;
@@ -163,9 +141,6 @@ for (const height of PAGE_HEIGHTS) {
   }
 }
 
-// --- Invariant 6: content is never veiled during a swipe ------------------
-// Ready media must stay at its real luminance. A full-screen scrim was being
-// perceived as an image settling/reloading on every page transition.
 {
   const height = 820;
   const index = 1;
@@ -176,10 +151,6 @@ for (const height of PAGE_HEIGHTS) {
   }
 }
 
-// --- Invariant 7: chrome retires without dimming the media ----------------
-// Two action rails sliding past each other are a bigger share of the mid-swipe
-// load than the photographs, so the chrome must be gone well before the scrim
-// has finished its own ramp.
 {
   const height = 820;
   const index = 6;
@@ -197,7 +168,6 @@ for (const height of PAGE_HEIGHTS) {
   );
 }
 
-// --- Invariant 8: Reduce Motion suppresses scale and nothing else ---------
 {
   const height = 820;
   const index = 5;
@@ -206,16 +176,12 @@ for (const height of PAGE_HEIGHTS) {
   for (const delta of [0, height / 3, height, height * 4]) {
     near(evaluateCurve(reduced, centre + delta), 1, `reduced-motion scale must stay 1 at delta=${delta}`);
   }
-  // The chrome fade is independent of Reduce Motion; media stays un-veiled.
   check(
     evaluateCurve(buildScrimCurve(index, height), centre + height) === 0,
     'scrim must remain disabled under Reduce Motion',
   );
 }
 
-// --- Invariant 9: page offsets match the list contract --------------------
-// getItemLayout uses `offset: pageHeight * index`. If the curves ever disagree,
-// every page dims against the wrong centre.
 {
   const height = 844.6666564941406;
   for (const index of PAGE_INDICES) {
@@ -224,11 +190,6 @@ for (const height of PAGE_HEIGHTS) {
   }
 }
 
-// --- Invariant 10: the incoming page wins the mid-swipe contrast ----------
-// Uniform dimming leaves the eye two equally murky candidates. The approach
-// side (scrollY < centre, i.e. the page still below the viewport and being
-// scrolled toward) must be measurably clearer than the departure side, or the
-// transition is calm but undirected.
 {
   const height = 820;
   const index = 7;
@@ -244,15 +205,9 @@ for (const height of PAGE_HEIGHTS) {
     near(leaving, 0, `departing media must stay un-veiled at delta=${delta}`);
   }
 
-  // Both halves still meet at exactly 0, so the asymmetry can never produce a
-  // step at centre — a settled page is untouched no matter which way it arrived.
   near(evaluateCurve(scrim, centre), 0, 'settled media must stay un-veiled');
 }
 
-// --- Invariant 11: the dot row is bound to the chrome curve ---------------
-// The dot indicator lives inside FeedMediaCarousel, outside the page's chrome
-// layer, so it can only fade if the curve is handed to it explicitly. Without
-// this it stays fully opaque while every other overlay fades.
 {
   const carousel = fs.readFileSync(
     path.join(projectRoot, 'src', 'features', 'feed', 'components', 'FeedMediaCarousel.tsx'),

@@ -48,7 +48,6 @@ assert.match(
   'Draft query keys should represent mixed design/store draft content.',
 );
 
-// Catalogue lives in the `(tabs)` route GROUP — the /catalog URL is unchanged.
 const catalogIndexSource = readProjectFile('app', '(tabs)', 'catalog', 'index.tsx');
 assert.match(
   catalogIndexSource,

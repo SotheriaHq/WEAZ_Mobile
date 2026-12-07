@@ -123,7 +123,6 @@ type ContextValue = {
   customOrderConfigurations: DesignCustomOrderConfiguration[];
   selectedCustomOrderConfigurationId: string;
   form: FormState;
-  /** Largest rush fee the server accepts for the current terms (null = no estimate yet). */
   rushFeeCap: number | null;
   assets: DesignEditorAsset[];
   coverAssetId: string | null;
@@ -131,7 +130,6 @@ type ContextValue = {
   customMeasurementKeys: string[];
   originalMediaIds: string[];
   activeDesignId: string | null;
-  /** The design's publication status — CHANGES_REQUESTED drives the review feedback and "Resubmit for review". */
   activeDesignStatus: ContentPublicationStatus;
   isEditMode: boolean;
   isDraft: boolean;
@@ -163,22 +161,6 @@ type ContextValue = {
   takeOverDraftConflict: () => Promise<void>;
 };
 
-/**
- * Custom-order values the platform falls back to.
- *
- * These are DEFAULTS, not initial values, and the difference is the whole bug.
- * Every one of them used to be seeded straight into `FormState`, so the field
- * opened already holding the value — while ALSO declaring the same string as
- * its `placeholder`. Delivery min literally rendered `value="2"` under
- * `placeholder="2"`, and the value wins, so what looked like a hint was real
- * text with the caret parked after it: typing 3 gave you 23, and the only way
- * out was backspacing first. That is the placeholder complaint, exactly.
- *
- * The fields now open EMPTY and show these as placeholders, which is what a
- * placeholder is for — it disappears the moment you type. Nothing about what
- * gets saved changes: every consumer below substitutes the same value for a
- * blank field, so a brand who leaves them alone publishes identical terms.
- */
 export const DESIGN_CUSTOM_ORDER_DEFAULTS = {
   deliveryMinDays: '2',
   deliveryMaxDays: '5',
@@ -256,7 +238,6 @@ function syncFormFromDetail(detail: DesignDetail): FormState {
     categoryId: detail.categoryId ?? '',
     pendingCategoryProposal: detail.pendingCategoryProposal ?? null,
     subCategoryId: detail.subCategoryId ?? '',
-    // A stored 0 shows the placeholder, not a "0" the creator has to delete.
     minPrice: typeof detail.minPrice === 'number' ? blankZeroAmount(detail.minPrice) : '',
     maxPrice: typeof detail.maxPrice === 'number' ? blankZeroAmount(detail.maxPrice) : '',
     productionLeadDays: '',
@@ -339,9 +320,6 @@ function getCustomOrderProductionValidationMessage(form: FormState): string | nu
   return null;
 }
 
-// Mirrors the backend custom-order rush rules so the creator gets clear inline
-// guidance instead of a raw 400 from POST /custom-order-configurations. Returns
-// null when rush is disabled (rush fields are then ignored).
 function getCustomOrderRushValidationMessage(form: FormState, rushFeeCap: number | null): string | null {
   if (!form.rushEnabled) return null;
 
@@ -373,11 +351,7 @@ function getCustomOrderRushValidationMessage(form: FormState, rushFeeCap: number
   return null;
 }
 
-// Phase 2B: delivery/production range is locked to 1-7 days (web/native/backend
-// must agree). Mirrors the backend custom-order-configurations guardrails.
 function getCustomOrderDeliveryValidationMessage(form: FormState): string | null {
-  // Blank means "use the default", not "invalid" — the fields show the default
-  // as their placeholder now, so leaving one alone is a deliberate choice.
   const min = Number(
     form.deliveryMinDays.trim() || DESIGN_CUSTOM_ORDER_DEFAULTS.deliveryMinDays,
   );
@@ -396,8 +370,6 @@ function getCustomOrderDeliveryValidationMessage(form: FormState): string | null
   return getRangeError(min, max, { label: 'delivery time', unit: 'days' }).summary;
 }
 
-// Phase 2B: enforce minPrice <= maxPrice before Preview so the creator never
-// hits a backend PRICE_RANGE_INVALID at submit time.
 function getPriceRangeValidationMessage(form: FormState): string | null {
   return getRangeError(form.minPrice, form.maxPrice, { label: 'price' }).summary;
 }
@@ -439,8 +411,6 @@ function getPublishValidationMessage({
   const priceRangeMessage = getPriceRangeValidationMessage(form);
   if (priceRangeMessage) return priceRangeMessage;
   if (customMeasurementKeys.length === 0) return 'Choose required custom-order fields.';
-  // `fallbackOutputYards` is intentionally absent: it has a platform default
-  // and shows it as a placeholder, so blank is a valid answer.
   if (!form.baseProductionCharge.trim() || !form.fabricCostPerYard.trim()) {
     return 'Add custom-order pricing before previewing.';
   }
@@ -453,9 +423,6 @@ function getPublishValidationMessage({
   return null;
 }
 
-// Generic technical/transport noise that must never reach the user. Field-level
-// validation text (e.g. "categoryId should not be empty") is intentionally NOT
-// listed here so mapCreatorMetadataError can still turn it into friendly guidance.
 const TECHNICAL_ERROR_NOISE = [
   'network',
   'formdata',
@@ -502,8 +469,6 @@ function extractApiErrorMessage(error: any, fallback: string) {
     candidate = error.message;
   }
 
-  // Any transport/runtime noise (Axios, FormData, native module, undefined-is-not-
-  // a-function, generic "Validation failed", etc.) is replaced by the safe fallback.
   if (!candidate || isTechnicalErrorNoise(candidate)) {
     return fallback;
   }
@@ -527,8 +492,6 @@ export function DesignEditorProvider({
   const [booting, setBooting] = useState(true);
   const [loadingError, setLoadingError] = useState<string | null>(null);
   const [draftConflict, setDraftConflict] = useState<DraftSessionResponse | null>(null);
-  // Seed metadata from the React Query cache so reopening the creator paints the
-  // option lists instantly while the cached fetchers revalidate in the background.
   const [categories, setCategories] = useState<DesignCategoryOption[]>(
     () => queryClient.getQueryData<DesignCategoryOption[]>(queryKeys.categories.designCategories()) ?? [],
   );
@@ -543,8 +506,6 @@ export function DesignEditorProvider({
   const [loadedSizeExtraYards, setLoadedSizeExtraYards] = useState<any[] | null>(null);
   const [loadedFabricRuleBasisId, setLoadedFabricRuleBasisId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(INITIAL_FORM);
-  // The server's rush cap for the CURRENT terms: base charge + largest rule
-  // yardage x fabric/yd (the fallback rule uses the form value or its default).
   const rushFeeCap = useMemo(
     () =>
       getRushFeeCap({
@@ -558,8 +519,6 @@ export function DesignEditorProvider({
     [form.baseProductionCharge, form.fabricCostPerYard, form.fallbackOutputYards, loadedRules],
   );
 
-  // Eagerly consume staged assets so they are instantly visible during the route transition,
-  // instead of waiting for categories/metadata to load.
   const initialStagedAssets = useMemo(() => {
     const token = assetHandoffToken?.trim();
     if (!designId && token) {
@@ -598,9 +557,6 @@ export function DesignEditorProvider({
   const mountedRef = useRef(true);
   const isSavingRef = useRef(false);
   const lastAutoBaseChargeRef = useRef('');
-  // Tracks the last measurement-point gender we requested so the bootstrap call
-  // and the audience-change effect never fire a duplicate request for the same
-  // gender during creator bootstrapping.
   const lastMeasurementGenderRef = useRef<string | null>(null);
   const normalizedAssetHandoffToken = assetHandoffToken?.trim() || undefined;
   const normalizedRecoveryTaskId = recoveryTaskId?.trim() || undefined;
@@ -656,15 +612,12 @@ export function DesignEditorProvider({
   const loadMeasurementPoints = useCallback(async (audience: Audience) => {
     const gender = measurementGenderForAudience(audience);
     const genderKey = gender ?? 'all';
-    // Skip duplicate requests for the same resolved gender (e.g. the audience
-    // effect firing right after bootstrap already loaded the same gender).
     if (lastMeasurementGenderRef.current === genderKey) {
       return;
     }
     lastMeasurementGenderRef.current = genderKey;
     const requestId = ++measurementRequestRef.current;
 
-    // Paint cached measurement points immediately if present.
     const cached = queryClient.getQueryData<MeasurementPointOption[]>(
       queryKeys.measurementPoints.byGender(gender ?? null),
     );
@@ -693,9 +646,7 @@ export function DesignEditorProvider({
           return items;
         }),
       ]);
-      // Detail hydration and taxonomy are independent network reads.
       const detailTask = activeDesignId ? getDesignDetail(activeDesignId) : null;
-      // Attach rejection handling immediately while taxonomy is still in flight.
       void detailTask?.catch(() => undefined);
       if (!activeDesignId && !normalizedRecoveryTaskId) void loadMeasurementPoints(INITIAL_FORM.audience);
       try {
@@ -727,7 +678,6 @@ export function DesignEditorProvider({
 
         setCustomOrderConfigurations([]);
 
-        // Staged assets are now consumed eagerly during state initialization (see initialStagedAssets above).
 
         let recoveredForm: FormState | null = null;
         if (!activeDesignId && normalizedRecoveryTaskId && user?.id) {
@@ -755,8 +705,6 @@ export function DesignEditorProvider({
               buyerInstructionText: activeCustomConfiguration.buyerInstructionText ?? '',
               baseProductionCharge: blankZeroAmount(activeCustomConfiguration.baseProductionCharge),
               fabricCostPerYard: blankZeroAmount(activeCustomConfiguration.fabricCostPerYard),
-              // Restore rush terms too: reopening a draft (e.g. from Needs
-              // Attention) must not silently switch rush orders off.
               rushEnabled: Boolean(activeCustomConfiguration.rushEnabled),
               rushFee: blankZeroAmount(activeCustomConfiguration.rushFee),
               rushProductionLeadDays:
@@ -793,26 +741,6 @@ export function DesignEditorProvider({
           }
 
           if (detail.status === 'DRAFT') {
-            /**
-             * Resume this device's own session, and take over rather than block.
-             *
-             * Two things used to go wrong here. The token lived only in this
-             * provider's state, so any reroute that unmounted the editor lost
-             * it and the next mount asked for a session as if it were a
-             * stranger — the server then found the session this same phone had
-             * opened moments earlier and reported a conflict. And a conflict
-             * was a dead end: it set `draftConflict`, which `save()` refuses to
-             * write through, but mobile renders no take-over UI at all, so the
-             * owner got "Another device still owns this draft" with nothing on
-             * screen able to release it.
-             *
-             * The token now persists per owner+design, so ordinary
-             * back-and-forth reuses the session it already holds. Anything
-             * still reported as a conflict is the same account genuinely open
-             * elsewhere — the owner, with the same rights to the same draft —
-             * so we take the draft over and say so, instead of locking them out
-             * of their own work.
-             */
             const resumeToken =
               draftSessionToken ??
               (await readDraftSessionToken(user?.id, activeDesignId));
@@ -901,17 +829,6 @@ export function DesignEditorProvider({
       }),
     [assets, customMeasurementKeys, form, rushFeeCap, selectedFilterValueIds, tags],
   );
-  /**
-   * A title is the one thing a draft cannot be saved without.
-   *
-   * Everything else on this form can be filled in later — that is what a draft
-   * is for — but the title is how the draft is identified afterwards, in the
-   * Drafts list, in the expiry warnings and in the publish-failure
-   * notifications. Untitled drafts came back to their owner as a row of
-   * indistinguishable "Untitled draft" cards with no way to tell which was
-   * which, and `saveDesignEditor` was quietly substituting that string rather
-   * than refusing. The title can still be changed right up to publish.
-   */
   const draftTitle = form.title.trim();
   const canSaveDraft =
     draftTitle.length > 0 &&
@@ -947,9 +864,6 @@ export function DesignEditorProvider({
           next.baseProductionCharge = nextDefaultBaseCharge;
           lastAutoBaseChargeRef.current = nextDefaultBaseCharge;
         } else if (
-          // Parity with web: clearing min price clears the base charge only when
-          // it was auto-populated (still equal to the last auto value) and the
-          // user never manually overrode it.
           nextDefaultBaseCharge.length === 0 &&
           previousDefaultBaseCharge.length > 0 &&
           prev.baseProductionCharge.trim() === previousDefaultBaseCharge
@@ -1071,12 +985,6 @@ export function DesignEditorProvider({
       if (saveAction || isSavingRef.current) {
         return;
       }
-      // No draft-conflict gate here any more. Bootstrap resolves ownership
-      // before the editor is usable — it resumes this device's own session, or
-      // takes the draft over from the same account elsewhere and says so. There
-      // is nothing left for a save to refuse: this branch could only ever fire
-      // against the owner, and it told them to "take over the draft" through a
-      // control mobile does not have.
       if (!user?.id) {
         toast.error('Sign in with a brand account before saving designs.');
         return;
@@ -1101,9 +1009,6 @@ export function DesignEditorProvider({
         );
         return;
       }
-      // Rush config is sent for both draft and publish when custom orders are on,
-      // so guard both paths against the backend rush rules (publish is also gated
-      // earlier via publishValidationMessage, this catches draft saves too).
       const productionValidationMessage = getCustomOrderProductionValidationMessage(form);
       if (productionValidationMessage) {
         toast.error(productionValidationMessage);
@@ -1114,9 +1019,6 @@ export function DesignEditorProvider({
         toast.error(rushValidationMessage);
         return;
       }
-      // Delivery + price-range are sent on both draft and publish, so guard both
-      // paths against the backend DELIVERY_RANGE_INVALID / PRICE_RANGE_INVALID
-      // contracts (publish is also gated earlier via publishValidationMessage).
       const deliveryValidationMessage = getCustomOrderDeliveryValidationMessage(form);
       if (deliveryValidationMessage) {
         toast.error(deliveryValidationMessage);
@@ -1133,17 +1035,6 @@ export function DesignEditorProvider({
       setSaveMessage(action === 'publish' ? 'Preparing to go live...' : 'Preparing draft...');
       isSavingRef.current = true;
 
-      /**
-       * Let the button paint its spinner before the heavy work starts.
-       *
-       * Everything below — payload assembly, the recovery snapshot that copies
-       * every picked asset — runs synchronously in this same tick, so React
-       * batched the `setSaveAction` above into a render that never got a frame
-       * to commit. The button stayed idle and the screen sat still for what
-       * looked like a hang, with nothing to say the press had registered; users
-       * pressed Create a second time. One yield is enough to commit the loading
-       * state first, and it costs a frame.
-       */
       await new Promise<void>((resolve) => {
         requestAnimationFrame(() => resolve());
       });
@@ -1279,17 +1170,6 @@ export function DesignEditorProvider({
           },
         } as any);
         const resolvePublishVisibility = (status?: string | null) => {
-          /**
-           * Route by the design's RESOLVED status, and default to review.
-           *
-           * The default arm used to return Public/Private — the same as
-           * PUBLISHED — so any status this switch did not name (PROCESSING, or
-           * an absent field on a slow write) sent the owner to the Public tab
-           * for a design that had only just been submitted. The design was not
-           * there, because it was in review. Submission does not publish
-           * anything, so "unrecognized" must mean review, never live: the only
-           * way to land on Public is the server explicitly saying PUBLISHED.
-           */
           switch (String(status ?? '').toUpperCase()) {
             case 'IN_REVIEW':
               return 'In Review';
@@ -1299,7 +1179,6 @@ export function DesignEditorProvider({
             case 'REJECTED':
             case 'FAILED':
             case 'PROCESSING':
-              // All merged into the one bucket that means "this needs you".
               return 'Needs Attention';
             case 'DRAFT':
               return 'Drafts';
@@ -1351,21 +1230,6 @@ export function DesignEditorProvider({
             setDraftVersion(result.detail.draftVersion);
           }
 
-          // Invalidate owner content caches so the new/updated item appears in the
-          // correct tab (e.g. In Review) and is removed from any stale Public list.
-          //
-          // refetchType: 'all' is load-bearing, not defensive. The default is
-          // 'active', which only refetches queries that have a mounted observer
-          // at THIS instant — and the owner catalog tabs are lazy, so the tab the
-          // new design belongs to (In Review / Drafts) usually has none yet. Those
-          // queries were then merely marked invalidated, and because the client
-          // sets `refetchOnMount: false` globally (a deliberate perf policy,
-          // pinned by scripts/check-perf-regressions.cjs), mounting the tab did
-          // NOT fetch either: it rendered the stale cached list. Net effect was
-          // that a freshly created design stayed invisible until the user
-          // pull-to-refreshed — which worked only because pull-to-refresh
-          // invalidates while the screen IS active. 'all' refetches inactive
-          // queries too, so the list is already correct when the tab mounts.
           const refetchEverywhere = { refetchType: 'all' } as const;
           void queryClient.invalidateQueries({ queryKey: ['brand', 'collections'], ...refetchEverywhere });
           void queryClient.invalidateQueries({ queryKey: ['designs', 'user'], ...refetchEverywhere });
@@ -1452,8 +1316,6 @@ export function DesignEditorProvider({
   );
 
   const deleteDraft = useCallback(async () => {
-    // Synchronous ref guard prevents a double-press from firing two deletes
-    // before the async saveAction state has a chance to disable the button.
     if (saveAction || isSavingRef.current) {
       return;
     }

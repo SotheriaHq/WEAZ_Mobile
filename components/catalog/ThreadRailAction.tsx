@@ -20,25 +20,12 @@ type ThreadRailActionProps = {
   onPress: () => void;
 };
 
-/** Inside the 52pt touch target, so the glass sits clear of its neighbours. */
 const DISC_SIZE = 44;
 
-/** One wind of the spool when a thread is made. */
 const WIND_DURATION_MS = 420;
-/** The threaded glass fading in or out. */
 const ACTIVE_TIMING = { duration: 200, easing: Easing.out(Easing.cubic) };
 
-/**
- * "30" over "threads" — one phrase, stacked so it fits.
- *
- * The label arrives pre-formatted ("30", "30 threads", "1.2k threads"), and a
- * single line of it was squeezed into a 56pt column at `numberOfLines={1}`, so
- * anything past a single digit clipped to "30 thre...". Splitting the number
- * from its noun fits the column at any count and never ellipsises, and the two
- * lines still read as the one thing they are.
- */
 function splitThreadCountLabel(count: string): { value: string; caption: string } {
-  // Callers may pass "30", "30 threads" or "1.2k threads" - take the leading token.
   const leading = count.trim().split(/\s+/)[0] || '0';
   return {
     value: leading,
@@ -46,23 +33,6 @@ function splitThreadCountLabel(count: string): { value: string; caption: string 
   };
 }
 
-/**
- * The spool answers the tap itself, and the count is live.
- *
- * It used to spin for as long as the request took and lock the button
- * meanwhile, so a slow network left a spool spinning for up to the 15-second
- * request timeout, and the count only moved when the server answered — the
- * "spinning, count never registers" report. The parent now flips `threaded`
- * and the count on the tap (see `handleThreadPress` in RunwayFeedScreen) and
- * sends the final state once the taps stop, so this component has no busy
- * state at all: threading winds the spool one whole turn with a small pop,
- * unthreading pops without the turn. Reduce Motion gets the pop only.
- *
- * The state itself is shown by glass, not by motion: a smaller spool sits on a
- * faint dark disc (`stageGhost`), and when threaded the same light brand glass
- * as the island's active indicator (`brandSoft`) fades in over it. Both are
- * light enough that the artwork underneath still reads.
- */
 export default function ThreadRailAction({
   threaded,
   count,
@@ -72,14 +42,11 @@ export default function ThreadRailAction({
 
   const pressScale = useSharedValue(1);
   const feedbackScale = useSharedValue(1);
-  // Whole turns, not degrees — so the spool always rests upright.
   const turns = useSharedValue(0);
   const active = useSharedValue(threaded ? 1 : 0);
 
   const previousThreadedRef = useRef(threaded);
 
-  // Follows the state in every case, including a recycled row receiving a
-  // different item, where there is no tap and so no pop.
   useEffect(() => {
     active.value = withTiming(threaded ? 1 : 0, ACTIVE_TIMING);
   }, [active, threaded]);
@@ -109,8 +76,6 @@ export default function ThreadRailAction({
     );
   }, [feedbackScale]);
 
-  // Feedback on a CHANGE of state (never on mount, and not on a recycled row
-  // that merely receives a different item's value without a tap).
   useEffect(() => {
     const wasThreaded = previousThreadedRef.current;
     previousThreadedRef.current = threaded;
@@ -144,8 +109,6 @@ export default function ThreadRailAction({
 
   const countLabel = splitThreadCountLabel(count);
 
-  // The disc gives under the finger; the spool alone pops and winds, so the
-  // glass highlight never spins with it.
   const discStyle = useAnimatedStyle(() => ({
     transform: [{ scale: pressScale.value }],
   }));
@@ -219,14 +182,6 @@ export default function ThreadRailAction({
 }
 
 const styles = StyleSheet.create({
-  /**
-   * Column width, not inset, is what set this rail off the screen edge.
-   *
-   * A 52pt control centred in an 88pt column left 18pt of empty column on each
-   * side, so every glyph floated ~30pt in from the edge no matter what `right`
-   * the rail used. Matches `railItem` in RunwayFeedScreen — the two have to
-   * agree or the thread action sits out of line with its neighbours.
-   */
   item: {
     width: 56,
     alignItems: 'center',
@@ -242,7 +197,6 @@ const styles = StyleSheet.create({
   buttonPressed: {
     opacity: 0.88,
   },
-  /** Borderless glass disc; clips both glass layers to the circle. */
   disc: {
     width: DISC_SIZE,
     height: DISC_SIZE,
@@ -268,12 +222,6 @@ const styles = StyleSheet.create({
   count: {
     width: 56,
     textAlign: 'center',
-    /*
-     * Opaque and wide, because this shadow is the only thing between white
-     * text and a white photograph. The old value (0.55 alpha, 3pt radius) was
-     * tuned to sit on top of the scrim plate that used to be behind it; with
-     * the plate gone it has to do the whole job on its own.
-     */
     textShadowColor: tokens.scrim(0.92),
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 6,

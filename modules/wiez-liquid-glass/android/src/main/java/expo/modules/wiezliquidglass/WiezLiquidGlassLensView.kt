@@ -17,18 +17,6 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * Hardware-accelerated Android optical Liquid Glass lens surface.
- *
- * - API 33+: Single-pass GPU RenderNode + AGSL RuntimeShader performing SDF normal
- *   estimation, smooth C1 convex meniscus refraction across arbitrary shapes (circles,
- *   pills, rounded rectangles), optional chained blur, sheer optical tint, and
- *   luminance-aware Fresnel edge lighting.
- * - API 31-32: Clean RenderEffect lens over an offscreen RenderNode (no stipple grain
- *   or opaque neutral tint fills), paired with JS SVG specular rim lighting.
- * - Idle frames replay the cached GPU RenderNode without re-recording the backdrop tree;
- *   re-capture occurs only when visible backdrop visuals invalidate or relative geometry shifts.
- */
 @SuppressLint("ViewConstructor")
 class WiezLiquidGlassLensView(
   context: Context,
@@ -178,8 +166,6 @@ class WiezLiquidGlassLensView(
   }
 
   fun setFallbackColorValue(@Suppress("UNUSED_PARAMETER") color: Int?) {
-    // Retained as a backwards-compatible prop setter; capturing RenderNodes stay transparent
-    // to prevent subpixel perimeter color bleed.
   }
 
   fun setIsDark(dark: Boolean) {

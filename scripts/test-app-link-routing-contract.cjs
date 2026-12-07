@@ -1,6 +1,3 @@
-// Emailed web links open the native screen that shows the same thing, and only
-// for paths the app claims as Android App Links. Runs the real routing module
-// and the real Expo config.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -34,7 +31,6 @@ const routing = load('src/navigation/webLinkRouting.ts', {
 const open = (url) => routing.nativePathForWebLink(url);
 const web = (p) => open(`https://weaz.me${p}`);
 
-// Every link shape the backend puts in emails and notification targets.
 const expectations = [
   ['/orders/ord-1', '/orders/ord-1?kind=STANDARD'],
   ['/orders', '/orders'],
@@ -78,22 +74,17 @@ for (const [input, expected] of expectations) {
 }
 assert.equal(open('https://www.weaz.me/orders/ord-1'), '/orders/ord-1?kind=STANDARD', 'www twin');
 
-// Paths the app does not claim stay on the web: admin, bag, account email
-// changes and staff invites have no native screen.
 for (const unclaimed of ['/', '/admin/finance', '/admin/custom-orders/co-1', '/bag', '/change-email/confirm?token=t', '/brand/staff/invite?token=t', '/market', '/designs/d-1']) {
   assert.equal(web(unclaimed), null, `${unclaimed} must stay on the web`);
   assert.equal(routing.isClaimedAppLinkPath(unclaimed.split('?')[0]), false, `${unclaimed} must not be claimed`);
 }
 
-// Recovery and creation have web checkout screens, not native order details.
-// They must be excluded in Android's manifest too, or browser fallback loops.
 for (const unclaimed of ['/custom-orders/new', '/custom-orders/new?designId=d-1',
   '/custom-orders/resume/123e4567-e89b-12d3-a456-426614174000',
   '/custom-orders/checkout-sessions/resume/123e4567-e89b-12d3-a456-426614174000']) {
   assert.equal(web(unclaimed), null, `${unclaimed} stays in browser checkout`);
 }
 
-// Other hosts, plain http, custom schemes and native paths pass through.
 for (const passthrough of [
   'https://evil.example/orders/ord-1',
   'http://weaz.me/orders/ord-1',
@@ -105,23 +96,19 @@ for (const passthrough of [
   assert.equal(open(passthrough), null, passthrough);
 }
 
-// An id cannot smuggle a path: the family list opens instead.
 assert.equal(web('/orders/..%2Fadmin'), '/orders');
 assert.equal(web('/messages?thread=..%2F..%2Fadmin'), '/inbox');
 assert.equal(web('/products/a%5Cb'), '/');
 
-// Every claimed prefix is routed; none of them is a web-only area.
 for (const prefix of appLinkPaths.pathPrefixes) {
   assert.ok(prefix.startsWith('/'), prefix);
   assert.ok(!/^\/(admin|bag|change-email|brand)/.test(prefix), `${prefix} has no native screen`);
   assert.notEqual(routing.nativePathForWebPath(`${prefix}x`), undefined);
 }
 
-// No https web app → nothing claimed.
 assert.equal(routing.appLinkHosts('http://localhost:5173').size, 0);
 assert.deepEqual([...routing.appLinkHosts('https://weaz.me')].sort(), ['weaz.me', 'www.weaz.me']);
 
-// The Expo config claims exactly these prefixes, verified, on the web host only.
 function loadAppConfig(env) {
   const saved = { ...process.env };
   delete process.env.APP_LINK_HOSTS;
@@ -151,8 +138,6 @@ assert.deepEqual(
     ...appLinkPaths.pathPatterns.map((pathPattern) => ({ scheme: 'https', host: 'weaz.me', pathPattern })),
   ],
 );
-// These fixed simple globs have no '*' or advanced API-31-only operators.
-// Verify Android's single-character '.' rule against the real reserved paths.
 for (const input of ['/custom-orders/new', '/custom-orders/resume/123e4567-e89b-12d3-a456-426614174000']) {
   assert.equal(filter.data.some((entry) => entry.path === input ||
     (entry.pathPrefix && input.startsWith(entry.pathPrefix)) ||
@@ -166,15 +151,10 @@ assert.deepEqual([...new Set(overridden.data.map((entry) => entry.host))], ['wie
 assert.equal(appLinkFilter(loadAppConfig({})), undefined, 'no web app URL → no claim');
 assert.equal(appLinkFilter(loadAppConfig({ EXPO_PUBLIC_WEB_APP_URL: 'http://192.168.1.4:5173' })), undefined, 'http → no claim');
 
-// +native-intent: auth links are resolved before web links, and the replay
-// ledger sees the URL Android delivered.
 const intent = fs.readFileSync(path.join(root, 'app/+native-intent.tsx'), 'utf8');
 assert.ok(intent.indexOf('resolveMobileAuthRoute(path)') < intent.indexOf('nativePathForWebLink('), 'auth links first');
 assert.match(intent, /claimFreshLaunchUrl\(path\)/);
 
-// The running app's Linking listener sees the same App Link. It must leave it
-// to +native-intent, or it builds a routeless notification and replaces the
-// opened screen with the notifications list.
 const deepLinks = fs.readFileSync(path.join(root, 'src/utils/notificationRouting.ts'), 'utf8');
 const handler = deepLinks.slice(deepLinks.indexOf('const handleDeepLink = useCallback('));
 assert.ok(

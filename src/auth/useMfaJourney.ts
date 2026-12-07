@@ -9,7 +9,6 @@ export type MfaJourneyMode = { kind: 'add' } | { kind: 'passkey' } | { kind: 're
   { kind: 'remove'; factorId: string } | { kind: 'regenerate' };
 type Step = 'loading' | 'password' | 'email' | 'authenticator' | 'passkey' | 'codes' | 'complete';
 
-/** One transient journey. Unmount/cancel destroys secrets and aborts pending work. No mutation retries. */
 export function useMfaJourney(mode: MfaJourneyMode, isCurrent: () => boolean) {
   const current = useRef(isCurrent); current.current = isCurrent;
   const alive = useRef(true), pending = useRef(false);

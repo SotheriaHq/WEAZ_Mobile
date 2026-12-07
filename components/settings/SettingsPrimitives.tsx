@@ -205,14 +205,6 @@ export function SettingsSection({
   );
 }
 
-/**
- * A settings group with no chrome of its own.
- *
- * Each group used to be a `Card` — a full rounded border around content that
- * already sat inside a labelled section, so a settings screen read as a stack
- * of boxes inside boxes and every group competed with its neighbour for
- * attention. The section LABEL is the separator; the heading carries the divider to the right of its label. Same grouping, a fraction of the ink.
- */
 export function SettingsPanel({
   children,
   style,

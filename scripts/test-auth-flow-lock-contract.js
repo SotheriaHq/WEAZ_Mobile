@@ -1,17 +1,3 @@
-/**
- * Auth flow lock contract.
- *
- * The defect this guards against: on the auth screen a person pressed
- * "Continue with Google" and then, immediately, "Create an account". The Google
- * account chooser opened over the screen; the link underneath had already
- * pushed the signup route; dismissing the chooser revealed a signup form nobody
- * asked for, with a Google sign-in still resolving against the abandoned
- * screen. Two auth flows, one tap apart, both live.
- *
- * Half of this file exercises the real state machine in a sandbox. The other
- * half asserts the screens are actually wired to it — a correct lock that no
- * control calls is worth nothing.
- */
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -37,10 +23,6 @@ function compile(filePath) {
   }).outputText;
 }
 
-/**
- * A fresh copy per test. The lock is module state on purpose (the Google flow
- * outlives the screen that starts it), so tests must not share one instance.
- */
 function loadLock() {
   const module = { exports: {} };
   vm.runInNewContext(
@@ -78,9 +60,6 @@ function testExclusion() {
 function testAcquisitionIsSynchronous() {
   const lock = loadLock();
 
-  // The whole point of module state over `useState`: two presses landing in the
-  // same tick both read a React state value that has not re-rendered yet. Here
-  // the second acquisition sees the first one's write immediately.
   const results = [
     lock.acquireAuthFlowLock('google'),
     lock.acquireAuthFlowLock('google'),
@@ -99,8 +78,6 @@ function testStaleReleaseCannotUnlockANewerHolder() {
   const releaseSecond = lock.acquireAuthFlowLock('signup');
   assert.ok(releaseSecond);
 
-  // An abandoned flow's `finally` arriving late must not open the door for the
-  // flow that replaced it.
   releaseFirst();
   assert.equal(
     lock.getActiveAuthAction(),
@@ -216,8 +193,6 @@ function testScreensAreWiredToTheLock() {
       `${label} must take the auth flow lock.`,
     );
 
-    // The original bug was a navigation, not a submission. Every route change
-    // reachable by a press on these screens has to go through the guard.
     assert.doesNotMatch(
       source,
       /onPress=\{\(\)\s*=>\s*drillDownPush\(/,
@@ -229,8 +204,6 @@ function testScreensAreWiredToTheLock() {
       `${label} has a router.replace press handler that is live during an auth flow — wrap it in authFlow.guard.`,
     );
 
-    // Google is the flow that hands control to another app, so its button must
-    // be inert while anything else holds the lock.
     const googleButton = source.match(/<GoogleSignInButton[\s\S]*?\/>/);
     assert.ok(googleButton, `${label} must render the Google button.`);
     assert.match(
@@ -249,8 +222,6 @@ function testScreensAreWiredToTheLock() {
 function testHookReadsTheLockAtPressTime() {
   const source = fs.readFileSync(hookPath, 'utf8');
 
-  // `busy` is a render-old value. A press racing the re-render must still be
-  // stopped, so the guard has to consult the module directly.
   assert.match(
     source,
     /isAuthFlowBusy\(\)/,

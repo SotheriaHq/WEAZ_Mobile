@@ -47,7 +47,6 @@ const suppressionTypeLabel: Record<MarketSuppressionType, string> = {
   SHOW_LESS: 'Show less often',
 };
 
-// First sentence is the Privacy Policy §3.4 wording (owner-approved, v1.8).
 const RESET_DESCRIPTION =
   'Deletes your taste profile and starts it again from new activity only. It does not delete your account, orders, saved items or hidden content list.';
 
@@ -148,7 +147,6 @@ export default function MarketPreferencesScreen() {
 
     setLoading(true);
     setLoadError(null);
-    // Personalisation choices load alongside; if they fail the card stays hidden.
     const preferencesRequest = getMarketPreferences().catch(() => null);
     try {
       const nextSuppressions = await getMarketSuppressions();
@@ -339,7 +337,6 @@ export default function MarketPreferencesScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.content,
-          // The reset card at the end clears the home indicator with room to spare.
           { paddingBottom: insets.bottom + tokens.spacing['2xl'] },
         ]}
       />

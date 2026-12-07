@@ -5,23 +5,6 @@ import Svg, { Circle, G, Line, Path } from 'react-native-svg';
 import type { CoreMeasurementKey } from '@/src/features/sizing/measurementCatalog';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
-/**
- * A body with the measuring lines drawn on it.
- *
- * "Waist — around the narrowest part, above the belly button" is a good
- * sentence and still leaves a first-time shopper unsure where the tape goes.
- * A line across a body answers that at a glance, which is why the web charts
- * page has one and the app had none.
- *
- * Ported from the web `MeasurementSilhouetteVisualizer` (same 400 × 620 figure,
- * same landmark coordinates) and keyed by the eight points the fittings screen
- * collects, so the charts screen and the fittings screen point at the same
- * spots on the same body.
- *
- * No text is drawn inside the SVG. The selected point is named underneath with
- * `AppText`, where it follows the type scale, scales with the system font size,
- * and is read by a screen reader — none of which an SVG label does.
- */
 
 const VIEWBOX_WIDTH = 400;
 const VIEWBOX_HEIGHT = 620;
@@ -32,10 +15,8 @@ type Marker = {
   y1: number;
   x2: number;
   y2: number;
-  /** Where the pin sits; also the centre of the touch target. */
   markerX: number;
   markerY: number;
-  /** Girths get calliper end-caps; lengths do not. */
   girth: boolean;
 };
 
@@ -50,15 +31,10 @@ const MARKERS: readonly Marker[] = [
   { key: 'INSEAM', x1: 195, y1: 340, x2: 180, y2: 570, markerX: 188, markerY: 455, girth: false },
 ];
 
-/** The figure itself — mannequin outline, same paths as the web. */
 const BODY_PATHS = [
-  // Head & neck
   'M 185 85 C 175 75, 172 55, 175 35 C 178 15, 222 15, 225 35 C 228 55, 225 75, 215 85 L 215 95 L 185 95 Z',
-  // Torso & shoulders
   'M 185 95 L 130 110 C 120 120, 115 150, 125 180 L 135 210 C 142 225, 150 235, 152 245 C 150 260, 142 280, 140 310 C 138 335, 142 350, 148 360 L 195 360 L 195 340 L 205 340 L 205 360 L 252 360 C 258 350, 262 335, 260 310 C 258 280, 250 260, 248 245 C 250 235, 258 225, 265 210 L 275 180 C 285 150, 280 120, 270 110 L 215 95 Z',
-  // Left leg
   'M 148 360 C 145 400, 150 450, 155 480 C 158 510, 155 540, 160 575 C 162 585, 150 595, 160 600 L 185 600 C 188 590, 185 575, 185 570 C 185 540, 192 510, 190 480 C 188 450, 195 400, 195 360',
-  // Right leg
   'M 252 360 C 255 400, 250 450, 245 480 C 242 510, 245 540, 240 575 C 238 585, 250 595, 240 600 L 215 600 C 212 590, 215 575, 215 570 C 215 540, 208 510, 210 480 C 212 450, 205 400, 205 360',
 ] as const;
 
@@ -67,20 +43,12 @@ const ARM_PATHS = [
   'M 275 112 C 290 125, 305 160, 308 195 C 312 230, 315 260, 325 300 C 328 315, 332 330, 328 340 C 324 345, 318 342, 315 330 C 308 295, 300 250, 292 210 L 275 170',
 ] as const;
 
-/**
- * Touch radius in viewBox units. The figure renders at roughly two-thirds
- * scale on a phone, so 26 lands near a 36pt target — close to the 44pt
- * guideline without the neck and shoulder targets overlapping. The point list
- * under the figure is the accessible way in; these are a shortcut.
- */
 const HIT_RADIUS = 26;
 
 export type MeasurementSilhouetteProps = {
-  /** Which points to draw. Defaults to all eight. */
   pointKeys?: readonly CoreMeasurementKey[];
   activeKey: CoreMeasurementKey | null;
   onSelect?: (key: CoreMeasurementKey) => void;
-  /** Rendered width; height follows the figure's proportions. */
   width: number;
 };
 
@@ -174,8 +142,6 @@ function MeasurementSilhouetteBase({
                 </>
               ) : null}
               {active ? (
-                // A soft halo, not a glow filter: filters are expensive on
-                // Android and this redraws on every selection.
                 <Circle
                   cx={marker.markerX}
                   cy={marker.markerY}

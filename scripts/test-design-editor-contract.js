@@ -59,8 +59,6 @@ function main() {
   const designApiSource = fs.readFileSync(designApiPath, 'utf8');
   assert.match(designApiSource, /apiClient\.post\('\/designs\/initialize'/);
   assert.match(designApiSource, /draftOnly:\s*payload\.action === 'draft'/);
-  // The backend DesignMetadataDto does not include isAvailableInStore and runs a
-  // whitelist ValidationPipe, so the field must never be sent on initialize.
   assert.doesNotMatch(
     designApiSource,
     /isAvailableInStore:\s*(false|true)/,
@@ -70,8 +68,6 @@ function main() {
   assert.match(designApiSource, /designMetadata:\s*buildMetadata\(payload\)/);
   assert.match(designApiSource, /viewSlot:\s*toBackendMediaViewSlot\(asset\.viewSlot\)/);
   assert.match(designApiSource, /viewSlot:\s*toBackendMediaViewSlot\(upload\.viewSlot \?\? asset\.viewSlot\)/);
-  // The acknowledge call passes a request body, so allow args after the path
-  // (the previous regex required `acknowledge')` with no arguments and drifted).
   assert.match(designApiSource, /apiClient\.post\('\/store\/content-policy\/acknowledge'/);
   assert.doesNotMatch(designApiSource, /collectionMetadata:\s*buildMetadata\(payload\)/);
   assert.match(designApiSource, /const method = resolvePresignedUploadMethod\(upload\)/);
@@ -123,8 +119,6 @@ function main() {
     /visibility:\s*targetVisibility/,
     'Design saves should route to the matching public, private, or draft catalog filter.',
   );
-  // Go Live must route by the design's resolved publication status so newly
-  // submitted (IN_REVIEW) designs land on the In Review tab, not Public.
   assert.match(
     providerSource,
     /case 'IN_REVIEW':\s*\n\s*return 'In Review';/,
@@ -212,7 +206,6 @@ function main() {
   assert.match(composerSource, /categoryStep === 'category' \? 'Next' : 'Done'/);
   assert.match(composerSource, /doneLabel="Save tags"/);
   assert.match(composerSource, /loading=\{tagsLoading\}/);
-  // Tags must render/select from a cached query and feed the multi-select sheet.
   assert.match(
     composerSource,
     /queryKeys\.tags\.popular\(50\)/,
@@ -223,7 +216,6 @@ function main() {
     /options=\{tagOptions\}/,
     'Hashtag sheet must be fed the resolved tag options so suggestions render.',
   );
-  // Required indicators must be inline asterisks, not spelled-out "Required" values.
   assert.doesNotMatch(
     composerSource,
     /:\s*'Required'/,
@@ -245,7 +237,6 @@ function main() {
     'RequiredFieldLabel must not spell out "Required".',
   );
 
-  // Image compression must degrade gracefully when the native module is missing.
   const compressionSource = fs.readFileSync(
     path.join(repoRoot, 'src', 'utils', 'imageCompression.ts'),
     'utf8',

@@ -73,12 +73,6 @@ export async function clearMobilePrivateAsyncStorage() {
   }
 }
 
-/**
- * `pushAccountToken` is the access token of the account signing out, captured
- * before the session is cleared below. Push deactivation runs after that and
- * is sent as this account; without it the request carried no credentials, was
- * refused, and the phone kept receiving the previous account's notifications.
- */
 export async function clearMobilePrivateSessionState({
   client = defaultQueryClient,
   deactivatePushToken = true,
@@ -88,14 +82,7 @@ export async function clearMobilePrivateSessionState({
   deactivatePushToken?: boolean;
   pushAccountToken?: string | null;
 } = {}) {
-  // Coalesced reads are per-account; none may survive into the next user.
   clearCoalescedRequests();
-  /*
-    The transport-level GET dedupe is keyed on URL and params only, which is
-    right within one identity and wrong across two — `/messaging/inbox` is the
-    same URL for everybody. Signing out must drop it, or the next account can be
-    served the previous one's reads from the settle window.
-  */
   invalidateGetDedupe();
   setApiAuthToken(null);
   setApiRefreshToken(null);
@@ -108,20 +95,14 @@ export async function clearMobilePrivateSessionState({
   resetPatchStore();
   clearResolvedImageUriCache();
   clearDesignEditorBackgroundTasks();
-  // "This account type has no custom orders" is a per-account verdict, so it
-  // must not survive into the next sign-in (brand → buyer would stay suppressed).
   resetCustomOrdersAvailability();
 
   await Promise.allSettled([
-    // The UI is already private before this network best-effort begins. Waiting
-    // for token deactivation here made sign-out feel frozen on slow networks.
     deactivatePushToken
       ? deactivateRegisteredPushTokenForLogout({ asAccount: pushAccountToken }).catch(
           () => undefined,
         )
       : Promise.resolve(),
-    // The on-disk half of the warm cache. One account's profile snapshot must
-    // never greet the next person to sign in on this device.
     clearPersistentScreenCache(),
     clearAppBadge(),
     removeAccessToken(),

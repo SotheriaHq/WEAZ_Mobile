@@ -36,22 +36,9 @@ export type OrderScheduleState =
   | 'DELIVERED'
   | 'CLOSED';
 
-/**
- * When an order is due, resolved by the API.
- *
- * The brand's production and delivery lead times are snapshotted on every
- * custom order at the moment it is placed, so "is this late?" is answerable
- * without opening it — which is the whole point: a shopper should not have to
- * tap into three orders to discover one of them has slipped.
- *
- * `estimated` is true when the dates were derived from those lead times rather
- * than from a promise recorded on the order, and the clients say so rather than
- * presenting a derived date as a commitment.
- */
 export interface BuyerOrderSchedule {
   expectedProductionAt: string | null;
   expectedDeliveryAt: string | null;
-  /** Whether the date the countdown measures against was derived. */
   estimated: boolean;
   productionEstimated: boolean;
   deliveryEstimated: boolean;
@@ -117,8 +104,6 @@ export interface BuyerOrderSummary {
   progressLabel: string | null;
   sourceLabel: string;
   canConfirmDelivery: boolean;
-  /** When this order is due. Null-ish for standard orders, which carry no
-   *  production lead time of their own. */
   schedule: BuyerOrderSchedule;
 }
 
@@ -158,13 +143,6 @@ export interface BuyerStandardOrderDetail {
   raw: Order;
 }
 
-/**
- * A brand's request for more time, and the shopper's answer to it.
- *
- * `appliedExtraDays` is what was actually granted, which differs from
- * `requestedExtraDays` when a counter was accepted — the budget is audited on the
- * applied figure, never the asked one.
- */
 export interface BuyerExtensionRequest {
   id: string;
   targetType: string;
@@ -174,7 +152,6 @@ export interface BuyerExtensionRequest {
   buyerCounterDays: number | null;
   buyerNote: string | null;
   brandNote: string | null;
-  /** Past this, the request expires unanswered and an admin takes it on. */
   respondByAt: string | null;
   appliedExtraDays: number | null;
   sequence: number | null;
@@ -182,11 +159,6 @@ export interface BuyerExtensionRequest {
   createdAt: string;
 }
 
-/**
- * The extension budget, as the server resolved it. Policy is two approved
- * extensions of at most three days each, six days total, and none at all on an
- * order the shopper paid a rush fee on.
- */
 export interface BuyerExtensionPolicy {
   maxDaysPerRequest: number;
   maxApprovedExtensions: number;
@@ -229,23 +201,14 @@ export interface BuyerCustomOrderDetail {
   contactInfo: RecordLike | null;
   promisedDeliveryAt: string | null;
   promisedProductionAt: string | null;
-  /** The promise before any extension moved it. Null means none was granted. */
   originalPromisedDeliveryAt: string | null;
   extensionRequests: BuyerExtensionRequest[];
   extensionPolicy: BuyerExtensionPolicy;
-  /** Open disputes on the order, so the screen can offer the way out of one. */
   disputes: Array<{
     id: string;
     status: string;
     reasonType: string;
     openedAt: string | null;
-    /**
-     * A settlement ARU has put to a party and is waiting on.
-     *
-     * Present only while the dispute is AWAITING_PARTY_CONSENT. More time is
-     * the shopper's to give — it is the exact thing they already refused — so
-     * it is proposed rather than applied, and nothing moves until they answer.
-     */
     proposal: {
       resolution: string;
       note: string | null;
@@ -256,19 +219,12 @@ export interface BuyerCustomOrderDetail {
       buyerDeclinedAt: string | null;
     } | null;
   }>;
-  /**
-   * Whether this order can be escalated for lateness. Decided by the API — the
-   * grace period and the precedence between the two promises are policy, and a
-   * client that recomputes them eventually disagrees with the endpoint and
-   * offers a button that fails.
-   */
   delayDispute: {
     eligible: boolean;
     basis: 'PRODUCTION' | 'DELIVERY' | null;
     availableAt: string | null;
     reason: string;
   };
-  /** Same resolver as the list row, so a row and this screen cannot disagree. */
   schedule: BuyerOrderSchedule;
   buyerAdminNoticeAt: string | null;
   hasUnreadBuyerAdminNotice: boolean;
@@ -375,10 +331,6 @@ function normalizeStandardSummary(order: StandardOrderLike): BuyerOrderSummary {
           : 'Placed',
     sourceLabel: 'Standard order',
     canConfirmDelivery: isDeliveryConfirmationPending(order.status),
-    // A standard order ships from stock against the store's dispatch SLA, not
-    // against a per-order production commitment, so there is no countdown to
-    // derive. The row falls back to its status, which is what it has always
-    // shown.
     schedule: EMPTY_SCHEDULE,
   };
 }
@@ -440,19 +392,6 @@ function normalizeStandardDetail(raw: unknown): BuyerStandardOrderDetail {
   };
 }
 
-/**
- * The custom-order LIST and DETAIL payloads describe their source differently.
- *
- * `mapDetail` nests it under `source: { type, id, title, primaryMediaUrl }`.
- * `mapListItem` — the one `GET /custom-orders` returns — flattens the same
- * facts to `sourceType` / `sourceId` / `sourceTitle` / `sourcePrimaryMediaUrl`.
- *
- * This normaliser read only the nested shape, so for every row in the list
- * `source` was `{}` and each of its three reads fell through to a default:
- * every custom order was titled "Custom order", carried no cover photo (hence
- * the placeholder emoji in the orders list), and was labelled a design order
- * whether or not it was one. Read both shapes.
- */
 function readCustomSource(item: RecordLike) {
   const nested = asRecord(item.source);
   return {
@@ -484,8 +423,6 @@ function normalizeCustomSummary(item: RecordLike): BuyerOrderSummary | null {
     currency: asString(summary.currency, 'NGN'),
     createdAt: asString(item.createdAt),
     updatedAt: optionalString(item.updatedAt),
-    // A custom order has no line items — this is how many measurements were
-    // taken, which is why the row labels it as measurements and not as items.
     itemCount: asNumber(item.measurementCount, 0),
     thumbnail: source.primaryMediaUrl,
     progressLabel: optionalString(item.currentProgressStage),
@@ -522,15 +459,11 @@ function normalizeCustomDetail(raw: unknown): BuyerCustomOrderDetail {
           actorType: asString(sourceEntry.actorType),
           eventType: asString(sourceEntry.eventType),
           createdAt: asString(sourceEntry.createdAt),
-          // Admin notices carry their text in the payload, and the shopper's
-          // notice panel is the only place that text is ever shown.
           payload: asRecord(sourceEntry.payloadJson),
         };
       })
     : [];
 
-  // Extension requests were not mapped at all, which is why a shopper who
-  // tapped "your maker needs more time" arrived at a screen with nothing on it.
   const extensionRequests = Array.isArray(item.extensionRequests)
     ? item.extensionRequests.map((entry) => {
         const request = asRecord(entry);
@@ -589,8 +522,6 @@ function normalizeCustomDetail(raw: unknown): BuyerCustomOrderDetail {
     contactInfo: item.contactInfo && typeof item.contactInfo === 'object' ? asRecord(item.contactInfo) : null,
     promisedDeliveryAt: optionalString(item.promisedDeliveryAt),
     promisedProductionAt: optionalString(item.promisedProductionAt),
-    // The promise as it stood before any extension moved it. Null means none was
-    // ever granted, in which case the current promise IS the original.
     originalPromisedDeliveryAt: optionalString(item.originalPromisedDeliveryAt),
     extensionRequests,
     extensionPolicy: {
@@ -610,8 +541,6 @@ function normalizeCustomDetail(raw: unknown): BuyerCustomOrderDetail {
             status: asString(dispute.status, 'OPEN'),
             reasonType: asString(dispute.reasonType),
             openedAt: optionalString(dispute.openedAt),
-            // `null` rather than an empty object when there is no proposal, so
-            // the screen can test for one without inspecting its fields.
             proposal: dispute.proposal
               ? {
                   resolution: asString(proposal.resolution),
@@ -654,11 +583,6 @@ function normalizeCustomDetail(raw: unknown): BuyerCustomOrderDetail {
   };
 }
 
-/**
- * The server returns a full detail after a buyer action. Project it into the
- * exact shape used by list rows so a visible deadline can update immediately
- * instead of waiting for the next navigation or list refetch.
- */
 export function toBuyerOrderSummary(detail: BuyerOrderDetail): BuyerOrderSummary {
   if (detail.kind === 'STANDARD') {
     return {
@@ -708,14 +632,6 @@ export function toBuyerOrderSummary(detail: BuyerOrderDetail): BuyerOrderSummary
   };
 }
 
-/**
- * `/custom-orders` is buyer-only — the API answers 400 "Endpoint requires user
- * type REGULAR" for BRAND accounts. Two problems followed from calling it
- * blindly: the `Promise.all` below rejected, so a brand viewing Orders lost the
- * standard orders that HAD loaded; and the request was re-issued on every
- * refresh, once per screen focus, purely to fail again. Remember the refusal
- * and stop asking for the rest of the session.
- */
 let customOrdersUnavailable = false;
 let customOrderSessionRevision = 0;
 
@@ -743,8 +659,6 @@ async function listCustomOrders(page = 1, limit = 50): Promise<BuyerOrderSummary
     });
   } catch (error) {
     const status = (error as { response?: { status?: number } })?.response?.status;
-    // 400/403 here means "this account type has no custom orders", not a
-    // transient failure — anything else stays a real error worth surfacing.
     if (status === 400 || status === 403) {
       if (sessionRevision === customOrderSessionRevision) customOrdersUnavailable = true;
       return [];
@@ -753,7 +667,6 @@ async function listCustomOrders(page = 1, limit = 50): Promise<BuyerOrderSummary
   }
 }
 
-/** Clear the cached "not a buyer" verdict — call on sign-out / account switch. */
 export function resetCustomOrdersAvailability() {
   customOrdersUnavailable = false;
   customOrderSessionRevision += 1;
@@ -790,7 +703,6 @@ export const BuyerOrdersApi = {
     orderId: string,
     options?: { prefer?: 'STANDARD' | 'CUSTOM' },
   ): Promise<BuyerOrderDetail> {
-    // Prefer the known kind to avoid a guaranteed 404 RTT on custom-order taps.
     const prefer = options?.prefer ?? 'STANDARD';
     const tryCustom = async () => {
       const response = await apiClient.get(`/custom-orders/${orderId}`);
@@ -825,14 +737,6 @@ export const BuyerOrdersApi = {
     }
   },
 
-  /**
-   * Accept or decline a request for more time.
-   *
-   * The note is optional on both answers: requiring a reason to say no is a way
-   * of discouraging no, and the shopper already has the harder job here. Counters
-   * are deliberately not offered on mobile — two answers is the whole decision,
-   * and a third option on a phone turns it into a form.
-   */
   async respondToExtension(
     orderId: string,
     requestId: string,
@@ -847,13 +751,6 @@ export const BuyerOrdersApi = {
     return detail;
   },
 
-  /**
-   * Report that a bespoke order is late.
-   *
-   * No photographs: there is nothing to photograph, which is exactly why this
-   * was impossible before — the evidence validator demanded one and a shopper
-   * with an overdue order could not supply it.
-   */
   async reportDelay(
     orderId: string,
     payload: { basis: 'PRODUCTION' | 'DELIVERY' | null; description: string },
@@ -868,14 +765,6 @@ export const BuyerOrdersApi = {
     return detail;
   },
 
-  /** "It arrived — I'll take it late." The shopper ends their own report. */
-  /**
-   * Answer a settlement ARU has proposed.
-   *
-   * Declining does not close the dispute — it returns it to the admin handling
-   * it with the disagreement still live, which is what the screen tells the
-   * shopper before they press anything.
-   */
   async respondToDisputeProposal(
     orderId: string,
     disputeId: string,
@@ -904,7 +793,6 @@ export const BuyerOrdersApi = {
     return detail;
   },
 
-  /** Mark ARU's notices on this order as read. Read-only channel: no replies. */
   async ackAdminNotices(orderId: string): Promise<BuyerCustomOrderDetail> {
     const response = await apiClient.post(`/custom-orders/${orderId}/admin-notices/ack`);
     const detail = normalizeCustomDetail(response.data);

@@ -16,11 +16,8 @@ const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 interface GlassBottomSheetProps {
   children: React.ReactNode;
-  /** Height as percentage of screen (0-1). Default 0.68 */
   heightRatio?: number;
-  /** Show drag handle indicator */
   showHandle?: boolean;
-  /** Enable scroll inside the sheet */
   scrollable?: boolean;
 }
 
@@ -37,7 +34,6 @@ export function GlassBottomSheet({
   const opacityAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    // Slide up animation
     Animated.parallel([
       Animated.spring(slideAnim, {
         toValue: 0,

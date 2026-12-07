@@ -105,9 +105,6 @@ export async function pickDesignEditorMediaAssets({
   if (result.status === 'error') return { status: 'limit', message: result.message };
   if (result.status !== 'success') return result;
 
-  // Compression is deferred until save/upload time to ensure the local
-  // preview appears instantly. We set fileSize to undefined for images
-  // so size validation is skipped at pick time (videos keep their size).
   const processedAssets = result.assets.map((asset) => {
     if (asset.type === 'video') return asset;
     return {
@@ -125,7 +122,6 @@ export async function pickDesignEditorMediaAssets({
     })),
     {
       ...MOBILE_UPLOAD_POLICIES.designMedia,
-      // Picker input formats are converted before upload; the wire policy stays strict.
       allowedMimeTypes: [...MOBILE_UPLOAD_POLICIES.designMedia.allowedMimeTypes, 'image/heic', 'image/heif', 'image/avif'],
       allowedExtensions: [...MOBILE_UPLOAD_POLICIES.designMedia.allowedExtensions, 'heic', 'heif', 'avif'],
     },

@@ -36,14 +36,12 @@ export type AspectAwareMediaProps = {
   style?: StyleProp<ViewStyle>;
   imageStyle?: StyleProp<ImageStyle>;
   strategyOverride?: AspectAwareMediaStrategy | null;
-  /** `false` never crops (no cover fit) — for content viewers. See `resolveMediaStrategy`. */
   allowCrop?: boolean;
   priority?: 'low' | 'normal' | 'high';
   cachePolicy?: 'none' | 'disk' | 'memory' | 'memory-disk';
   transition?: number;
   recyclingKey?: string;
   accessibilityLabel?: string;
-  /** Dev-only label identifying the calling surface in media diagnostics. */
   diagnosticsLabel?: string;
   onLoad?: (event: any) => void;
   onError?: (event: any) => void;
@@ -58,24 +56,7 @@ type MeasuredSize = {
 };
 
 const SOLID_DARK_SURFACE = tokens.themes.dark.colors.surface;
-/**
- * Smallest container change worth re-measuring against, in dp.
- *
- * Yoga re-emits `onLayout` with sub-dp differences for a box that has not
- * actually moved — on the reported device the same runway page reported
- * 937.1428833 / 937.1427002 / 937.1430664 dp in a single scroll. Accepting each
- * one re-rendered the media, and with `transition` set that re-render is a
- * cross-fade: the image visibly twitched before settling. The resolved strategy
- * depends only on the container's *aspect*, which sub-dp noise cannot move, so
- * anything under half a dp is dropped.
- */
 const LAYOUT_NOISE_EPSILON_DP = 0.5;
-// Phase 10: ambient backdrops must stay light and image-reflective — never a dark
-// blanket. The blurred same-image copy sits at low opacity over the dominant-color
-// matte; the wash is only a faint legibility scrim. Square and landscape use
-// deliberately DIFFERENT values so the two never read as the same treatment:
-//   • landscape (letter-blur): blur 16, image opacity 0.55  — stronger ambient
-//   • square    (letter-soft): blur 10, image opacity 0.32  — subtle ambient
 const BACKDROP_WASH_STRONG = tokens.scrim(0.1);
 const BACKDROP_WASH_SOFT = tokens.scrim(0.12);
 const BACKDROP_BLUR_STRONG = 16;
@@ -131,13 +112,6 @@ export function AspectAwareMedia({
   const [loadedSize, setLoadedSize] = useState<MeasuredSize | null>(null);
   const [hasRevealed, setHasRevealed] = useState(false);
   const warnedInvalidDimensionsRef = useRef(false);
-  /**
-   * Once a source has a known aspect + a measured container, freeze the fit.
-   * Yoga re-layout and post-load dimension refinement were flipping
-   * letter-solid ↔ edge and re-running ExpoImage's cross-fade — the runway
-   * "shake before it balances" report. Identity is recyclingKey when present
-   * so FlatList cell reuse starts clean.
-   */
   const lockedStrategyRef = useRef<{ identity: string; strategy: AspectAwareMediaStrategy } | null>(null);
   const lastLoggedStrategyRef = useRef<string | null>(null);
   const rawImageSource = useMemo(() => normalizeSource(source), [source]);
@@ -187,11 +161,6 @@ export function AspectAwareMedia({
     allowCrop,
   });
 
-  // Lock only after aspect is known. Unknown → letter-solid is a temporary
-  // first paint; locking it would permanently letterbox tall media that only
-  // reports size in onLoad (MarketCommerceViewer designs are the common case).
-  // Do NOT key the lock on strategyOverride alone — FeedImage always passes
-  // one, even while aspect is still null.
   const canLockStrategy = resolvedAspectRatio != null;
 
   let strategy = resolvedStrategy;
@@ -207,8 +176,6 @@ export function AspectAwareMedia({
     lockedStrategyRef.current = null;
   }
 
-  // One reveal fade only. After the first successful load, further prop churn
-  // (strategy lock, parent re-render, sub-dp layout) must not re-cross-fade.
   const effectiveTransition = hasRevealed ? 0 : transition;
 
   useEffect(() => {
@@ -225,9 +192,6 @@ export function AspectAwareMedia({
     }
   }, [imageAspectRatio, imageHeight, imageWidth]);
 
-  // Dev-only media diagnostics. Log only when the *decided* fit changes — the
-  // previous effect re-fired on every parent render and flooded Metro while
-  // making strategy thrash look worse than it was.
   useEffect(() => {
     if (!__DEV__) return;
     const viewportAspect =
@@ -294,8 +258,6 @@ export function AspectAwareMedia({
     (event: any) => {
       const nextSize = getLoadedSize(event);
       if (nextSize) {
-        // Skip state when the parent already supplied dimensions — writing the
-        // same size back forces a re-render (and used to re-run strategy).
         setLoadedSize((current) => {
           if (
             isPositiveFinite(imageWidth) &&
@@ -321,9 +283,6 @@ export function AspectAwareMedia({
 
   const previousSourceIdentityRef = useRef(sourceIdentity);
   useEffect(() => {
-    // Only reset on a real identity change — running on first mount would race
-    // the first onLoad and re-enable the cross-fade after the image had already
-    // painted, which reintroduced the shake on recycled cells.
     if (previousSourceIdentityRef.current === sourceIdentity) return;
     previousSourceIdentityRef.current = sourceIdentity;
     setHasRevealed(false);
@@ -407,11 +366,9 @@ const styles = StyleSheet.create({
     transform: [{ scale: 1.15 }],
   },
   backdropStrong: {
-    // Landscape ambient: image-reflective, semi-transparent over the dominant matte.
     opacity: 0.55,
   },
   backdropSoft: {
-    // Square ambient: noticeably lighter than landscape — subtle, never a gutter veil.
     opacity: 0.32,
     transform: [{ scale: 1.08 }],
   },

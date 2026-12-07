@@ -74,38 +74,10 @@ import { securityIdentityFromToken } from '@/src/auth/securityChallenge';
 
 type LoadState = 'booting' | 'loading' | 'ready' | 'error';
 
-/**
- * Studio never leaves the app, and recovery is never the user's job.
- *
- * An 8s hand-off to a Chrome Custom Tab used to sit here. It fired on the
- * first open after sign-in (device log 2026-10-17 18:00:26 — the page had
- * already posted ROUTE_CHANGED and was a second from READY) and showed a
- * panel offering to retry "in app", which told people Studio is a web page and
- * asked them to fix it. Studio is part of the app.
- *
- * Now: a slow first load keeps loading. A page that stalls (no READY by
- * READY_TIMEOUT_MS) or hangs after READY (no answer to the liveness ping for
- * PAGE_HUNG_AFTER_MS) is reloaded in place, silently, up to
- * MAX_SILENT_RELOADS times per visit. Only after that does the error panel —
- * with one Retry — appear.
- */
 const MAX_SILENT_RELOADS = 1;
 
-/**
- * Sign-in answers from the page (AUTH_REQUIRED / HANDOFF_FAILED) get one fresh
- * handoff before anyone is told. A brand that had just signed up was shown
- * "Studio session expired" when the page had merely lost a race with its own
- * session restore; a fresh handoff answers that. A second refusal inside this
- * window is real and is shown, so a refusing page can never reload in a loop.
- */
 const AUTH_AUTO_RETRY_WINDOW_MS = 60_000;
 
-/**
- * Liveness after READY. A page that reported READY and THEN hung (its renderer
- * starved on a low-RAM phone) left every island chip and Back press injecting
- * script into a dead page. The shell pings the page; one that answers nothing
- * for this long is reloaded.
- */
 const PAGE_PING_INTERVAL_MS = 2_000;
 const PAGE_HUNG_AFTER_MS = 10_000;
 const PAGE_PING_SCRIPT = `try { window.ReactNativeWebView && window.ReactNativeWebView.postMessage('{"type":"PONG"}'); } catch (e) {} true;`;
@@ -135,7 +107,6 @@ type NativeMessage =
   | {
       type: 'PROFILE_SETUP_REQUIRED';
       reason?: 'brand-profile' | 'email-verification';
-      /** Server's own `profileMissingFields`: 'description' | 'tags' | 'location'. */
       missingFields?: string[];
       path?: string;
     }
@@ -160,11 +131,6 @@ type NativeMessage =
 const asString = (value: string | string[] | undefined): string | undefined =>
   Array.isArray(value) ? value[0] : value;
 
-/**
- * One Studio page as a comparable key: the path without hash or trailing
- * slash, plus its `tab` (Studio sections are `/studio?tab=…`). Other query
- * values (a review note, a highlight) do not make it a different page.
- */
 function normalizeStudioEntryPath(path: string): string {
   const [beforeHash] = path.split('#');
   const queryStart = beforeHash.indexOf('?');
@@ -175,13 +141,6 @@ function normalizeStudioEntryPath(path: string): string {
   return tab ? `${base}?tab=${tab}` : base;
 }
 
-/**
- * `/store/status` has always returned which of the three checks failed, and no
- * client ever read it. Saying "complete your brand profile" to someone who
- * believes they already did is the least useful thing the app can say — the
- * 20-character minimum in particular fails on a description that looks filled
- * in. Name the gap instead.
- */
 const BRAND_PROFILE_FIELD_LABELS: Record<string, string> = {
   description: 'a description of at least 20 characters',
   tags: 'at least one tag',
@@ -203,19 +162,8 @@ function describeMissingBrandProfileFields(fields?: string[]): string {
   return `Studio needs ${list}`;
 }
 
-// First open after sign-in measured ~9s to READY on the A17; this is the
-// point where a load is stalled rather than slow.
 const READY_TIMEOUT_MS = 25_000;
 
-/**
- * Install a durable in-place navigator before the web app hydrates.
- *
- * Island hops inject `window.__WIEZ_STUDIO_NAV_GO__(path)`. That function
- * prefers the React Router bridge (`__WIEZ_STUDIO_NAV__`) and otherwise
- * QUEUES the path until the bridge registers. It must never full-reload
- * the document (bundle + React + every query) — that was the 3–5s dead-tap
- * on every Studio chip.
- */
 const buildStudioThemeBootScript = (themeScheme: string) => `
   (function() {
     try {
@@ -257,27 +205,8 @@ const STUDIO_NAV_BOOT_SCRIPT = `
   })();
 `;
 
-/**
- * The only Studio routes a brand may open before store setup is finished.
- *
- * Everything else — the dashboard, products, orders, customers, analytics —
- * describes a store that does not exist yet. Opening them showed a working
- * Studio with live navigation behind a "verification needed" notice, so the
- * setup requirement read as advisory. It is not: the routes are gated here, on
- * entry, and the entry point in the catalog offers "Set up store" instead of
- * "Store" for the same brand.
- */
 const STORE_SETUP_EXEMPT_ROUTES = new Set<StudioRouteKey>(['setup', 'essentials']);
 
-/**
- * Studio waits behind ONE mark and no words.
- *
- * There used to be a three-stage narration here ("Getting your keys" →
- * "Opening your store" → "Almost there") stacked on a progress bar, and the web
- * app then painted its own captioned spinner behind it. Two narrated loaders
- * for one wait read as two separate stalls. The animated ARU mark is the whole
- * loading state now; if the wait fails, the error overlay below says so.
- */
 
 type StudioWebViewEventName =
   | 'route-open'
@@ -322,10 +251,6 @@ function trackStudioWebViewEvent(
     console.info('[studio-webview]', name, properties);
     return;
   }
-  // Release builds log too. Studio freezing after sign-in was undiagnosable
-  // because every event here was compiled out of the APK the bug lives in.
-  // Bodies are already sanitized (no handoff codes, origin+path only), and
-  // `logs:device -- --summary` keeps the `[WIEZ-STUDIO]` tag.
   if (name === 'native-message-received' && properties?.type === 'PONG') return;
   console.warn(`[WIEZ-STUDIO] ${name} ${JSON.stringify(properties ?? {})}`);
 }
@@ -357,7 +282,6 @@ function StudioWebViewContent() {
     studioRouteReport?: string;
     productId?: string;
     orderId?: string;
-    /** `catalog` when the Catalogue opened this page — see `catalogEntryRef`. */
     from?: string;
   }>();
   const { status, token, user, signOut } = useAuth();
@@ -438,12 +362,9 @@ function StudioWebViewContent() {
   const trustedOrigins = useMemo(() => getTrustedStudioOrigins(), []);
   const hasBrandWorkspace = hasActiveBrandMembership(user);
   const isStudioEligible = user?.type === 'BRAND' && hasBrandWorkspace;
-  // False while the tab shell has warmed Studio in the background.
   const isFocused = useIsFocused();
   const isFocusedRef = useRef(isFocused);
   isFocusedRef.current = isFocused;
-  // Remember that this brand uses Studio, so later sessions warm it ahead of
-  // the tap (studioWarmEntry.ts). Only when Studio is actually on screen.
   const userIdForWarm = user?.id ?? null;
   useFocusEffect(
     useCallback(() => {
@@ -455,13 +376,8 @@ function StudioWebViewContent() {
   const { isSetupComplete: storeSetupComplete } = useStoreSetupStatus();
   const setupCompleteRef = useRef(storeSetupComplete);
   setupCompleteRef.current = storeSetupComplete;
-  // One nudge per visit. The redirect below re-runs the effect, and without this
-  // the toast would stack on every pass.
   const setupRedirectNotifiedRef = useRef(false);
 
-  // Session is established once per Studio visit. Island hops must NOT mint a
-  // new handoff or remount the WebView — that re-downloaded the whole web bundle
-  // on every Dashboard↔Store↔Staff switch.
   const sessionEstablishedRef = useRef(false);
   const lastInjectedRouteRef = useRef<string | null>(null);
   const pendingRouteRef = useRef<{
@@ -481,42 +397,15 @@ function StudioWebViewContent() {
   }, [studioScope]);
   const loadStateRef = useRef(loadState);
   loadStateRef.current = loadState;
-  // A web Back was sent and the page has not answered yet — see the BackHandler.
   const webBackPendingRef = useRef(false);
 
-  /*
-    Leaving Studio goes to the brand's Catalogue — never `router.back()`.
-
-    Studio is a TAB. `router.back()` from a tab walks tab history, and on a
-    fresh session that history's floor is the first tab: Runway. Every 👈 and
-    hardware Back that fell through to here put a brand on the shopper feed
-    and left them to find their way back (owner report 2026-10-17).
-  */
   const closeStudio = useCallback(() => {
-    // The island's direct tab jump first; the router only if the tab
-    // navigator is not registered. `router.navigate` rebuilt the whole
-    // navigation state from the URL before the Catalogue could move.
     if (jumpToIslandTabRoot(hasBrandWorkspace ? 'catalog' : 'me')) return;
     router.navigate((hasBrandWorkspace ? '/catalog' : '/(tabs)/me') as any);
   }, [hasBrandWorkspace]);
 
-  // The page's own location, from its ROUTE_CHANGED reports.
   const lastWebPathRef = useRef<string | null>(null);
 
-  /*
-    A Studio page the Catalogue opened goes BACK to the Catalogue.
-
-    Tapping a product on the Catalogue's Shop tab opens the Studio editor. The
-    Studio WebView stays alive all session, so its web history still held the
-    pages of earlier visits, and 👈 walked back through those and then the
-    Dashboard instead of returning to the card the brand tapped (owner, Nov
-    2026: "whenever i route into screens on the studio while i am on
-    catalogue, the back emoji … is not smart enough to take me back").
-
-    The Catalogue marks its links `from: 'catalog'`. While the brand is still
-    on that page, Back leaves Studio for the Catalogue. If they went deeper
-    from it, Back first steps back to it, then out. Leaving Studio ends it.
-  */
   const catalogEntryRef = useRef<{ path: string; reached: boolean; left: boolean } | null>(null);
   const entryFrom = asString(params.from);
   useEffect(() => {
@@ -528,11 +417,8 @@ function StudioWebViewContent() {
       // A route missing its id never matches a page report, so Back still
       // returns to the Catalogue — the one thing the mark promises.
     }
-    // Already showing that page (same product again): the page sends no new
-    // report, so it counts as reached now.
     const showing = lastWebPathRef.current ? normalizeStudioEntryPath(lastWebPathRef.current) : null;
     catalogEntryRef.current = { path, reached: Boolean(path) && showing === path, left: false };
-    // Consumed: a later island hop to the same screen must not inherit it.
     router.setParams({ from: undefined } as never);
   }, [entryFrom, orderId, productId, resolvedRouteKey]);
   useFocusEffect(useCallback(() => () => {
@@ -548,16 +434,6 @@ function StudioWebViewContent() {
     setRetryKey((current) => current + 1);
   }, []);
 
-  /*
-    A booted Studio belongs to one account and one brand (Item 3, Nov 2026).
-
-    The WebView stays alive across tabs, and the boot effect deliberately does
-    not re-run the handoff for a warm session. So signing out left the previous
-    brand's Studio page in memory behind the error panel, and a staff member
-    switching their active brand kept the old brand's session — the user id
-    does not change on a brand switch. When the owner changes, unmount the
-    WebView and boot again for whoever is signed in now (or show sign-in).
-  */
   const sessionOwner =
     status === 'authenticated' && user?.id ? `${user.id}:${user.activeBrandId ?? ''}` : null;
   const sessionOwnerNowRef = useRef(sessionOwner);
@@ -566,17 +442,11 @@ function StudioWebViewContent() {
   useEffect(() => {
     const bootedFor = sessionBootedForRef.current;
     if (!bootedFor || bootedFor === sessionOwner) return;
-    // A token refresh passes through `loading` for the same account.
     if (status === 'loading') return;
     sessionBootedForRef.current = null;
     retry();
   }, [retry, sessionOwner, status]);
 
-  // The colour scheme only seasons the handoff URL. Keeping it out of the
-  // effect's deps matters: ThemeProvider resolves the stored preference just
-  // after mount, and that flip used to re-run the effect — minting a SECOND
-  // handoff code and remounting the WebView, so the entire web bundle
-  // downloaded twice. That was a large part of "the creation time is slow".
   const schemeRef = useRef(scheme);
     schemeRef.current = scheme;
 
@@ -590,7 +460,6 @@ function StudioWebViewContent() {
   }, [scheme]);
 
   useEffect(() => {
-    // Finance is a native screen — never boot the Studio WebView for it.
     if (resolvedRouteKey === 'finance') {
       router.replace('/studio/finance' as any);
       return;
@@ -666,21 +535,7 @@ function StudioWebViewContent() {
         return;
       }
 
-      // Store setup is unfinished: send every trading route to the START of
-      // setup. This sits ahead of the warm-session shortcut so an island hop
-      // cannot slip a gated route through an already-booted WebView. `null`
-      // (status unknown) deliberately falls through — a slow or failed
-      // /store/status must never strand a brand whose store is live.
-      //
-      // `essentials`, not `setup`. Setup is two phases — Essentials, then the
-      // wizard — and pointing at the wizard skipped the first phase entirely:
-      // every brand began setup on the Social step having never been asked for
-      // their essentials. Essentials forwards to the wizard on its own when it
-      // is already done, so this is the correct entry from any state.
       if (storeSetupComplete === false && !STORE_SETUP_EXEMPT_ROUTES.has(resolvedRouteKey)) {
-        // A Studio warmed in the background (studioWarmEntry.ts) is not on
-        // screen: never toast or redirect from it. The effect re-runs on
-        // focus, and the redirect happens then.
         if (!isFocusedRef.current) return;
         if (!setupRedirectNotifiedRef.current) {
           setupRedirectNotifiedRef.current = true;
@@ -690,39 +545,25 @@ function StudioWebViewContent() {
         return;
       }
 
-      // A web notification updates native chrome only. Re-injecting it is a
-      // feedback loop when React/native deliver consecutive reports in batches.
       if (sessionEstablishedRef.current && reportedRouteSignature ===
           getStudioRouteSignature(resolvedRouteKey, { productId, orderId })) return;
 
-      // Warm session: island tab switch → SPA navigate, zero handoff.
       if (sessionEstablishedRef.current && loadStateRef.current === 'ready' && webViewRef.current) {
         pendingRouteRef.current = null;
         navigateStudioInPlace(resolvedRouteKey, { productId, orderId });
         return;
       }
 
-      // Shell still booting: remember the latest island target and apply it
-      // when READY arrives. Never stack a second handoff.
       if (sessionEstablishedRef.current && loadStateRef.current !== 'error') {
         pendingRouteRef.current = { routeKey: resolvedRouteKey, productId, orderId };
         return;
       }
 
-      // Cold boot only: hand the decoded-bitmap cache back to the system before
-      // a whole browser engine starts in a second process. On the A17 the
-      // renderer was killed for memory while Runway/Market bitmaps sat in RAM.
-      // Disk cache is untouched, so returning to a feed re-decodes, not
-      // re-downloads.
-      // Not for a background warm: the brand is looking at their profile, and
-      // dropping its decoded images would flicker the very screen on display.
       if (isFocusedRef.current) {
         void ExpoImage.clearMemoryCache().catch(() => undefined);
       }
 
       try {
-        // Establish the web session through the allowlisted Studio entry, then
-        // navigate to settings inside the authenticated SPA.
         const settingsEntry = ['storeProfile', 'privateDesignAccess', 'payoutSettings'].includes(resolvedRouteKey);
         const entryRoute = settingsEntry ? 'overview' : resolvedRouteKey;
         if (settingsEntry) pendingRouteRef.current = { routeKey: resolvedRouteKey };
@@ -786,16 +627,9 @@ function StudioWebViewContent() {
     toast,
   ]);
 
-  // Silent in-app reloads spent this visit — see MAX_SILENT_RELOADS.
   const silentReloadsRef = useRef(0);
-  // When the last automatic sign-in retry ran — see AUTH_AUTO_RETRY_WINDOW_MS.
   const lastAuthAutoRetryAtRef = useRef(0);
 
-  /**
-   * Reload Studio in place without telling anyone, or — once the silent budget
-   * is spent — show the error panel. The loading overlay stays up throughout,
-   * so to the user this is just a longer load.
-   */
   const recoverStudio = useCallback(
     (reason: 'ready-timeout' | 'page-unresponsive', detail?: Record<string, number>) => {
       trackStudioWebViewEvent(reason, { routeKey: resolvedRouteKey, ...detail });
@@ -829,12 +663,8 @@ function StudioWebViewContent() {
     };
   }, [loadState, recoverStudio, webUrl]));
 
-  // Last time the page proved its main thread runs: any message or navigation.
   const lastPageSignalRef = useRef(Date.now());
 
-  // Liveness watchdog — see PAGE_HUNG_AFTER_MS. Focused + ready only: a hidden
-  // Studio tab must never reload behind whatever the user is doing, and
-  // timers stop in the background, so the clock restarts on every resume.
   useFocusEffect(
     useCallback(() => {
       if (loadState !== 'ready') return undefined;
@@ -857,21 +687,7 @@ function StudioWebViewContent() {
     }, [loadState, recoverStudio]),
   );
 
-  /*
-    One Back for Studio — the 👈 and the hardware key both land here.
-
-    Walked inside-out, the way a native workspace behaves:
-      1. On a Studio sub-page (a product editor, a collection, an order) →
-         step back inside the page. If the page has no history to step back
-         through (it was opened directly), go to the top of its section.
-      2. On a section other than Dashboard → Dashboard.
-      3. On Dashboard → leave Studio for the Catalogue.
-    A web Back the page never answered (hung renderer) falls through to 3, so
-    Back can never be swallowed.
-  */
   const handleStudioBack = useCallback(() => {
-    // Opened from the Catalogue and still on that page (or never got there):
-    // back to the Catalogue, not through Studio's older history.
     const catalogEntry = catalogEntryRef.current;
     if (catalogEntry && !catalogEntry.left) {
       catalogEntryRef.current = null;
@@ -903,28 +719,9 @@ function StudioWebViewContent() {
     closeStudio();
   }, [canGoBack, closeStudio, navigateStudioInPlace, resolvedRouteKey]);
 
-  /*
-    Only while Studio is the screen on display.
-
-    This was a plain `useEffect`, so the listener lived as long as the Studio
-    tab stayed mounted — which, now that hidden tabs are kept alive, is the
-    rest of the session after Studio is first opened. Every Android Back on
-    Catalogue, Settings or anywhere else was taken by Studio's handler and
-    walked Studio's own history instead of the screen in front of the user.
-  */
   useFocusEffect(useCallback(() => {
     if (Platform.OS !== 'android') return undefined;
 
-    /*
-      Back can never be swallowed.
-
-      It used to call `goBack()` whenever the page reported history — and a
-      page that has hung, or whose renderer Android has killed, still reports
-      it, so every Back press went into a dead WebView and the user had no way
-      out short of killing the app. Now a web Back is only sent when the last
-      one was answered (any message or navigation from the page clears the
-      flag); an unanswered one means the page is stuck, and Back closes Studio.
-    */
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       handleStudioBack();
       return true;
@@ -953,24 +750,6 @@ function StudioWebViewContent() {
     } catch {}
   }, [scheme]);
 
-  /**
-   * `source: 'route-report'` is a NOTIFICATION, not a request.
-   *
-   * `ROUTE_CHANGED` is emitted by the injected history shim (pushState /
-   * replaceState / popstate) and by the web `StudioHandoffGate` on every
-   * location change — it says "the SPA has already navigated here". Routing it
-   * through the same path as a tapped link meant that any path the classifier
-   * did not recognise raised "Open this from the ARU app" at a user who was
-   * inside the app and had not asked for anything. Pressing Back out of the
-   * drafts view was one of them.
-   *
-   * The native-route handoff still has to run on a report — an SPA pushState
-   * never reaches `onShouldStartLoadWithRequest`, so this is the only hook that
-   * can catch the web app walking onto a screen native owns. `external` and
-   * `blocked` are silent here: a same-origin route change is never something to
-   * hand to the system browser, and a route the WebView already rendered is not
-   * something the user can act on.
-   */
   const openNavigationTarget = useCallback(
     (target: string, source: 'navigation' | 'message' | 'route-report') => {
       const aliasTarget = getTrustedAliasPath(target);
@@ -1039,11 +818,8 @@ function StudioWebViewContent() {
 
   const handleMessage = useCallback(
     (event: WebViewMessageEvent) => {
-      // Queued messages from an old retained document cannot affect the next
-      // account/workspace. Ordinary route changes keep the same scope/cache.
       if (currentStudioScopeRef.current !== studioScope || documentStudioScopeRef.current !== studioScope ||
         getApiSecurityIdentity() !== nativeIdentity) return;
-      // Any message proves the page is alive, so a pending web Back is answered.
       webBackPendingRef.current = false;
       lastPageSignalRef.current = Date.now();
       let message: NativeMessage | null = null;
@@ -1110,15 +886,12 @@ function StudioWebViewContent() {
           break;
         case 'READY':
           trackStudioWebViewEvent('page-ready', { routeKey: resolvedRouteKey });
-          // A healthy page earns back its silent reload for the next stall.
           silentReloadsRef.current = 0;
           setLoadState('ready');
           sessionEstablishedRef.current = true;
           try {
             webViewRef.current?.injectJavaScript(buildStudioThemeBootScript(scheme));
           } catch {}
-          // Apply the latest island target if the user tapped another tab while
-          // the first handoff was still confirming.
           if (pendingRouteRef.current) {
             const pending = pendingRouteRef.current;
             pendingRouteRef.current = null;
@@ -1133,8 +906,6 @@ function StudioWebViewContent() {
         case 'AUTH_REQUIRED':
         case 'HANDOFF_FAILED':
           sessionEstablishedRef.current = false;
-          // First refusal: hand the page a fresh session and keep the loader
-          // up. Only a refusal that survives that reaches the person.
           if (Date.now() - lastAuthAutoRetryAtRef.current > AUTH_AUTO_RETRY_WINDOW_MS) {
             lastAuthAutoRetryAtRef.current = Date.now();
             trackStudioWebViewEvent('auth-retry', {
@@ -1144,10 +915,6 @@ function StudioWebViewContent() {
             retry();
             break;
           }
-          // Say what actually happened. `brand_required` is an ACCESS answer
-          // (this account is not a brand / has no brand access), not an
-          // expired session; telling a brand-new brand its session "expired"
-          // made no sense to them.
           setErrorMessage(
             message.type === 'HANDOFF_FAILED' && message.status
               ? `Studio handoff failed during ${message.stage ?? 'exchange'} with HTTP ${message.status}.`
@@ -1165,22 +932,6 @@ function StudioWebViewContent() {
             break;
           }
           deferredProfileSetupRef.current = null;
-          /**
-           * The gate itself is right: Studio needs a description, at least one
-           * tag and a location before it can open (`isBrandProfileComplete`).
-           * What was wrong is what happened next — this case only raised a
-           * toast, so the shell left the person sitting on the WebView's own
-           * "Return to the app to complete your brand profile" card, telling
-           * them to go back to an app they had never left, with nothing to
-           * press. The event has always carried the destination and the shell
-           * discarded it.
-           *
-           * The path is a WEB route (`/profile?modal=brand-setup`) with no
-           * native equivalent, so this navigates to the native brand editor
-           * rather than translating the URL. `replace`, not push: Studio
-           * cannot open until this is done, so keeping it on the stack only
-           * offers a swipe back to the same dead end.
-           */
           if (message.reason === 'email-verification') {
             toast.info('Verify your email to open Studio');
             closeStudio();
@@ -1206,12 +957,6 @@ function StudioWebViewContent() {
           }
           break;
         case 'ROUTE_CHANGED':
-          /*
-            Every hop is reported twice — once by the injected history shim and
-            once by the web `StudioHandoffGate` — and both used to run the full
-            classification and route-key sync. The second report of a path the
-            shell already has carries nothing new.
-          */
           if (message.path && message.path === lastWebPathRef.current) break;
           if (message.path) {
             lastWebPathRef.current = message.path;
@@ -1236,20 +981,6 @@ function StudioWebViewContent() {
           closeStudio();
           break;
         case 'ACTION_COMPLETE':
-          /**
-           * The WebView finished something whose answer this shell caches.
-           *
-           * Store setup is the case that matters: the dock gates on the native
-           * `store.status` query, which is a different process from the web app
-           * that just published. No amount of cache work inside the WebView can
-           * reach it, so publishing left the brand on a live store with every
-           * dock chip still greyed out until they restarted the app.
-           *
-           * Written through before invalidating so the dock unlocks on this
-           * frame rather than after a round trip, then reconciled with the
-           * server. `refetchType: 'all'` because the dock's query may have no
-           * mounted observer at this instant.
-           */
           if (message.action === 'STORE_SETUP_COMPLETE') {
             queryClient.setQueryData(queryKeys.store.status(actorId, activeBrandId), (previous: any) =>
               previous
@@ -1261,20 +992,6 @@ function StudioWebViewContent() {
               refetchType: 'all',
             });
 
-            /**
-             * And move the shell off the setup route key.
-             *
-             * The dock locks on `storeSetupComplete === false || isOnSetupRoute`
-             * — and `isOnSetupRoute` reads the NATIVE `routeKey` param, which a
-             * web-side navigation inside the WebView cannot change. Opening
-             * store setup sets it to `essentials`/`setup`, so after a
-             * successful publish the cache correctly said "complete" while the
-             * param still said "setup", and the OR kept every chip except
-             * Store greyed out until Studio was closed and reopened.
-             *
-             * Fixing only the cache was never going to be enough: the second
-             * condition had no way to clear itself.
-             */
             router.setParams({ routeKey: 'store', studioRouteReport: '' } as never);
           }
           break;
@@ -1310,23 +1027,6 @@ function StudioWebViewContent() {
     void WebBrowser.openBrowserAsync(new URL('/help/verified-badge', env.webAppUrl).toString()).catch(() => undefined);
   }, []);
 
-  /*
-   * Push, never replace.
-   *
-   * These three used `router.replace`, which drops the Studio screen out of the
-   * stack entirely. Two consequences, both reported:
-   *
-   *   1. Back had nowhere to return to. `AppBackButton` falls through to its
-   *      `fallbackHref` when `canGoBack()` is false, and `/notifications` uses
-   *      `/(tabs)` — whose `initialRouteName` is `index`. So a brand who opened
-   *      Notifications from their own Store and pressed back landed on Runway.
-   *   2. It unmounted the WebView and with it the warm Studio session, so
-   *      coming back re-ran the whole handoff and reload.
-   *
-   * `drillDownPush` is what every other caller of these routes uses
-   * (`catalog/index.tsx`, `me.tsx`, `RunwayFeedScreen`), so this also makes the
-   * Studio menu behave like the rest of the app.
-   */
   const handleMenuProfile = useCallback(() => {
     setProfileMenuVisible(false);
     drillDownPush((hasBrandWorkspace ? '/catalog' : '/(tabs)/me') as any);
@@ -1345,7 +1045,6 @@ function StudioWebViewContent() {
   const handleStudioSignOut = useCallback(() => {
     setProfileMenuVisible(false);
     void signOut();
-    // Browse-first: sign-out exits to the guest Runway, never the auth screen.
     router.replace('/(tabs)' as any);
   }, [signOut]);
 
@@ -1371,17 +1070,6 @@ function StudioWebViewContent() {
           />
         }
         right={
-          /*
-           * Native chrome, so it does not wait on remote content.
-           *
-           * This was gated on `loadState === 'ready'`, which meant the avatar
-           * and the profile menu behind it were absent for the whole load — and
-           * absent for good on any Studio tab that never reports ready (a tab
-           * reached through a web-side redirect re-enters `loading` and can
-           * settle there). The menu is the only route to Notifications, My
-           * Orders, Staff and sign-out, and none of those depend on the WebView
-           * having painted. There is nothing to withhold.
-           */
           <View style={styles.headerRightRow}>
             {resolvedRouteKey === 'store' && (commerce?.data?.canUpgrade ?? true) ? (
               <Button
@@ -1588,23 +1276,8 @@ function StudioWebViewContent() {
               })();
               true;
             `}
-            // iOS: allow programmatic focus paths used by Studio multi-step forms.
             keyboardDisplayRequiresUserAction={false}
-            // Android: hardware layer. (The comment here used to say "prefer
-            // software layer" while setting "hardware" — the value is what ships,
-            // and hardware is what Studio has been tested on.)
-            // No forced layer type. "hardware" kept the whole Studio page in a
-            // GPU layer; on a low-memory phone that is a candidate for the
-            // freeze where taps still click but nothing redraws. The default
-            // lets the WebView manage its own surfaces.
             onLoadStart={() => setLoadState((current) => (current === 'ready' ? current : 'loading'))}
-            /*
-              Android kills a WebView's renderer under memory pressure — the
-              device log showed exactly that ("Renderer process crash detected")
-              after Studio had sat loading for minutes. Unhandled, the WebView
-              stays on screen as a dead surface that takes every tap and does
-              nothing. Hand the user Retry / Close instead.
-            */
             onRenderProcessGone={() => {
               sessionEstablishedRef.current = false;
               lastInjectedRouteRef.current = null;

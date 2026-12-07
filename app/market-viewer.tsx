@@ -6,7 +6,6 @@ import MarketCommerceViewer from '@/src/features/market/components/MarketCommerc
 const firstParam = (value: string | string[] | undefined) =>
   Array.isArray(value) ? value[0] : value;
 
-/** Router params cannot carry null, so callers send '' for "no cover". */
 const optionalParam = (value: string | string[] | undefined) => {
   const first = firstParam(value);
   return first && first.length > 0 ? first : null;

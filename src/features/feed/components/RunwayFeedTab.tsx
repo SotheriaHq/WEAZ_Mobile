@@ -5,7 +5,6 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from '
 import { AppText } from '@/components/ui/AppText';
 import { tokens } from '@/src/styles/tokens';
 
-/** The Runway stage is dark in both themes, so its accent is the dark palette's. */
 const STAGE_ACCENT = tokens.themes.dark.colors.primary;
 const UNDERLINE_TIMING = { duration: 180, easing: Easing.out(Easing.cubic) };
 
@@ -15,20 +14,6 @@ type RunwayFeedTabProps = {
   onPress: () => void;
 };
 
-/**
- * One Runway feed tab, drawn like the tabs over Reels: words on the video, no
- * plate behind them.
- *
- * The chips this replaces were glass pills, and the selected one used the
- * strong `brand` tint, which read as a heavier slab of colour over the artwork
- * than the island's own active indicator. Here an inactive tab is white with a
- * shadow (legible on any photograph, nothing painted onto it), and the active
- * one takes the system colour with an underline in the same colour. The type
- * is 17/700 so the colour change reads at a glance.
- *
- * The underline is always laid out and only its opacity and width animate, so
- * switching tabs never moves a neighbour.
- */
 export const RunwayFeedTab = React.memo(function RunwayFeedTab({
   label,
   selected,
@@ -83,7 +68,6 @@ const styles = StyleSheet.create({
   },
   label: {
     textAlign: 'center',
-    // The only thing between white type and a white photograph.
     textShadowColor: tokens.scrim(0.7),
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 5,

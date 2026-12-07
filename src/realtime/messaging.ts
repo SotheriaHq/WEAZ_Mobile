@@ -224,12 +224,6 @@ function ensureSocket(token: string, userId: string) {
     messageReadListeners.forEach((listener) => listener(normalizedPayload));
   });
 
-  /*
-    Delivery is a tick change on the SENDER's own bubbles — it changes nothing
-    about what they have left to read, so unlike the events above it must not
-    schedule an unread-count refresh. Doing so would spend a request per message
-    sent for a number that cannot have moved.
-  */
   socket.on('message.delivered', (payload: unknown) => {
     const normalizedPayload = normalizeRealtimePayload<MessageDeliveredRealtimeEvent>(payload);
     messageDeliveredListeners.forEach((listener) => listener(normalizedPayload));

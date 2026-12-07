@@ -46,7 +46,6 @@ async function check(root, prefix) {
     await flush(); answer(); await later;
     store.retry(); await flush(); assert.equal(waiting.length, 1); answer(); await flush();
     assert.equal(store.snapshot().failed, null);
-    // A same-session refresh changes neither identity nor generation.
     assert.equal(stores.getNotificationSettingsStore(client, actor), store);
     const pending = store.save({ section: 'social', key: 'threads', value: false });
     const queued = store.save({ section: 'comments', key: 'replies', value: true });

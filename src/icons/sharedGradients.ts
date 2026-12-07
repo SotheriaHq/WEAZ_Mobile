@@ -4,7 +4,6 @@ export type AruSharedGradientKey = 'm' | 's' | 'g' | 'b' | 'r' | 'i' | 'steel';
 
 export interface SharedGradientStopSpec {
   offset: string;
-  /** [lightNeutral, lightActive, darkNeutral, darkActive] */
   color:
     | IconColorPrimitiveKey
     | readonly [IconColorPrimitiveKey, IconColorPrimitiveKey, IconColorPrimitiveKey, IconColorPrimitiveKey];

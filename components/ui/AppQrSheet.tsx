@@ -16,13 +16,11 @@ type AppQrSheetProps = {
   subtitle?: string;
   qrValue?: string | null;
   displayUrl?: string | null;
-  /** Optional public handle shown under the QR (parity with web BrandedQRCode). */
   username?: string | null;
   shareMessage?: string;
   onClose: () => void;
 };
 
-/** ARU purple — aligned with web BrandedQRCode eye/fg colors. */
 const WIEZ_QR_FG = tokens.colors.qrForeground;
 const WIEZ_QR_BG = tokens.colors.qrBackground;
 

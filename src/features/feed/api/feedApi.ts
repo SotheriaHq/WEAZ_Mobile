@@ -15,12 +15,6 @@ const PERSISTED_CACHE_VERSION = 2;
 
 const memoryCache = new Map<string, PersistedFeedSnapshot>();
 
-/**
- * Cross-screen signal that the runway feed should revalidate on next focus.
- * Set when a realtime event (e.g. a design review approval/publish) changes what
- * the feed should contain, so returning to the runway shows fresh content without
- * a manual pull-to-refresh.
- */
 let marketFeedDirty = false;
 
 export const markMarketFeedDirty = () => {

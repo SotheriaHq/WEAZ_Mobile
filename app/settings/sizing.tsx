@@ -96,14 +96,6 @@ function extractErrorMessage(error: unknown, fallback: string) {
   return fallback;
 }
 
-/**
- * Summarise MEASUREMENTS, not stored keys.
- *
- * The server writes one measurement under its canonical key and its gendered
- * registry key, and keeps whatever key the client originally sent — so a raw
- * `Object.values(...).length` reported eight measurements as nineteen. See
- * `measurementCatalog.collapseMeasurements`.
- */
 function describeSavedMeasurements(sizeFit: SizeFitProfile | null) {
   const { coreSavedCount, extras } = collapseMeasurements(sizeFit?.measurements);
   const core = `${coreSavedCount}/${CORE_MEASUREMENT_SLOTS.length} sizing points saved`;

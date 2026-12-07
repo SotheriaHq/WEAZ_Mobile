@@ -94,12 +94,6 @@ const CATALOGUE_KEY = 'market-catalogue';
 const AUDIENCES: MarketV2Audience[] = ['MEN', 'WOMEN', 'UNISEX'];
 const formatPrice = (amount: number) => formatMarketV2Price(amount);
 
-/**
- * The Market tab when the server-composed Market is switched on for this
- * build. It waits for the saved screen state to load (so a remembered answer
- * and the overnight copy are both available), then shows the server Market,
- * or the retained Market when the server has not enabled it here.
- */
 export function MarketV2Gate() {
   const [primed, setPrimed] = useState(isPersistentScreenCachePrimed);
   useEffect(() => {
@@ -126,23 +120,10 @@ function MarketV2Loading() {
   );
 }
 
-/*
-  The server-composed Market is the only Market (owner, 30 Nov 2026). A
-  server that is unavailable shows the error and retry states below; the app
-  never falls back to the retained Market or its endpoints.
-*/
 function MarketV2Router() {
   return <MarketV2Home />;
 }
 
-/**
- * Thin shell: the viewer and the bag/clip actions live here, so a bag-count
- * or profile change re-renders these lines, not the Market body.
- *
- * A Market hidden behind another tab keeps showing the viewer it had; when
- * the account changes while it is hidden, it drops that content at once
- * (rendering nothing) and loads for the new viewer when it is next looked at.
- */
 function MarketV2Home() {
   const viewer = useMarketV2Viewer();
   const isFocused = useIsFocused();
@@ -180,7 +161,6 @@ type SectionsState = {
   sections: MarketV2Section[];
   epoch: string | null;
   error: MarketV2ErrorInfo | null;
-  /** Shown from the saved copy until the refresh lands. */
   restored: boolean;
 };
 
@@ -213,7 +193,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
   const deferredReady = useDeferredScreenWork();
   const snapshotKey = marketV2SnapshotKey(viewerKey);
 
-  // The saved copy is read once, before the first frame.
   const [restored] = useState(() =>
     restoreMarketV2Home(readWarmScreenState<unknown>(snapshotKey), viewerKey, Date.now(), (url) => isUsableMediaUrl(url)),
   );
@@ -266,10 +245,8 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
   const loadSeq = useRef(0);
   const fullSuccessAt = useRef<number | null>(restored ? restored.snapshot.savedAt : null);
   const loadingRef = useRef(false);
-  /** The first refresh has settled, whatever its outcome. */
   const [firstSettled, setFirstSettled] = useState(false);
 
-  /** Both home reads, in parallel: the composed sections and the catalogue. */
   const load = useCallback(
     async (filters: MarketV2Filters, sort: MarketV2Sort | null) => {
       const seq = ++loadSeq.current;
@@ -327,8 +304,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
     return () => sectionsAbort.current?.abort();
   }, [filtersRef, load, sortRef]);
 
-  // Coming back to Market, or to the app on Market, refreshes stale content
-  // behind what is on screen. Nothing runs while the tab is hidden.
   useFocusEffect(
     useCallback(() => {
       const refreshIfStale = () => {
@@ -349,7 +324,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
     return startMarketSignalRuntime();
   }, [deferredReady]);
 
-  // ── Telemetry ────────────────────────────────────────────────────────
   const signalEpoch = marketV2SignalEpoch(sectionsState.epoch);
   const sectionByKey = useMemo(
     () => new Map(sectionsState.sections.map((section) => [section.key, section])),
@@ -369,7 +343,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
   const [tracker] = useState(
     () =>
       new MarketV2ImpressionTracker(({ rowKey, card, visibleMs }) => {
-        // A saved copy was served earlier, not now: it is never impressed.
         if (telemetry.current.restored) return;
         const item = itemsByKey.current.get(`${rowKey}|${card.key}`);
         if (item) trackMarketV2CardSignal(item, 'IMPRESSION', contextFor(rowKey), card.position, visibleMs);
@@ -382,7 +355,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
     const next = new Map<string, MarketV2Item>();
     for (const section of sectionsState.sections) {
       for (const item of section.items) next.set(`${section.key}|${marketV2ItemKey(item)}`, item);
-      // A hero's impression is filed under the section it leads.
       const lead = section.items[0];
       if (lead) next.set(`hero:${section.key}|${marketV2ItemKey(lead)}`, lead);
     }
@@ -425,7 +397,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
     }
   }).current;
 
-  // ── Card actions ─────────────────────────────────────────────────────
   const designIds = useMemo(
     () =>
       sectionsState.sections
@@ -443,15 +414,12 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
     [contextFor],
   );
 
-  // Saved cards whose addresses expired wait for the first refresh; if it
-  // fails they resolve their pictures by file instead.
   const mediaPending = (sectionsState.restored || listState.restored) && !firstSettled;
   const cardContext = useMemo<MarketV2CardContext>(
     () => ({ isClipped, busy, canBag, ownBrandId, mediaPending, onOpen, onBag: bag, onClip: clip }),
     [bag, busy, canBag, clip, isClipped, mediaPending, onOpen, ownBrandId],
   );
 
-  // ── Filters ──────────────────────────────────────────────────────────
   const applyFilters = useCallback(
     (filters: MarketV2Filters, sort: MarketV2Sort | null) => {
       const next = normalizeMarketV2Filters(filters);
@@ -461,7 +429,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
   );
   const applySort = useCallback(
     (filters: MarketV2Filters, sort: MarketV2Sort | null) => {
-      // A sort changes the catalogue only; the composed sections do not depend on it.
       if (marketV2FilterSignature(filters) === marketV2FilterSignature(filtersRef.current)) {
         void list.load(filtersRef.current, sort);
         return;
@@ -500,7 +467,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
     openMarketV2Section(section.key, filtersRef.current);
   }, [filtersRef]);
 
-  // ── Rows ─────────────────────────────────────────────────────────────
   const columns = width >= 720 ? 3 : 2;
   const gridCardWidth = Math.floor((width - MARKET_V2_SIDE_PADDING * 2 - MARKET_V2_CARD_GAP * (columns - 1)) / columns);
   const rows = useMemo<Row[]>(() => {
@@ -510,7 +476,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
       result.push({ key: 'sections-loading-1', type: 'sections-loading' }, { key: 'sections-loading-2', type: 'sections-loading' });
     }
     sections.forEach((section, index) => {
-      // Only a curated first section leads with a hero; never a pick the app makes.
       const hero = index === 0 && section.template === 'CURATED_LIST' && section.items.length > 0;
       if (hero) result.push({ key: `hero:${section.key}`, type: 'hero', section });
       if (!hero || section.items.length > 1) {
@@ -658,7 +623,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
     [renderRowContent],
   );
 
-  // ── Header ───────────────────────────────────────────────────────────
   const selectedAudience = listState.filters.audience ?? [];
   const showBanner = (sectionsState.error || listState.error) && (sectionsState.sections.length || listState.items.length);
   const header = (

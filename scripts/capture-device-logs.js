@@ -1,45 +1,14 @@
-/**
- * Capture JS logs from a USB-connected Android phone running a PREVIEW/RELEASE
- * build — no Metro, no dev client.
- *
- *   npm run logs:device               # stream + save
- *   npm run logs:device -- --nav      # [NAV_PERF] + [WIEZ-PERF] timing lines
- *   npm run logs:device -- --perf     # only the [WIEZ-PERF] T0–T10 timeline
- *   npm run logs:device -- --summary  # only the one-per-flow SUMMARY lines
- *
- * What a release build actually prints:
- *   - `console.log/info/debug` are STRIPPED at bundle time
- *     (babel `transform-remove-console`, production only). Never rely on them.
- *   - `console.warn` / `console.error` survive and land in logcat under the
- *     `ReactNativeJS` tag. That includes swallowed API failures such as
- *     "Error fetching brand profile by ID", and `[NAV_PERF]` lines — navPerf
- *     re-emits via console.warn outside __DEV__, but only in builds bundled
- *     with EXPO_PUBLIC_DEBUG_NAV=1. The EAS `preview` profile sets it
- *     (eas.json); production/store builds do not, so `--nav` shows nothing there.
- *
- * The phone must be in USB-debugging mode. The "File transfer / Photo
- * transfer" USB choice is unrelated and does not matter:
- *   Settings → About phone → tap "OS version"/"Build number" 7× →
- *   Settings → Additional settings → Developer options → USB debugging ON →
- *   plug in → accept the "Allow USB debugging?" prompt on the phone.
- */
 const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
 const navOnly = process.argv.includes('--nav');
-/** `[WIEZ-PERF]` only — the T0–T10 timeline. */
 const perfOnly = process.argv.includes('--perf');
-/** Just the one-line-per-flow summaries, for filling in the results table. */
 const summaryOnly = process.argv.includes('--summary');
 
 function keepLine(line) {
-  // Studio lifecycle lines ride along: they are rare, and a Studio freeze is
-  // otherwise invisible in a summary capture.
   if (summaryOnly) return line.includes('[WIEZ-PERF][SUMMARY]') || line.includes('[WIEZ-STUDIO]') || line.includes('AndroidRuntime');
   if (perfOnly) return line.includes('[WIEZ-PERF]');
-  // `--nav` predates the T-timeline and is still the broad timing filter, so it
-  // keeps both instruments rather than silently dropping the newer one.
   if (navOnly) return line.includes('[NAV_PERF]') || line.includes('[WIEZ-PERF]');
   return true;
 }
@@ -81,7 +50,6 @@ const out = fs.createWriteStream(outFile);
 console.log(`Streaming ${filterLabel} — saving to ${outFile}`);
 console.log('Reproduce the issue on the phone, then press Ctrl+C.\n');
 
-// Clear the old buffer so the capture starts at "now", not hours ago.
 spawnSync('adb', ['logcat', '-c'], { shell: process.platform === 'win32' });
 
 const logcat = spawn(

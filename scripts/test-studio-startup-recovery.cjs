@@ -67,10 +67,6 @@ vm.runInNewContext(`switch ('BOOT_FAILED') { case 'BOOT_FAILED': ${failure[1]} }
 });
 assert.equal(result.sessionEstablishedRef.current, false);
 assert.deepEqual(states, ['error'], 'A startup failure must never establish a ready session.');
-// Regression (17 Nov 2026): a brand that had just signed up opened store
-// setup and got "Studio unavailable — session expired" with a Close button.
-// A sign-in refusal now gets one fresh handoff silently; only a refusal that
-// survives it is shown, and the panel offers Retry, never Close.
 const authCase = source.match(/case 'HANDOFF_FAILED':([\s\S]*?)\n\s*case 'PROFILE_SETUP_REQUIRED':/);
 assert.ok(authCase, 'The sign-in refusal handler must exist.');
 const windowMs = Number(source.match(/const AUTH_AUTO_RETRY_WINDOW_MS = ([\d_]+);/)?.[1].replace(/_/g, ''));

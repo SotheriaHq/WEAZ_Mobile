@@ -14,18 +14,11 @@ export type ThemeMode = ThemePreference;
 
 export type ThemeContextValue = {
   ready: boolean;
-  /**
-   * Compatibility alias for the saved preference. Prefer `themePreference`
-   * in new code so it is not confused with the resolved rendered scheme.
-   */
   mode: ThemeMode;
   themePreference: ThemePreference;
   resolvedTheme: ResolvedTheme;
   setThemePreference: (mode: ThemePreference) => void;
   syncThemePreferenceFromBackend: (mode: unknown) => void;
-  /**
-   * Compatibility alias for `setThemePreference`.
-   */
   setMode: (mode: ThemeMode) => void;
   scheme: ThemeScheme;
   systemScheme: ResolvedTheme;
@@ -63,16 +56,6 @@ export function ThemeProvider({
 
   const setThemePreference = useCallback((next: ThemePreference) => {
     const normalized = normalizeThemePreference(next);
-    /*
-      Urgent, not a transition.
-
-      A theme change used to re-render every mounted screen in one pass — on
-      the A17 about a second — and as a transition nothing changed on screen
-      until ALL of it was done (owner, Nov 2026: "the theme change is still not
-      instant"). Hidden tabs now take the change through `DeferredThemeScope`
-      a beat later, so this urgent pass only repaints what is on display and
-      lands at once.
-    */
     setModeState(normalized);
     SecureStore.setItemAsync(ARU_THEME_MODE_KEY, normalized).catch(() => undefined);
     SecureStore.deleteItemAsync(WIEZ_THEME_MODE_KEY).catch(() => undefined);
@@ -151,25 +134,6 @@ export function ThemeProvider({
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
-/**
- * Force everything rendered inside to resolve dark-theme tokens, regardless of
- * the user's light/dark preference.
- *
- * For full-bleed media viewers that matte images against
- * `tokens.themes.dark.colors.bg` in both themes. Chrome floating over such a
- * stage must belong to the stage, not to the app's ambient scheme: in light mode
- * a themed chip or skeleton lights up as a bright slab on black.
- *
- * The Runway is NOT one of these any more — it follows the ambient theme via
- * `theme.colors.runwayStage`, which has a value per scheme. Reach for this only
- * where the backdrop is genuinely dark regardless of preference.
- *
- * This is the general form of the per-component `onDarkStage` props (see `Chip`,
- * `Skeleton`, `AppText`) — the same intent expressed as scope instead of a prop
- * threaded through every child. The stored preference and its setters pass
- * through untouched, so a control rendered inside a scope still writes the real
- * user preference.
- */
 export function DarkStageThemeScope({ children }: { children: React.ReactNode }) {
   const parent = useTheme();
 
@@ -181,18 +145,6 @@ export function DarkStageThemeScope({ children }: { children: React.ReactNode })
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
-/**
- * A screen that is not on display takes a theme change a beat later.
- *
- * Every visited tab stays mounted (see `freezeHiddenTabs.tsx`), so a theme
- * change used to repaint all of them before the one being looked at could
- * show the new colours. Inside this scope, while `deferred` is true, the
- * screen reads the theme through `useDeferredValue`: the urgent pass skips it
- * entirely (its value has not changed yet) and React repaints it afterwards
- * in the background, interruptibly. When it comes back on display it reads
- * the live value again — by then the background pass has normally caught up,
- * so nothing re-renders on the way in.
- */
 export function DeferredThemeScope({
   deferred,
   children,

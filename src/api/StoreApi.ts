@@ -95,15 +95,6 @@ export interface CustomPriceSummary {
   fabricCharge: number | null;
 }
 
-/**
- * The locked quote for a custom request.
- *
- * This used to be three ids — the server's price breakdown, lock expiry and
- * size-match guidance were all discarded here, so the native sheet could not
- * show a shopper what they were about to add to their bag. Web shows every one
- * of these before its "Add to bag" button; the fields match its
- * `PricePreviewResponse`.
- */
 export interface CustomPricePreview {
   brandId?: string;
   queueSummary?: BrandQueueSummary | null;
@@ -254,11 +245,6 @@ export interface StoreCollectionSummary {
   coverImageId: string | null;
   productCount: number;
   priceRange: { min: number | null; max: number | null; currency: string };
-  /**
-   * Cover photos of the first few products in the collection, lead piece
-   * first. Read from the `products` the list endpoint already returns, so the
-   * Market collage costs no extra request.
-   */
   previewImages?: Array<{ src: string | null; fileId: string | null }>;
 }
 
@@ -405,86 +391,19 @@ const logBagTiming = (label: string, startedAt: number, context: Record<string, 
 
 type MediaEntry = { url: string | null; fileId: string | null };
 
-/**
- * A media entry mid-merge, carrying the identity fields the payload supplied.
- *
- * `sourceUrl` is the raw storage URL a resolved display URL was built from —
- * see `mergeMediaAliases`. It is an identity, never something to render, so it
- * is dropped before the entry leaves this module.
- */
 type MergeableMediaEntry = MediaEntry & { sourceUrl: string | null };
 
-/**
- * The part of a URL that identifies the image, with the signature stripped.
- *
- * Display URLs are S3 pre-signed, so the same object comes back with a fresh
- * `X-Amz-Signature` and `X-Amz-Date` on every read. Compare whole URLs and two
- * reads of one photo look like two photos.
- */
 const mediaUrlPath = (url: string | null): string | null => {
   if (!url) return null;
   const queryStart = url.indexOf('?');
   return queryStart >= 0 ? url.slice(0, queryStart) : url;
 };
 
-/**
- * Folds the API's several names for the product's images into one list.
- *
- * `images`, `media`, `mediaItems` and `productMedia` are names the API has used
- * for THE SAME PHOTOS across shapes and versions, and a single payload can
- * carry more than one of them — the product detail sends `images` as plain URL
- * strings and `media` as objects. They were being concatenated, so every photo
- * appeared twice: that is the "over 9" pager dots on a product with five
- * images.
- *
- * Picking one array and ignoring the rest is not the fix either, because the
- * aliases carry DIFFERENT FIELDS for the same photo — the URL strings have no
- * file id, and the file id is what lets the app re-sign an expired URL.
- *
- * ## Why matching on identity alone was not enough
- *
- * Identity here means "same file id, or same URL once the signature is off",
- * and against the real payload it matches NEITHER field. `store.service.ts`
- * builds the product response like this:
- *
- *     images: base.images                                  // raw S3 URLs, strings
- *     media:  images.map(url => ({ fileUploadId, url: displayUrlByRawUrl.get(url) ?? url, … }))
- *
- * So for one photograph, `images[i]` is the RAW url with no file id, and
- * `media[i].url` is the RESOLVED display url — a different host and a different
- * path, not merely a different signature. Nothing links them: the string alias
- * has no id to match on and its path does not equal the resolved one. Five
- * photos therefore survived as ten entries, which is the ten pager dots on a
- * product whose server-side cap is six images.
- *
- * ## The rule
- *
- * Fold ALIAS BY ALIAS rather than over one flat concatenation, and give each
- * alias three chances to land on an existing entry:
- *
- *   1. file id — the strongest link when both aliases carry one.
- *   2. URL identity, comparing each side's `url` AND its `sourceUrl` (the raw
- *      storage URL a display URL was built from, which `store.service.ts` now
- *      emits beside it). `sourceUrl` is what actually joins the raw-string alias
- *      to the resolved-object alias, and it works regardless of order or length.
- *   3. POSITION, when an alias is exactly as long as the list built so far. This
- *      is the fallback for an API that predates `sourceUrl`: `media` is
- *      `images.map(...)`, so an equal length is not a coincidence, it is the
- *      relationship. Installed app builds keep working against either server.
- *
- * Anything that matches none of the three is appended — an alias that genuinely
- * carries extra photos still contributes them.
- *
- * Merging fills gaps and never overwrites, except that a resolved URL beats a
- * raw one: the raw R2 URL is not fetchable by the client, so where both exist
- * the one that renders wins.
- */
 const isRawStorageUrl = (url: string | null): boolean => {
   if (!url) return false;
   return isStorageProviderUrl(url) && !hasMediaUrlSignature(url);
 };
 
-/** Every path this entry is known by, for identity comparison. */
 const mediaIdentityPaths = (entry: MergeableMediaEntry): string[] =>
   [mediaUrlPath(entry.url), mediaUrlPath(entry.sourceUrl)].filter(
     (value): value is string => Boolean(value),
@@ -523,8 +442,6 @@ const mergeMediaAliases = (aliases: MergeableMediaEntry[][]): MediaEntry[] => {
     });
   }
 
-  // `sourceUrl` is an identity, not an address — nothing downstream should be
-  // able to render it by mistake.
   return merged.map(({ url, fileId }) => ({ url, fileId }));
 };
 
@@ -582,20 +499,10 @@ const normalizeProduct = (raw: unknown): StoreProduct | null => {
   const rawBrand = asRecord(item.brand);
   const rawBrandLogoFile = asRecord(item.brandLogoFile ?? rawBrand.logoFile ?? rawBrand.logoImageFile);
 
-  /*
-    Each alias stays its OWN list. Concatenating them first destroys the one
-    piece of evidence that lets raw-vs-display duplicates be collapsed: which
-    entry came from which alias, and at what index. See `mergeMediaAliases`.
-
-    `media` is listed before `images` deliberately — it is the richest alias
-    (URL plus file id), so it becomes the base list the others align against.
-  */
   const toMediaEntries = (value: unknown): MergeableMediaEntry[] =>
     (Array.isArray(value) ? value : [])
     .map((entry) => {
       if (typeof entry === 'string') {
-        // A plain string is a raw storage URL under the `images` alias, so it is
-        // both the address and the identity.
         const url = asString(entry);
         if (!url) return null;
         return { url, fileId: null, sourceUrl: url };
@@ -946,13 +853,6 @@ const normalizeCollectionSummary = (raw: unknown): StoreCollectionSummary | null
 
 const COLLECTION_PREVIEW_LIMIT = 3;
 
-/**
- * Up to three product cover photos from a collection payload.
- *
- * The public list returns each membership link as `{ product: {...} }`; older
- * shapes return the product directly. Either way the cover is the product's
- * thumbnail, falling back to its first image.
- */
 const collectionPreviewImages = (rawProducts: unknown): Array<{ src: string | null; fileId: string | null }> => {
   if (!Array.isArray(rawProducts)) return [];
   const seen = new Set<string>();

@@ -6,19 +6,6 @@ export type EmailVerificationOutcome =
   | { status: 'verified'; message: string }
   | { status: 'failed'; message: string; retryable: boolean };
 
-/**
- * One verification per token, shared by everything that sees the link.
- *
- * The link reaches the app through more than one door (the launch URL, a `url`
- * event, the verify-email screen itself) and the screen can mount more than
- * once. Each used to be able to spend the token; the token is single-use, so the
- * second spend reports "invalid or expired" for an email that was just verified.
- * Keyed by token: every caller awaits the same request.
- *
- * A network failure (no response) is dropped from the map once it settles so the
- * next attempt really retries; a server answer is kept, because asking again
- * cannot change it.
- */
 const attempts = new Map<string, Promise<EmailVerificationOutcome>>();
 
 export function getVerifyEmailErrorMessage(error: unknown): string {

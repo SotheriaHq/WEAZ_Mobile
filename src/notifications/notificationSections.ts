@@ -3,21 +3,10 @@ import type {
   NotificationSettingsSection,
 } from '@/src/notifications/notificationSettings';
 
-/**
- * The notification settings, split into an overview and one screen per
- * section.
- *
- * Everything used to live on a single long screen: the push switch, delivery
- * options, this phone's status, quiet hours and three category groups — well
- * over twenty controls to scroll past to change one. The overview now shows the
- * push switch and one row per section with a summary of where it stands, and
- * each row opens a screen holding only that section.
- */
 
 export type NotificationToggle = {
   id: string;
   label: string;
-  /** Optional: a row whose label already says it needs no second sentence. */
   description?: string;
   section: NotificationSettingsSection;
   key: string;
@@ -41,9 +30,7 @@ export type NotificationSectionConfig = {
   group: NotificationSectionGroup;
   title: string;
   emoji: string;
-  /** One sentence under the title on the section's own screen. */
   description: string;
-  /** Only meaningful while push is on: hidden from the overview when it is off. */
   requiresPush: boolean;
   items: NotificationToggle[];
 };
@@ -215,7 +202,6 @@ export function readToggle(settings: NotificationSettings, item: NotificationTog
   return Boolean((settings[item.section] as Record<string, unknown> | undefined)?.[item.key]);
 }
 
-/** The sections the overview lists. Push-only sections leave with the push switch. */
 export function visibleNotificationSections(
   settings: Pick<NotificationSettings, 'push'>,
 ): NotificationSectionConfig[] {
@@ -229,10 +215,6 @@ export type DeviceSummaryInput = {
   server: 'saved' | 'failed' | 'waiting' | 'not-checked';
 };
 
-/**
- * The one line under a section's title on the overview: where it stands now,
- * without opening it.
- */
 export function summarizeNotificationSection(
   section: NotificationSectionConfig,
   settings: NotificationSettings,
@@ -263,7 +245,6 @@ export function notificationSectionHref(id: NotificationSectionId) {
   return `${NOTIFICATION_SECTION_ROUTE}/${id}` as const;
 }
 
-/** Dependent controls keep their values while their parent preference is off. */
 export function visibleNotificationToggles(section: NotificationSectionConfig, settings: NotificationSettings) {
   return section.items.filter(item =>
     !(item.section === 'comments' && item.key !== 'enabled' && !settings.comments.enabled) &&

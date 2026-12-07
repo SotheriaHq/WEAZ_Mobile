@@ -1,16 +1,3 @@
-/**
- * Behavioural tests for the measurement catalog.
- *
- * The thing this module exists to prevent is invisible when it breaks: a
- * profile that quietly lists one body three times, or a measurement that stops
- * counting toward "6/8 sizing points" because an alias went missing and it got
- * filed as a garment-specific extra. Source-text assertions cannot see either,
- * so these run the real functions over the real shape the server sends.
- *
- * The last section checks the mobile alias table against the backend's, which
- * is the actual drift risk — they live in separate repos and there is nothing
- * but this test to notice when one gains a key the other does not.
- */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -59,7 +46,6 @@ const {
   compactMeasurementLabel,
 } = catalog;
 
-// ── The eight are the eight ────────────────────────────────────────────────
 assert.strictEqual(
   CORE_MEASUREMENT_SLOTS.length,
   8,
@@ -83,13 +69,6 @@ for (const slot of CORE_MEASUREMENT_SLOTS) {
   );
 }
 
-// ── The fan-out collapses to one row per measurement ───────────────────────
-/*
-  This is the exact shape reported from a real profile: eight measurements
-  stored under nineteen keys, which the profile rendered as nineteen rows —
-  "Height 182" twice, "Chest Bust 45" beside "Chest Full Bust 45", "Hip 26"
-  beside "Hip Seat 26".
-*/
 const fannedOut = {
   HEIGHT: 182,
   MEN_HEIGHT: 182,
@@ -145,7 +124,6 @@ assert.strictEqual(
   `nineteen stored keys must render as ten rows, not ${totalRows}`,
 );
 
-// Labels must be distinguishable — two rows a shopper cannot tell apart is the bug.
 const allLabels = [
   ...CORE_MEASUREMENT_KEYS.filter((key) => collapsed.core[key]).map((key) => formatMeasurementLabel(key)),
   ...collapsed.extras.map((entry) => entry.label),
@@ -156,7 +134,6 @@ assert.strictEqual(
   `duplicate labels rendered: ${allLabels.join(', ')}`,
 );
 
-// ── Priority: canonical wins, exactly as the server resolves it ────────────
 assert.strictEqual(
   collapseMeasurements({ CHEST: 40, MEN_CHEST: 42, CHEST_BUST: 45 }).core.CHEST_BUST,
   '45',
@@ -168,7 +145,6 @@ assert.strictEqual(
   'with no canonical key present, the registry key wins over the loose alias',
 );
 
-// ── Values ────────────────────────────────────────────────────────────────
 assert.strictEqual(readMeasurementScalar({ value: 91.4, unit: 'CM' }), '91.4', 'object-shaped values must read');
 assert.strictEqual(readMeasurementScalar('56'), '56');
 assert.strictEqual(readMeasurementScalar(0), null, 'zero is not a measurement');
@@ -191,13 +167,6 @@ assert.strictEqual(
   'a profile with no measurements must not throw',
 );
 
-// ── Unit toggle converts, it does not reinterpret ──────────────────────────
-/*
-  Scalars carry no unit marker; `preferredLengthUnit` is the only thing that
-  says what "182" means. Flipping the toggle without converting redefines a
-  182cm shopper as 182 INCHES, which the server then multiplies by 2.54 into a
-  four-and-a-half-metre body.
-*/
 const inches = convertMeasurementValues({ HEIGHT: '182', WAIST: '' }, 'CM', 'IN');
 assert.strictEqual(inches.HEIGHT, '71.7', '182cm is 71.7in');
 assert.strictEqual(inches.WAIST, '', 'blank fields stay blank');
@@ -212,26 +181,6 @@ assert.strictEqual(
   'a no-op toggle must not touch the values',
 );
 
-// ── Drift check against the backend's own table ────────────────────────────
-/*
-  The alias table is a deliberate duplicate of
-  `bthreadly/src/sizing/measurement-normalization.service.ts` — separate repos,
-  so it cannot be imported. An alias added there and not here means a
-  measurement the server understands renders as a stray extra row on the
-  profile and stops counting toward the core total.
-
-  Skipped when the backend is not checked out beside this repo (mobile CI clones
-  only its own repo), because a test that fails on a missing sibling is a test
-  people learn to ignore.
-*/
-/*
-  ── Compact chip labels ──
-
-  The profile header renders measurement VALUES beside the avatar, in a column
-  about 190pt wide. Every core point must have a short label or one chip fills a
-  row and eight fittings become eight rows — which is what pushed the values off
-  that screen in the first place.
-*/
 for (const key of CORE_MEASUREMENT_KEYS) {
   const compact = compactMeasurementLabel(key);
   assert.ok(
@@ -246,23 +195,8 @@ for (const key of CORE_MEASUREMENT_KEYS) {
 assert.strictEqual(compactMeasurementLabel('CHEST_BUST'), 'Chest');
 assert.strictEqual(compactMeasurementLabel('MEN_CHEST'), 'Chest');
 assert.strictEqual(compactMeasurementLabel('HIP_SEAT'), 'Hip');
-// Anything the registry does not know keeps its full label rather than vanishing.
 assert.strictEqual(compactMeasurementLabel('EXTRA_AGBADA_DROP'), 'Extra Agbada Drop');
 
-/*
-  ── The profile shows the computed SIZE and nothing else about sizing ──
-
-  Supersedes the 2026-08-27 assertion that the hero must render `FittingsChips`.
-  That rule was written against a card reduced to "6 of 8" — a completeness bar
-  that never said what was in it — and the correction then was to move the
-  values into the header. The product decision since is narrower: a profile
-  answers "what size am I" and nothing more. Every measurement value, its
-  completeness and its problems live on `/fittings`, one tap away.
-
-  The guard is inverted rather than deleted, because the failure is silent in
-  both directions: a screen that quietly grows a measurement list back still
-  renders, still typechecks and still looks deliberate.
-*/
 const meScreen = fs.readFileSync(
   path.join(projectRoot, 'app', '(tabs)', 'me.tsx'),
   'utf8',
@@ -280,11 +214,6 @@ assert.ok(
   'the profile hero must still render ComputedSizeChip — the computed size is the one sizing readout it keeps',
 );
 
-/*
-  The values moved to the fittings screen, so that is where the compact labels
-  asserted above have to be consumed. Without this the coverage check guards a
-  catalog nothing reads.
-*/
 const fittingsScreen = fs.readFileSync(
   path.join(projectRoot, 'app', 'fittings.tsx'),
   'utf8',
@@ -294,13 +223,6 @@ assert.ok(
   'the fittings screen must read labels from the shared measurement catalog, not a local map',
 );
 
-/*
-  ── MeasurementProblem is a cross-repo contract ──
-
-  The backend audit withholds a measurement that cannot describe a body and
-  reports a code with it. A code the client does not know renders as an unhandled
-  branch, so the two unions have to agree.
-*/
 const backendIntegrity = path.join(
   projectRoot,
   '..',
@@ -335,11 +257,6 @@ if (fs.existsSync(backendIntegrity)) {
     'MeasurementProblem codes have drifted between bthreadly and threadly-mobile',
   );
 
-  /*
-    Every canonical key must have a plausibility range on the server, or a
-    measurement is scored with no defence at all — which is the whole defect
-    this file's sibling test suite exists to pin.
-  */
   const rangeBlock = integritySource.match(
     /export const PLAUSIBLE_RANGE_CM[\s\S]*?\{([\s\S]*?)\n\};/,
   );

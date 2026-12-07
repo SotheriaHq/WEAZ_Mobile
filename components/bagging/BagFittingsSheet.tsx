@@ -50,15 +50,6 @@ export default function BagFittingsSheet({ visible, product, status, onClose, on
   const { theme } = useTheme();
   const toast = useToast();
   const [values, setValues] = useState<Record<string, string>>({});
-  /**
-   * The shopper's own unit, not a hardcoded one.
-   *
-   * Every field here was labelled "(cm)" while the value was written into a
-   * profile whose `preferredLengthUnit` might be `IN` — so an inches user was
-   * told to type centimetres, typed them, and the server then read the number
-   * back as inches and multiplied it by 2.54. Scalars carry no unit marker;
-   * `preferredLengthUnit` is the only thing that says what they mean.
-   */
   const [unit, setUnit] = useState<LengthUnit>('CM');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -178,9 +169,6 @@ export default function BagFittingsSheet({ visible, product, status, onClose, on
     <AppBottomSheet
       visible={visible}
       title={`${status?.custom.freshnessState === 'STALE' || status?.custom.freshnessState === 'VERY_STALE' ? 'Update' : 'Finish'} fittings for ${product?.name || 'this item'}`}
-      // When a custom order follows, say so: this is step 1, and the price and
-      // bag come next. Without it the next sheet looked like a second, unrelated
-      // form. A standard-size item has no custom step after it.
       headerMeta={status?.custom.configurationId ? 'Step 1 of 2' : undefined}
       subtitle={
         status?.custom.configurationId

@@ -1,19 +1,3 @@
-/**
- * One server-ordered Market list (the catalogue, or a See All section).
- *
- * Framework-free so the paging rules can be exercised in a plain Node test:
- * the screens read it through `useSyncExternalStore`.
- *
- * - The first page of a list fixes its filters, sort and guest session. Every
- *   continuation repeats them, because the signed cursor is bound to all three.
- * - A newer request always wins: older responses are discarded, and requests
- *   that lost are aborted on the network.
- * - Pages merge by `entityType:id`, so a card that moved between pages of a
- *   live list is shown once. A re-anchored page replaces the list and raises
- *   the notice the server sent ("Updated", "Prices updated").
- * - A failed refresh keeps what is on screen; only an empty list shows an error.
- * - An account change (session epoch) drops every response still in flight.
- */
 import {
   classifyMarketV2Error,
   marketV2FallbackCopy,
@@ -28,7 +12,6 @@ import {
   type MarketV2Sort,
 } from './marketV2Contract';
 
-/** Pages kept in memory for one list. Past it the list asks for filters instead. */
 export const MARKET_V2_LIST_ITEM_CAP = 480;
 
 export type MarketV2ListFetch<P extends MarketV2ListPage = MarketV2ListPage> = (
@@ -38,15 +21,11 @@ export type MarketV2ListFetch<P extends MarketV2ListPage = MarketV2ListPage> = (
 
 export type MarketV2ListState = {
   phase: 'idle' | 'loading' | 'ready' | 'error';
-  /** A first page is on its way; what is on screen stays until it lands. */
   pending: boolean;
   items: MarketV2Item[];
   filters: MarketV2Filters;
-  /** The sort asked for; null is the list's own default order. */
   sort: MarketV2Sort | null;
-  /** The order the server actually used ('source' for a curated list). */
   effectiveSort: string | null;
-  /** The order the server uses when no sort is asked for, once known. */
   defaultSort: string | null;
   sortMenu: MarketV2Sort[];
   hasNextPage: boolean;
@@ -56,9 +35,7 @@ export type MarketV2ListState = {
   notice: string | null;
   fallbackCopy: string | null;
   facets: MarketV2Facets | null;
-  /** Shown from a saved copy; it cannot page until a refresh lands. */
   restored: boolean;
-  /** The list stopped at the memory cap, not at the end of the results. */
   capped: boolean;
   savedAt: number | null;
 };
@@ -71,12 +48,9 @@ export type MarketV2LoadOutcome =
 type Options<P extends MarketV2ListPage> = {
   fetch: MarketV2ListFetch<P>;
   now: () => number;
-  /** Read when a list starts; repeated on every continuation. */
   guestSession: () => string | null;
-  /** Bumped by sign-in and sign-out; a response from another session is dropped. */
   sessionEpoch: () => number;
   includeFacets: boolean;
-  /** Called with each accepted page (section titles, telemetry context). */
   onPage?: (page: P, reset: boolean) => void;
   limit?: number;
 };
@@ -151,7 +125,6 @@ export class MarketV2ListController<P extends MarketV2ListPage = MarketV2ListPag
     return !this.disposed && token.generation === this.generation && token.epoch === this.options.sessionEpoch();
   }
 
-  /** Content from a saved copy: visible at once, never paged until refreshed. */
   restore(content: {
     items: MarketV2Item[];
     facets: MarketV2Facets | null;
@@ -172,10 +145,6 @@ export class MarketV2ListController<P extends MarketV2ListPage = MarketV2ListPag
     });
   }
 
-  /**
-   * Start the list again from its first page. What is on screen stays until
-   * the answer arrives, so a filter change never flashes an empty grid.
-   */
   async load(filters: MarketV2Filters, sort: MarketV2Sort | null, notice: string | null = null): Promise<MarketV2LoadOutcome> {
     const token = this.begin();
     this.cursor = null;
@@ -210,8 +179,6 @@ export class MarketV2ListController<P extends MarketV2ListPage = MarketV2ListPag
       if (info.kind === 'aborted') return { kind: 'superseded' };
       this.set({ pending: false });
       if (info.kind === 'unsupported-sort' && sort !== null) {
-        // The sort lost its evidence since the menu was built: show the
-        // list's own order and say why, instead of an error.
         return this.load(filters, null, 'That sort is not available right now. Showing the usual order.');
       }
       this.set({
@@ -226,7 +193,6 @@ export class MarketV2ListController<P extends MarketV2ListPage = MarketV2ListPag
     return this.load(this.state.filters, this.state.sort);
   }
 
-  /** The next page; a no-op while one is loading, at the end, or on restored content. */
   async more(): Promise<void> {
     const { hasNextPage, loadingMore, restored, phase, pending } = this.state;
     if (!hasNextPage || loadingMore || restored || pending || phase !== 'ready' || !this.cursor) return;
@@ -251,8 +217,6 @@ export class MarketV2ListController<P extends MarketV2ListPage = MarketV2ListPag
       const info = classifyMarketV2Error(error);
       if (info.kind === 'aborted') return;
       if (info.kind === 'invalid-cursor') {
-        // The server no longer honours this cursor (rollback, expiry): start
-        // again from the top with the same choices.
         this.set({ loadingMore: false });
         await this.load(this.state.filters, this.state.sort, 'Updated');
         return;

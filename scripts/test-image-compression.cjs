@@ -55,7 +55,6 @@ function runtime({ available = true, encode = () => 0.5 * MB } = {}) {
     source(uri, width, height, size) { files.set(uri, { width, height, size }); } };
 }
 
-// A size for each encoder setting, so a test states what would really be produced.
 const bySize = (table) => ({ options }) => table[`${options.format} ${options.compress}`] * MB;
 
 async function main() {
@@ -72,7 +71,6 @@ async function main() {
   const gif = await original.compressPickedImage('file://animation', 300, 400, 'animation.gif', 'designMedia', { fileSize: 1024 });
   assert.equal(gif.uri, 'file://animation'); assert.equal(gif.mimeType, 'image/gif');
 
-  // The reported failure: a 3MB photo passed every local check and the server refused it.
   const reported = runtime({ encode: bySize({ 'jpeg 0.95': 1.6, 'jpeg 0.9': 1.2, 'jpeg 0.85': .9 }) });
   reported.source('file://13068', 3000, 4000, 3 * MB);
   const fixed = await reported.compressPickedImage('file://13068', 3000, 4000, '13068.jpg', 'designMedia');
@@ -88,7 +86,6 @@ async function main() {
   const aimed = await underCeiling.compressPickedImage('file://1500kb', 3000, 4000, 'photo.jpg', 'designMedia');
   assert.equal(aimed.fileSize, .8 * MB, 'a photo the API would accept still aims for the target');
 
-  // Compression only. These sizes never fit, so every path through the code runs.
   const huge = runtime({ encode: bySize({ 'jpeg 0.85': 6.9, 'jpeg 0.7': 4.5, 'jpeg 0.6': 3.7, 'webp 0.6': 2.3, 'webp 0.5': 1.8 }) });
   huge.source('file://50mp', 8160, 6120, 12 * MB);
   const kept = await huge.compressPickedImage('file://50mp', 8160, 6120, '50mp.jpg', 'designMedia');
@@ -103,7 +100,6 @@ async function main() {
   const busy = await betweenLimits.compressPickedImage('file://busy', 4000, 3000, 'busy.jpg', 'designMedia');
   assert.equal(busy.fileSize, 1.6 * MB); assert.equal(betweenLimits.calls.length, 3, 'no quality is spent chasing the target past the floor');
 
-  // Under 8MP the view is not scaled down enough to hide heavier compression.
   const small = runtime({ encode: () => 1.3 * MB });
   small.source('file://small', 2000, 1500, 3 * MB);
   const smallOutput = await small.compressPickedImage('file://small', 2000, 1500, 'small.jpg', 'designMedia');

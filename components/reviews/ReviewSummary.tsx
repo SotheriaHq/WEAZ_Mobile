@@ -121,7 +121,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: tokens.spacing.sm,
   },
-  // Borderless Strong Lens glass badge.
   moodPill: {
     borderRadius: tokens.radius.full,
     overflow: 'hidden',

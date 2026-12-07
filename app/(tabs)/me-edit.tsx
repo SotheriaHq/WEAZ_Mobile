@@ -33,13 +33,6 @@ import { readWarmScreenState } from '@/src/state/screenWarmState';
 import { backOrNavigate, topLevelNavigate } from '@/src/utils/mobileNavigation';
 import { MuseLoader } from '@/components/ui/MuseLoader';
 
-/**
- * Where "back" should land, stated by whoever opened this screen.
- *
- * Only same-app absolute paths are accepted — a `from` that arrives on a deep
- * link is attacker-controlled, and navigating to an arbitrary string is how a
- * back button becomes a redirect.
- */
 const ALLOWED_RETURN_HREFS = new Set(['/settings', '/(tabs)/me']);
 
 function resolveReturnHref(value: string | string[] | undefined): string | null {
@@ -55,16 +48,6 @@ type ProfileFormState = {
   lastName: string;
   username: string;
   phoneNumber: string;
-  /**
-   * Street address only.
-   *
-   * This field used to be labelled "Location" and hold the whole thing — the
-   * one box a shopper had for a country, a state, an LGA and a street. It was
-   * seeded from `profile.location`, which the server COMPOSES, so anything
-   * typed here came back as part of a display line and could never be read back
-   * into a picker. The administrative levels are their own fields now and this
-   * one means what its label says.
-   */
   address: string;
   country: string;
   state: string;
@@ -75,27 +58,12 @@ type WarmProfileState = {
   profile: UserProfile | null;
 };
 
-/**
- * Seed every field from whatever is already in memory before the profile
- * request lands.
- *
- * Location used to read from `profile` only, so on a cold entry (Settings, deep
- * link) the name fields filled from the auth user instantly while location sat
- * empty — indistinguishable from "you have not set a location". Each field now
- * falls back through profile → auth user, and the screen shows an explicit
- * loading state until the fetch settles so blank never has to be interpreted.
- */
 function toForm(profile: UserProfile | null, user: AuthUser | null): ProfileFormState {
   return {
     firstName: profile?.firstName ?? user?.firstName ?? '',
     lastName: profile?.lastName ?? user?.lastName ?? '',
     username: profile?.username ?? user?.username ?? '',
     phoneNumber: user?.phoneNumber ?? '',
-    // `profile.location` is deliberately NOT read here any more. It is the
-    // server's composed "City, State, Country" display line; seeding an editable
-    // field from it meant a shopper who opened this screen and saved without
-    // touching anything wrote their own display line back in as a street
-    // address.
     address: profile?.address ?? '',
     country: profile?.country ?? '',
     state: profile?.state ?? '',
@@ -122,8 +90,6 @@ function formsEqual(a: ProfileFormState, b: ProfileFormState): boolean {
 
 function statusLabel(state: SaveState, savedAt: Date | null, error: string | null): string | null {
   if (state === 'saving') return 'Saving changes';
-  // Prefer the specific failure over the generic sentence — "Username already
-  // taken" tells the user what to do; "Could not save changes" does not.
   if (state === 'error') return error ?? 'Could not save changes. Fix the issue before leaving.';
   if (state === 'saved' && savedAt) {
     return `Saved ${savedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
@@ -134,15 +100,6 @@ function statusLabel(state: SaveState, savedAt: Date | null, error: string | nul
 export default function MeEditScreen() {
   const { user, updateUser } = useAuth();
   const { theme } = useTheme();
-  /*
-    This screen lives inside the `(tabs)` group, so the floating island is
-    rendered OVER it by `app/(tabs)/_layout.tsx` — it is not part of this
-    screen's layout and takes no space in it. The content padding was a fixed
-    `spacing['4xl']`, which is smaller than the island on every device, so the
-    last fields on the form sat underneath it: the email block was unreadable
-    and untappable. Every other screen in this group reserves
-    `standardScreenBottomPadding` for exactly this reason.
-  */
   const { standardScreenBottomPadding } = useScreenChrome();
   const toast = useToast();
   const navigation = useNavigation();
@@ -161,13 +118,8 @@ export default function MeEditScreen() {
   const [form, setForm] = useState<ProfileFormState>(initialForm);
   const [baseline, setBaseline] = useState<ProfileFormState>(initialForm);
   const [saveState, setSaveState] = useState<SaveState>('idle');
-  // Carries the specific reason a save failed, so the header can say what went
-  // wrong instead of "Could not save changes."
   const [saveError, setSaveError] = useState<string | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
-  // Distinguishes "we have not fetched yet" from "this field is genuinely
-  // empty". Without it a cold entry renders a complete-looking form with blank
-  // location and reads as data loss.
   const [isHydrating, setIsHydrating] = useState(!initialProfile);
 
   const latestFormRef = useRef<ProfileFormState | null>(null);
@@ -237,18 +189,12 @@ export default function MeEditScreen() {
           firstName: resolvedFirstName,
           lastName: resolvedLastName,
           username,
-          // Empty STRING, not undefined. The server reads undefined as "leave it
-          // alone", so omitting a cleared field silently refuses to clear it —
-          // the user empties their state, saves, and it comes straight back.
           address: draft.address.trim(),
           country: draft.country.trim(),
           state: draft.state.trim(),
           city: draft.city.trim(),
           phoneNumber: draft.phoneNumber.trim() || undefined,
         });
-        // A falsy response means nothing was persisted. Returning `true` here —
-        // as this did — let `beforeRemove` navigate away on the strength of a
-        // save that never happened, discarding the user's edits silently.
         if (!updated) {
           setSaveState('error');
           toast.error('Your profile did not save. Please try again.');
@@ -271,9 +217,6 @@ export default function MeEditScreen() {
         return true;
       } catch (error) {
         setSaveState('error');
-        // The bare `catch` here used to collapse every cause into one generic
-        // sentence, so a taken username, an expired session and a dropped
-        // connection were indistinguishable — and none of them actionable.
         const reason = getFriendlyErrorMessage(error, 'Failed to save your profile changes.');
         setSaveError(reason);
         toast.error(reason);
@@ -311,9 +254,6 @@ export default function MeEditScreen() {
       const hasPendingWork = Boolean(
         pendingChangesRef.current && latestFormRef.current,
       );
-      // A hardware/gesture back pops the same cross-group boundary the header
-      // button does, so it needs the same redirect — otherwise Android's back
-      // still drops the user on Runway however carefully the header behaves.
       const mustRedirect = Boolean(returnHref && isPop);
 
       if (!hasPendingWork && !mustRedirect) {
@@ -357,11 +297,6 @@ export default function MeEditScreen() {
       isNavigatingAwayRef.current = false;
       return;
     }
-    // Edit Info lives inside the (tabs) group. Entering it from a ROOT screen
-    // (Settings) crosses navigator groups, and popping that crossing lands on
-    // the tab group's initial route — Runway — not on the screen the user came
-    // from. Settings has many entries and users move between them, so the
-    // caller states where back belongs and we honour it verbatim.
     if (returnHref) {
       try {
         (navigation as any).navigate('me');
@@ -373,7 +308,6 @@ export default function MeEditScreen() {
       }
       return;
     }
-    // No stated origin: back out to the Me profile rather than the default tab.
     backOrNavigate('/(tabs)/me');
   }, [navigation, persistOnExit, returnHref]);
 
@@ -470,15 +404,6 @@ export default function MeEditScreen() {
     setForm((current) => ({ ...current, ...patch }));
   }, []);
 
-  /*
-    The dial code follows the country the user just picked, so a Ghanaian who
-    fills in their location does not then have to find Ghana again in the phone
-    picker. Two sources, in order: the ISO2 the cascade resolved from the live
-    country list, then the bundled name→ISO2 map, which still answers when the
-    country came from the offline fallback or from a value typed into the
-    free-text branch. Nigeria last, because that is the market, not a guess
-    about this person.
-  */
   const [countryIso2, setCountryIso2] = useState<string | undefined>(undefined);
   const phoneCountry = useMemo(
     () =>
@@ -495,9 +420,6 @@ export default function MeEditScreen() {
         <View style={styles.headerTextWrap}>
           <AppText variant="title">Your bio</AppText>
           {currentStatusLabel ? (
-            // A spinner alongside the label: "Saving changes" as static text
-            // gives no sign the app is actually working, which is why a stalled
-            // save is indistinguishable from a frozen screen.
             <View style={styles.statusRow}>
               {saveState === 'saving' ? (
                 <MuseLoader size={20} />
@@ -646,8 +568,6 @@ export default function MeEditScreen() {
                 <View
                   style={[
                     styles.fieldRow,
-                    // The address is the last row in the panel, so it draws no
-                    // rule — the panel's own border closes it.
                     key === 'address' ? styles.fieldRowLast : null,
                     { borderBottomColor: theme.colors.border },
                   ]}

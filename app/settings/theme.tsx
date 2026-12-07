@@ -26,16 +26,6 @@ const THEME_OPTIONS: ThemeOption[] = [
 const LIGHT = tokens.themes.light.colors;
 const DARK = tokens.themes.dark.colors;
 
-/**
- * A miniature of the app rendered in the palette being offered.
- *
- * Choosing an appearance is a visual decision, and the screen used to answer it
- * with three lines of prose — "Always use the lower-glare ARU theme" tells you
- * nothing you can see. Every platform that does this well (iOS Display &
- * Brightness, Android 12+, Instagram) shows the thing itself. These previews are
- * painted from the SAME `tokens.themes` palettes the app runs on, so they can
- * never drift from what selecting them produces.
- */
 function ThemePreview({ palette }: { palette: typeof LIGHT }) {
   return (
     <View style={[styles.preview, { backgroundColor: palette.bg }]}>
@@ -53,7 +43,6 @@ function ThemePreview({ palette }: { palette: typeof LIGHT }) {
   );
 }
 
-/** System shows both palettes, split, because that is literally what it does. */
 function SystemPreview() {
   return (
     <View style={styles.systemPreview}>
@@ -71,14 +60,6 @@ export default function ThemeSettingsScreen() {
   const { theme, systemScheme: deviceScheme } = useTheme();
   const insets = useSafeAreaInsets();
   const { themePreference, setThemePreference } = useSyncedThemePreference();
-  /*
-    The tapped option lights at once; the app catches up behind it.
-
-    Applying a theme repaints every mounted screen as a transition, which on
-    the A17 takes a moment. Waiting for it to show which option is selected
-    made the tap itself feel ignored. The choice is shown immediately and
-    dropped once the applied theme agrees.
-  */
   const [pendingPreference, setPendingPreference] = useState<ThemePreference | null>(null);
   const shownPreference = pendingPreference ?? themePreference;
   useEffect(() => {
@@ -191,7 +172,6 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.78,
   },
-  // Borderless Strong Lens glass frame; selection is brand-tinted glass.
   previewFrame: {
     borderRadius: tokens.radius.lg,
     padding: 5,
@@ -259,8 +239,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   systemHalfRight: {
-    // The two halves are full previews clipped down the middle, so the seam
-    // lands where a real light/dark boundary would.
     marginLeft: -1,
   },
   optionLabelRow: {

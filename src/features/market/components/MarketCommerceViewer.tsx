@@ -8,10 +8,6 @@ import {
   StyleSheet,
   View,
   useWindowDimensions,
-  // The metadata sheet is Reanimated; the comments sheet is the RN Animated API
-  // and drives an `Animated.Value` the caller can read. The stage transform has
-  // to be on the SAME system as the value driving it, so this is imported under
-  // its own name rather than shadowed by the Reanimated default import below.
   Animated as RNAnimated,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -93,25 +89,10 @@ type MarketCommerceViewerProps = {
   initialBrandId?: string | null;
   initialBrandName?: string | null;
   initialPriceLabel?: string | null;
-  /**
-   * Cover the caller already has on screen (the tapped card's image). Painted as
-   * the first frame so opening an item is instant instead of a spinner held for
-   * the length of the detail request — the calling surface has already loaded
-   * and cached this exact bitmap.
-   */
   initialMediaUrl?: string | null;
   initialMediaFileId?: string | null;
   fallbackHref?: string;
-  /**
-   * Open the comments sheet on arrival.
-   *
-   * Set by comment notifications and by deep links that used to land on the
-   * retired `CollectionDetailViewer` — that screen was the only one with a
-   * comments affordance, so folding it into this viewer meant bringing the
-   * comments with it rather than dropping them.
-   */
   openComments?: boolean;
-  /** Scroll to and highlight one comment (a reply notification's target). */
   initialCommentId?: string | null;
 };
 
@@ -121,42 +102,16 @@ const ACTION_KIND_SAVE = 'save';
 const ACTION_KIND_MESSAGE = 'message';
 const ACTION_KIND_SHARE = 'share';
 
-/**
- * Docked height of the metadata sheet.
- *
- * Was 56 with a 48pt handle block inside it — a slab across the bottom of a
- * full-bleed photograph for the sake of one line of type. 40 keeps the 44pt tap
- * target (the handle Pressable overhangs via hitSlop) while giving the image
- * back the strip it was eating.
- */
 const COLLAPSED_SHEET_HEIGHT = 40;
 const IN_BAG_PILL_GLASS_SIZE = { width: 152, height: 30 } as const;
-/** dp/ms past which a release counts as a fling rather than a position. */
 const SHEET_FLING_VELOCITY = 0.4;
-/** Emoji-only dock actions — the sheet is chrome over media, not a toolbar. */
-/*
-  Direct messages take the envelope, which is already the Inbox tab's own mark.
-
-  This was 💬 while the Runway action rail used 💬 for COMMENTS — the same glyph
-  opening a private thread on one screen and a public comment list on the next.
-  Splitting them is what lets both actions live on this viewer at once.
-*/
 const MESSAGE_EMOJI = '✉️';
 const WISHLIST_EMOJI_ON = '💖';
 const WISHLIST_EMOJI_OFF = '🤍';
-/** Rule: navigation affordances are emoji, never icon glyphs. Matches `AppBackButton`. */
 const BACK_EMOJI = '\u{1F448}';
-/**
- * The stage behind the media is deep black in BOTH themes, so a letterboxed
- * image sits in one continuous field instead of on the light-theme app
- * background. This is a focused viewer opened over the app, not a tab surface —
- * unlike the Runway, which follows the theme through `theme.colors.runwayStage`.
- */
 const VIEWER_STAGE_MATTE = tokens.themes.dark.colors.bg;
-/** Shadow under the bare chrome glyphs — stage-scoped, so it does not follow the theme. */
 const VIEWER_GLYPH_SHADOW = tokens.themes.dark.colors.backdrop;
 const WHY_SIZE_EMOJI = 'ℹ️';
-/** Spring config shared by open and close so the sheet feels attached, not canned. */
 const SHEET_SPRING = {
   damping: 22,
   stiffness: 220,
@@ -225,18 +180,6 @@ const getCollectionMediaFileId = (media: CollectionDetailMediaDto) =>
   asString(media.file?.id) ??
   asString(media.id);
 
-/**
- * One entry per image, where "same image" means same file OR same URL path.
- *
- * The previous key was `${url}:${fileId}`, which cannot collapse duplicates of
- * a pre-signed asset: every read of the same S3 object carries a fresh
- * signature, so two entries for one photo differ in the one part of the string
- * that has nothing to do with which image it is. Comparing the URL WITHOUT its
- * query fixes that, and matching on either field (rather than a single
- * composite key) also catches the case where one copy knows the file id and the
- * other only knows the URL. That pair is how a product with five photos paged
- * through ten dots.
- */
 const viewerMediaUrlPath = (url: string | null): string | null => {
   if (!url) return null;
   const queryStart = url.indexOf('?');
@@ -286,9 +229,6 @@ const readPositiveNumber = (value: unknown): number | undefined => {
 };
 
 const getMediaGeometry = (media: CollectionDetailMediaDto) => {
-  // Detail DTO is loosely typed at the edges; width/height ride optional file
-  // metadata when the backend has preprocessed the asset. Prefer them so the
-  // viewer commits cover/contain on first paint instead of after onLoad.
   const file = media.file as (CollectionDetailMediaDto['file'] & {
     width?: number | null;
     height?: number | null;
@@ -319,9 +259,6 @@ const getMediaGeometry = (media: CollectionDetailMediaDto) => {
 };
 
 const buildDesignMedia = (detail: CollectionDetailDto): ViewerMediaEntry[] => {
-  // Prefer the medias array. Cover is only a fallback when medias is empty —
-  // prepending cover *and* medias doubled the pager (dots/count) whenever the
-  // cover file was the same shot under a different id.
   const fromMedias = (detail.medias ?? []).map((media, index) => ({
     id: `${detail.id}:media:${media.id ?? index}`,
     url: getCollectionMediaDirectUrl(media),
@@ -406,12 +343,7 @@ function MediaSlide({
           imageStyle={styles.mediaImage}
           blurhash={item.blurhash}
           dominantColor={item.dominantColor}
-          // A viewer shows the whole piece. Cover-fitting cropped up to 28% of
-          // a photo, and it was chosen only once the image reported its size —
-          // so the photo opened whole, then visibly zoomed and lost its sides.
           allowCrop={false}
-          // Viewer pages are full-bleed and stable; a 160ms cross-fade on every
-          // strategy settle was reading as a shake on open.
           transition={item.imageAspectRatio || item.imageWidth ? 0 : 120}
           diagnosticsLabel={`MarketCommerceViewer:${sourceType}`}
           onError={() => setFailed(true)}
@@ -451,8 +383,6 @@ export function MarketCommerceViewer({
     loadingByProductId,
   } = useMobileBagging();
 
-  // Seed from React Query cache so returning to a previously viewed item shows
-  // content immediately and revalidates in the background (no full-screen loader).
   const initialSourceId = String(sourceId ?? '').trim();
   const productCacheKey = queryKeys.store.product(initialSourceId);
   const designCacheKey = queryKeys.brand.collectionDetail(initialSourceId, 'design');
@@ -473,42 +403,8 @@ export function MarketCommerceViewer({
   const [loading, setLoading] = useState(!(cachedProduct || cachedDesign));
   const [error, setError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  /*
-    Comments are a DESIGN affordance, not a product one.
-
-    A design is a post — it is threaded, commented on and shared, and the
-    notification "X commented on your design" has to land somewhere that can
-    show the comment. A product is a listing: it collects reviews (already in
-    this sheet) rather than comments, and there is no backend comment thread on
-    one to open.
-  */
   const [commentsOpen, setCommentsOpen] = useState(openComments && sourceType === 'DESIGN');
-  /**
-   * The viewer page scales down into the band above the comment sheet.
-   *
-   * Mounting the sheet was not enough: a sheet over an unchanged full-bleed
-   * photograph covers the bottom half of the piece being discussed, which is the
-   * one thing a comment thread needs to stay next to. The Runway has done this
-   * correctly since the comments work landed (`commentsStageStyle` in
-   * `RunwayFeedScreen`) and the viewer did not, so the same design behaved
-   * differently depending on which screen you opened its comments from.
-   *
-   * `commentsProgress` is handed to the SHEET, which drives it and interpolates
-   * its own slide from it. One value, so the two motions cannot drift: the page
-   * is exactly as small as the sheet is tall on every frame, including a drag
-   * released half way. Nothing is cropped — the scale is uniform.
-   */
   const commentsProgress = useRef(new RNAnimated.Value(0)).current;
-  /*
-    DERIVED, not measured.
-
-    This used to be `useState(0)` filled by the sheet's `onLayout`, which lands
-    a frame or two after the open animation has already begun — so on the first
-    open `commentsStageStyle` below was still `null` and the page did not scale
-    down with the sheet, it snapped down late. Both sides read the same pure
-    function of the window now, so the page and the sheet start on the same
-    frame. `onSheetHeight` stays wired as the correction path.
-  */
   const [commentsSheetHeight, setCommentsSheetHeight] = useState(() =>
     getCommentsSheetHeight(height),
   );
@@ -522,30 +418,8 @@ export function MarketCommerceViewer({
   const sourceStatusKey = sourceType === 'PRODUCT' ? normalizedSourceId : `${sourceType}:${normalizedSourceId}`;
   const bagBusy = Boolean(loadingByProductId[sourceStatusKey] || busyAction === ACTION_KIND_BAG);
   const expandedSheetHeight = Math.min(440, Math.max(320, Math.round(height * 0.5)));
-  // Under Android edge-to-edge `useWindowDimensions().height` EXCLUDES the
-  // system bars, so a page sized to it stops short of the gesture bar and the
-  // root's own background shows through as a band along the bottom — white in
-  // light theme, which read as "an extra padding the phone added". The Runway
-  // solves the same problem the same way (`windowHeight + insets.top +
-  // insets.bottom`); this screen was the one full-bleed surface still using the
-  // bare window height.
   const mediaHeight = height + chrome.insets.top + chrome.insets.bottom;
 
-  /*
-    Scale the stage until the whole frame fits the strip the sheet leaves, then
-    lift it so it sits AT the top of that strip rather than floating in the
-    middle of it.
-
-    A uniform scale about the view's centre moves the top edge down by half the
-    height lost, so the compensating translate is exactly that — minus half the
-    safe-area top, which tucks it under the status bar instead of behind it.
-    Identical maths to the Runway; the two have to agree or the same design
-    settles at a different size depending on where its comments were opened.
-
-    The sheet height is derived, not measured, so this is never null on the
-    frame the animation starts — which is what makes the rearrangement visible
-    rather than a snap after the fact.
-  */
   const commentsStageStyle = useMemo(() => {
     if (commentsSheetHeight <= 0 || mediaHeight <= 0) return null;
     const visibleBand = Math.max(0, mediaHeight - commentsSheetHeight);
@@ -569,22 +443,8 @@ export function MarketCommerceViewer({
       ],
     };
   }, [chrome.insets.top, commentsProgress, commentsSheetHeight, mediaHeight]);
-  // Top-of-media chrome (pagination, in-bag confirmation) now that bag/wishlist/
-  // message have moved down to the dock and freed this band.
   const topChromeBaseline = chrome.insets.top + tokens.spacing['3xl'] + tokens.spacing.md;
 
-  // ── Metadata dock: collapse/expand ────────────────────────────────────────
-  //
-  // `sheetProgress` (0 collapsed → 1 expanded) is the single source of truth for
-  // both the height and the content fade, and it lives on the UI thread. The
-  // previous version had NO animation at all: `height` jumped between two
-  // numbers while the body was conditionally mounted, so expanding was a hard
-  // cut plus a layout spike. Reanimated applies layout props on the UI thread,
-  // so height can be tweened here without a per-frame JS round trip.
-  //
-  // The drag maps 1:1 onto the same value, which is what makes the gesture feel
-  // attached to the finger rather than being a switch that plays a canned
-  // animation on release.
   const sheetProgress = useSharedValue(0);
   const [sheetBodyMounted, setSheetBodyMounted] = useState(false);
   const sheetExpandedRef = useRef(sheetExpanded);
@@ -594,14 +454,10 @@ export function MarketCommerceViewer({
     (expand: boolean) => {
       setSheetExpanded(expand);
       if (expand) setSheetBodyMounted(true);
-      // Spring tracks the finger better than a fixed 280ms curve — withTiming
-      // felt like a second, delayed motion after the swipe released.
       sheetProgress.value = withSpring(
         expand ? 1 : 0,
         SHEET_SPRING,
         (finished) => {
-          // Keep the body mounted for the whole collapse so the closing frames
-          // animate real content instead of an empty box.
           if (finished && !expand) runOnJS(setSheetBodyMounted)(false);
         },
       );
@@ -620,14 +476,11 @@ export function MarketCommerceViewer({
   const sheetPan = useMemo(
     () =>
       PanResponder.create({
-        // Vertical intent only, and only past the tap slop — otherwise this
-        // swallows taps on the handle and horizontal swipes on the media pager.
         onMoveShouldSetPanResponder: (_event, gesture) =>
           Math.abs(gesture.dy) > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
         onPanResponderMove: (_event, gesture) => {
           const base = sheetExpandedRef.current ? 1 : 0;
           const travel = Math.max(1, expandedSheetHeight - COLLAPSED_SHEET_HEIGHT);
-          // Upward drag (negative dy) opens.
           const next = base - gesture.dy / travel;
           sheetProgress.value = Math.min(1, Math.max(0, next));
         },
@@ -636,7 +489,6 @@ export function MarketCommerceViewer({
           const flungShut = gesture.vy > SHEET_FLING_VELOCITY;
           if (flungOpen) return animateSheet(true);
           if (flungShut) return animateSheet(false);
-          // No decisive fling: settle to whichever end the sheet is nearer.
           animateSheet(sheetProgress.value >= 0.5);
         },
         onPanResponderTerminate: () => animateSheet(sheetExpandedRef.current),
@@ -648,33 +500,18 @@ export function MarketCommerceViewer({
     height: interpolate(sheetProgress.value, [0, 1], [COLLAPSED_SHEET_HEIGHT, expandedSheetHeight]),
   }));
 
-  // Collapsed, the sheet has NO surface at all — just the grab handle floating
-  // on the media, the way a short-form video player marks its pull-up. The old
-  // always-on panel painted a plate the full width of the dock, and because the
-  // emoji flanks sit above it the whole row read as one opaque island glued
-  // over the photograph. The surface now belongs to the *expanded* state only.
-  //
-  // It is a separate fading layer rather than an animated `backgroundColor`:
-  // `interpolateColor` treats `'transparent'` as fully-transparent BLACK, so
-  // tweening from it toward a light surface passes through a grey wash mid-drag.
   const sheetSurfaceAnimatedStyle = useAnimatedStyle(() => ({
     opacity: interpolate(sheetProgress.value, [0, 0.3, 1], [0, 0, 1]),
   }));
 
-  // The collapsed state is the handle alone; the label belongs to the open
-  // panel. Fading (not unmounting) keeps the handle band's layout constant.
   const sheetLabelAnimatedStyle = useAnimatedStyle(() => ({
     opacity: interpolate(sheetProgress.value, [0, 0.6, 1], [0, 0, 1]),
   }));
 
-  // Body fades in earlier (from ~20%) so expand does not feel like an empty
-  // growing slab that only populates at the end.
   const sheetBodyAnimatedStyle = useAnimatedStyle(() => ({
     opacity: interpolate(sheetProgress.value, [0, 0.2, 0.55, 1], [0, 0, 1, 1]),
   }));
 
-  // Flanking actions stay mounted for the whole expand so they fade under the
-  // sheet instead of popping out (the old `{!sheetExpanded ? … : null}` cut).
   const dockFlankAnimatedStyle = useAnimatedStyle(() => ({
     opacity: interpolate(sheetProgress.value, [0, 0.35, 0.55], [1, 0.35, 0]),
   }));
@@ -687,7 +524,6 @@ export function MarketCommerceViewer({
     }
 
     const startedAt = Date.now();
-    // Only show the full-screen loader when there is nothing cached to render.
     const productKey = queryKeys.store.product(normalizedSourceId);
     const designKey = queryKeys.brand.collectionDetail(normalizedSourceId, 'design');
     const hasCached = Boolean(
@@ -753,8 +589,6 @@ export function MarketCommerceViewer({
   }, [authStatus, normalizedSourceId, prepareBag, prepareSourceBag, sourceType]);
 
   useEffect(() => {
-    // Shell (media pager + action cluster) renders immediately; the loader is an
-    // overlay, so mount == first visible UI here.
     navPerf.screenMounted('product_detail');
     navPerf.shellVisible('product_detail');
     navPerf.firstVisibleUi('product_detail');
@@ -804,8 +638,6 @@ export function MarketCommerceViewer({
       : [
           {
             id: EMPTY_MEDIA_ID,
-            // Handed down from the tapped card, so the first frame is the image
-            // the user just pressed rather than an empty state.
             url: initialMediaUrl ?? null,
             fileId: initialMediaFileId ?? null,
             label: initialTitle ?? 'Market item',
@@ -813,7 +645,6 @@ export function MarketCommerceViewer({
         ];
   }, [design, initialMediaFileId, initialMediaUrl, initialTitle, product]);
 
-  /** A cover was handed in, so there is something real to look at while the detail loads. */
   const hasPreviewFrame = Boolean(initialMediaUrl || initialMediaFileId);
 
   const title = product?.name ?? design?.title ?? initialTitle ?? 'Market item';
@@ -841,22 +672,6 @@ export function MarketCommerceViewer({
       (bagStatus && bagStatus.ui.defaultAction === 'DISABLED') ||
       isOwnBrand,
   );
-  /*
-    The price is NOT on the bag button.
-
-    It was — the button read "🛍️ Bag It - ₦50,000" on one line with
-    `numberOfLines={1}`, so on a phone it rendered as "🛍️ Bag It - ₦50,0…".
-    A truncated price is worse than no price: the digits that survive look like
-    a complete number, and a shopper reading "₦50,0" has been told something
-    false rather than nothing. Naira amounts on this platform routinely run to
-    six figures, so this was the normal case, not an edge one.
-
-    Bagging and pricing are also two different questions. The button answers
-    "put this in my bag"; the price belongs where the other facts about the item
-    are, in the sheet's own price pill beside the title, at a size that can hold
-    it. The accessibility label still carries both, because a screen-reader user
-    gets no equivalent of glancing at the pill next to the button.
-  */
   const bagAccessibilityLabel = priceLabel ? `${BAG_IT_LABEL}, ${priceLabel}` : BAG_IT_LABEL;
 
   const itemTags = useMemo(() => {
@@ -1064,8 +879,6 @@ export function MarketCommerceViewer({
   }, [bagDisabled, bagProduct, bagSource, bagStatus?.ui.defaultAction, brandId, disabledReason, normalizedSourceId, sourceType, title, toast]);
 
   const handleSavePress = useCallback(async () => {
-    // Brand accounts sell; they do not wishlist. Without this a brand tapping
-    // the heart got a success toast for an action their account cannot perform.
     if (refuseIfBrand('saving items')) return;
     if (!requireAuth('Sign in to save market items.')) return;
     if (!normalizedSourceId || busyAction === ACTION_KIND_SAVE) return;
@@ -1117,13 +930,6 @@ export function MarketCommerceViewer({
     }
   }, [brandId, busyAction, normalizedSourceId, requireAuth, saved, sourceType, toast]);
 
-  /**
-   * Open this brand's catalogue, keeping the piece behind us.
-   *
-   * `drillDownPush` is `router.push`, so the catalogue stacks ON TOP of the
-   * viewer and Back returns to exactly this piece at exactly this scroll — the
-   * same contract as opening a similar piece from the rail below.
-   */
   const handleOpenBrandCatalog = useCallback(() => {
     if (!brandId) return;
     drillDownPush({ pathname: '/catalog/[brandId]', params: { brandId } } as any);
@@ -1140,11 +946,6 @@ export function MarketCommerceViewer({
       return;
     }
 
-    /*
-      The item travels with the tap. This screen is reached for both kinds of
-      content — a Market product and a Runway design — and `sourceType` already
-      says which, so one call covers both.
-    */
     drillDownPush({
       pathname: '/messages/[threadId]',
       params: {
@@ -1154,7 +955,6 @@ export function MarketCommerceViewer({
           kind: sourceType === 'PRODUCT' ? 'PRODUCT' : 'DESIGN',
           id: normalizedSourceId,
           title,
-          // First frame of the gallery — the image the shopper is looking at.
           coverUrl: media[0]?.url ?? null,
           coverFileId: media[0]?.fileId ?? null,
         }),
@@ -1252,14 +1052,6 @@ export function MarketCommerceViewer({
     </Pressable>
   );
 
-  /*
-    Comments — designs only, and the reason 💬 now means comments here.
-
-    It used to mean "message the brand" on this screen while meaning "comments"
-    on the Runway rail and in the retired detail viewer. One speech bubble, two
-    destinations, on adjacent surfaces. Direct messages now take ✉️, which is
-    already the Inbox tab's mark, so each glyph points at exactly one place.
-  */
   const renderCommentsAction = (variant: 'dock' | 'sheet') =>
     sourceType !== 'DESIGN' ? null : (
       <Pressable
@@ -1362,14 +1154,6 @@ export function MarketCommerceViewer({
     </Pressable>
   );
 
-  /**
-   * Bottom dock.
-   *
-   * Collapsed: absolute flanks over a full-width sheet
-   *   [💬][🤍]  ——— metadata ———  [👜]
-   * Expanded: sheet alone, edge-to-edge of the dock padding (same width as
-   * before the flank row was introduced — flanks must NOT steal flex width).
-   */
   const renderMetadataDock = () => (
     <View
       style={[styles.bottomDock, { bottom: chrome.immersiveOverlayBottomClearance }]}
@@ -1684,16 +1468,6 @@ export function MarketCommerceViewer({
           ) : null}
 
           {sourceType === 'PRODUCT' ? (
-            /*
-              Not collapsible.
-
-              This was a +/− disclosure that started CLOSED, so the shopper who
-              scrolled to the bottom of the details found a row of text and had
-              to guess that a second tap would reveal anything. Similar pieces
-              are the reason a shopper keeps scrolling — the point of putting
-              them here is that they are seen on the way past, which a control
-              that hides them by default cannot do.
-            */
             <View style={styles.detailBlock}>
               <AppText variant="bodyBold">Similar pieces</AppText>
               <MobileMarketSuggestionBlocks
@@ -1877,12 +1651,6 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
-  /*
-    The scalable page. Fills the root exactly, so every absolutely-positioned
-    child inside it resolves against the same box it did when they were direct
-    children of the SafeAreaView — the wrapper changes what transforms them, not
-    where they sit.
-  */
   stage: {
     flex: 1,
   },
@@ -1983,13 +1751,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  // Emoji-only dock glyphs: no glass plate, no border. A frosted chip behind
-  // the emoji made the actions read as broken links over the photograph.
-  //
-  // With no plate the glyphs have to earn their own contrast, so they carry a
-  // soft drop shadow (the standard trick for bare controls over unpredictable
-  // photography). `textShadow*` is not in AppText's forbidden-style list —
-  // only typography and colour must come from variant/tone.
   dockGlyphText: {
     textShadowColor: VIEWER_GLYPH_SHADOW,
     textShadowOffset: { width: 0, height: 1 },
@@ -2013,21 +1774,14 @@ const styles = StyleSheet.create({
   },
   metadataSheet: {
     width: '100%',
-    // Radii stay on the clipping container so the expanded body is cut to the
-    // same rounded shape the surface layer paints. Harmless while collapsed —
-    // the container itself is transparent.
     borderTopLeftRadius: tokens.radius.xl,
     borderTopRightRadius: tokens.radius.xl,
     borderBottomLeftRadius: tokens.radius.lg,
     borderBottomRightRadius: tokens.radius.lg,
     overflow: 'hidden',
   },
-  // Painted separately from `metadataSheet` so it can fade independently of the
-  // handle and body (see `sheetSurfaceAnimatedStyle`).
   sheetSurface: {
     ...StyleSheet.absoluteFill,
-    // The glass layer is a child, so the surface has to clip it or it paints
-    // square corners over the rounded sheet.
     overflow: 'hidden',
     borderTopLeftRadius: tokens.radius.xl,
     borderTopRightRadius: tokens.radius.xl,
@@ -2040,8 +1794,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
-    // Clears the absolute-positioned emoji flanks so the grabber stays centered
-    // in the free middle band of the full-width sheet.
     paddingHorizontal: 96,
   },
   sheetHandle: {

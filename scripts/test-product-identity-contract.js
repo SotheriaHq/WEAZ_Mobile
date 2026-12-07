@@ -1,31 +1,8 @@
-/**
- * Drift check for the product's own identity across all three repos.
- *
- * The name, tagline, category and brand palette are declared three times — once
- * per repo — because the repos are independent and share no package. They
- * agreed by hand until now, and by hand is how they stopped agreeing: web
- * exported the name as both `APP_NAME` and `COMPANY_NAME`, mobile as
- * `PRODUCT_NAME` and `MOBILE_APP_NAME`, and all three carried a navy-and-gold
- * `BRAND_PALETTE` that nothing painted while the UI painted purple from three
- * separate hardcoded copies.
- *
- * This runs the real modules from all three and asserts they are identical. It
- * cannot be a build-time guarantee, so it is a test-time one.
- *
- * Skips with a printed reason when a sibling repo is not checked out.
- */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const ts = require('typescript');
 
-/**
- * Load a TS module with its imports stubbed.
- *
- * Every identity module is leaf-level by design — the web one reads
- * `import.meta.env`, which is why that one is read as source rather than
- * executed. Nothing else has runtime imports.
- */
 function loadTsModule(filePath) {
   const source = fs.readFileSync(filePath, 'utf8');
   const transpiled = ts.transpileModule(source, {
@@ -43,11 +20,6 @@ function loadTsModule(filePath) {
   return module.exports;
 }
 
-/**
- * The web module reaches for `import.meta.env`, which CommonJS cannot express,
- * so its constants are read out of the source text instead. Only the values
- * this contract covers are extracted; none of them are env-driven.
- */
 function readLiterals(filePath, names) {
   const source = fs.readFileSync(filePath, 'utf8');
   const out = {};
@@ -114,7 +86,6 @@ for (const key of SHARED_STRINGS) {
   );
 }
 
-// The palette has to match key for key, not just overlap.
 const paletteKeys = Object.keys(mobile.BRAND_COLORS).sort();
 assert.deepStrictEqual(
   Object.keys(backend.BRAND_COLORS).sort(),
@@ -139,13 +110,6 @@ for (const key of paletteKeys) {
   );
 }
 
-/*
- * The two grounds must stay two different colours.
- *
- * This is the actual bug the palette exists to prevent: one violet used on both
- * grounds is how the logo came to sit at 1.9:1 against the night theme. If
- * someone "simplifies" these to a single value, everything above still passes.
- */
 assert.notStrictEqual(
   mobile.BRAND_COLORS.primary,
   mobile.BRAND_COLORS.onDark,

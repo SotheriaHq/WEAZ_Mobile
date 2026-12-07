@@ -28,15 +28,9 @@ export const MARKET_V2_CARD_GAP = tokens.spacing.md;
 const BRAND_TILE_WIDTH = 112;
 const RUNWAY_LINE = 'Designs from the Runway, made to your measurements';
 
-/** Width of a rail card: about two and a half fit on a phone. */
 export const marketV2RailCardWidth = (screenWidth: number) =>
   Math.min(184, Math.max(150, Math.round(screenWidth * 0.42)));
 
-/**
- * Snap a card to the edge after each flick; nothing is drawn for the scroll
- * itself. Direction lock and nested scrolling keep a sideways swipe from
- * stealing the page's vertical scroll.
- */
 const railScrollProps = (interval: number) => ({
   horizontal: true as const,
   showsHorizontalScrollIndicator: false,
@@ -63,10 +57,6 @@ const cardFor = (item: MarketV2Item, index: number): MarketV2ImpressionCard => (
   position: item.position ?? index,
 });
 
-/**
- * Viewability for a sideways list. The handler identity must never change
- * while the list is mounted, so it reads the latest row through a ref.
- */
 function useRailViewability(rowKey: string, impressions: RowImpressions) {
   const latest = useLatest({ rowKey, impressions });
   return useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
@@ -125,11 +115,9 @@ type SectionProps = {
   context: MarketV2CardContext;
   impressions: RowImpressions;
   onViewAll: (section: MarketV2Section) => void;
-  /** The first item is already shown as the hero above this rail. */
   skipFirst?: boolean;
 };
 
-/** One server section, in the format its content calls for. Order and items are the server's. */
 export const MarketV2SectionRow = memo(function MarketV2SectionRow({
   section,
   screenWidth,
@@ -166,7 +154,6 @@ export const MarketV2SectionRow = memo(function MarketV2SectionRow({
   const keyOf = (item: MarketV2Item) => marketV2ItemKey(item);
 
   if (format === 'category-grid') {
-    // Two rows that scroll sideways, at a fixed height however many there are.
     return (
       <View style={styles.section}>
         {header}
@@ -222,7 +209,6 @@ export const MarketV2SectionRow = memo(function MarketV2SectionRow({
   );
 });
 
-/** Category tiles are laid out two to a column; report both of a visible column. */
 function useColumnViewability(rowKey: string, impressions: RowImpressions) {
   const latest = useLatest({ rowKey, impressions });
   return useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
@@ -235,10 +221,6 @@ function useColumnViewability(rowKey: string, impressions: RowImpressions) {
   }).current;
 }
 
-/**
- * The lead of a curated section, shown large. Only a curated list gets one:
- * a hero is an editorial choice, never a pick the app makes for itself.
- */
 export const MarketV2Hero = memo(function MarketV2Hero({
   section,
   screenWidth,
@@ -274,7 +256,6 @@ export const MarketV2Hero = memo(function MarketV2Hero({
   );
 });
 
-/** Placeholder rails, the size of the rails that replace them. */
 export const MarketV2SectionSkeleton = memo(function MarketV2SectionSkeleton({ screenWidth }: { screenWidth: number }) {
   const width = marketV2RailCardWidth(screenWidth);
   const height = Math.round(width * 1.5) + PRODUCT_CARD_BODY_HEIGHT;

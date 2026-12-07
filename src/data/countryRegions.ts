@@ -1,23 +1,4 @@
-/**
- * Offline state/province data for ARU's operating markets, keyed by ISO2.
- *
- * A DELIBERATE cross-repo twin of `fthreadly/src/data/countryRegions.ts`. The
- * two repos cannot import each other, so agreement is asserted by
- * `scripts/test-location-cascade-contract.js` rather than by this comment.
- *
- * Why it exists: the location cascade depends on the free `countriesnow.space`
- * API. When that call fails the service returns `[]`, and every caller renders
- * an empty option list as a DISABLED dropdown — so a third-party outage
- * silently bricks the form: a user picks a country and can then never pick a
- * state, with no error and no way forward. Mobile had no fallback at all.
- *
- * Keyed by ISO2 rather than by name because country names are not stable
- * across sources ("United Kingdom" vs "United Kingdom of Great Britain and
- * Northern Ireland"), and the name is what the user sees, not what we should
- * match on.
- */
 export const OFFLINE_COUNTRY_REGIONS: Record<string, string[]> = {
-  // 36 states + the Federal Capital Territory.
   NG: [
     'Abia',
     'Adamawa',
@@ -57,7 +38,6 @@ export const OFFLINE_COUNTRY_REGIONS: Record<string, string[]> = {
     'Yobe',
     'Zamfara',
   ],
-  // 16 regions (post-2019 reorganisation).
   GH: [
     'Ahafo',
     'Ashanti',
@@ -76,7 +56,6 @@ export const OFFLINE_COUNTRY_REGIONS: Record<string, string[]> = {
     'Western',
     'Western North',
   ],
-  // 47 counties.
   KE: [
     'Baringo',
     'Bomet',
@@ -208,10 +187,6 @@ export const OFFLINE_COUNTRY_REGIONS: Record<string, string[]> = {
   ],
 };
 
-/**
- * Country names we accept as aliases for an ISO2 code, so a lookup still works
- * when all we have is the display name a remote source handed us.
- */
 const NAME_TO_ISO2: Record<string, string> = {
   nigeria: 'NG',
   ghana: 'GH',
@@ -244,11 +219,6 @@ export const resolveCountryIso2 = (
   return NAME_TO_ISO2[normalized];
 };
 
-/**
- * Offline regions for a country. Empty array means "we have no bundled data",
- * which callers must treat as "let the user type a value", never as "disable
- * the field".
- */
 export const getOfflineRegions = (
   countryName?: string,
   iso2?: string,

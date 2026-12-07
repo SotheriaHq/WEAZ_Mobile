@@ -5,7 +5,6 @@ import { queryKeys } from '@/src/query/queryKeys';
 import type { NotificationSettingPatchDescriptor, NotificationSettings } from '@/src/notifications/notificationSettings';
 import { getNotificationSettingsStore, layUnansweredSaves, notificationSettingsError } from '@/src/notifications/notificationSettingsStore';
 
-/** Overview and sections share canonical cached data and one session-bound save queue. */
 export function useNotificationSettings() {
   const client = useQueryClient();
   const { status, user } = useAuth();

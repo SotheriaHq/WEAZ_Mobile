@@ -3,15 +3,9 @@ import { MOBILE_UPLOAD_POLICIES } from './uploadValidation';
 type CompressionProfile = 'profileImage' | 'bannerImage' | 'designMedia' | 'messageImage';
 type EncodedFormat = 'jpeg' | 'webp' | 'png';
 
-// Compression only: the output always keeps the source's pixel dimensions.
-// Best quality first, and the last entry is the floor for reaching the target.
 const QUALITIES = [0.95, 0.9, 0.85, 0.8];
-// The largest view served is 2048 pixels wide. A photo with far more pixels than
-// that is scaled down on the way, which hides heavier compression.
 const LARGE_PHOTO_PIXELS = 8_000_000;
 const LARGE_PHOTO_QUALITIES = [...QUALITIES, 0.7, 0.6];
-// Only ever spent to get under the ceiling, because a softer photo is better than
-// a refused one. WebP, since JPEG cannot bring 24MP and above that far down.
 const LAST_RESORT_WEBP_QUALITIES = [0.6, 0.5, 0.4];
 let activeEncodes = 0;
 const encodeWaiters: Array<() => void> = [];
@@ -53,28 +47,18 @@ export type CompressedImage = {
   uri: string;
   width: number;
   height: number;
-  // The actual output format, including PNG when transparency is preserved.
   mimeType: string;
   fileName: string;
-  // True when the original image was returned without compression. Callers can
-  // use this for diagnostics; it is safe to ignore.
   compressed?: boolean;
   fileSize?: number;
 };
 
-// expo-image-manipulator is a native module that requires a native rebuild
-// (expo prebuild / dev-client build) to be available. We require it lazily so a
-// missing native module does NOT crash the module graph at load time, and we
-// remember when it is unavailable so we do not repeatedly trigger the
-// "Cannot find native module 'ExpoImageManipulator'" error on every pick.
 let manipulatorModule: typeof import('expo-image-manipulator') | null | undefined;
 
 function isManipulatorAvailable() {
-  // Expo SDK 50+ JSI modules
   if ((globalThis as any).expo?.modules?.ExpoImageManipulator) {
     return true;
   }
-  // Legacy or standard native modules
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { NativeModulesProxy } = require('expo-modules-core');
@@ -99,8 +83,6 @@ function getManipulator(): typeof import('expo-image-manipulator') | null {
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const mod = require('expo-image-manipulator') as typeof import('expo-image-manipulator');
-    // Touch the API we rely on so a lazily-thrown native binding surfaces here
-    // (and is cached as unavailable) rather than at call time.
     manipulatorModule = typeof mod?.manipulateAsync === 'function' ? mod : null;
   } catch (err) {
     console.warn('[ImageCompression] Failed to load ExpoImageManipulator:', err);
@@ -134,7 +116,6 @@ function originalImage(
   };
 }
 
-// Never throws: unavailable codecs retain the original and normal upload validation applies.
 export async function compressPickedImage(
   uri: string,
   originalWidth: number,
@@ -158,7 +139,6 @@ export async function compressPickedImage(
   const accepted = ['image/jpeg', 'image/png', 'image/webp'].includes(inferred);
   const fitsCeiling = accepted && measured !== null && measured <= maxBytes;
   if (inferred === 'image/gif' && (profile === 'designMedia' || profile === 'bannerImage')) return original();
-  // An efficient source is a better master than a second lossy generation.
   if (accepted && measured !== null && measured <= targetBytes) return original();
   const manipulator = getManipulator();
   if (!manipulator) return original();
@@ -169,7 +149,6 @@ export async function compressPickedImage(
   try {
     const { manipulateAsync, SaveFormat } = manipulator;
     const saveFormats = { jpeg: SaveFormat.JPEG, webp: SaveFormat.WEBP, png: SaveFormat.PNG };
-    // Every attempt reads the source, never an already-compressed candidate.
     const encode = async (format: EncodedFormat, quality: number): Promise<Encoded> => {
       const result = await manipulateAsync(uri, [], { compress: quality, format: saveFormats[format] });
       return { uri: result.uri, width: result.width, height: result.height, format, size: await getLocalUriSize(result.uri) };
@@ -180,9 +159,6 @@ export async function compressPickedImage(
       ...(candidate.size !== null ? { fileSize: candidate.size } : {}),
     });
 
-    // Flat artwork and screenshots can fit with no loss at all, so a lossless
-    // file that plausibly fits is worth one attempt before any quality is spent.
-    // These may carry alpha, and JPEG is never a safe fallback for them.
     const mayHaveAlpha = ['image/png', 'image/webp', 'image/avif', 'image/gif'].includes(inferred);
     if (mayHaveAlpha && (measured === null || measured <= targetBytes * 2)) {
       const lossless = await encode('png', 1);
@@ -190,8 +166,6 @@ export async function compressPickedImage(
       discard(lossless);
     }
 
-    // The highest quality that fits, by bisection, so a photo costs at most three
-    // encodes. An unmeasurable result is left for the upload endpoint to validate.
     const format: EncodedFormat = mayHaveAlpha ? 'webp' : 'jpeg';
     const qualities = originalWidth * originalHeight >= LARGE_PHOTO_PIXELS ? LARGE_PHOTO_QUALITIES : QUALITIES;
     const floorRung = qualities.length - 1;
@@ -215,8 +189,6 @@ export async function compressPickedImage(
     if (fit) return finished(fit);
     if (!atFloor) return original();
 
-    // The target is only an aim, and more quality will not be spent chasing it.
-    // Anything the API accepts goes up.
     if (fitsCeiling) { discard(atFloor); return original(); }
     if (atFloor.size !== null && atFloor.size <= maxBytes) return finished(atFloor);
 

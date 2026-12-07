@@ -1,8 +1,3 @@
-/**
- * Toast Context - Mobile
- * Global toast notification system for the app
- * Similar to 'sonner' on web but optimized for React Native
- */
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, Pressable, StyleSheet, View } from 'react-native';
@@ -11,9 +6,6 @@ import { AppText } from '@/components/ui/AppText';
 import { tokens } from '@/src/styles/tokens';
 import { useCommitCost } from '@/src/perf/commitCost';
 
-// ─────────────────────────────────────────────────────────────
-// Types
-// ─────────────────────────────────────────────────────────────
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
 
@@ -41,12 +33,7 @@ interface ToastContextValue {
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
-// ─────────────────────────────────────────────────────────────
-// Toast Component
-// ─────────────────────────────────────────────────────────────
 
-// Emoji markers, not icon-library glyphs (Rule 5). `icon` stays on the record
-// because the fill/edge pair is still colour-driven; the marker is not.
 const TOAST_COLORS: Record<ToastType, { bg: string; border: string; icon: string; marker: string }> = {
   success: { bg: tokens.toast.successFill, border: tokens.toast.successEdge, icon: tokens.colors.light, marker: '✅' },
   error: { bg: tokens.toast.errorFill, border: tokens.toast.errorEdge, icon: tokens.colors.light, marker: '⛔' },
@@ -148,9 +135,6 @@ function ToastItem({ toast, onDismiss }: { toast: ToastData; onDismiss: (id: str
   );
 }
 
-// ─────────────────────────────────────────────────────────────
-// Toast Container
-// ─────────────────────────────────────────────────────────────
 
 function ToastContainer({ toasts, onDismiss }: { toasts: ToastData[]; onDismiss: (id: string) => void }) {
   const insets = useSafeAreaInsets();
@@ -166,9 +150,6 @@ function ToastContainer({ toasts, onDismiss }: { toasts: ToastData[]; onDismiss:
   );
 }
 
-// ─────────────────────────────────────────────────────────────
-// Toast Provider
-// ─────────────────────────────────────────────────────────────
 
 let toastIdCounter = 0;
 
@@ -196,17 +177,6 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const info = useCallback((message: string, options?: ToastOptions) => addToast('info', message, options), [addToast]);
   const warning = useCallback((message: string, options?: ToastOptions) => addToast('warning', message, options), [addToast]);
 
-  // Memoized, and that is load-bearing rather than an optimisation.
-  //
-  // `ToastProvider` re-renders every time a toast appears or dismisses. A fresh
-  // object literal here handed every `useToast()` consumer in the app a new
-  // context value on each of those renders, which invalidated every
-  // `useCallback`/`useEffect` that lists `toast` in its deps. On the brand
-  // profile editor that meant `loadProfile` was rebuilt, its effect re-fired,
-  // the screen flipped to the full-page loader, and the refetch overwrote
-  // `form`/`baseline` — so uploading an avatar (which toasts on success) silently
-  // discarded every unsaved text field. The four handlers below are already
-  // stable, so this value never needs to change.
   const value = useMemo<ToastContextValue>(
     () => ({ success, error, info, warning }),
     [success, error, info, warning],
@@ -220,14 +190,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────
-// Hook
-// ─────────────────────────────────────────────────────────────
 
 export function useToast(): ToastContextValue {
   const ctx = useContext(ToastContext);
   if (!ctx) {
-    // Return no-op functions if used outside provider (for safety)
     return {
       success: () => {},
       error: () => {},
@@ -238,9 +204,6 @@ export function useToast(): ToastContextValue {
   return ctx;
 }
 
-// ─────────────────────────────────────────────────────────────
-// Global toast helper (for non-component contexts like API)
-// ─────────────────────────────────────────────────────────────
 
 let globalToastRef: ToastContextValue | null = null;
 
@@ -255,9 +218,6 @@ export const toast = {
   warning: (message: string, options?: ToastOptions) => globalToastRef?.warning(message, options),
 };
 
-// ─────────────────────────────────────────────────────────────
-// Styles
-// ─────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
   container: {

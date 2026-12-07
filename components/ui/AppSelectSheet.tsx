@@ -53,19 +53,8 @@ type BaseProps = {
 type SingleProps = BaseProps & {
   value: string | null;
   onChange: (value: string) => void;
-  /**
-   * Filter box above the list. Off by default, so every existing caller is
-   * unchanged.
-   *
-   * Turn it on for lists a thumb cannot reasonably reach the end of — the
-   * country picker is 245 rows, and scrolling to "Nigeria" past two hundred
-   * cards is not a picker, it is a punishment. A short curated list (business
-   * type, sort order) is better WITHOUT it: a search box over six options adds
-   * a keyboard and a step to a decision that was one tap.
-   */
   searchable?: boolean;
   searchPlaceholder?: string;
-  /** Shown when the filter matches nothing, as opposed to an empty list. */
   searchEmptyMessage?: string;
 };
 
@@ -178,7 +167,6 @@ export function AppSelectSheet({
   searchEmptyMessage = 'Nothing matches that.',
 }: SingleProps) {
   const pendingValueRef = useRef<string | null>(null);
-  /** The option just tapped, highlighted while the sheet slides away. */
   const [pickedValue, setPickedValue] = useState<string | null>(null);
   const [query, setQuery] = useState('');
 
@@ -186,18 +174,10 @@ export function AppSelectSheet({
     if (visible) {
       pendingValueRef.current = null;
       setPickedValue(null);
-      // Cleared on OPEN rather than on close: clearing on close re-renders the
-      // list to its full length during the exit animation, which is visible.
       setQuery('');
     }
   }, [visible]);
 
-  /*
-    Matches the label AND the value. The country picker's label carries a flag
-    emoji and its value is the bare name, so a reader typing "nigeria" has to
-    match through whichever of the two the caller chose to make searchable —
-    and neither is reliably the other.
-  */
   const visibleOptions = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!searchable || !needle) return options;
@@ -251,21 +231,6 @@ export function AppSelectSheet({
             selected={option.value === (pickedValue ?? value)}
             onPress={() => {
               if (option.disabled) return;
-              /*
-                Highlight now, commit after the sheet has gone.
-
-                Committing on tap re-rendered the whole form behind the sheet
-                while the sheet was still animating out — new value, new layout,
-                sometimes a new dependent list (pick a country, the state list
-                reloads) — and that work landed on the same frames as the close.
-                That is the stutter on every selector. The value now lands in
-                `onDismiss`, once the slide has finished.
-
-                This was once immediate because a cancelled close animation could
-                skip `finishDismiss`, stranding the value. The sheet now always
-                runs `finishDismiss` (on the slide's completion, with a timed
-                fallback), so the deferred commit always arrives.
-              */
               setPickedValue(option.value);
               pendingValueRef.current = option.value;
               onClose();
@@ -307,27 +272,9 @@ export function AppMultiSelectSheet({
     null,
   );
   const { height: windowHeight } = useWindowDimensions();
-  /**
-   * How much of the sheet the tag list may claim.
-   *
-   * The catalogue is 20 tags. The whole point of a fixed, curated list that
-   * short is that the user can see all of it and pick — so the cap has to be
-   * generous enough to render the full set on a normal phone (20 chips wrap to
-   * roughly seven rows) rather than showing four rows and leaving the rest
-   * below a fold with nothing to indicate it exists. That was the "user does
-   * not see all the available tags" report, and raising the flat 280 to a
-   * window-relative cap is the fix; the sheet itself is capped at 88% of the
-   * screen, so this claims spare room without pushing the search field,
-   * selected chips or Add row off screen. The list collapses again while an
-   * input is focused so the keyboard never buries the Add row.
-   */
   const tagListMaxHeight = focusedInput
     ? 200
     : Math.max(360, Math.round(windowHeight * 0.5));
-  // Tags the user just created via "Add" this session. They are usable on this
-  // post immediately and are sent to admin for global approval when the design is
-  // submitted (the backend creates them with status PENDING). Tracked only to show
-  // the distinct "pending review" chip treatment — not a separate API call.
   const [pendingTags, setPendingTags] = useState<string[]>([]);
   const pendingValuesRef = useRef<string[] | null>(null);
   const selectedSet = useMemo(
@@ -440,7 +387,6 @@ export function AppMultiSelectSheet({
       }
       return [...current, normalized];
     });
-    // Deselecting a pending custom tag clears its pending marker too.
     setPendingTags((current) =>
       current.includes(normalized)
         ? current.filter((entry) => entry !== normalized)
@@ -518,17 +464,6 @@ export function AppMultiSelectSheet({
       title={title}
       subtitle={subtitle}
       onClose={onClose}
-      /*
-        Closing SAVES, however the sheet was closed.
-
-        Committing only via Done meant a swipe-down — the natural way to put a
-        bottom sheet away — silently threw the selection out. Every tap in here
-        is already an explicit choice reflected in the UI; there is nothing for
-        a second confirmation to protect, and no Cancel affordance was ever
-        offered to imply otherwise. `onDismiss` fires after the close animation
-        and reads the live `draft` through a ref, so this is the same commit
-        Done performed, just no longer conditional on which exit was used.
-      */
       onDismiss={() => {
         pendingValuesRef.current = null;
         onChange(normalizeTagList(draft, maxSelected ?? 10));
@@ -753,10 +688,6 @@ const styles = StyleSheet.create({
   },
   scrollArea: {
     flexShrink: 1,
-    // Bounded height so the tag list always scrolls when tags overflow instead of
-    // relying on flex propagation through the sheet (which left it unscrollable on
-    // Android). The cap itself is computed per render from the window height —
-    // see `tagListMaxHeight`; the parent sheet still owns layout.
     marginTop: tokens.spacing.sm,
   },
   scrollContent: {

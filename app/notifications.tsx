@@ -75,8 +75,6 @@ function notificationCopySource(item: MobileNotification): NotificationCopySourc
     type: item.type,
     message: item.message ?? null,
     actorName: actorName(item),
-    // The title arrives under whichever name the emitting service used; a
-    // notification is not worth failing over because one of them is missing.
     contentTitle:
       readString(payload?.contentTitle) ??
       readString(payload?.title) ??
@@ -87,29 +85,15 @@ function notificationCopySource(item: MobileNotification): NotificationCopySourc
   };
 }
 
-/**
- * One notification sentence, with the actor and the content set apart.
- *
- * Nested `AppText` inherits the parent's typography and overrides only what the
- * child sets, which is what lets a single wrapped paragraph carry mixed
- * emphasis without the segments becoming separate blocks that wrap
- * independently. The whole sentence is still one accessible string on the
- * wrapper, so a screen reader hears a sentence rather than four fragments.
- */
 function NotificationCopy({ item }: { item: MobileNotification }) {
   const source = notificationCopySource(item);
   const segments = describeNotificationSegments(source);
 
   return (
-    // Lighter than the rest of the app on purpose (owner, Nov 2026: "so bold
-    // and boring"): the sentence is 15px/400, names 600, and titles and quotes
-    // set in the true italic face — the way a magazine sets a title in a line.
-    // The whole sentence slants (owner: "slanten the notification texts").
     <AppText variant="notification" italic accessibilityLabel={describeNotificationText(source)}>
       {segments.map((segment, index) => {
         const key = `${segment.kind}-${index}`;
         if (segment.kind === 'actor') {
-          // The primary scan target: semibold in the app's own ink.
           return (
             <AppText key={key} variant="notificationStrong" italic>
               {segment.text}
@@ -117,7 +101,6 @@ function NotificationCopy({ item }: { item: MobileNotification }) {
           );
         }
         if (segment.kind === 'content') {
-          // A title, so italic; brand-toned because pressing the row opens it.
           return (
             <AppText key={key} variant="notification" tone="primary" italic>
               {segment.text}
@@ -167,15 +150,6 @@ function NotificationAvatar({ item }: { item: MobileNotification }) {
   );
 }
 
-/**
- * The nouns in a bag notification that are destinations in their own right.
- *
- * Pressing the ROW opens the bag, because that is what the notification is
- * about. These open the item that was bagged and the brand that made it. They
- * are built from the payload rather than matched out of the rendered sentence —
- * that sentence is server-authored copy, and substring matching would break the
- * moment a brand is named something that also appears in it.
- */
 function bagEntityLinks(item: MobileNotification): {
   content: { label: string; href: Href } | null;
   brand: { label: string; href: Href } | null;
@@ -220,13 +194,6 @@ function bagEntityLinks(item: MobileNotification): {
   };
 }
 
-/*
-  Memoized, with a stable `onOpen(item)` instead of a fresh closure per row.
-
-  Marking one notification read rewrites the list, and with inline handlers
-  every row re-rendered — avatar resolution, the copy segments, the bag links.
-  Now only the row whose `item` changed does.
-*/
 const NotificationRow = React.memo(function NotificationRow({
   item,
   onOpen,
@@ -239,9 +206,6 @@ const NotificationRow = React.memo(function NotificationRow({
   const onPress = useCallback(() => onOpen(item), [item, onOpen]);
   const entityLinks = bagEntityLinks(item);
   const rawPreview = item.target?.preview ?? (typeof item.payload?.preview === 'string' ? item.payload.preview : null);
-  // `target.preview` is a thumbnail URL for content notifications, but system
-  // notifications reuse it to carry a route path (e.g. "/custom-orders/:id").
-  // Only feed real image sources to StableImage — never an app path.
   const previewUri =
     rawPreview && !rawPreview.startsWith('/') ? rawPreview : null;
 
@@ -250,8 +214,6 @@ const NotificationRow = React.memo(function NotificationRow({
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
-        // Unread rows lift onto crisp theme surface over the page canvas with a
-        // purposeful 2px brand indicator rule (Rule 35).
         {
           backgroundColor: unread ? theme.colors.surface : 'transparent',
           borderLeftWidth: unread ? 2 : 0,
@@ -315,15 +277,6 @@ const NotificationRow = React.memo(function NotificationRow({
   );
 });
 
-/**
- * The day groups, flattened into one virtualized list.
- *
- * The screen used to render every group and every row — up to 100 — inside a
- * ScrollView, all in the commit that pushed the screen. A row is an avatar
- * lookup, a multi-segment sentence and optional bag links, so on the A17 that
- * commit was most of the 480ms the bell press was blocked for (2026-10-18).
- * A FlatList mounts the first screenful and the rest as it is scrolled to.
- */
 type NotificationListEntry =
   | { kind: 'header'; key: string; title: string; first: boolean }
   | { kind: 'row'; key: string; item: MobileNotification };
@@ -358,7 +311,6 @@ const NotificationGroupHeader = React.memo(function NotificationGroupHeader({
 const notificationEntryKey = (entry: NotificationListEntry) => entry.key;
 
 export default function NotificationsScreen() {
-  // First, so it times this screen's whole first render (see commitCost.ts).
   useCommitCost('Notifications');
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -366,11 +318,6 @@ export default function NotificationsScreen() {
   const hasAuthenticatedSession = status === 'authenticated' && Boolean(token) && Boolean(user?.id);
   const [markingAll, setMarkingAll] = useState(false);
 
-  // Cache-first: a revisit within the TTL paints from cache with no request.
-  // Realtime events and read-marking below write through `mutate`, so the
-  // cached list stays truthful between revalidations.
-  // Same entry the tab shell warms (`warmNotificationsList`), so the first
-  // open is normally a cache hit.
   const notificationsQuery = useCachedQuery<MobileNotification[]>({
     ...notificationsListQuery(user?.id),
     enabled: hasAuthenticatedSession,
@@ -383,8 +330,6 @@ export default function NotificationsScreen() {
 
   const groups = useMemo(() => groupNotifications(items), [items]);
   const entries = useMemo(() => flattenNotificationGroups(groups), [groups]);
-  // Counted from the list this screen already holds rather than from the
-  // unread-count store, so the badge and the rows below it can never disagree.
   const unreadCount = useMemo(
     () => items.reduce((total, item) => (item.isRead ? total : total + 1), 0),
     [items],
@@ -404,13 +349,8 @@ export default function NotificationsScreen() {
         mutateItems((current) => (current ?? []).map((entry) => (entry.id === item.id ? { ...entry, isRead: false } : entry)));
       });
     }
-    // Target route varies (product/design/post/thread/profile); the destination
-    // screen emits its own screen_mounted/data_ready under its flow label, while
-    // this measures tap→navigation_called for the notification open.
     navPerf.tap('notifications→target');
     navPerf.navigationCalled();
-    // Viewer type decides where "your profile" is — brands own a catalogue, not
-    // the shopper profile.
     drillDownPush(routeForNotification(item, user));
   }, [user]);
 
@@ -450,7 +390,6 @@ export default function NotificationsScreen() {
     userId: user?.id ?? null,
     onCreated: handleRealtimeCreated,
     onDeleted: handleRealtimeDeleted,
-    // The socket was down (backgrounded, offline) and events were missed.
     onResync: load,
   });
 
@@ -487,9 +426,6 @@ export default function NotificationsScreen() {
           badge floating on its own. */}
       <Header wrapText title="Notifications" left={<AppBackButton fallbackHref="/(tabs)" />}
         right={unreadCount > 0 ? (
-          // The count is the system colour, bold — the same convention as the
-          // bell badges (owner, Nov 2026). A ghost Button paints its whole
-          // label `secondary`, which left the number grey on light theme.
           <Pressable
             onPress={() => void handleMarkAllRead()}
             disabled={markingAll}
@@ -572,9 +508,6 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   content: {
-    // No `gap`: in a FlatList it would space every row apart, not the groups.
-    // Group spacing lives on `groupHeaderSpaced`. No side padding: rows run
-    // edge to edge and carry their own inset; headers carry theirs.
     paddingTop: tokens.spacing.md + tokens.spacing.sm,
   },
   stateWrap: {
@@ -594,8 +527,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spacing.md,
     paddingBottom: tokens.spacing.sm,
   },
-  // The space a group used to carry: the previous group's bottom padding,
-  // the list gap, and this group's top padding.
   groupHeaderSpaced: {
     paddingTop: tokens.spacing.lg + tokens.spacing.sm * 2,
   },
@@ -605,8 +536,6 @@ const styles = StyleSheet.create({
   },
   row: {
     minHeight: 86,
-    // Edge to edge (owner, Nov 2026): an inset background made each row
-    // read as its own card. The text keeps its inset inside the row.
     paddingHorizontal: tokens.spacing.md,
     paddingVertical: tokens.spacing.md,
   },

@@ -72,8 +72,6 @@ assertIncludes(paymentScreen, "finalStatus === 'PAID'", 'payment screen success 
 assertNotIncludes(paymentScreen, 'markPaid', 'payment screen must not mark paid locally');
 
 const myBagSheet = read('components/bagging/MyBagSheet.tsx');
-// The DESTINATION is the contract. `drillDownPush` replaced `router.push` to add
-// the navigation lock that dedupes rapid double taps on the checkout CTA.
 assertMatches(
   myBagSheet,
   /(?:router\.push|drillDownPush)\('\/checkout'/,

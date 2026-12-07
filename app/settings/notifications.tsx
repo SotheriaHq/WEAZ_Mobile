@@ -27,14 +27,6 @@ import { tokens } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useToast } from '@/src/toast/ToastContext';
 
-/**
- * Notifications overview: the push switch, then one row per section.
- *
- * Each row says where its section stands ("4 of 6 on", "22:00 – 07:00",
- * "Ready") and opens a screen with only that section. The sections that only
- * matter while push is on leave with the switch; their saved values stay put
- * and come back with it.
- */
 export default function NotificationSettingsScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -98,7 +90,6 @@ export default function NotificationSettingsScreen() {
           style={styles.scroll}
           contentContainerStyle={[
             styles.content,
-            // The last row clears the home indicator with room to spare.
             { paddingBottom: insets.bottom + tokens.spacing['2xl'] },
           ]}
           showsVerticalScrollIndicator={false}

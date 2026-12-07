@@ -1,9 +1,3 @@
-/**
- * App wiring for the server-composed Market: the availability answer, the
- * viewer, the guest session, signals and the shopper's own card state (bag,
- * clips). The rules themselves live in the framework-free modules beside this
- * file; this one only connects them to the app.
- */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { MobileStoreApi } from '@/src/api/StoreApi';
@@ -23,11 +17,6 @@ import {
   type MarketV2Item,
 } from './marketV2Contract';
 
-/**
- * The latest value for callbacks that run after commit (events, responses),
- * written in a layout effect rather than during render, so a render React
- * discards never leaks into it.
- */
 export function useLatest<T>(value: T) {
   const ref = useRef(value);
   useLayoutEffect(() => {
@@ -36,7 +25,6 @@ export function useLatest<T>(value: T) {
   return ref;
 }
 
-/** The viewer this Market belongs to; null until the session is known. */
 export function useMarketV2Viewer() {
   const { status, userId, userType, activeBrandId } = useAuthSession();
   return {
@@ -57,7 +45,6 @@ export const formatMarketV2Price = (amount: number, currency = 'NGN') =>
 
 type TargetType = MarketSignalEvent['targetType'];
 
-/** The signal target for a card; null for something signals cannot name. */
 export function marketV2SignalTarget(item: MarketV2Item): { targetType: TargetType; targetId: string } | null {
   const type = item.target.type;
   const id = item.target.id ?? item.id;
@@ -75,7 +62,6 @@ export type MarketV2SignalContext = {
   epoch?: string;
 };
 
-/** A card signal with the optional telemetry the server can use; unknown fields stay out. */
 export function trackMarketV2CardSignal(
   item: MarketV2Item,
   signalType: 'IMPRESSION' | 'OPEN',
@@ -98,7 +84,6 @@ export function trackMarketV2CardSignal(
   });
 }
 
-// ─── Clips (wishlist for products, saved designs) ──────────────────────────
 
 const CLIPS_TTL_MS = 5 * 60 * 1000;
 type ClipState = { viewerKey: string; loadedAt: number; products: Set<string>; designs: Map<string, boolean> };
@@ -122,10 +107,6 @@ function updateClips(mutate: (state: ClipState) => void) {
   emitClips();
 }
 
-/**
- * Which visible pieces this shopper has clipped. Read once per viewer after
- * the Market has painted (never before), and only for a signed-in shopper.
- */
 export function useMarketV2Clips(viewerKey: string | null, signedIn: boolean, enabled: boolean, designIds: ReadonlyArray<string>) {
   useSyncExternalStore(subscribeClips, getClipVersion, getClipVersion);
   const designKey = designIds.join(',');
@@ -172,16 +153,11 @@ export function useMarketV2Clips(viewerKey: string | null, signedIn: boolean, en
         : item.entityType === 'DESIGN'
           ? Boolean(forViewer?.designs.get(item.id))
           : false,
-    // clipVersion changes the answer without changing the state object.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [forViewer, clipVersion],
   );
 }
 
-/**
- * Bag It and Clip for Market cards. The handlers are stable, so a bag or
- * clip change re-renders only the card it touched.
- */
 export function useMarketV2CardActions(viewerKey: string | null, signedIn: boolean) {
   const toast = useToast();
   const { bagProduct, bagSource } = useMobileBagging();

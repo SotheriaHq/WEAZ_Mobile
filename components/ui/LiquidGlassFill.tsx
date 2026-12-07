@@ -5,21 +5,6 @@ import { WiezLiquidGlass, type WiezLiquidGlassProps } from '@/components/ui/Wiez
 import { tokens, type ThemeScheme } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
-/**
- * Glass roles: the single map from "what this control is" to how its Strong
- * Lens glass is tinted. Every button, chip, tab and tag resolves its glass
- * through here, so the whole app changes together.
- *
- * - control     neutral glass for secondary/outline buttons, chips, tabs, tags
- * - ghost       barely-there glass for dense, minimal controls
- * - brand       system purple glass at high tint (primary CTAs; white text)
- * - brandSoft   system purple glass at low tint (selected/active states)
- * - danger      destructive glass at high tint (white text)
- * - warningSoft pending / caution states
- * - stage       dark media chrome over photography/video in both themes
- * - stageGhost  faint dark glass for unselected chips over video (Runway)
- * - disabled    inert controls
- */
 export type GlassRole =
   | 'control'
   | 'ghost'
@@ -58,9 +43,6 @@ export function glassRoleProps(role: GlassRole, colors: ThemeColors, scheme: The
       return { fallbackTintAlpha: t.stageChrome, tintMode: 'dark' };
     case 'stageGhost':
       return { fallbackTintAlpha: t.ghostDark, tintMode: 'dark' };
-    // Light theme: neutral glass is a faint INK tint, not white. White glass on
-    // a white page disappears (the "Share does not look like a button" report);
-    // a soft grey pill reads as a control while staying borderless.
     case 'ghost':
       return dark
         ? { fallbackTintAlpha: t.ghostDark, tintMode: 'auto' }
@@ -79,22 +61,11 @@ export type LiquidGlassFillProps = Omit<
   WiezLiquidGlassProps,
   'children' | 'style' | 'tintColor' | 'fallbackTintAlpha' | 'tintMode' | 'role'
 > & {
-  /** Which glass this is (not the accessibility role; hosts own their a11y). */
   glassRole: GlassRole;
-  /**
-   * Bleed under the host's border (its `borderWidth`), so the glass fills the
-   * whole rounded box while the host keeps its exact layout size.
-   */
   inset?: number;
   style?: StyleProp<ViewStyle>;
 };
 
-/**
- * Absolutely-filled Strong Lens glass for any pressable. Render it as the first
- * child of a control whose box has `overflow: 'hidden'` and a border radius,
- * make the control's own fill and border transparent, and the control becomes
- * the same glass as the rest of the app with no layout change.
- */
 export const LiquidGlassFill = React.memo(function LiquidGlassFill({
   glassRole,
   inset = 0,

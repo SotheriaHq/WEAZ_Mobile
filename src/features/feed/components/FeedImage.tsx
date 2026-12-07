@@ -54,12 +54,6 @@ type SuccessfulSource = SourceSelection & {
 const isPositiveFinite = (value: number | null | undefined): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0;
 
-/**
- * `AspectAwareMedia` paints its `dominantColor` as an opaque root. Passing the
- * matte there covered the loading skeleton the instant a URL resolved, which
- * is what left landscape photos framed in solid black until the bytes landed.
- * This view's own root already carries the matte, so the media layer is clear.
- */
 const MEDIA_LAYER_BACKGROUND = 'transparent';
 
 function FeedImagePlaceholder({
@@ -127,9 +121,6 @@ export const FeedImage = React.memo(function FeedImage({
   allowDetailUpgrade = true,
 }: FeedImageProps) {
   const { theme } = useTheme();
-  // Letterboxed media is matted against the Runway stage, which follows the
-  // theme. It has to be the same token the screen root, the slide frame and the
-  // inter-page scrim use, or the seams show whenever an image does not edge-fill.
   const matte = theme.colors.runwayStage;
   const matteShimmer = theme.colors.border;
   const placeholderSurface = dominantColor || theme.colors.surfaceAlt;
@@ -381,19 +372,12 @@ export const FeedImage = React.memo(function FeedImage({
           style={StyleSheet.absoluteFill}
           strategyOverride={strategyResult.strategy}
           recyclingKey={`${id}:${activeTier}:${retryToken}`}
-          // Detail-first: no cross-fade once we are already on the display URL.
-          // A 160ms soft→sharp reveal is exactly the "not sharp at first, then
-          // sharpens" report. Keep a short fade only when we are showing a
-          // lower-tier source with no detail URL yet.
           transition={activeTier === 'detail' ? 0 : 120}
           accessibilityLabel={label ?? 'Feed image'}
           diagnosticsLabel="RunwayFeedImage"
           onLoad={(event) => {
             const nextWidth = event.source?.width;
             const nextHeight = event.source?.height;
-            // Only adopt onLoad geometry when the feed row did not already ship
-            // dimensions. Writing the same numbers back re-ran the fit policy
-            // and forced AspectAwareMedia through another render mid-scroll.
             if (
               isPositiveFinite(nextWidth) &&
               isPositiveFinite(nextHeight) &&
