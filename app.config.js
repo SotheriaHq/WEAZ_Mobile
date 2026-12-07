@@ -7,7 +7,17 @@ function readString(value) {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
 }
 
-module.exports = ({ config } = {}) => {
+function assertPlaySubmissionAllowed(env = process.env) {
+  if (readString(env.EAS_BUILD_PROFILE) !== 'production') return;
+  if (readString(env.ARU_PLAY_BILLING_READY) === 'true') return;
+  throw new Error(
+    'B9 Play submission guard: the production profile builds the Google Play release, and Google Play Billing is not built yet. ' +
+      'Paystack brand plan purchase is not allowed on Play. Ship B9 before setting ARU_PLAY_BILLING_READY=true; use the preview profile for test builds.',
+  );
+}
+
+const createConfig = ({ config } = {}) => {
+  assertPlaySubmissionAllowed();
   const baseConfig = {
     ...(config ?? {}),
     ...appJson.expo,
@@ -156,3 +166,6 @@ function withSentryPluginConfig(plugins) {
     ];
   });
 }
+
+module.exports = createConfig;
+module.exports.assertPlaySubmissionAllowed = assertPlaySubmissionAllowed;
