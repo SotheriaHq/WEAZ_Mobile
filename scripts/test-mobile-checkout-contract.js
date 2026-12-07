@@ -71,7 +71,13 @@ assertMatches(paymentApi, /APPROVED_HOSTED_PAYMENT_HOSTS[\s\S]*checkout\.paystac
 assertIncludes(paymentApi, "parsed.protocol !== 'https:'", 'hosted payment https only');
 
 const pendingModule = read('src/features/checkout/mobileCheckoutPending.ts');
-assertIncludes(pendingModule, 'pending.userId !== userId', 'pending checkout is bound to the account');
+assertIncludes(pendingModule, 'pending.userId === userId', 'a reused checkout key is bound to the account');
+assertIncludes(pendingModule, '!pending.userId || pending.userId !== owner', 'ownerless or foreign pending checkout is discarded');
+assertIncludes(pendingModule, 'if (!owner) return null;', 'pending checkout is unreadable without a signed-in account');
+assertIncludes(pendingModule, 'throw new PendingCheckoutStorageError()', 'secure-store failures are surfaced, not treated as empty');
+assertIncludes(checkoutScreen, 'status >= 500', 'ambiguous server errors keep the same checkout key');
+assertIncludes(checkoutScreen, 'refreshGlobalBagCount({ forceRefresh: true }).catch(', 'bag refresh cannot block payment routing');
+assertNotIncludes(checkoutScreen, 'await refreshGlobalBagCount({ forceRefresh: true });', 'bag refresh is not awaited before routing');
 assertIncludes(pendingModule, 'MOBILE_CHECKOUT_INTENT_MAX_AGE_MS', 'pending intent expires');
 assertNotIncludes(pendingModule, 'authorizationUrl', 'pending checkout stores no provider destination');
 assertNotIncludes(pendingModule, 'accessCode', 'pending checkout stores no provider credential');

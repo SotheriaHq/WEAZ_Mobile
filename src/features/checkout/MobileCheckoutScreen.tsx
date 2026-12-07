@@ -33,6 +33,7 @@ import {
   loadPendingMobileCheckout,
   savePendingMobileCheckout,
   type PendingMobileCheckout,
+  PendingCheckoutStorageError,
 } from '@/src/features/checkout/mobileCheckoutPending';
 import {
   getMobileCheckoutUnavailableMessage,
@@ -224,20 +225,20 @@ export function MobileCheckoutScreen() {
       setQuoteState({ status: 'idle', quote: null });
       return;
     }
-    let active = true;
+    const controller = new AbortController();
     setQuoteState({ status: 'loading', quote: null });
     void paymentApi
-      .quoteUnified(shippingState)
+      .quoteUnified(shippingState, controller.signal)
       .then((quote) => {
-        if (active) setQuoteState({ status: 'ready', quote });
+        if (!controller.signal.aborted) setQuoteState({ status: 'ready', quote });
       })
       .catch(() => {
-        if (active) setQuoteState({ status: 'error', quote: null });
+        if (!controller.signal.aborted) setQuoteState({ status: 'error', quote: null });
       });
     return () => {
-      active = false;
+      controller.abort();
     };
-  }, [auth.status, bagVersion, count.combinedCount, hasBagItems, quoteVersion, shippingState]);
+  }, [auth.status, auth.user?.id, bagVersion, count.combinedCount, hasBagItems, quoteVersion, shippingState]);
 
   useEffect(() => {
     const userId = auth.user?.id;
@@ -246,9 +247,14 @@ export function MobileCheckoutScreen() {
       return;
     }
     let active = true;
-    void loadPendingMobileCheckout(userId).then((pending) => {
-      if (active) setResumable(pending?.phase === 'SUBMITTED' ? pending : null);
-    });
+    setResumable(null);
+    loadPendingMobileCheckout(userId)
+      .then((pending) => {
+        if (active) setResumable(pending?.phase === 'SUBMITTED' ? pending : null);
+      })
+      .catch(() => {
+        if (active) setResumable(null);
+      });
     return () => {
       active = false;
     };
@@ -376,7 +382,17 @@ export function MobileCheckoutScreen() {
     submittingRef.current = true;
 
     const userId = auth.user.id;
-    const storedIntent = await loadPendingMobileCheckout(userId);
+    const storageMessage =
+      'ARU could not check your last checkout on this device. Close and reopen the app, then try again. You will not be charged twice.';
+    let storedIntent: PendingMobileCheckout | null;
+    try {
+      storedIntent = await loadPendingMobileCheckout(userId);
+    } catch {
+      submittingRef.current = false;
+      setMessage(storageMessage);
+      toast.error(storageMessage);
+      return;
+    }
     const reuseIntent = isReusableCheckoutIntent(storedIntent, userId);
     const idempotencyKey =
       reuseIntent && storedIntent?.idempotencyKey
@@ -395,6 +411,15 @@ export function MobileCheckoutScreen() {
         startedAt:
           reuseIntent && storedIntent ? storedIntent.startedAt : new Date().toISOString(),
       });
+    } catch {
+      submittingRef.current = false;
+      setSubmitting(false);
+      setMessage(storageMessage);
+      toast.error(storageMessage);
+      return;
+    }
+    let result: Awaited<ReturnType<typeof paymentApi.initializeUnified>>;
+    try {
       const shippingAddress = toShippingAddress(trimmed);
       const paymentData = {
         phone: normalizePhoneToE164(trimmed.phone) ?? trimmed.phone,
@@ -410,7 +435,7 @@ export function MobileCheckoutScreen() {
       const validation = usesSavedCard
         ? await paymentApi.validateSavedCard(paymentData)
         : undefined;
-      const result = await paymentApi.initializeUnified({
+      result = await paymentApi.initializeUnified({
         paymentMethod: 'PAYSTACK',
         email: trimmed.email,
         customerName: fullName || `${trimmed.firstName} ${trimmed.lastName}`,
@@ -427,31 +452,14 @@ export function MobileCheckoutScreen() {
         expectedTotalMinor: quote.grandTotalMinor,
         expectedCurrency: quote.currency,
       });
-
-      await savePendingMobileCheckout({
-        phase: 'SUBMITTED',
-        reference: result.reference,
-        gateway: result.gateway,
-        checkoutSessionId: result.checkoutSessionId ?? null,
-        idempotencyKey,
-        userId,
-        startedAt: new Date().toISOString(),
-      });
-      queryClient.invalidateQueries({ queryKey: ['store'] });
-      await refreshGlobalBagCount({ forceRefresh: true });
-      router.replace({
-        pathname: '/payment',
-        params: {
-          reference: result.reference,
-          gateway: result.gateway,
-          open: '1',
-        },
-      } as never);
     } catch (error) {
+      submittingRef.current = false;
+      setSubmitting(false);
       const response = errorResponse(error);
-      if (!response) {
+      const status = Number(response?.status ?? 0);
+      if (!response || status >= 500 || status === 408 || status === 425 || status === 429) {
         const offlineMessage =
-          'Connection lost before ARU confirmed this checkout. Tap again to continue the same checkout. You will not be charged twice.';
+          'ARU could not confirm this checkout yet. Tap again to continue the same checkout. You will not be charged twice.';
         setMessage(offlineMessage);
         toast.error(offlineMessage);
         return;
@@ -474,10 +482,33 @@ export function MobileCheckoutScreen() {
         'Unable to initialize checkout. Review your bag and try again.';
       setMessage(nextMessage);
       toast.error(nextMessage);
-    } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
+      return;
     }
+    try {
+      await savePendingMobileCheckout({
+        phase: 'SUBMITTED',
+        reference: result.reference,
+        gateway: result.gateway,
+        checkoutSessionId: result.checkoutSessionId ?? null,
+        idempotencyKey,
+        userId,
+        startedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      if (!(error instanceof PendingCheckoutStorageError)) throw error;
+    }
+    submittingRef.current = false;
+    setSubmitting(false);
+    queryClient.invalidateQueries({ queryKey: ['store'] });
+    refreshGlobalBagCount({ forceRefresh: true }).catch(() => undefined);
+    router.replace({
+      pathname: '/payment',
+      params: {
+        reference: result.reference,
+        gateway: result.gateway,
+        open: '1',
+      },
+    } as never);
   }, [
     quote,
     effectiveChannel,
