@@ -1,7 +1,7 @@
 import { SavedPaymentMethods } from '@/components/payments/SavedPaymentMethods';
 import { CustomOrderPriceBreakdown } from '@/components/orders/CustomOrderPriceBreakdown';
 import { MobileStoreApi, type CustomBagState } from '@/src/api/StoreApi';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 
@@ -14,16 +14,26 @@ import { Button } from '@/components/ui/Button';
 import { CurrencyChargeNote } from '@/components/currency/PriceEstimateText';
 import { Card } from '@/components/ui/Card';
 import {
+  CHECKOUT_TOTAL_CHANGED,
   createMobileCheckoutIdempotencyKey,
   paymentApi,
+  type PaymentChannel,
   type ShippingAddress,
+  type UnifiedCheckoutQuote,
 } from '@/src/api/PaymentApi';
+import { formatMoney } from '@/src/utils/money';
 import type { SavedDeliveryAddress } from '@/src/api/ProfileApi';
 import { displayNameOf } from '@/src/features/delivery/deliveryAddressBook';
 import { useAuth } from '@/src/auth/AuthContext';
 import { queryClient } from '@/src/query/queryClient';
 import { useBagCount } from '@/src/features/bagging/BagCountContext';
-import { savePendingMobileCheckout } from '@/src/features/checkout/mobileCheckoutPending';
+import {
+  clearPendingMobileCheckout,
+  isReusableCheckoutIntent,
+  loadPendingMobileCheckout,
+  savePendingMobileCheckout,
+  type PendingMobileCheckout,
+} from '@/src/features/checkout/mobileCheckoutPending';
 import {
   getMobileCheckoutUnavailableMessage,
   isMobileCheckoutEnabled,
@@ -88,6 +98,23 @@ function toShippingAddress(form: CheckoutForm): ShippingAddress {
   };
 }
 
+type QuoteState = {
+  status: 'idle' | 'loading' | 'ready' | 'error';
+  quote: UnifiedCheckoutQuote | null;
+};
+
+function formatTotal(amount: number, currency: string) {
+  return (
+    formatMoney(amount, currency, { withDecimals: !Number.isInteger(amount) }) ??
+    `${currency} ${amount}`
+  );
+}
+
+function errorResponse(error: unknown) {
+  return (error as { response?: { status?: number; data?: Record<string, unknown> } })
+    ?.response;
+}
+
 function missingRequiredFields(form: CheckoutForm): string[] {
   const missing = [
     ['firstName', form.firstName],
@@ -122,6 +149,14 @@ export function MobileCheckoutScreen() {
   const [paymentLegalAcceptances, setPaymentLegalAcceptances] = useState<
     LegalAcceptancePayload[]
   >([]);
+  const [channel, setChannel] = useState<PaymentChannel>('CARD');
+  const [quoteState, setQuoteState] = useState<QuoteState>({
+    status: 'idle',
+    quote: null,
+  });
+  const [quoteVersion, setQuoteVersion] = useState(0);
+  const [resumable, setResumable] = useState<PendingMobileCheckout | null>(null);
+  const submittingRef = useRef(false);
 
   const hasBagItems = count.combinedCount > 0;
   const fullName = useMemo(
@@ -182,6 +217,48 @@ export function MobileCheckoutScreen() {
       auth.user?.phoneNumber,
     ],
   );
+
+  const shippingState = form.state.trim();
+  useEffect(() => {
+    if (auth.status !== 'authenticated' || !shippingState || !hasBagItems) {
+      setQuoteState({ status: 'idle', quote: null });
+      return;
+    }
+    let active = true;
+    setQuoteState({ status: 'loading', quote: null });
+    void paymentApi
+      .quoteUnified(shippingState)
+      .then((quote) => {
+        if (active) setQuoteState({ status: 'ready', quote });
+      })
+      .catch(() => {
+        if (active) setQuoteState({ status: 'error', quote: null });
+      });
+    return () => {
+      active = false;
+    };
+  }, [auth.status, bagVersion, count.combinedCount, hasBagItems, quoteVersion, shippingState]);
+
+  useEffect(() => {
+    const userId = auth.user?.id;
+    if (auth.status !== 'authenticated' || !userId) {
+      setResumable(null);
+      return;
+    }
+    let active = true;
+    void loadPendingMobileCheckout(userId).then((pending) => {
+      if (active) setResumable(pending?.phase === 'SUBMITTED' ? pending : null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [auth.status, auth.user?.id]);
+
+  const quote = quoteState.status === 'ready' ? quoteState.quote : null;
+  const bankTransferAvailable = quote?.currency === 'NGN';
+  const effectiveChannel: PaymentChannel =
+    channel === 'BANK_TRANSFER' && bankTransferAvailable ? 'BANK_TRANSFER' : 'CARD';
+  const usesSavedCard = effectiveChannel === 'CARD' && Boolean(savedCardId);
 
   const handleSelectAddress = useCallback(
     (address: SavedDeliveryAddress | null) => {
@@ -282,10 +359,42 @@ export function MobileCheckoutScreen() {
       return;
     }
 
-    const idempotencyKey = createMobileCheckoutIdempotencyKey();
+    if (!quote) {
+      setQuoteVersion((value) => value + 1);
+      toast.error('We are confirming your total. Try again in a moment.');
+      return;
+    }
+    if (!quote.payable) {
+      toast.error(
+        quote.exceedsCheckoutLimit
+          ? 'The maximum checkout total, including shipping, is NGN 5,000,000.'
+          : 'Your bag has no payable items.',
+      );
+      return;
+    }
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+
+    const userId = auth.user.id;
+    const storedIntent = await loadPendingMobileCheckout(userId);
+    const reuseIntent = isReusableCheckoutIntent(storedIntent, userId);
+    const idempotencyKey =
+      reuseIntent && storedIntent?.idempotencyKey
+        ? storedIntent.idempotencyKey
+        : createMobileCheckoutIdempotencyKey();
     setSubmitting(true);
     setMessage('Initializing secure checkout from your saved bag...');
     try {
+      await savePendingMobileCheckout({
+        phase: 'SUBMITTING',
+        reference: null,
+        gateway: null,
+        checkoutSessionId: null,
+        idempotencyKey,
+        userId,
+        startedAt:
+          reuseIntent && storedIntent ? storedIntent.startedAt : new Date().toISOString(),
+      });
       const shippingAddress = toShippingAddress(trimmed);
       const paymentData = {
         phone: normalizePhoneToE164(trimmed.phone) ?? trimmed.phone,
@@ -293,12 +402,12 @@ export function MobileCheckoutScreen() {
         consentAccepted: paymentPolicyAccepted,
         legalAcceptances: paymentLegalAcceptances,
         billingSameAsShipping: true,
-        channel: 'CARD',
-        useSavedCard: Boolean(savedCardId),
-        savedCardId: savedCardId || undefined,
-        saveNewCard,
+        channel: effectiveChannel,
+        useSavedCard: usesSavedCard,
+        savedCardId: usesSavedCard ? savedCardId : undefined,
+        saveNewCard: effectiveChannel === 'CARD' && !usesSavedCard && saveNewCard,
       };
-      const validation = savedCardId
+      const validation = usesSavedCard
         ? await paymentApi.validateSavedCard(paymentData)
         : undefined;
       const result = await paymentApi.initializeUnified({
@@ -310,18 +419,22 @@ export function MobileCheckoutScreen() {
           phone: normalizePhoneToE164(trimmed.phone) ?? trimmed.phone,
           email: trimmed.email,
           billingSameAsShipping: true,
-          channel: 'CARD',
+          channel: effectiveChannel,
         },
         paymentData,
         validationSessionId: validation?.sessionId,
         idempotencyKey,
+        expectedTotalMinor: quote.grandTotalMinor,
+        expectedCurrency: quote.currency,
       });
 
       await savePendingMobileCheckout({
+        phase: 'SUBMITTED',
         reference: result.reference,
         gateway: result.gateway,
         checkoutSessionId: result.checkoutSessionId ?? null,
         idempotencyKey,
+        userId,
         startedAt: new Date().toISOString(),
       });
       queryClient.invalidateQueries({ queryKey: ['store'] });
@@ -335,18 +448,40 @@ export function MobileCheckoutScreen() {
         },
       } as never);
     } catch (error) {
-      const responseMessage = (
-        error as { response?: { data?: { message?: string } } }
-      )?.response?.data?.message;
+      const response = errorResponse(error);
+      if (!response) {
+        const offlineMessage =
+          'Connection lost before ARU confirmed this checkout. Tap again to continue the same checkout. You will not be charged twice.';
+        setMessage(offlineMessage);
+        toast.error(offlineMessage);
+        return;
+      }
+      await clearPendingMobileCheckout();
+      if (response.data?.code === CHECKOUT_TOTAL_CHANGED) {
+        setQuoteVersion((value) => value + 1);
+        const changedTotal = Number(response.data.grandTotal);
+        const changedMessage = Number.isFinite(changedTotal)
+          ? `Your total changed to ${formatTotal(changedTotal, String(response.data.currency ?? quote.currency))}. Review it and confirm again.`
+          : 'Your total changed. Review it and confirm again.';
+        setMessage(changedMessage);
+        toast.error(changedMessage);
+        return;
+      }
+      const responseMessage =
+        typeof response.data?.message === 'string' ? response.data.message : null;
       const nextMessage =
         responseMessage ||
         'Unable to initialize checkout. Review your bag and try again.';
       setMessage(nextMessage);
       toast.error(nextMessage);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }, [
+    quote,
+    effectiveChannel,
+    usesSavedCard,
     auth.status,
     auth.user,
     form,
@@ -429,6 +564,28 @@ export function MobileCheckoutScreen() {
             />
           </Card>
 
+          {resumable?.reference ? (
+            <Card style={styles.card}>
+              <AppText variant="subtitle">Payment in progress</AppText>
+              <AppText variant="body" tone="muted">
+                A checkout you started is still being confirmed. Check it before paying again.
+              </AppText>
+              <Button
+                title="Check payment status"
+                variant="secondary"
+                onPress={() =>
+                  router.replace({
+                    pathname: '/payment',
+                    params: {
+                      reference: resumable.reference ?? '',
+                      gateway: resumable.gateway ?? 'PAYSTACK',
+                    },
+                  } as never)
+                }
+              />
+            </Card>
+          ) : null}
+
           {bagError ? (
             <AppText variant="body" tone="danger">
               {bagError}
@@ -486,22 +643,116 @@ export function MobileCheckoutScreen() {
           />
 
           <Card style={styles.card}>
+            <AppText variant="subtitle">Order total</AppText>
+            {quote ? (
+              <>
+                {quote.standardSubtotal > 0 ? (
+                  <View style={styles.row}>
+                    <AppText variant="body">Store items</AppText>
+                    <AppText variant="body">{formatTotal(quote.standardSubtotal, quote.currency)}</AppText>
+                  </View>
+                ) : null}
+                {quote.customSubtotal > 0 ? (
+                  <View style={styles.row}>
+                    <AppText variant="body">Custom requests</AppText>
+                    <AppText variant="body">{formatTotal(quote.customSubtotal, quote.currency)}</AppText>
+                  </View>
+                ) : null}
+                <View style={styles.row}>
+                  <AppText variant="body">
+                    {quote.shippingBrandCount > 1
+                      ? `Shipping · ${quote.shippingBrandCount} brands`
+                      : 'Shipping'}
+                  </AppText>
+                  <AppText variant="body">{formatTotal(quote.shippingCost, quote.currency)}</AppText>
+                </View>
+                {quote.discountAmount > 0 ? (
+                  <View style={styles.row}>
+                    <AppText variant="body">Discount</AppText>
+                    <AppText variant="body">-{formatTotal(quote.discountAmount, quote.currency)}</AppText>
+                  </View>
+                ) : null}
+                <View style={styles.row}>
+                  <AppText variant="bodyBold">Total</AppText>
+                  <AppText variant="bodyBold" testID="mobile-checkout-total">
+                    {formatTotal(quote.grandTotal, quote.currency)}
+                  </AppText>
+                </View>
+              </>
+            ) : quoteState.status === 'error' ? (
+              <>
+                <AppText variant="body" tone="danger">
+                  We could not confirm your total.
+                </AppText>
+                <Button
+                  title="Try again"
+                  variant="secondary"
+                  onPress={() => setQuoteVersion((value) => value + 1)}
+                />
+              </>
+            ) : (
+              <AppText variant="body" tone="muted" accessibilityLiveRegion="polite">
+                {shippingState
+                  ? 'Confirming your total...'
+                  : 'Choose a delivery address to see your total.'}
+              </AppText>
+            )}
+          </Card>
+
+          <Card style={styles.card}>
             <AppText variant="subtitle">Payment</AppText>
+            <View style={styles.channelRow} accessibilityRole="radiogroup">
+              {(['CARD', 'BANK_TRANSFER'] as const).map((option) => {
+                const disabled = option === 'BANK_TRANSFER' && !bankTransferAvailable;
+                const selected = effectiveChannel === option;
+                return (
+                  <Pressable
+                    key={option}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: selected, disabled }}
+                    disabled={disabled}
+                    onPress={() => {
+                      setChannel(option);
+                      setPaymentPolicyAccepted(false);
+                    }}
+                    style={[
+                      styles.channelOption,
+                      {
+                        borderColor: theme.colors.border,
+                        backgroundColor: selected ? theme.colors.primarySoft : theme.colors.surface,
+                        opacity: disabled ? 0.5 : 1,
+                      },
+                    ]}
+                  >
+                    <AppText variant="bodyBold">
+                      {option === 'CARD' ? 'Card' : 'Bank transfer'}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {effectiveChannel === 'BANK_TRANSFER' ? (
+              <AppText variant="body" tone="muted">
+                The secure Paystack page shows the account, exact amount and expiry. Pay only that amount before it expires. ARU confirms the transfer with Paystack; it can take a few minutes.
+              </AppText>
+            ) : null}
             <AppText variant="body" tone="muted">
               Card checkout opens in the secure provider page. Returning to ARU
               only triggers backend verification; it never marks payment as
               complete locally.
             </AppText>
             <CurrencyChargeNote />
-            <SavedPaymentMethods
-              key={auth.user?.id || 'guest'}
-              selected={savedCardId}
-              onSelect={(id) => {
-                setSavedCardId(id);
-                setPaymentPolicyAccepted(false);
-              }}
-            />
-            {!savedCardId ? (
+            {effectiveChannel === 'CARD' ? (
+              <SavedPaymentMethods
+                key={auth.user?.id || 'guest'}
+                selected={savedCardId}
+                onSelect={(id) => {
+                  setSavedCardId(id);
+                  setPaymentPolicyAccepted(false);
+                }}
+              />
+            ) : null}
+            {effectiveChannel === 'CARD' && !savedCardId ? (
               <Pressable
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: saveNewCard }}
@@ -570,12 +821,17 @@ export function MobileCheckoutScreen() {
             </Pressable>
             <Button
               title={
-                submitting ? 'Initializing...' : 'Continue to secure payment'
+                submitting
+                  ? 'Initializing...'
+                  : quote
+                    ? `Pay ${formatTotal(quote.grandTotal, quote.currency)}`
+                    : 'Continue to secure payment'
               }
               variant="brand"
               loading={submitting}
               disabled={
                 !hasBagItems ||
+                !quote ||
                 submitting ||
                 !paymentPolicyAccepted ||
                 addressEditing ||
@@ -628,6 +884,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     gap: tokens.spacing.md,
+  },
+  channelRow: {
+    flexDirection: 'row',
+    gap: tokens.spacing.sm,
+  },
+  channelOption: {
+    flex: 1,
+    minHeight: 48,
+    borderWidth: 2,
+    borderRadius: tokens.radius.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: tokens.spacing.sm,
   },
   consentRow: {
     minHeight: 64,

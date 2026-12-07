@@ -8,6 +8,8 @@ import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import {
+  UNAPPROVED_PAYMENT_DESTINATION_MESSAGE,
+  approvedHostedPaymentUrl,
   paymentApi,
   type PaymentAttemptStatus,
   type PaymentAttemptSummary,
@@ -32,6 +34,9 @@ const terminalStatuses = new Set<PaymentAttemptStatus>([
   'CANCELLED',
   'EXPIRED',
 ]);
+
+const AUTO_VERIFY_INTERVAL_MS = 10_000;
+const AUTO_VERIFY_MAX_ATTEMPTS = 18;
 
 function firstParam(value: string | string[] | undefined) {
   if (Array.isArray(value)) {
@@ -70,7 +75,8 @@ function statusCopy(status?: PaymentAttemptStatus) {
 export function MobilePaymentScreen() {
   const { theme } = useTheme();
   const toast = useToast();
-  const { status: authStatus } = useAuth();
+  const { status: authStatus, user } = useAuth();
+  const userId = user?.id ?? null;
   const { refreshGlobalBagCount } = useBagCount();
   const params = useLocalSearchParams<{
     reference?: string;
@@ -86,24 +92,30 @@ export function MobilePaymentScreen() {
   const [message, setMessage] = useState('Loading payment attempt...');
   const openedRef = useRef(false);
   const verifyingRef = useRef(false);
+  const [autoVerifyAttempts, setAutoVerifyAttempts] = useState(0);
 
   const resolvedStatus =
     verifyResult?.status ?? attempt?.status ?? undefined;
-  const canOpenProvider = Boolean(attempt?.authorizationUrl);
+  const approvedProviderUrl = approvedHostedPaymentUrl(attempt?.authorizationUrl);
+  const canOpenProvider = Boolean(approvedProviderUrl);
   const shouldAutoOpen = firstParam(params.open) === '1';
 
   const loadAttempt = useCallback(
     async (nextReference = reference) => {
       const normalizedReference = nextReference.trim();
       if (!normalizedReference) {
-        const pending = await loadPendingMobileCheckout();
+        const pending = await loadPendingMobileCheckout(userId);
         if (pending?.reference) {
           setReference(pending.reference);
           setGateway(pending.gateway || 'PAYSTACK');
           return loadAttempt(pending.reference);
         }
         setState('missing');
-        setMessage('ARU could not find a payment reference to verify.');
+        setMessage(
+          pending?.phase === 'SUBMITTING'
+            ? 'Your last checkout did not finish starting. Return to checkout and tap pay again to continue the same checkout. You will not be charged twice.'
+            : 'ARU could not find a payment reference to verify.',
+        );
         return null;
       }
 
@@ -124,7 +136,7 @@ export function MobilePaymentScreen() {
         return null;
       }
     },
-    [gateway, reference],
+    [gateway, reference, userId],
   );
 
   const refreshLifecycleState = useCallback(async () => {
@@ -145,11 +157,24 @@ export function MobilePaymentScreen() {
       setState('verifying');
       setMessage('Verifying latest backend payment status...');
       try {
-        const result = await paymentApi.verifyWithStatus(
-          normalizedReference,
-          normalizedGateway,
-          statusHint,
-        );
+        const verifyCustomOrder = () =>
+          paymentApi.verifyCustomOrderByReference(
+            normalizedReference,
+            normalizedGateway,
+            statusHint,
+          );
+        const result =
+          attempt?.subjectType === 'CUSTOM_ORDER'
+            ? await verifyCustomOrder()
+            : await paymentApi
+                .verifyWithStatus(normalizedReference, normalizedGateway, statusHint)
+                .catch((error: unknown) => {
+                  const code = (
+                    error as { response?: { data?: { code?: string } } }
+                  )?.response?.data?.code;
+                  if (code === 'PAYMENT_SUBJECT_CUSTOM_ORDER') return verifyCustomOrder();
+                  throw error;
+                });
         setVerifyResult(result);
         const summary = await paymentApi.getAttempt(normalizedReference).catch(() => null);
         if (summary) {
@@ -178,14 +203,18 @@ export function MobilePaymentScreen() {
         verifyingRef.current = false;
       }
     },
-    [attempt?.gateway, gateway, reference, refreshLifecycleState, toast],
+    [attempt?.gateway, attempt?.subjectType, gateway, reference, refreshLifecycleState, toast],
   );
 
   const openProviderCheckout = useCallback(async () => {
     const summary = attempt ?? (await loadAttempt());
-    const authorizationUrl = summary?.authorizationUrl?.trim();
-    if (!authorizationUrl) {
+    if (!summary?.authorizationUrl?.trim()) {
       setMessage('This payment attempt does not have a secure provider URL. Start checkout again.');
+      return;
+    }
+    const authorizationUrl = approvedHostedPaymentUrl(summary.authorizationUrl);
+    if (!authorizationUrl) {
+      setMessage(UNAPPROVED_PAYMENT_DESTINATION_MESSAGE);
       return;
     }
 
@@ -214,12 +243,31 @@ export function MobilePaymentScreen() {
   }, [authStatus, loadAttempt]);
 
   useEffect(() => {
-    if (!shouldAutoOpen || openedRef.current || !attempt?.authorizationUrl) {
+    if (!shouldAutoOpen || openedRef.current || !approvedProviderUrl) {
       return;
     }
     openedRef.current = true;
     void openProviderCheckout();
-  }, [attempt?.authorizationUrl, openProviderCheckout, shouldAutoOpen]);
+  }, [approvedProviderUrl, openProviderCheckout, shouldAutoOpen]);
+
+  const awaitingProvider =
+    resolvedStatus === 'PROCESSING' || resolvedStatus === 'PENDING';
+  useEffect(() => {
+    if (
+      !awaitingProvider ||
+      canOpenProvider ||
+      state === 'verifying' ||
+      state === 'opening' ||
+      autoVerifyAttempts >= AUTO_VERIFY_MAX_ATTEMPTS
+    ) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setAutoVerifyAttempts((current) => current + 1);
+      void verifyAttempt();
+    }, AUTO_VERIFY_INTERVAL_MS);
+    return () => clearTimeout(timer);
+  }, [autoVerifyAttempts, awaitingProvider, canOpenProvider, state, verifyAttempt]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
@@ -268,7 +316,26 @@ export function MobilePaymentScreen() {
             <AppText variant="body" tone="muted">
               {message}
             </AppText>
+            {awaitingProvider && !canOpenProvider ? (
+              <AppText variant="caption" tone="muted" accessibilityLiveRegion="polite">
+                {autoVerifyAttempts < AUTO_VERIFY_MAX_ATTEMPTS
+                  ? `ARU checks again automatically (${autoVerifyAttempts} of ${AUTO_VERIFY_MAX_ATTEMPTS}). Do not pay again.`
+                  : 'Still waiting on your bank. ARU will notify you when it is confirmed. You can close this screen.'}
+              </AppText>
+            ) : null}
           </Card>
+
+          {resolvedStatus === 'REQUIRES_ACTION' && attempt?.nextAction ? (
+            <Card style={styles.card}>
+              <AppText variant="subtitle">{attempt.nextAction.title}</AppText>
+              <AppText variant="body">{attempt.nextAction.description}</AppText>
+              {attempt.nextAction.instructions.map((instruction) => (
+                <AppText key={instruction} variant="body" tone="muted">
+                  {`• ${instruction}`}
+                </AppText>
+              ))}
+            </Card>
+          ) : null}
 
           {resolvedStatus === 'PAID' && (verifyResult?.customOrderIds?.length || attempt?.customOrderIds?.length || attempt?.customOrderId) ? <Card style={styles.card}>
             <AppText variant="subtitle">Custom order capture receipt</AppText>

@@ -43,6 +43,73 @@ export interface InitializeUnifiedCheckoutRequest {
   paymentData?: Record<string, unknown>;
   idempotencyKey?: string;
   validationSessionId?: string;
+  expectedTotalMinor?: number;
+  expectedCurrency?: string;
+}
+
+export interface UnifiedCheckoutQuoteLine {
+  lineType: 'STANDARD_ITEM' | 'CUSTOM_ORDER';
+  lineId: string;
+  productId: string | null;
+  brandId: string | null;
+  brandName: string | null;
+  name: string;
+  thumbnail: string | null;
+  selectedSize: string | null;
+  selectedColor: string | null;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+}
+
+export interface UnifiedCheckoutQuote {
+  currency: string;
+  payable: boolean;
+  items: UnifiedCheckoutQuoteLine[];
+  standardSubtotal: number;
+  customSubtotal: number;
+  subtotal: number;
+  shippingBrandCount: number;
+  shippingRatePerBrand: number;
+  shippingCost: number;
+  discountAmount: number;
+  grandTotal: number;
+  grandTotalMinor: number;
+  exceedsCheckoutLimit: boolean;
+  blockedLines: Array<{ sessionId: string; sourceTitle: string; reason: string }>;
+  quotedAt: string;
+  expiresAt: string;
+}
+
+export const CHECKOUT_TOTAL_CHANGED = 'CHECKOUT_TOTAL_CHANGED';
+
+export const APPROVED_HOSTED_PAYMENT_HOSTS: ReadonlySet<string> = new Set([
+  'checkout.paystack.com',
+  'standard.paystack.co',
+]);
+
+export const UNAPPROVED_PAYMENT_DESTINATION_MESSAGE =
+  'This payment link could not be verified. No money was taken. Check the payment status or start again.';
+
+export function approvedHostedPaymentUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 2048) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(value.trim());
+  } catch {
+    return null;
+  }
+  if (
+    parsed.protocol !== 'https:' ||
+    parsed.username ||
+    parsed.password ||
+    parsed.port
+  ) {
+    return null;
+  }
+  return APPROVED_HOSTED_PAYMENT_HOSTS.has(parsed.hostname.toLowerCase())
+    ? parsed.toString()
+    : null;
 }
 
 export interface PaymentSummary {
@@ -207,6 +274,34 @@ export const paymentApi = {
       statusHint,
     });
     return extract<PaymentVerifyResult>(response);
+  },
+
+  async verifyCustomOrderByReference(
+    reference: string,
+    gateway: string,
+    statusHint?: string,
+  ): Promise<PaymentVerifyResult> {
+    const response = await apiClient.post('/custom-orders/payment/verify', {
+      reference,
+      gateway,
+      statusHint,
+    });
+    const result = extract<PaymentVerifyResult & { customOrderId?: string }>(
+      response,
+    );
+    return {
+      ...result,
+      customOrderIds:
+        result.customOrderIds ??
+        (result.customOrderId ? [result.customOrderId] : undefined),
+    };
+  },
+
+  async quoteUnified(shippingState: string): Promise<UnifiedCheckoutQuote> {
+    const response = await apiClient.post('/payment/quote-unified', {
+      shippingState,
+    });
+    return extract<UnifiedCheckoutQuote>(response);
   },
 };
 

@@ -37,6 +37,10 @@ import { useToast } from '@/src/toast/ToastContext';
 import { tokens } from '@/src/styles/tokens';
 import { LEGAL_PAGE_VERSION } from '@/src/legal/legalDocuments';
 import { getLegalVersions } from '@/src/api/LegalApi';
+import {
+  UNAPPROVED_PAYMENT_DESTINATION_MESSAGE,
+  approvedHostedPaymentUrl,
+} from '@/src/api/PaymentApi';
 import { planNotice, type PlanNotice } from '@/src/features/subscriptions/planNotice';
 import { env } from '@/src/config/env';
 import { subscriptionQuoteRemainingMs } from '@/src/api/subscriptionQuote';
@@ -340,10 +344,9 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
   async function openPayment(payment: SubscriptionPayment) {
     if (!mounted.current) return;
     if (!payment.authorizationUrl) return;
-    const url = new URL(payment.authorizationUrl);
-    if (url.protocol !== 'https:')
-      throw new Error('Invalid secure payment address');
-    await WebBrowser.openBrowserAsync(url.toString());
+    const url = approvedHostedPaymentUrl(payment.authorizationUrl);
+    if (!url) throw new Error(UNAPPROVED_PAYMENT_DESTINATION_MESSAGE);
+    await WebBrowser.openBrowserAsync(url);
     if (payment.reference) {
       const result = await SubscriptionApi.verify(brandId!, payment.reference);
       setMessage(`Payment status: ${result.status}.`);
