@@ -91,7 +91,7 @@ export const LEGACY_USER_KEYS = ['WIEZ_USER', 'THREADLY_USER'];
 
 export type Credentials = { version: 2; accessToken: string | null; refreshToken: string | null };
 
-export const readCredentialsRaw = async (): Promise<Credentials | null> => {
+const readCredentialsUnqueued = async (): Promise<Credentials | null> => {
   // 1. Read primary ARU credentials
   const primaryRaw = await getSecureItem(PRIMARY_CREDENTIALS_KEY);
   if (primaryRaw) {
@@ -102,7 +102,7 @@ export const readCredentialsRaw = async (): Promise<Credentials | null> => {
       }
     } catch {
       // Corrupt primary: remove and try fallback
-      await removeSecureItem(PRIMARY_CREDENTIALS_KEY).catch(() => undefined);
+      await removeRaw(PRIMARY_CREDENTIALS_KEY).catch(() => undefined);
     }
   }
 
@@ -144,6 +144,8 @@ export const readCredentialsRaw = async (): Promise<Credentials | null> => {
   return legacyCreds;
 };
 
+export const readCredentialsRaw = (): Promise<Credentials | null> => enqueueWrite(readCredentialsUnqueued);
+
 export const setSessionTokens = (
   accessToken: string,
   refreshToken: string | null,
@@ -172,17 +174,15 @@ export const setSessionTokens = (
 });
 
 export const getAccessToken = async (): Promise<string | null> => {
-  await writeQueue;
   return (await readCredentialsRaw())?.accessToken ?? null;
 };
 
 export const getRefreshToken = async (): Promise<string | null> => {
-  await writeQueue;
   return (await readCredentialsRaw())?.refreshToken ?? null;
 };
 
 export const setAccessToken = (token: string): Promise<void> => enqueueWrite(async () => {
-  const previous = await readCredentialsRaw();
+  const previous = await readCredentialsUnqueued();
   const payload = JSON.stringify({ version: 2, accessToken: token, refreshToken: previous?.refreshToken ?? null });
   await writeRaw(PRIMARY_CREDENTIALS_KEY, payload);
   const verified = await getSecureItem(PRIMARY_CREDENTIALS_KEY);
@@ -193,7 +193,7 @@ export const setAccessToken = (token: string): Promise<void> => enqueueWrite(asy
 });
 
 export const setRefreshToken = (token: string): Promise<void> => enqueueWrite(async () => {
-  const previous = await readCredentialsRaw();
+  const previous = await readCredentialsUnqueued();
   const payload = JSON.stringify({ version: 2, accessToken: previous?.accessToken ?? null, refreshToken: token });
   await writeRaw(PRIMARY_CREDENTIALS_KEY, payload);
   const verified = await getSecureItem(PRIMARY_CREDENTIALS_KEY);
@@ -203,7 +203,7 @@ export const setRefreshToken = (token: string): Promise<void> => enqueueWrite(as
   await Promise.allSettled([LEGACY_CREDENTIALS_KEY, ...HISTORICAL_CREDENTIALS_KEYS].map((k) => removeRaw(k)));
 });
 
-export const clearCredentials = async (): Promise<{ success: boolean; errors: string[] }> => {
+export const clearCredentials = (): Promise<{ success: boolean; errors: string[] }> => enqueueWrite(async () => {
   const purgeTargets = [
     PRIMARY_CREDENTIALS_KEY,
     LEGACY_CREDENTIALS_KEY,
@@ -217,7 +217,7 @@ export const clearCredentials = async (): Promise<{ success: boolean; errors: st
     }
   });
   return { success: errors.length === 0, errors };
-};
+});
 
 export const removeAccessToken = async (): Promise<void> => {
   await clearCredentials();
@@ -227,7 +227,7 @@ export const removeRefreshToken = async (): Promise<void> => {
   await clearCredentials();
 };
 
-export const getCachedAuthUser = async (accessToken: string): Promise<unknown | null> => {
+export const getCachedAuthUser = (accessToken: string): Promise<unknown | null> => enqueueWrite(async () => {
   let raw = await getSecureItem(PRIMARY_USER_KEY);
   if (!raw) {
     for (const legacyKey of LEGACY_USER_KEYS) {
@@ -272,18 +272,18 @@ export const getCachedAuthUser = async (accessToken: string): Promise<unknown | 
   } catch {
     return null;
   }
-};
+});
 
-export const setCachedAuthUser = async (accessToken: string, user: unknown): Promise<void> => {
+export const setCachedAuthUser = (accessToken: string, user: unknown): Promise<void> => enqueueWrite(async () => {
   const snapshot: AuthUserSnapshot = {
     version: AUTH_USER_SNAPSHOT_VERSION,
     accessToken,
     user,
   };
-  await setSecureItem(PRIMARY_USER_KEY, JSON.stringify(snapshot));
+  await writeRaw(PRIMARY_USER_KEY, JSON.stringify(snapshot));
   await Promise.allSettled(LEGACY_USER_KEYS.map((k) => removeRaw(k)));
-};
+});
 
-export const removeCachedAuthUser = async (): Promise<void> => {
+export const removeCachedAuthUser = (): Promise<void> => enqueueWrite(async () => {
   await Promise.allSettled([PRIMARY_USER_KEY, ...LEGACY_USER_KEYS].map((k) => removeRaw(k)));
-};
+});
