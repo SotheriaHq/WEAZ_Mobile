@@ -102,10 +102,6 @@ function PrivacyToggleRow({
   );
 }
 
-/**
- * The analytics choice for this install. Shown signed in or out: it is stored
- * on the device, not the account, and guests generate signals too.
- */
 function AnalyticsSection() {
   const toast = useToast();
   const { record } = useConsent();
@@ -136,15 +132,6 @@ export default function PrivacySettingsScreen() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  /**
-   * WHICH control is mid-request — not merely THAT one is.
-   *
-   * This was a single `busy` boolean handed to every row as `disabled`, so
-   * flipping "Show my location" greyed the username switch and both visibility
-   * radios at the same time: four controls visibly reacting to one tap, which
-   * reads as the settings being linked. Each control now disables only itself,
-   * and everything else stays live and untouched.
-   */
   const [pendingKey, setPendingKey] = useState<string | null>(null);
 
   const loadProfile = useCallback(async () => {

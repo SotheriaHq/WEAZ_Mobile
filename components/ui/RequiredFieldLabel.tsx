@@ -15,8 +15,6 @@ export function RequiredFieldLabel({ children, required = false }: Props) {
       <AppText variant="captionBold" tone="secondary">
         {children}
         {required ? (
-          // Inline red asterisk — no spelled-out "Required" text, no detached
-          // required checklist (Issue #3).
           <AppText variant="captionBold" tone="danger"> *</AppText>
         ) : null}
       </AppText>

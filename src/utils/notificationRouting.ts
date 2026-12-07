@@ -7,9 +7,6 @@ import { resolveExpoProjectId } from '@/src/notifications/pushTokenRegistration'
 import { ensureAndroidPushChannels } from '@/src/notifications/pushChannels';
 import { shouldPresentMessageForegroundPushNotification } from '@/src/realtime/messaging';
 
-/**
- * Check if running in Expo Go on Android
- */
 const isExpoGo = (): boolean => Constants.executionEnvironment === 'storeClient';
 const isExpoGoAndroid = (): boolean => isExpoGo() && Platform.OS === 'android';
 
@@ -88,25 +85,11 @@ function resolvePaymentReturnRoute(url: string | null) {
   }
 }
 
-/**
- * Notification routing handler for ALL notification types.
- *
- * A tapped push (foreground, background, or cold start) and an in-app deep link
- * are both adapted into the canonical `MobileNotification` shape and routed
- * through the SAME comprehensive `routeForNotification` map used by the in-app
- * notification inbox. This guarantees every notification type — messages,
- * orders, custom orders, comments, follows, patches, products, designs,
- * collections, posts, reviews, verification, size/fit, wishlist, etc. — opens
- * the exact content it references, not just messages.
- */
 export function useNotificationRouting() {
   const { status, user } = useAuth();
   const toast = useToast();
 
-  // Track the last handled notification to prevent duplicate navigation when the
-  // cold-start resolver and the response listener both observe the same tap.
   const lastHandledKeyRef = useRef<string | null>(null);
-  // Preserve a tapped-while-logged-out intent and flush it once auth is ready.
   const pendingNotificationRef = useRef<MobileNotification | null>(null);
 
   const navigateToNotification = useCallback(
@@ -128,8 +111,6 @@ export function useNotificationRouting() {
       }
       lastHandledKeyRef.current = navKey;
 
-      // Surface the "not supported yet" hint for design/product-scoped message
-      // threads (the resolver still falls back to the inbox for these).
       const upperType = String(notification.type || '').toUpperCase();
       if (upperType.includes('MESSAGE')) {
         const messageTarget = getMessageNotificationTarget({
@@ -142,11 +123,7 @@ export function useNotificationRouting() {
       }
 
       try {
-        // Same as the in-app list: account-lifecycle notifications resolve to the
-        // viewer's own home, which differs for brands and shoppers.
         const route = routeForNotification(notification, user);
-        // Navigation lock (drillDownPush) dedupes same-target taps and rapid
-        // double taps, and `push` keeps a coherent back stack from the launch tab.
         drillDownPush(route);
       } catch (error) {
         console.error('Notification routing error:', error);
@@ -154,7 +131,6 @@ export function useNotificationRouting() {
         return;
       }
 
-      // Keep the unread badge + inbox consistent after a tap.
       if (notification.id && !notification.isRead) {
         void NotificationsApi.markAsRead(notification.id).catch(() => undefined);
       }
@@ -162,7 +138,6 @@ export function useNotificationRouting() {
     [status, toast, user],
   );
 
-  // Flush any intent captured while unauthenticated once auth is ready.
   useEffect(() => {
     if (status !== 'authenticated') return;
     const pending = pendingNotificationRef.current;
@@ -171,9 +146,6 @@ export function useNotificationRouting() {
     navigateToNotification(pending);
   }, [navigateToNotification, status]);
 
-  /**
-   * Handle a notification tap (foreground/background/cold start).
-   */
   const handleNotification = useCallback(
     (notification: ExpoNotifications.Notification | null) => {
       if (!notification) return;
@@ -186,27 +158,15 @@ export function useNotificationRouting() {
     [navigateToNotification],
   );
 
-  /**
-   * Handle URL deep linking (auth + payment-return keep dedicated handling; all
-   * other links route through the unified notification router).
-   */
   const handleDeepLink = useCallback(
     (url: string | null) => {
       if (!url) return;
 
       try {
-        // Verify-email and reset-password links are owned by `AuthLinkGate`,
-        // which spends a verify token once and navigates when the navigator is
-        // mounted. They must still be recognised here: falling through would
-        // route them to the notifications list.
         if (resolveMobileAuthRoute(url)) {
           return;
         }
 
-        // An App Link to the web app (an emailed https://<web host>/orders/…)
-        // is routed by `+native-intent` before Expo Router navigates. Acting on
-        // it here too would build a notification with no route and replace the
-        // screen it just opened with the notifications list.
         if (nativePathForWebLink(url)) {
           return;
         }
@@ -238,10 +198,6 @@ export function useNotificationRouting() {
   };
 }
 
-/**
- * Configure push notifications for the app.
- * Registers for push notifications and sets up handlers.
- */
 export async function configurePushNotifications(): Promise<{
   token?: string;
   error?: string;
@@ -268,11 +224,9 @@ async function configurePushNotificationsOnce(): Promise<{
   }
 
   try {
-    // Get existing permission
     const existingSettings = await NotificationsModule.getPermissionsAsync();
     let finalStatus = existingSettings.status;
 
-    // Request permission if not granted
     if (finalStatus !== NotificationsModule.PermissionStatus.GRANTED) {
       const { status } = await NotificationsModule.requestPermissionsAsync({
         ios: {
@@ -296,7 +250,6 @@ async function configurePushNotificationsOnce(): Promise<{
       return { error: 'Permission for push notifications not granted' };
     }
 
-    // Get push token - skip in Expo Go on Android SDK 53+
     let token: string | undefined;
     if (Platform.OS === 'android') {
       await ensureAndroidPushChannels(NotificationsModule);
@@ -319,7 +272,6 @@ async function configurePushNotificationsOnce(): Promise<{
       );
     }
 
-    // Configure notification handlers
     NotificationsModule.setNotificationHandler({
       handleNotification: async (notification) => getForegroundNotificationBehavior(notification),
     });
@@ -331,10 +283,6 @@ async function configurePushNotificationsOnce(): Promise<{
   }
 }
 
-/**
- * Handle initial notification when app starts from cold state.
- * Returns the notification that launched the app, if any.
- */
 export async function handleInitialNotification(): Promise<{
   notification: ExpoNotifications.Notification | null;
   error?: string;
@@ -352,10 +300,6 @@ export async function handleInitialNotification(): Promise<{
   }
 }
 
-/**
- * Set up listeners for notification events.
- * Returns unsubscribe function.
- */
 export function setupNotificationListeners(
   onNotificationReceived: (notification: ExpoNotifications.Notification) => void,
   onNotificationResponse: (response: ExpoNotifications.NotificationResponse) => void,
@@ -370,12 +314,10 @@ export function setupNotificationListeners(
       handleNotification: async (notification) => getForegroundNotificationBehavior(notification),
     });
 
-    // Listener for when notification is received while app is foreground
     const receivedSubscription = NotificationsModule.addNotificationReceivedListener(
       onNotificationReceived,
     );
 
-    // Listener for when user taps on notification
     const responseSubscription = NotificationsModule.addNotificationResponseReceivedListener(
       onNotificationResponse,
     );

@@ -37,23 +37,8 @@ export type BrandHeaderContactItem = {
   value: string;
 };
 
-/**
- * Horizontal space the banner's edit control occupies, plus breathing room.
- *
- * Derived from `bannerEditControl` (right: spacing.lg) and `bannerEditButton`
- * (width 34). Keep this in step with those two, or the brand name starts
- * sliding under the button again on narrow screens.
- */
 const BANNER_EDIT_CONTROL_CLEARANCE =
   tokens.spacing.lg + 34 + tokens.spacing.sm;
-/*
-  One grid for the identity row. The brand name (drawn over the banner) and
-  the handle / location / stats column (below it) both start at
-  IDENTITY_TEXT_LEFT, so the right-hand text reads as one aligned column at a
-  consistent distance from the profile picture. The name used to sit at a
-  hard-coded 132 (the avatar's edge, no gap) while the column sat 12 further
-  right, so the name looked jammed against the photo.
-*/
 const AVATAR_SIZE = 116;
 const IDENTITY_GAP = tokens.spacing.lg;
 const IDENTITY_TEXT_LEFT = tokens.spacing.lg + AVATAR_SIZE + IDENTITY_GAP;
@@ -87,8 +72,6 @@ export type BrandProfileHeaderProps = {
   createAnchorRef?: React.RefObject<View | null>;
   onCreateAnchorLayout?: () => void;
   onShare?: () => void;
-  /** Role-aware compact three-dot menu. The caller supplies only actions allowed
-   *  for the current owner, shopper, or public viewer. */
   onOpenMenu?: (event?: any) => void;
   menuAnchorRef?: React.RefObject<View | null>;
   qrTargetUrl?: string | null;
@@ -178,8 +161,6 @@ function HeaderIconButton({
 
   const badge =
     typeof badgeCount === 'number' && badgeCount > 0 ? (
-      // Notification count: no background pill — the number renders in the
-      // system/brand color and bold, matching the runway + island convention.
       <View style={styles.headerIconBadge} pointerEvents="none">
         <AppText variant="badgeLabel" tone="primary" style={styles.headerIconBadgeText}>
           {badgeCount > 99 ? '99+' : badgeCount}
@@ -187,8 +168,6 @@ function HeaderIconButton({
       </View>
     ) : null;
 
-  // Acts while the finger is down (see QuickPressable): the ⋯ menu and QR
-  // buttons waited for the finger to lift.
   return (
     <QuickPressable
       onPress={onPress}
@@ -233,8 +212,6 @@ function HeaderIconButton({
             ) : value === '🔍' ? (
               <AruIcon name="search" size={18} theme="dark" />
             ) : (
-              /* `tone`, not a colour override: AppText owns colour, while subtle
-                  text halo keeps high-contrast legibility across bright/dark banners. */
               <AppText variant="bodyReadable" tone="inverse" style={styles.headerIconGlassGlyph}>
                 {value}
               </AppText>
@@ -494,11 +471,6 @@ function OverlayAvatar({
       ) : null}
 
       {isOwner && onEditAvatar ? (
-        // No filled chip. The solid purple disc read as a status badge stuck to
-        // the logo rather than a control, and it covered the corner of the image
-        // it was meant to let you change. It now sits in the bottom-right corner
-        // as a bare glyph, kept legible over any photo by a shadow instead of a
-        // background.
         <QuickPressable
           onPress={onEditAvatar}
           style={({ pressed }) => [styles.avatarEditBadge, pressed ? styles.pressedControl : null]}
@@ -635,9 +607,6 @@ function SideBrandMetaBlock({
           📍 {locationLabel}
         </AppText>
       ) : isOwner && onEditProfile ? (
-        // An owner whose location is blank previously saw nothing at all here —
-        // no row, no hint, no way to tell whether the field was empty or the
-        // header had dropped it. Say which it is, and make it the fix.
         <Pressable onPress={onEditProfile} accessibilityRole="button" accessibilityLabel="Add your location">
           <AppText variant="smallBold" tone="primary" numberOfLines={1} style={styles.locationText}>
             📍 Add your location
@@ -709,14 +678,6 @@ function BrandDescription({ description }: { description?: string | null }) {
   );
 }
 
-/**
- * Contact-row markers.
- *
- * Ours stay emoji (Rule 5). A third-party platform gets that platform's real
- * mark — see `components/ui/PlatformMark.tsx` for why the emoji stand-ins that
- * used to live here (📸 for Instagram, 📘 for Facebook) were not a weaker
- * version of the right glyph but a different symbol pointing somewhere else.
- */
 function ContactIcon({ label, color }: { label: string; color: string }) {
   return <ContactMarker label={label} color={color} />;
 }
@@ -1227,9 +1188,6 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 0.5 },
     textShadowRadius: 1.5,
   },
-  /* `fontStyle` is legal on AppText; size/weight/colour are not — those come
-     from the `smallBold` variant. The old inline 10px size was also below
-     the 12px floor in Rule 22, so this fixes a second violation. */
   expandToggle: {
     fontStyle: 'italic',
   },
@@ -1247,17 +1205,6 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 0.5 },
     textShadowRadius: 2.5,
   },
-  /*
-    Bounded by `right`, never by a percentage.
-
-    This chip and `bannerEditControl` are absolutely positioned siblings. The
-    chip was `left: 132` with `maxWidth: '62%'` and the control is `right: 24`
-    — two independent measurements of the same row, which only stay apart on a
-    wide enough screen. On a 360dp phone the chip's right edge lands around
-    355dp while the control starts near 302dp, so the brand name ran underneath
-    the edit button. A percentage cannot express "stop before that control";
-    `right` can, and it holds at every width.
-  */
   bannerBottomGradient: {
     position: 'absolute',
     left: 0,
@@ -1305,7 +1252,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  // The seal carries its own shape and colour; this is only the tap target.
   storeStatusBadge: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -1359,8 +1305,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarEditGlyph: {
-    // Stands in for the removed background disc: enough separation to stay
-    // readable on a light logo without putting a coloured shape on the image.
     textShadowColor: tokens.scrim(0.62),
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,

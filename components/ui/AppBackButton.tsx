@@ -34,9 +34,6 @@ export function AppBackButton({
   }, []);
 
   const scheduleBackRouteAfterFrame = React.useCallback((run: () => void) => {
-    // Back is always a warm stack pop — navigate immediately so the previous
-    // screen appears without a frame of dead air. Pressed feedback still paints
-    // via the button's native pressed style on the same commit.
     cancelPendingRouteFrame();
     navPerf.frameYieldBeforeRoute('back');
     navPerf.navigationCalled('back');
@@ -61,8 +58,6 @@ export function AppBackButton({
           return;
         }
         if (fallbackHref) {
-          // navigate (not replace) so the top-level fallback reuses its warm
-          // instance instead of being remounted and refetched on return.
           scheduleBackRouteAfterFrame(() => router.navigate(fallbackHref as any));
         }
       }}

@@ -13,18 +13,6 @@ import { drillDownPush } from '@/src/utils/mobileNavigation';
 
 type OrderConversationStatus = { exists: boolean; threadId: string | null };
 
-/**
- * The order screen's way into the conversation with that order's brand.
- *
- * The label tells the truth about what a press does: "Go to conversation" when
- * a window with the brand already exists, "Open conversation" when the press
- * starts one. Both land in the SAME buyer<->brand thread — the message screen
- * opens it through `openOrderConversation`, which reuses the pair thread and
- * links this order into it. It never opens a second window.
- *
- * Plain Pressable with an opacity/scale press state: no `android_ripple`, so
- * there is no rectangular ripple painted over the rounded pill.
- */
 export function OrderConversationButton({
   orderId,
   kind,
@@ -43,7 +31,6 @@ export function OrderConversationButton({
   const statusQuery = useCachedQuery<OrderConversationStatus>({
     key: queryKeys.orders.conversation(orderId, kind),
     fetcher: () => MessagingApi.findOrderConversation(ref),
-    // Short-lived: a press here creates the window, and coming back should say so.
     policy: cachePolicies.interactionStatus,
   });
   const { data, isLoading, mutate } = statusQuery;
@@ -54,9 +41,6 @@ export function OrderConversationButton({
 
   const handlePress = useCallback(() => {
     mutate(() => ({ exists: true, threadId: data?.threadId ?? null }));
-    // Always resolve through the order (never jump straight to a known
-    // threadId): that is what links THIS order into the thread, so the
-    // conversation opens with the order attached.
     drillDownPush({
       pathname: '/messages/[threadId]',
       params: { threadId: 'resolve', ...ref },
@@ -121,8 +105,6 @@ const styles = StyleSheet.create({
     paddingLeft: tokens.spacing.sm,
     paddingRight: tokens.spacing.md,
     borderRadius: tokens.radius.full,
-    // Brand-tinted Strong Lens glass (primary CTA). No Android elevation: a
-    // shadow behind translucent glass shows through it.
     overflow: 'hidden',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.28,

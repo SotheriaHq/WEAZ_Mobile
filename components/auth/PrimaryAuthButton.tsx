@@ -12,11 +12,6 @@ interface PrimaryAuthButtonProps {
   ghost?: boolean;
 }
 
-/**
- * The auth screens' main call to action. The solid form is the shared primary
- * Button, which is brand-tinted Strong Lens glass (and inert glass when
- * disabled), so login and signup match every other primary CTA in the app.
- */
 export function PrimaryAuthButton({
   title,
   onPress,
@@ -42,7 +37,6 @@ export function PrimaryAuthButton({
 const styles = StyleSheet.create({
   button: {
     borderRadius: tokens.radius.lg,
-    // iOS keeps the soft lift; Android draws no elevation behind translucent glass.
     ...(Platform.OS === 'ios'
       ? {
           shadowColor: tokens.colors.shadow,

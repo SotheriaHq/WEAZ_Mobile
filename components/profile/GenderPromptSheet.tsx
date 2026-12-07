@@ -15,19 +15,6 @@ import { tokens } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useToast } from '@/src/toast/ToastContext';
 
-/**
- * Screens the prompt must never cover.
- *
- * All mid-flow: the person is proving who they are, not shopping, and a sheet
- * asking how to size their clothes lands on top of the thing they were doing.
- * `/verify-email` and `/reset-password` are both real routes under
- * `app/(auth)/` and were both missing — the web twin had the same gap and it
- * reached SIT, where the modal opened over "your email is verified".
- *
- * Deliberate twin of `SKIP_PATH_PREFIXES` in
- * `fthreadly/src/components/profile/GenderPrompt.tsx`. Separate repos, so
- * change both or the two surfaces drift.
- */
 const SKIP_PATH_PARTS = [
   '/login',
   '/signup',
@@ -77,11 +64,6 @@ export function GenderPromptSheet() {
   if (!open) return null;
 
   return (
-    // Slides, like every other sheet. It used to fade, which is the motion this
-    // app uses for dialogs; this is a sheet and sits on the bottom edge, so
-    // fading it in place read as a different kind of surface. It stays a plain
-    // Modal rather than `AppBottomSheet` on purpose: the prompt is not
-    // dismissible, and the shared sheet is built around being dismissed.
     <Modal visible transparent animationType="slide" onRequestClose={() => undefined}>
       <View style={styles.scrim}>
         <View

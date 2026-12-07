@@ -1,16 +1,3 @@
-/**
- * Signup Screen — REDESIGNED
- *
- * Fashion + Social Fusion:
- * - Same editorial background variant (alt image) for visual continuity with Login
- * - Shared glass panel architecture
- * - AccountTypeSelector (Shopper vs Brand) with spring-animated cards
- * - Brand field reveal — smooth height animation, not a jarring reflow
- * - FloatingLabelInput across all fields
- * - Premium checkbox for Terms (emoji-based)
- * - Gold gradient CTA for Brand, Purple for Shopper
- * - Staggered entrance with same timing curve as Login
- */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, LayoutAnimation, Platform, Pressable, StyleSheet, UIManager, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -45,7 +32,6 @@ import {
 } from '@/src/api/LegalApi';
 import { isValidEmail } from '@/src/utils/emailValidation';
 
-// Enable LayoutAnimation on Android
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
@@ -86,13 +72,10 @@ export default function SignupScreen() {
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const googleTokenRequest = useGoogleIdTokenRequest();
 
-  /** Same app-wide exclusion the login screen uses — see `authFlowLock.ts`. */
   const authFlow = useAuthFlowLock();
 
-  // Field errors
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  // Staggered entrance
   const logoOpacity = useRef(new Animated.Value(0)).current;
   const headlineOpacity = useRef(new Animated.Value(0)).current;
   const headlineSlide = useRef(new Animated.Value(30)).current;
@@ -144,7 +127,6 @@ export default function SignupScreen() {
     ]).start();
   }, []);
 
-  // Brand name field animated reveal
   const brandReveal = useRef(new Animated.Value(0)).current;
   const prevUserType = useRef<UserType>(null);
 
@@ -170,16 +152,7 @@ export default function SignupScreen() {
     return next || '/(tabs)/me';
   }, [params.next]);
 
-  // Route the instant the session is established (signUp/Google resolve only
-  // after the auth context has set the token + user), so the destination paints
-  // its own skeleton immediately and the welcome toast lands over it — instead
-  // of leaving the user on the signup form waiting for a status-driven effect.
   const navigateAfterAuth = useCallback(() => {
-    // A brand-new account always lands on its own home surface, never on
-    // `next`. `next` is a "return to what you were doing" hint carried in from
-    // an auth guard, and for a first-time signup there is nothing to return to
-    // — it dropped users onto transient screens like /notifications, which is
-    // an empty, contextless first impression of the app. Login still honours it.
     const target = userType === 'BRAND' ? '/catalog' : '/(tabs)/me';
     router.replace(target as any);
   }, [userType]);
@@ -293,14 +266,10 @@ export default function SignupScreen() {
       navigateAfterAuth();
       toast.success('Welcome to ARU!');
     } catch (error) {
-      // Backing out of the Google sheet is a decision, not a failure.
       if (error instanceof GoogleSignInError && error.reason === 'cancelled') {
         return;
       }
 
-      // The mirror of login's `GOOGLE_NO_ACCOUNT`: this email already has an
-      // ARU account, and signup will never quietly log into it. Send them to
-      // the screen that can actually get them in.
       if (error instanceof AuthRequestError && error.code === 'EMAIL_ALREADY_EXISTS') {
         toast.info('That email already has an ARU account — log in to continue.');
         router.replace('/(auth)/login');
@@ -316,7 +285,6 @@ export default function SignupScreen() {
   const isBrand = userType === 'BRAND';
   const ctaTitle = isBrand ? 'CREATE BRAND' : 'JOIN ARU';
 
-  // Theme-derived colors
   const bgGradient = [theme.colors.bg, theme.colors.bg, theme.colors.bg] as const;
   const accentGradient = [theme.colors.surface, theme.colors.surfaceAlt, theme.colors.surface] as const;
 
@@ -342,11 +310,6 @@ export default function SignupScreen() {
           styles.scrollContent,
           {
             paddingTop: insets.top + tokens.spacing.lg,
-            // Floor the inset before padding on top of it. Android edge-to-edge
-            // with gesture nav reports a bottom inset of ~16 while the swipe
-            // handle occupies more than that, so `insets.bottom + 3xl` left the
-            // "SIGN IN" link sitting in the gesture strip — tappable in theory,
-            // swipe-to-home in practice.
             paddingBottom: Math.max(insets.bottom, tokens.spacing.xl) + tokens.spacing['3xl'],
           },
         ]}
@@ -623,7 +586,6 @@ export default function SignupScreen() {
   );
 }
 
-// ─── Styles ───────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
   root: { flex: 1 },
   scrollContent: {
@@ -654,7 +616,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     position: 'relative',
     marginTop: tokens.spacing.xs,
-    // iOS keeps the lift; Android draws no elevation behind translucent glass.
     shadowColor: tokens.colors.shadow,
     shadowOffset: { width: 0, height: -8 },
     shadowOpacity: 0.40,
@@ -728,7 +689,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexWrap: 'wrap',
   },
-  /** See the twin in `login.tsx` — the visible half of `authFlow.guard`. */
   linkBlocked: {
     opacity: 0.4,
   },

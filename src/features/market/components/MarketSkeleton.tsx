@@ -15,9 +15,7 @@ const CARD_GAP = tokens.spacing.md;
 export function MarketSkeleton({ bottomPadding = tokens.spacing.md }: { bottomPadding?: number }) {
   const { theme } = useTheme();
   const { width, height } = useWindowDimensions();
-  // Same width rule as the live rails in MarketScreen.
   const railCardWidth = Math.min(184, Math.max(150, Math.round(width * 0.42)));
-  // Market rails pass width × 1.5 as the photo height.
   const railCardHeight = Math.round(railCardWidth * 1.5) + PRODUCT_CARD_BODY_HEIGHT;
   const heroHeight = Math.min(236, Math.max(176, Math.round(height * 0.24)));
 

@@ -125,15 +125,6 @@ function getConversationInitials(item: ConversationSummary) {
   return initials || '💬';
 }
 
-/**
- * `[Attachment]` is a PLACEHOLDER the API stores when a message has no text
- * (`messaging.service.ts`), not a line anybody wrote. It was being printed
- * verbatim, square brackets and all — the list read like a log file where a
- * photo had arrived.
- *
- * The value is persisted per conversation, so old rows carry it whatever the
- * API stores next; translating it here covers those too.
- */
 const ATTACHMENT_PLACEHOLDER = /^\[attachments?\]$/i;
 
 function getConversationPreview(item: ConversationSummary) {
@@ -143,15 +134,6 @@ function getConversationPreview(item: ConversationSummary) {
   return subtitle;
 }
 
-/**
- * Only labels that tell the reader something they could not otherwise know.
- *
- * An order number does: it says which of several conversations with the same
- * brand this one is about. "Inquiry" did not — every thread that is not about
- * an order is an inquiry, so the label was on most rows, said the same thing
- * on all of them, and was a piece of internal vocabulary at that. The context
- * type still exists and the backend still routes on it; it is just not news.
- */
 function getContextLabel(item: ConversationSummary) {
   if (item.customOrderId) {
     return `Custom #${item.customOrderId.slice(0, 8).toUpperCase()}`;
@@ -205,9 +187,6 @@ function buildThreadParams(item: ConversationSummary) {
     ...(item.orderId ? { orderId: item.orderId } : null),
     ...(item.customOrderId ? { customOrderId: item.customOrderId } : null),
     ...(item.context.messageId ? { messageId: item.context.messageId } : null),
-    // Pass the known participant identity through to the chat screen so the
-    // header shows the real name/avatar immediately — before (and even when)
-    // message contents are unavailable (empty or own-only threads).
     ...(item.participant?.name ? { participantName: item.participant.name } : null),
     ...(item.participant?.username ? { participantUsername: item.participant.username } : null),
     ...(item.participant?.avatarUrl ? { participantAvatarUrl: item.participant.avatarUrl } : null),
@@ -260,19 +239,6 @@ const ConversationRow = memo(function ConversationRow({
   }, [item, onPress]);
 
   return (
-    /*
-      Unread has to LOOK unread.
-
-      Read and unread rows used to share a surface and differ only by the TONE
-      of the timestamp and the preview — so finding what still needed answering
-      meant reading the whole list. Messenger, Instagram DMs and WhatsApp all
-      separate the two with a filled surface plus a solid marker, and they carry
-      the signal on three channels at once (surface, weight, dot) so it survives
-      colour-blindness and a dimmed screen outdoors.
-
-      `primarySoft` rather than a hand-mixed alpha, so the wash tracks the theme
-      in both schemes.
-    */
     <Pressable
       onPress={handlePress}
       style={({ pressed }) => [
@@ -340,8 +306,6 @@ const ConversationRow = memo(function ConversationRow({
                 </AppText>
               </View>
             ) : unread ? (
-              /* Unread with no count from the server — the dot is the honest
-                 form of "there is something here". */
               <View style={[styles.unreadDot, { backgroundColor: theme.colors.primary }]} />
             ) : null}
           </View>
@@ -373,11 +337,8 @@ function MessagesSkeleton({ bottomPadding }: { bottomPadding: number }) {
 
 export default function InboxScreen() {
   useCommitCost('Inbox');
-  // Same missing-probe gap as Catalogue — see the note there. Every
-  // `tabs→inbox` flow in the capture reported `mounted=no` for want of this.
   useScreenArrival('tabs→inbox');
   const flowKey = 'inbox';
-  // Phase 1 nav perf markers (gated, no behavior change)
   React.useEffect(() => {
     navPerf.screenMounted(flowKey);
   }, []);
@@ -391,12 +352,6 @@ export default function InboxScreen() {
   }, []);
 
   const { theme } = useTheme();
-  /**
-   * `surface=studio` means the brand arrived here from the Studio dock's
-   * Messages chip, and the island is showing the Studio dock rather than the
-   * shopper one. Opening a conversation has to carry that forward or the dock
-   * changes under the brand mid-flow — see `isStudioIslandPath`.
-   */
   const localParams = useLocalSearchParams<{ surface?: string | string[] }>();
   const surfaceParam = Array.isArray(localParams.surface)
     ? localParams.surface[0]
@@ -682,7 +637,6 @@ export default function InboxScreen() {
     }
   }, [loading]);
 
-  // Handle pending navigation after authentication
   useEffect(() => {
     if (status === 'authenticated' && pendingNavigation) {
       const { params } = pendingNavigation;
@@ -895,11 +849,6 @@ const styles = StyleSheet.create({
     minHeight: 76,
     position: 'relative',
   },
-  /**
-   * The accent edge on an unread row. Absolutely positioned so switching a row
-   * between read and unread never changes its width — a list that reflows as
-   * read receipts land is worse than one with a weak indicator.
-   */
   unreadEdge: {
     position: 'absolute',
     left: 0,

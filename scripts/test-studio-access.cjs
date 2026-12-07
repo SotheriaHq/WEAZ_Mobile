@@ -41,7 +41,6 @@ console.log('Studio access: all route states and Settings destinations passed');
 
 for (const key of ['__proto__', 'constructor', 'toString', 'unknown']) assert.equal(isStudioRouteKey(key), false);
 
-// Exercise the actual Settings handlers and gate against explicit auth/setup states.
 let auth, setup, focused = true, routeKey = 'overview', pathname = '/studio';
 const calls=[];
 const React={Fragment:'fragment',createElement:(type,props,...children)=>type==='fragment'?(children.length===1?children[0]:children):typeof type==='function'?type({...props,children}):({type,props:{...props,children}}),useMemo:fn=>fn(),useEffect:()=>{},useLayoutEffect:()=>{}};
@@ -93,7 +92,6 @@ const {classifyStudioWebUrl}=load('src/features/studio/studioNavigationBridge.ts
 for(const key of ['storeProfile','privateDesignAccess','payoutSettings'])assert.equal(classifyStudioWebUrl('https://weaz.me'+buildStudioPath(key),new Set(['https://weaz.me'])).type,'studio',key);
 assert.equal(classifyStudioWebUrl('https://weaz.me/settings?tab=subscription-billing&brandId=brand',new Set(['https://weaz.me'])).type,'native');
 assert.equal(classifyStudioWebUrl('https://example.test/settings?tab=billing',new Set(['https://weaz.me'])).type,'external');
-// CYCLE-H-H16-01: only http(s) links leave Studio for the system browser.
 assert.equal(classifyStudioWebUrl('http://example.test/page',new Set(['https://weaz.me'])).type,'external');
 for (const unsafe of ['intent://scan/#Intent;scheme=zxing;package=com.example;end','file:///data/data/com.wiez.wiez/shared_prefs/x.xml','content://com.example.provider/secret','javascript:alert(1)','data:text/html,<script>alert(1)</script>','market://details?id=com.example','mailto:someone@example.test']) {
   const result = classifyStudioWebUrl(unsafe,new Set(['https://weaz.me']));
@@ -101,9 +99,6 @@ for (const unsafe of ['intent://scan/#Intent;scheme=zxing;package=com.example;en
   assert.equal(result.reason,'unsupported_external_scheme',unsafe);
 }
 console.log('Studio sends only http(s) links to the system browser');
-// CYCLE-H-H16-02: react-native-webview hands any navigation outside
-// originWhitelist to Linking.openURL before onShouldStartLoadWithRequest runs.
-// Studio lets every navigation reach its handler, which classifies it.
 const {STUDIO_WEBVIEW_NAVIGATION_GATE:gate,shouldLoadStudioSubFrame:subFrame}=load('src/features/studio/studioNavigationBridge.ts');
 assert.deepEqual([...gate],['*']);
 const webviewSource=fs.readFileSync(path.join(root,'app/(tabs)/studio/webview.tsx'),'utf8');

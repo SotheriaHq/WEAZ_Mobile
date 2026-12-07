@@ -27,7 +27,6 @@ async function ceremony<T>(work: () => Promise<T>, signal?: AbortSignal) {
   if (signal?.aborted) throw new SecurityVerificationCancelled();
   if (active) throw new SecurityVerificationError('Finish or cancel the current passkey prompt, then try again.');
   active = true;
-  // This SDK cannot dismiss Android's system prompt. An aborted result never reaches the API.
   try { const result = await work(); if (signal?.aborted) throw new SecurityVerificationCancelled(); return result; }
   catch (error) { if (error instanceof SecurityVerificationCancelled) throw error; throw failure(error); }
   finally { active = false; }
@@ -38,7 +37,6 @@ export function createPasskey(options: PublicKeyCredentialCreationOptionsJSON, s
     if (signal?.aborted) throw new SecurityVerificationCancelled();
     const result = await module.create(options as unknown as Parameters<typeof module.create>[0]);
     if (!result) throw new SecurityVerificationError('The passkey prompt was cancelled. Try again or choose another method.');
-    // The native wrapper adds a getPublicKey function; keep only its standard JSON response.
     return JSON.parse(JSON.stringify(result)) as RegistrationResponseJSON;
   }, signal);
 }

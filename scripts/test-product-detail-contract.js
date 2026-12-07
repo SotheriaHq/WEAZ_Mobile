@@ -1,19 +1,9 @@
-/**
- * Native Product Detail Vertical Slice Contract Test (Wave 4A)
- *
- * Verifies that the Native Product Detail feature stack:
- * 1. MarketCommerceViewer conforms to ARU design system tokens and button contracts.
- * 2. ProductBagSelectorSheet consumes semantic tokens for variant chips and canonical Button.
- * 3. Commercial presentation preserves fashion-first photography prominence and quiet chrome.
- * 4. Satisfies Rule 35 (purposeful border >= 2px, no redundant parent outlines).
- */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 
-// ── 1. MarketCommerceViewer Contract ───────────────────────────────────────
 const viewerSource = fs.readFileSync(
   path.join(ROOT, 'src', 'features', 'market', 'components', 'MarketCommerceViewer.tsx'),
   'utf8'
@@ -45,7 +35,6 @@ assert.ok(
   'MarketCommerceViewer must satisfy Rule 35 border width >= 2px'
 );
 
-// ── 2. ProductBagSelectorSheet Contract ────────────────────────────────────
 const sheetSource = fs.readFileSync(
   path.join(ROOT, 'components', 'bagging', 'ProductBagSelectorSheet.tsx'),
   'utf8'

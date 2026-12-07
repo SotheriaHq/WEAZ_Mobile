@@ -31,9 +31,6 @@ export function SubscriptionNotice() {
     promise: ReturnType<typeof SubscriptionApi.claimNotice>;
   } | null>(null);
   const shown = useRef(new Map<string, number>());
-  // A brand still setting up its store is not offered plans (the server
-  // agrees: no notice before the store is published). Only an explicit false
-  // holds the notice back; an unknown status leaves it to the server.
   const storeUnfinished = useStoreSetupStatus().isSetupComplete === false;
   const studio = pathname.startsWith('/studio');
   const blocked =

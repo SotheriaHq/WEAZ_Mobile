@@ -20,20 +20,7 @@ type Props = {
   mode?: 'standard' | 'custom';
   size?: number;
   style?: StyleProp<ViewStyle>;
-  /**
-   * `bare` drops the plate behind the glyph and keeps the heartbeat.
-   *
-   * On a card the icon sits directly on the photograph, where a filled chip
-   * reads as a button pasted onto the image. The motion is what says "this is
-   * live and tappable"; the plate only added a second rectangle to look at. The
-   * glyph carries a shadow instead, so it stays legible over any photo.
-   */
   surface?: 'filled' | 'bare';
-  /**
-   * `false` renders the mark still. For a host that carries the heartbeat
-   * itself (the Bag It button), so the glyph does not beat against it. Every
-   * existing caller keeps the default and its bounded pulse.
-   */
   animated?: boolean;
 };
 
@@ -69,17 +56,6 @@ export function BagPulseIcon({
       return undefined;
     }
 
-    /*
-      A few heartbeats, then rest — only an in-flight bag pulses until done.
-
-      This loop ran forever on every product card with a bag button, hidden
-      tabs included (a frozen React tree does not stop a native-driven
-      animation). On Android each looping view rebuilds its props map every
-      frame on the UI thread: with a Market/Runway grid mounted that was a
-      24MB Java GC every ~1.3s for the whole session (device log 2026-10-17,
-      17:05-17:08, while idle in Studio) and a UI thread too busy to answer
-      taps promptly. Three beats still say "live and tappable".
-    */
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, {
@@ -184,7 +160,6 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   iconWrapBare: {
-    // No plate means no plate shadow — the glyph carries its own below.
     shadowOpacity: 0,
     elevation: 0,
   },

@@ -1,7 +1,3 @@
-// Push registration recovers on its own, reports the phone and the server
-// separately, writes only as the account that started it, and stops pushes to
-// this phone when that account signs out. Runs the real module with a fake
-// phone and API.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -10,7 +6,6 @@ const ts = require('typescript');
 
 const root = path.resolve(__dirname, '..');
 const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
-// Objects made inside the vm sandbox carry its prototypes; compare their data.
 const plain = (value) => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
 const sameData = (actual, expected, message) => assert.deepEqual(plain(actual), plain(expected), message);
 
@@ -92,7 +87,6 @@ function loadRegistration({ phone = {}, api = {}, storage = {} } = {}) {
 }
 
 async function main() {
-  // A phone without Firebase is a build to replace, not an attempt to repeat.
   {
     const { push } = loadRegistration();
     assert.equal(
@@ -126,7 +120,6 @@ async function main() {
     );
   }
 
-  // The phone failing is reported, not thrown, and recorded for the screen.
   {
     const { push, calls } = loadRegistration({
       phone: { getToken: async () => { throw new Error('Default FirebaseApp is not initialized'); } },
@@ -137,15 +130,12 @@ async function main() {
     sameData(push.getPushRegistrationState().result, result);
   }
 
-  // The server failing is reported as the server, not thrown.
   {
     const { push } = loadRegistration({ api: { register: async () => { throw new Error('network down'); } } });
     const result = await push.registerAuthenticatedPushToken({ userId: 'u1', authToken: 'token-u1' });
     sameData(result, { status: 'failed', stage: 'server', reason: 'server-registration-failed' });
   }
 
-  // Success: written as the starting account. A repeat is skipped; Retry
-  // (force) and token rotation reach the server again.
   {
     const { push, calls } = loadRegistration();
     const first = await push.registerAuthenticatedPushToken({ userId: 'u1', authToken: 'token-u1' });
@@ -158,8 +148,6 @@ async function main() {
     assert.equal(calls.register.length, 2);
   }
 
-  // Account change: B's write waits for A's to land, so the last write, which
-  // owns the device on the server, is the account signed in now.
   {
     const slowA = deferred();
     const { push, calls } = loadRegistration({
@@ -177,8 +165,6 @@ async function main() {
     sameData(order.map(([who]) => who), ['a', 'b']);
   }
 
-  // Sign-out while a write is in flight: it lands first, then is undone as
-  // the account that made it; the logout deactivation is sent as that account.
   {
     const slow = deferred();
     const { push, calls } = loadRegistration({ api: { register: () => slow.promise } });
@@ -196,10 +182,8 @@ async function main() {
     assert.equal(push.getPushRegistrationState().result, null, 'sign-out clears the device status');
   }
 
-  // A sign-out during the attempt cancels it before it writes.
   {
     const permission = deferred();
-    // Hold the attempt at the settings read, then sign out.
     const { push: gated, calls: gatedCalls } = loadRegistration({
       api: { getSettings: () => permission.promise },
     });
@@ -211,8 +195,6 @@ async function main() {
     assert.equal(gatedCalls.register.length, 0);
   }
 
-  // Late logout cleanup must finish before B writes, and cannot subsequently
-  // invalidate B's epoch, durable record, status or server ownership.
   for (const failCleanup of [false, true]) {
     const cleanup = deferred();
     let serverOwner = null;
@@ -239,8 +221,6 @@ async function main() {
     sameData(calls.deactivate.map((call) => call.options.asAccount), ['token-a']);
   }
 
-  // An outgoing attempt blocked before POST must not overwrite B's successful
-  // screen status when it finally returns, even with the same phone token.
   {
     const settings = deferred();
     let reads = 0;
@@ -256,9 +236,6 @@ async function main() {
     sameData(calls.register.map((call) => call.options.asAccount), ['token-b']);
   }
 
-  // Settings visibility: push off hides its dependents; times need quiet hours.
-  // SecureStore failures cannot orphan a server-accepted token, nor can an old
-  // durable record falsely claim that a deactivated token remains subscribed.
   for (const fault of ['beforeSet', 'beforeDelete']) {
     let active = false;
     const { push, calls } = loadRegistration({
@@ -276,7 +253,6 @@ async function main() {
     assert.equal(calls.register.length, 2);
   }
 
-  // Settings visibility: push off hides its dependents; times need quiet hours.
   {
     const mod = { exports: {} };
     vm.runInNewContext(compile('src/notifications/notificationSettings.ts'), { module: mod, exports: mod.exports });
@@ -286,8 +262,6 @@ async function main() {
     sameData(pushControlVisibility({ enabled: true, quietHoursEnabled: true }), { pushDependents: true, quietHourTimes: true });
   }
 
-  // Wiring the module tests cannot reach.
-  // The notification settings are an overview plus one screen per section.
   const overview = read('app/settings/notifications.tsx');
   const sectionScreen = read('app/settings/notifications/[section].tsx');
   const parts = read('components/settings/notifications/NotificationSettingsParts.tsx');
@@ -308,7 +282,6 @@ async function main() {
   assert.match(read('src/auth/sessionCleanup.ts'), /deactivateRegisteredPushTokenForLogout\(\{ asAccount: pushAccountToken \}\)/);
   assert.match(read('src/auth/AuthContext.tsx'), /clearMobilePrivateSessionState\(\{ client: queryClient, pushAccountToken: token \}\)/);
 
-  // google-services.json reaches the build when present.
   const config = read('app.config.js');
   assert.match(config, /googleServicesFile/);
   assert.match(read('.github/workflows/android-preview-apk.yml'), /secrets\.GOOGLE_SERVICES_JSON/);

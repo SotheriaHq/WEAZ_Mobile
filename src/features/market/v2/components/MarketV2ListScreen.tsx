@@ -62,7 +62,6 @@ import { MARKET_V2_CARD_GAP, MARKET_V2_SIDE_PADDING, MARKET_V2_VIEWABILITY } fro
 const CATALOGUE_KEY = 'market-catalogue';
 const formatPrice = (amount: number) => formatMarketV2Price(amount);
 
-/** The answer of a See All route served by the retained section reader. */
 class RetainedSectionAnswer extends Error {
   constructor() {
     super('retained section');
@@ -71,7 +70,6 @@ class RetainedSectionAnswer extends Error {
 }
 
 export type MarketV2ListRoute = {
-  /** A server section's See All, or the whole catalogue with preset filters. */
   sectionKey: string | null;
   title: string | null;
   filters: string | null;
@@ -79,12 +77,6 @@ export type MarketV2ListRoute = {
   parentKey: string | null;
 };
 
-/**
- * See All and category pages for the server-composed Market. A section the
- * server does not compose (an old link, or one answered by the retained
- * reader) shows that it has moved, with the way back to Market. The retained
- * section screen and its endpoints are never used (owner, 30 Nov 2026).
- */
 export function MarketV2ListScreen(route: MarketV2ListRoute) {
   const viewer = useMarketV2Viewer();
   const isFocused = useIsFocused();
@@ -219,8 +211,6 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
         onRetained();
         return;
       }
-      // A link with filters the server will not take (or a section reader
-      // that takes none) still opens: the plain list, with the reason.
       if (firstLoad && outcome.error.kind === 'invalid-filter' && (hasMarketV2Filters(filters) || sort)) {
         await list.load({}, null, 'Those filters could not be applied here.');
         if (retainedRef.current) onRetained();
@@ -264,7 +254,6 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
     });
   }, [isCatalogue, sectionKey, state.phase]);
 
-  // ── Telemetry ────────────────────────────────────────────────────────
   const signalContext = useMemo<MarketV2SignalContext>(
     () => ({ surface: isCatalogue ? 'MARKET_HOME' : 'MARKET_SECTION_DETAIL', sectionKey: listKey }),
     [isCatalogue, listKey],
@@ -278,7 +267,6 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
       }, () => Date.now()),
   );
   useEffect(() => {
-    // The page itself is on screen; each card reports its own visibility.
     tracker.setRowVisible(listKey, true);
   }, [listKey, tracker]);
   const positions = useLatest(new Map(state.items.map((item, index) => [marketV2ItemKey(item), index])));
@@ -294,7 +282,6 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
     );
   }).current;
 
-  // ── Cards ────────────────────────────────────────────────────────────
   const designIds = useMemo(
     () => state.items.filter((item) => item.entityType === 'DESIGN').map((item) => item.id).slice(0, 50),
     [state.items],
@@ -309,7 +296,6 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
     [bag, busy, canBag, clip, isClipped, onOpen, ownBrandId],
   );
 
-  // ── Filters ──────────────────────────────────────────────────────────
   const productList = meta?.sourceType === 'PRODUCT';
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sectionFacets, setSectionFacets] = useState<{ signature: string; facets: MarketV2Facets | null } | null>(null);
@@ -337,7 +323,6 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
     return () => controller.abort();
   }, [baselineCategories.length, isCatalogue, state.filters, viewerKey]);
 
-  /** See All counts are read when the sheet opens, once per set of filters. */
   const loadSectionFacets = useCallback(() => {
     if (isCatalogue || !sectionKey) return;
     const signature = marketV2FilterSignature(filtersRef.current);
@@ -397,7 +382,6 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
   const apply = useCallback(
     (filters: MarketV2Filters, sort: MarketV2Sort | null) => {
       const encoded = encodeMarketV2FilterParam(filters);
-      // The route mirrors the list, so a shared or restored link reopens it.
       router.setParams({ filters: encoded || undefined, sort: sort ?? undefined } as never);
       void load(filters, sort);
     },
@@ -412,7 +396,6 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
     setRefreshing(false);
   }, [filtersRef, load, sortRef]);
 
-  // ── Layout ───────────────────────────────────────────────────────────
   const onlyCollections = state.items.length > 0 && state.items.every((item) => item.entityType === 'COLLECTION');
   const columns = onlyCollections ? 1 : width >= 720 ? 3 : 2;
   const cardWidth = Math.floor((width - MARKET_V2_SIDE_PADDING * 2 - MARKET_V2_CARD_GAP * (columns - 1)) / columns);

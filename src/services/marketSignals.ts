@@ -45,11 +45,6 @@ let runtimeSubscribers = 0;
 let anonymousSessionId: string | null = null;
 let marketSessionId: string | null = null;
 let lastClearedAt = 0;
-/**
- * Set when the server refused the optional telemetry fields (an API that
- * predates them rejects unknown properties). The events are resent without
- * them, and later events leave them out for the rest of the session.
- */
 let telemetryRefused = false;
 
 function hasTelemetry(event: MarketSignalEvent) {
@@ -225,11 +220,6 @@ function compactQueue() {
   }
 }
 
-/**
- * Prefers the shared device id so signal batches and the `x-wiez-device-id`
- * request header carry the SAME value. View dedupe spans both paths, and two
- * different ids would count the same person twice.
- */
 export function getMarketSignalAnonymousSessionId() {
   void hydrateMarketSignalState();
   void getDeviceId();
@@ -280,7 +270,6 @@ function buildNoisySignalKey(event: MarketSignalEvent) {
 }
 
 export function trackMarketSignal(event: MarketSignalEvent) {
-  // Discovery signals are analytics: nothing is recorded until they are allowed.
   if (!analyticsPermitted()) return;
   void hydrateMarketSignalState();
   const targetId = String(event.targetId ?? '').trim();
@@ -293,7 +282,6 @@ export function trackMarketSignal(event: MarketSignalEvent) {
     screenContext: event.screenContext ?? 'MARKET_HOME',
     sessionId: event.sessionId ?? getMarketSessionId(),
   };
-  // Consented touches only: what a later add reports as its source section.
   recordDiscoveryTouch(normalized);
 
   if (isNoisySignal(normalized)) {
@@ -367,8 +355,6 @@ export async function flushMarketSignals() {
     const retryAt = Date.now();
     const refusedTelemetry = carriesTelemetry && isValidationRefusal(error);
     if (refusedTelemetry) telemetryRefused = true;
-    // A sign-out while this batch was on the wire cleared the queue; the
-    // previous account's events must not come back into it.
     const signedOutDuringSend = lastClearedAt !== clearedBeforeSend;
     const retryEntries = signedOutDuringSend
       ? []

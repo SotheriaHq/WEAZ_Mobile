@@ -120,7 +120,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: tokens.spacing.sm,
   },
-  // Badges and small actions are borderless Strong Lens glass.
   verifiedPill: {
     borderRadius: tokens.radius.full,
     overflow: 'hidden',

@@ -1,17 +1,3 @@
-/**
- * Sign-in no longer reveals whether an account exists.
- *
- * The server now gives every address the same sign-in options and the same
- * failed-sign-in body (no remaining-attempt count). The login screen must still
- * reach every sign-in method from that uniform answer:
- *   - the password step offers "Email me a sign-in code instead", which asks
- *     for a DIRECT_LOGIN code (Google accounts used to be routed there
- *     automatically, from the per-account answer the server no longer gives);
- *   - password setup is offered from the code sign-in step;
- *   - the code step and its toast do not claim a code was sent, since the
- *     server sends one only to an eligible account;
- *   - the attempts warning still renders only when the server sends a number.
- */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');

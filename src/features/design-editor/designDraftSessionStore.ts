@@ -1,23 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-/**
- * Remembers this device's draft-editing session token across editor mounts.
- *
- * The token used to live only in `DesignEditorProvider` state, and the editor
- * is mounted by a route — so backing out of a draft and opening it again, or
- * any reroute that unmounts the create-design layout, threw the token away.
- * The next mount asked the server for a session with no `existingToken`, the
- * server found the session this same phone had opened a minute earlier, and
- * answered "conflict" — the owner was told their own draft belonged to another
- * device, on the device that owned it, and could not save or publish.
- *
- * Persisting it means the ordinary back-and-forth reuses the session it
- * already holds instead of racing itself for it.
- *
- * Keyed by owner as well as design: these are private per account and must not
- * survive into the next user on a shared handset, so the prefix is swept by
- * `clearMobilePrivateAsyncStorage` on logout.
- */
 export const DESIGN_DRAFT_SESSION_STORAGE_PREFIX = 'wiez.private.designDraftSession.';
 const KEY_PREFIX = DESIGN_DRAFT_SESSION_STORAGE_PREFIX;
 
@@ -34,7 +16,6 @@ export async function readDraftSessionToken(
     const value = await AsyncStorage.getItem(storageKey(ownerUserId, designId));
     return value?.trim() || undefined;
   } catch {
-    // A missing token only costs a take-over prompt; never fail the editor for it.
     return undefined;
   }
 }

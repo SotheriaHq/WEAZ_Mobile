@@ -48,9 +48,6 @@ internal interface LiquidGlassNodeRenderer {
   fun discard()
 }
 
-// Written strictly in valid Android SkSL/AGSL (no half-literal 'h' or 'f' suffixes,
-// float math throughout, half4 returned only at output) so RuntimeShader compiles
-// reliably across Adreno, Mali, PowerVR, and SwiftShader drivers on API 33+.
 private const val LIQUID_GLASS_AGSL = """
 uniform shader uContent;
 uniform float4 uGlassRect;
@@ -269,8 +266,6 @@ internal class Api33GlassRenderer : LiquidGlassNodeRenderer {
       renderNode.setPosition(0, 0, rnWidth, rnHeight)
       val recordingCanvas = renderNode.beginRecording(rnWidth, rnHeight)
       try {
-        // Keep recording surface transparent (never draw an opaque surfaceAlt fill) so
-        // anti-aliased outlines never double-blend stale theme colors along perimeter pixels.
         recordingCanvas.save()
         recordingCanvas.translate(pad.toFloat() - lensInTargetX, pad.toFloat() - lensInTargetY)
         targetView.draw(recordingCanvas)

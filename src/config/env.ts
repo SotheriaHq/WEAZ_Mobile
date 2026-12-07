@@ -11,29 +11,6 @@ type EnvKey =
   | 'EXPO_PUBLIC_REFRESH_TOKEN_STORAGE_KEY'
   | 'EXPO_PUBLIC_MOBILE_CHECKOUT_ENABLED';
 
-/**
- * Every `EXPO_PUBLIC_*` value, read through a STATIC member expression.
- *
- * Expo inlines these at BUNDLE time by static code replacement, and the docs
- * are explicit that only dot notation qualifies:
- *
- *   "process.env['EXPO_PUBLIC_KEY'] or const {EXPO_PUBLIC_X} = process.env
- *    is invalid and will not be inlined."
- *
- * This file used to do `process.env[key]` — a computed member expression. The
- * bundler could not see which keys were wanted, so it inlined none of them, and
- * every value below silently fell back to its default in a release build. In
- * development the Expo CLI populates `process.env` at runtime, so the bug was
- * invisible exactly where a console would have shown it, and only appeared in a
- * standalone build. The visible symptom was "Google sign-up isn't available in
- * this version of the app": `env.google.configured` was computed from three
- * empty strings.
- *
- * The map must therefore stay a literal, one static `process.env.KEY` per line.
- * A loop, a spread, or a helper over `EnvKey` reintroduces the same bug in a
- * form that still type-checks. `scripts/test-env-inlining-contract.js` fails
- * the build if that happens.
- */
 const RAW_ENV: Record<EnvKey, string | undefined> = {
   EXPO_PUBLIC_API_BASE_URL: process.env.EXPO_PUBLIC_API_BASE_URL,
   EXPO_PUBLIC_WEB_APP_URL: process.env.EXPO_PUBLIC_WEB_APP_URL,

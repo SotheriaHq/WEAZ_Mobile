@@ -1,13 +1,3 @@
-/**
- * App survival contract: coming back after Android kills the app, and auth links
- * that cold-start it.
- *
- * Executes the real modules (transpiled, in a sandbox with in-memory storage):
- *   - launchLinkLedger: a launch URL is "replayed" only for a DIFFERENT runtime.
- *   - routeRestoration: what may be restored, and what is never written down.
- *   - app/+native-intent: Expo Router never routes auth links itself.
- *   - emailVerificationLink: one verify request per token; network failures retry.
- */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -43,7 +33,6 @@ function createStorage() {
   };
 }
 
-/** Load a module fresh (its own module scope = its own "JS runtime"). */
 function load(relativePath, mocks) {
   const filePath = path.join(repoRoot, relativePath);
   const module = { exports: {} };
@@ -68,7 +57,6 @@ function load(relativePath, mocks) {
   return module.exports;
 }
 
-/** routeRestoration as a given build would load it. */
 function loadRestoration(storage, version = '1.0.0') {
   return load('src/navigation/routeRestoration.ts', {
     '@react-native-async-storage/async-storage': { __esModule: true, default: storage },
@@ -157,9 +145,6 @@ check('a snapshot is consumed on read, so a crash on restore cannot loop', async
   assert.equal(await restoration.takeRouteSnapshot(), null);
 });
 
-// Reported 17 Nov 2026: "This screen doesn't exist" right after installing an
-// update. A route saved by the previous build was restored into a build that
-// no longer had it. Preview APKs are all 1.0.0, so the commit decides.
 check('a snapshot from another build is never restored', async () => {
   const storage = createStorage();
   const restoration = loadRestoration(storage);
@@ -182,7 +167,6 @@ check('the Runway root is never restored under either of its names', () => {
   assert.equal(restoration.buildRestorableHref('/', {}), null);
 });
 
-/** A verification link is a credential, so it lives in SecureStore, not AsyncStorage. */
 function createSecureStore() {
   const storage = createStorage();
   return {
@@ -217,7 +201,6 @@ function loadNativeIntent(storage, secureStore = createSecureStore()) {
       '@/src/navigation/launchLinkLedger': ledger,
       '@/src/auth/pendingEmailVerification': pending,
       '@/src/utils/navigationInput': load('src/utils/navigationInput.ts', {}),
-      // Only custom-scheme links here; web-link mapping has its own contract.
       '@/src/navigation/webLinkRouting': { nativePathForWebLink: () => null },
     }),
   };

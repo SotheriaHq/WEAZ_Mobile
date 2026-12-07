@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-/**
- * Regenerates `src/utils/countryNames.ts`.
- *
- * Run from `threadly-mobile/`:
- *
- *     node scripts/generate-phone-country-names.js
- *
- * The region list comes from `libphonenumber-js` — the same metadata the phone
- * field validates against, so the table and the validator can never disagree
- * about which regions exist — and the names come from Node's
- * `Intl.DisplayNames`. Node has full ICU; Hermes does not, which is the whole
- * reason this is generated ahead of time rather than resolved on device. See
- * the header of the generated file.
- */
 const fs = require('fs');
 const path = require('path');
 const { getCountries } = require('libphonenumber-js');
@@ -65,8 +51,6 @@ const header = `/**
 export const COUNTRY_NAMES_BY_ISO2: Record<string, string> = {
 `;
 
-// JSON.stringify does the quoting and escaping, so this generator never has to
-// hand-roll an escape table for names like "Cote d'Ivoire".
 const body = rows.map((row) => `  ${row.iso2}: ${JSON.stringify(row.name)},`).join('\n');
 
 const out = `${header}${body}

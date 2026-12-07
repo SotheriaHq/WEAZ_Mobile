@@ -5,14 +5,6 @@ import { apiClient } from '@/src/api/httpClient';
 import { env } from '@/src/config/env';
 import { formatMoney } from '@/src/utils/money';
 
-/**
- * The currency a shopper reads prices in. Display only: everything is priced,
- * charged and settled in Naira, and other currencies are estimates.
- *
- * Twin of `fthreadly/src/currency/displayCurrency.ts`. Chosen in this order: the
- * shopper's own choice (kept on this device), their country (the web app's
- * `/api/location`, Cloudflare's edge country, never stored), then Naira.
- */
 export const BASE_CURRENCY = 'NGN';
 export const AUTO_CURRENCY = 'AUTO';
 export const DISPLAY_CURRENCY_STORAGE_KEY = 'wiez.displayCurrency.v1';
@@ -30,9 +22,7 @@ export type DisplayRates = {
 };
 
 export type DisplayCurrencyState = {
-  /** The stored choice has been read. */
   ready: boolean;
-  /** `AUTO`, or the ISO code the shopper picked. */
   preference: string;
   data: DisplayRates | null;
   loadedAt: number;
@@ -63,7 +53,6 @@ export const subscribeDisplayCurrency = (listener: () => void) => {
 
 let countryHint: Promise<string | null> | null = null;
 
-/** The person's country as Cloudflare sees it; nothing is stored. */
 const loadCountryHint = (): Promise<string | null> => {
   if (!countryHint) {
     const controller = new AbortController();
@@ -87,7 +76,6 @@ const readPreference = () => {
     preferenceRead = AsyncStorage.getItem(DISPLAY_CURRENCY_STORAGE_KEY)
       .catch(() => null)
       .then((stored) => {
-        // A choice made while storage was being read wins.
         if (state.ready) return;
         publish({ ...state, ready: true, preference: isCurrencyCode(stored) ? stored : AUTO_CURRENCY });
       });
@@ -97,7 +85,6 @@ const readPreference = () => {
 
 let loading: Promise<void> | null = null;
 
-/** Loads rates once an hour, or after the preference changes. Never throws. */
 export const ensureDisplayCurrency = (force = false): Promise<void> => {
   if (!force && state.data && Date.now() - state.loadedAt < REFRESH_MS) return Promise.resolve();
   if (loading && !force) return loading;
@@ -136,14 +123,12 @@ export const setDisplayCurrencyPreference = (preference: string) => {
   return ensureDisplayCurrency(true);
 };
 
-/** The shopper's currency, or null when it is Naira or rates are unavailable. */
 export const foreignDisplayCurrency = (current: DisplayCurrencyState): string | null => {
   const display = current.data?.displayCurrency;
   if (!display || display === BASE_CURRENCY || !current.data?.rates[display]) return null;
   return display;
 };
 
-/** "£27.53" for a Naira amount, or null when no estimate should be shown. */
 export const estimateInDisplayCurrency = (
   current: DisplayCurrencyState,
   amount: number | null | undefined,

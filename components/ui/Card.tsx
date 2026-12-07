@@ -6,19 +6,6 @@ import { WiezLiquidGlass } from '@/components/ui/WiezLiquidGlass';
 import { tokens } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
-/**
- * `elevated` and `surface` deliberately share one fill.
- *
- * `elevated` used to fill with `surfaceAlt` — a blue-grey — while `surface`
- * filled with white. Put two of them on a screen and the page reads as two
- * unrelated materials: "some containers have gray bg and some have the system
- * bg". Depth is a shadow's job, not a second background colour, so elevation is
- * now the ONLY thing separating the two and every card on a screen matches.
- *
- * `tinted` is the one exception, and it is deliberately almost invisible: a
- * barely-there wash of the brand purple for surfaces that would otherwise be
- * bare — metric tiles, summary panels. See `surfaceTintGradient`.
- */
 export type CardVariant = 'surface' | 'elevated' | 'overlay' | 'tinted' | 'recessed' | 'bordered' | 'interactive' | 'liquidGlass';
 
 type Props = {
@@ -168,8 +155,6 @@ export function Card({
 }
 
 const styles = StyleSheet.create({
-  // The gradient is absolutely positioned, so the card has to clip it or the
-  // wash paints over its own rounded corners.
   clipped: {
     overflow: 'hidden',
   },

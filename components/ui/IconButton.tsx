@@ -25,12 +25,8 @@ export function IconButton({
   style,
   testID,
 }: Props) {
-  // Strong Lens glass: solid = neutral control glass, ghost = barely-there glass.
-  // The 2px border is kept (transparent) on solid so its size is unchanged.
   const borderWidth = variant === 'solid' ? 2 : 0;
 
-  // Acts while the finger is down (see QuickPressable): 👈 and every header
-  // icon used to wait for the finger to lift.
   return (
     <QuickPressable
       testID={testID}

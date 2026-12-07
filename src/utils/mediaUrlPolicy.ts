@@ -7,7 +7,6 @@ const AUTH_QUERY_NAMES = new Set([
 
 export const MEDIA_URL_REFRESH_SKEW_MS = 30_000;
 
-// Parse query strings without URL.searchParams: native URL implementations vary.
 function pairs(value: string): string[] {
   const start = value.indexOf('?');
   if (start < 0) return [];
@@ -77,7 +76,6 @@ export function isUsableMediaUrl(value?: string | null, now = Date.now(), skew =
   if (isStorageProviderUrl(value) && !hasMediaUrlSignature(value)) return false;
   const expires = getMediaUrlExpiryMs(value);
   if (expires !== null) return expires > now + skew;
-  // Unknown external signatures remain usable; explicit but malformed expiry fails closed.
   return !hasMediaUrlSignature(value) || !['exp', 'Expires', 'expires', 'X-Amz-Expires', 'expiresAt', 'ExpiresAt'].some((name) => parameter(value, name) !== null);
 }
 
@@ -86,7 +84,6 @@ export function mediaUrlCacheExpiresAt(value: string, maxAgeMs: number, now = Da
   return Math.min(now + maxAgeMs, signedExpiry === null ? Infinity : signedExpiry - MEDIA_URL_REFRESH_SKEW_MS);
 }
 
-/** Keep environment, permission and content transforms; discard credentials only. */
 export function getMediaUrlIdentity(value: string): string {
   const base = value.split('?')[0].split('#')[0];
   const stable = pairs(value).filter((pair) => !AUTH_QUERY_NAMES.has(pair.split('=', 1)[0])).sort();

@@ -1,30 +1,3 @@
-/**
- * Drift check for the location-cascade twins.
- *
- * Three things about "where do you live" are duplicated across repos that cannot
- * import each other, and all three have already broken in production:
- *
- * 1. **The bundled region fallback.** `src/data/countryRegions.ts` and
- *    `fthreadly/src/data/countryRegions.ts`. The list exists because every
- *    caller renders an empty option array as a DISABLED dropdown, so an outage
- *    at `countriesnow.space` becomes a form the user physically cannot finish.
- *    If one repo's Nigeria list grows a state and the other's does not, two
- *    users of the same platform get different answers to the same question.
- *
- * 2. **The endpoint shape.** Web moved from `POST /countries/states` to
- *    `GET /countries/states/q` when the POST form started answering a 301 that
- *    a browser cannot follow. Mobile was left on the dead endpoint for months —
- *    it failed silently on every call, and with no fallback that rendered as a
- *    permanently grey state dropdown. That is exactly the kind of fix that
- *    lands on one surface and is forgotten on the other, so it is asserted.
- *
- * 3. **The field labels.** "City / LGA" is a product decision — the same
- *    administrative level is called a Local Government Area in Nigeria and a
- *    city almost everywhere else, and both readers have to find the field.
- *
- * Skips with a printed reason when the sibling repo is not checked out, so a
- * standalone mobile clone still passes.
- */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -60,12 +33,6 @@ const webRegionsPath = path.join(
 
 const mobileRegions = loadTsModule(mobileRegionsPath);
 
-/*
-  Independent of the sibling repo: these are facts about our own markets that a
-  future edit must not quietly drop. Nigeria is 36 states plus the FCT, and the
-  fallback is worthless if the country a shopper is most likely to pick is the
-  one that is missing.
-*/
 assert.strictEqual(
   mobileRegions.getOfflineRegions('Nigeria').length,
   37,
@@ -75,11 +42,6 @@ assert.ok(
   mobileRegions.getOfflineRegions('Nigeria').includes('Lagos'),
   'Nigeria regions must include Lagos',
 );
-/*
-  Name matching, not just ISO2. The cascade stores country NAMES, so the
-  fallback has to answer when all it is given is what the picker displayed —
-  including the long-form UK name some sources return.
-*/
 assert.strictEqual(
   mobileRegions.getOfflineRegions(
     'United Kingdom of Great Britain and Northern Ireland',
@@ -92,21 +54,12 @@ assert.strictEqual(
   16,
   'Ghana must resolve to its 16 post-2019 regions from the ISO2 alone',
 );
-/*
-  An unknown country returns [] and that is CORRECT — the caller's contract is
-  "empty means let them type one", never "disable the field". Asserted so nobody
-  later makes this throw or invent a list.
-*/
 assert.deepStrictEqual(
   mobileRegions.getOfflineRegions('Atlantis'),
   [],
   'an unknown country must return an empty list, not throw and not guess',
 );
 
-/* ── The service asks ARU, never a third party ────────────────────────── */
-// Lists come from the API (`/locations/*`), which calls countriesnow server-side
-// on its GET `/states/q` and `/state/cities/q` endpoints. The app calling those
-// services directly showed every person's IP address to them.
 const serviceSource = fs.readFileSync(
   path.join(projectRoot, 'src', 'services', 'locationService.ts'),
   'utf8',
@@ -123,7 +76,6 @@ assert.ok(
   'getStates must fall back to bundled regions; returning [] renders a disabled dropdown',
 );
 
-/* ── Labels are a product decision, not a string ───────────────────────── */
 const fieldsSource = fs.readFileSync(
   path.join(projectRoot, 'components', 'forms', 'LocationCascadeFields.tsx'),
   'utf8',
@@ -133,7 +85,6 @@ assert.ok(
   'the city field must name the Local Government Area too — it is the same level under two names',
 );
 
-/* ── Cross-repo: the two region tables must agree ──────────────────────── */
 if (!fs.existsSync(webRegionsPath)) {
   console.log(
     'location cascade contract: SKIPPED the cross-repo half — fthreadly is not checked out beside this repo.',
@@ -160,7 +111,6 @@ for (const code of mobileCodes) {
   );
 }
 
-/* The alias table decides whether a stored country name resolves at all. */
 for (const name of [
   'Nigeria',
   'Ghana',

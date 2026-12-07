@@ -34,22 +34,11 @@ type Props = {
   swatchColor?: string;
   disabled?: boolean;
   readOnly?: boolean;
-  /**
-   * The Runway's feed tabs were the `nav` variant; they are text tabs now
-   * (`src/features/feed/components/RunwayFeedTab.tsx`), and so is nothing else.
-   */
   variant?: 'default' | 'profile';
-  /** Custom tag awaiting global admin approval — rendered with a distinct,
-   *  warning-tinted "pending" treatment so it never reads as an approved tag. */
   pending?: boolean;
 };
 
-/**
- * `interpolateColor` reads `'transparent'` as transparent BLACK, so fading from
- * it muddies the colour on the way in. Fade from the same hue at zero alpha.
- */
 function withZeroAlpha(color: string): string {
-  // Both themes define these tokens as #RRGGBB, so the keyword is only a guard.
   return /^#[0-9a-f]{6}$/i.test(color) ? `${color}00` : 'transparent';
 }
 
@@ -57,22 +46,6 @@ const OPTION_SELECT_TIMING = { duration: 180, easing: ReEasing.out(ReEasing.cubi
 const OPTION_PRESS_IN = { duration: 90, easing: ReEasing.out(ReEasing.quad) };
 const OPTION_PRESS_OUT = { damping: 15, stiffness: 280, mass: 0.6 };
 
-/**
- * The selectable option chip — every picker in design creation (style
- * details, cultural vibe, occasion, sizing, fit, measurements, tags) is a grid
- * of these.
- *
- * It replaced a chip that was flat in every state: pressing scaled it to 98%
- * and dimmed it to 86%, which nobody can see under a finger; selecting
- * snapped from an outline to a solid fill with nothing else to say what was
- * chosen. Now, all on the UI thread:
- *   rest     clear ground and a soft edge — an offer, not a plate
- *   press    tints lilac, the edge brightens, and it gives (95%) with a
- *            springy release, so the finger sees the chip answer
- *   select   the fill eases in, a ✓ pops in beside the label, and a soft
- *            purple glow lifts the chosen chip off the surface
- *   layout   neighbours glide when the check changes a chip's width
- */
 function OptionChip({
   label,
   selected,
@@ -92,8 +65,6 @@ function OptionChip({
     progress.value = withTiming(selected ? 1 : 0, OPTION_SELECT_TIMING);
   }, [progress, selected]);
 
-  // The glass carries the fill now (neutral at rest, system purple when chosen);
-  // the UI thread still owns the give under the finger and the selection glow.
   const animatedStyle = useAnimatedStyle(() => ({
     shadowOpacity: progress.value * 0.28,
     transform: [{ scale: 1 - press.value * 0.05 }],
@@ -300,21 +271,6 @@ function LegacyChip({
   );
 }
 
-/**
- * Memoized because chips are always rendered as a grid.
- *
- * Selecting one chip re-rendered every chip in the sheet — forty-odd components
- * each re-resolving the theme and rebuilding a style array — before the tapped
- * one could repaint. That is the lag between pressing a chip and seeing it fill.
- * Only the chips whose props actually changed re-render now, which is the two
- * involved in a selection change.
- *
- * `onPress` is deliberately NOT compared: call sites build it inline, so
- * comparing it would defeat the memo entirely, and the handler is only read on
- * press (never during render) so a stale-by-one-render reference cannot show
- * the wrong state. Call sites that need identity stability should pass a
- * `useCallback`.
- */
 export const Chip = React.memo(
   ChipComponent,
   (previous, next) =>
@@ -350,14 +306,12 @@ const styles = StyleSheet.create({
   optionBase: {
     flexDirection: 'row',
     gap: tokens.spacing.xs,
-    // The glow under a selected chip; opacity is animated, the shape is fixed.
     shadowOffset: { width: 0, height: 3 },
     shadowRadius: 8,
   },
   optionLabel: {
     flexShrink: 1,
   },
-  /** Clips the glass fill to the pill. */
   glassHost: {
     overflow: 'hidden',
     position: 'relative',

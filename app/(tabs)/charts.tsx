@@ -32,34 +32,11 @@ import { useScreenChrome } from '@/src/system/ScreenChrome';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { drillDownPush } from '@/src/utils/mobileNavigation';
 
-/**
- * Size charts — a reading aid that reads YOU.
- *
- * The old guide was a static table behind Settings → Size Guide: pick a chart,
- * squint across a row, then work out on your own which one you are. Everything
- * it needed to do that for you was already on the phone — the shopper's own
- * fittings, in centimetres, keyed by the same points the chart is graded on.
- *
- * So the screen now answers "where do I land?" first, and every part of the
- * table is something you can press:
- *
- *  - a ROW shows that size against your body, measurement by measurement;
- *  - a COLUMN heading (or a pin on the body) shows where that tape goes, with
- *    the same wording the fittings screen uses;
- *  - "Update my fittings" goes to fittings and back, and the answer refreshes
- *    when you return, because the charts re-read your measurements on focus.
- *
- * It stays honest about what it is. These are reference grades, not the brand
- * charts a product page recommends from, and the result says which of your
- * measurements it used and which it is missing.
- */
 
-/** Column widths. The size column is pinned so a row never loses its label. */
 const SIZE_COL_WIDTH = 84;
 const DATA_COL_WIDTH = 68;
 const ROW_HEIGHT = 44;
 
-/** Canonical measurements arrive in cm, keyed by any alias of a point. */
 function toBodyCm(sizeFit: SizeFitProfile | null): BodyMeasurementsCm {
   const body: BodyMeasurementsCm = {};
   for (const [key, value] of Object.entries(sizeFit?.canonicalMeasurements ?? {})) {
@@ -71,7 +48,6 @@ function toBodyCm(sizeFit: SizeFitProfile | null): BodyMeasurementsCm {
   return body;
 }
 
-/** A chart that suits the person, before they have chosen one. */
 function defaultChartIdFor(gender: string | null | undefined): string {
   if (gender === 'MALE') return 'men-tops';
   if (gender === 'FEMALE') return 'women-tops';
@@ -97,11 +73,6 @@ export default function ChartsScreen() {
   const [selectedRowIndex, setSelectedRowIndex] = useState<number | null>(null);
   const [activeKey, setActiveKey] = useState<CoreMeasurementKey | null>(null);
 
-  /*
-    Re-read on every focus, not just mount. This screen is a tab, so it stays
-    mounted while the shopper goes to fittings, changes a number, and comes
-    back — and the whole point of the round trip is to see the answer move.
-  */
   useFocusEffect(
     useCallback(() => {
       if (!authenticated) {
@@ -113,7 +84,6 @@ export default function ChartsScreen() {
         .then((next) => {
           if (!active) return;
           setSizeFit(next);
-          // Speak the shopper's unit until they pick one here themselves.
           if (!unitChosenRef.current && next?.preferredLengthUnit === 'IN') setUnit('IN');
         })
         .catch(() => {
@@ -132,7 +102,6 @@ export default function ChartsScreen() {
   const body = useMemo(() => toBodyCm(sizeFit), [sizeFit]);
   const match = useMemo(() => findClosestChartRow(chart, body), [body, chart]);
 
-  // The row being inspected: the shopper's pick, else where they land.
   const focusRowIndex = selectedRowIndex ?? match?.rowIndex ?? null;
   const focusRow = focusRowIndex != null ? chart.rows[focusRowIndex] : null;
   const pointKey: CoreMeasurementKey = activeKey && chart.measureKeys.includes(activeKey)
@@ -142,7 +111,6 @@ export default function ChartsScreen() {
 
   const selectChart = useCallback((id: string) => {
     setChartId(id);
-    // A row index means nothing on another chart.
     setSelectedRowIndex(null);
     setActiveKey(null);
   }, []);
@@ -152,8 +120,6 @@ export default function ChartsScreen() {
       router.push({ pathname: '/(auth)/login', params: { next: '/charts' } } as Href);
       return;
     }
-    // `from=charts` lets fittings step BACK here instead of stacking a second
-    // copy of this screen on top of itself.
     drillDownPush({ pathname: '/fittings', params: { from: 'charts' } } as Href);
   }, [authenticated]);
 
@@ -324,7 +290,6 @@ export default function ChartsScreen() {
                     style={[
                       styles.bodyRow,
                       { borderBottomColor: theme.colors.border },
-                      // Alternating tint separates rows (no thin divider lines).
                       focused
                         ? { backgroundColor: theme.colors.primarySoft }
                         : index % 2 === 1
@@ -396,7 +361,6 @@ export default function ChartsScreen() {
                       style={[
                         styles.bodyRow,
                         { borderBottomColor: theme.colors.border },
-                        // Alternating tint separates rows (no thin divider lines).
                       focused
                         ? { backgroundColor: theme.colors.primarySoft }
                         : index % 2 === 1
@@ -603,7 +567,6 @@ const styles = StyleSheet.create({
     gap: tokens.spacing.sm,
     paddingRight: tokens.spacing.lg,
   },
-  // Borderless glass chips (selected = brand-soft glass), like every sub-tab row.
   chip: {
     overflow: 'hidden',
     borderRadius: tokens.radius.full,
@@ -619,7 +582,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: tokens.spacing.md,
   },
-  // Glass segmented control: selected unit is brand-soft glass, no outline.
   unitToggle: {
     flexDirection: 'row',
     borderRadius: tokens.radius.full,
@@ -632,7 +594,6 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.full,
     overflow: 'hidden',
   },
-  // A soft card surface; rows separate with hairlines instead of a 2px frame.
   table: {
     borderRadius: tokens.radius.lg,
     overflow: 'hidden',

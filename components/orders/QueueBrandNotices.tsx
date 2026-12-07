@@ -27,7 +27,6 @@ export function QueueBrandNotices({ enabled }: { enabled: boolean }) {
         const visible = values.filter((notice) => (!notice.startsAt || Date.parse(notice.startsAt) <= now)
           && (!notice.endsAt || Date.parse(notice.endsAt) > now));
         setNotices(visible); setError(false);
-        // Refresh at publication boundaries, with a bounded poll for admin changes.
         const boundaries = values.flatMap((notice) => [notice.startsAt, notice.endsAt])
           .filter((date): date is string => Boolean(date)).map(Date.parse).filter((time) => time > now);
         const delay = Math.max(1000, Math.min(60000, ...boundaries.map((time) => time - now)));

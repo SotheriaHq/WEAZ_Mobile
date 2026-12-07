@@ -51,8 +51,6 @@ export const FeedMediaSlide = React.memo(function FeedMediaSlide({
   onPress,
 }: FeedMediaSlideProps) {
   const { theme } = useTheme();
-  // Must be the same token the screen root and the inter-page scrim use, or a
-  // slide edge shows as a different shade the moment media letterboxes.
   const placeholderSurface = theme.colors.runwayStage;
   const aspectRatio = getMediaAspectRatio(media);
   const aspectClass = getAspectClass(aspectRatio);

@@ -1,13 +1,3 @@
-/**
- * Market overnight restore and automatic freshness (work queue item 7).
- *
- * Measured on device: after an idle night Android reclaimed the app, and
- * Market reopened on `cache_miss` and a cold skeleton because its snapshot
- * map lived only in memory. These checks pin the fix: the home snapshot is
- * persisted per viewer, restored stale and refreshed behind the screen, a
- * fast first tap waits for the boot prime, and returning to Market refreshes
- * a stale snapshot inline.
- */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -59,7 +49,6 @@ function loadPersistentCache() {
 }
 
 async function main() {
-  // ---- the boot prime is shared, awaitable, and never overwrites this session
   const { cache, warm, disk, getAllKeysCalls } = loadPersistentCache();
   disk.set('warm:v1:market-home:v1:user_1', JSON.stringify({ cachedAt: 1, products: [] }));
   disk.set('warm:v1:profile:user_1', JSON.stringify({ from: 'disk' }));
@@ -73,11 +62,9 @@ async function main() {
   await cache.persistentScreenCacheReady();
   assert.equal(cache.isPersistentScreenCachePrimed(), true);
   assert.equal(getAllKeysCalls(), 1, 'the keyspace is scanned once');
-  // Compared as JSON: objects parsed inside the vm carry another realm's prototype.
   assert.equal(JSON.stringify(warm.get('market-home:v1:user_1')), '{"cachedAt":1,"products":[]}', 'the Market home snapshot is restored');
   assert.equal(JSON.stringify(warm.get('profile:user_1')), '{"from":"this-session"}', 'fresher state from this session wins');
 
-  // ---- identity: sign-out clears every persisted screen snapshot
   assert.match(read('src/auth/sessionCleanup.ts'), /clearPersistentScreenCache\(\)/);
 
   console.log('market overnight restore contract: all checks passed');

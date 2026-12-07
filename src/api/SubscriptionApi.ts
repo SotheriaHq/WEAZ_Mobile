@@ -81,7 +81,6 @@ export const SubscriptionApi = {
         amountNgn: number;
         authorizationUrl?: string;
       }>;
-      /** The server's clock when this was read. */
       serverNow?: string;
     }>(root(id)),
   preview: async (id: string, tierKey: string) => {
@@ -95,7 +94,6 @@ export const SubscriptionApi = {
     quote: SubscriptionPreview,
     callbackUrl: string,
     savedCardId?: string,
-    /** The Payment Policy version the owner just agreed to, as the server names it. */
     legalVersion: string = LEGAL_PAGE_VERSION,
   ) => {
     assertSubscriptionQuoteFresh(quote, id);

@@ -1,15 +1,3 @@
-/**
- * Patch store contract (src/features/patches/patchStore.ts).
- *
- * Executes the real module, transpiled, in a sandbox with fake timers, an
- * in-memory AsyncStorage and a recording brand API:
- *   - a burst of taps sends ONE request, for the final state;
- *   - taps that cancel out send nothing and announce nothing;
- *   - a refusal puts the pill back on the server's state and says so once;
- *   - the server list wins over a feed seed, and a tap wins over both;
- *   - the list is persisted per account and restored before the network;
- *   - reset (sign-out) forgets everything.
- */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -80,7 +68,6 @@ function loadStore({ serverList = [], failNext = false, offline = false } = {}) 
     },
   };
   const ProfileApi = {
-    // offline: the request never answers, so only storage can paint.
     getPatches: () => (offline ? new Promise(() => {}) : Promise.resolve(serverList.map((id) => ({ id })))),
   };
   const AsyncStorage = {

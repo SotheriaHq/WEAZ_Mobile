@@ -1,15 +1,3 @@
-/**
- * Phase 3 Global Android Liquid Glass Integration Tests
- *
- * Verifies:
- * 1. Kotlin native backdrop/lens hardening & empty content-wrapper pruning
- * 2. Priority A static media surfaces (enhanced mode + backdrop sibling isolation)
- * 3. Priority B market/discovery/scrolling badges (lightweight dark-tinted overlays, zero BlurView)
- * 4. Priority C Runway SocialProofPill & Chip variant="nav" integration
- * 5. Priority D NativeIslandBottomNav (Android lightweight WiezLiquidGlass vs iOS USE_LIVE_BLUR)
- * 6. Priority E ProfileImageModal, SubscriptionNotice, AnimatedAuthBackground, Card liquidGlass
- * 7. Repo-wide zero-active-Android-BlurView audit & border/contrast preservation
- */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -313,8 +301,6 @@ function createPhase3Harness(initialOS = 'android', initialVersion = 36) {
           interpolateColor: (_val, _range, colors) => colors[0],
           useAnimatedStyle: (fn) => fn(),
           useSharedValue: (v) => ({ value: v }),
-          // The island's gliding indicator reacts on the UI thread; in the harness
-          // it simply runs once so the indicator's frame logic is exercised.
           useAnimatedReaction: (prepare, react) => {
             react(prepare(), null);
           },
@@ -515,7 +501,6 @@ function readSource(relativePath) {
 }
 
 async function runTests() {
-  // ── 1. Batch 0 Kotlin Hardening & Empty Content Wrapper ──────────────────
   const backdropKt = readSource(
     'modules/wiez-liquid-glass/android/src/main/java/expo/modules/wiezliquidglass/WiezLiquidGlassBackdropView.kt',
   );
@@ -542,7 +527,6 @@ async function runTests() {
     /observedTreeObserverRef/,
     'Lens view must track observed ViewTreeObserver for clean PreDrawListener removal',
   );
-  // Strong Lens defaults (tokens.liquidGlass.optics is the source of truth).
   assert.match(lensKt, /private var refractionStrength: Float = 1\.25f/);
   assert.match(lensKt, /private var curvature: Float = 1\.0f/);
   assert.match(lensKt, /private var opticalThickness: Float = 0\.75f/);
@@ -566,7 +550,6 @@ async function runTests() {
   const { ProfileImageModal } = harness.loadTs('components/profile/ProfileImageModal.tsx');
   const { Card } = harness.loadTs('components/ui/Card.tsx');
 
-  // Empty content plate skips unnecessary inner content View
   {
     let emptyTree;
     let nonEmptyTree;
@@ -622,14 +605,12 @@ async function runTests() {
     });
   }
 
-  // ── 2. Priority A: Static Media Surfaces (Light & Dark, Android API 36) ──
   harness.setPlatform('android', 36);
   harness.setNativeCaps({ available: true, runtimeShader: true, renderEffectBlur: true });
 
   for (const scheme of ['light', 'dark']) {
     harness.setScheme(scheme);
 
-    // 2a. BrandProfileHeader + Edit banner square lens
     {
       let editCount = 0;
       let tree;
@@ -670,7 +651,6 @@ async function runTests() {
       await renderer.act(async () => tree.unmount());
     }
 
-    // 2b. ProfileHeader hero back control (both image banner and BannerFallback)
     for (const hasBanner of [true, false]) {
       let backCount = 0;
       let editBannerCount = 0;
@@ -722,7 +702,6 @@ async function runTests() {
       await renderer.act(async () => tree.unmount());
     }
 
-    // 2c. CollectionGalleryViewer backdrop + back button + slide counter pill
     {
       let tree;
       await renderer.act(async () => {
@@ -761,11 +740,9 @@ async function runTests() {
     }
   }
 
-  // ── 3. Priority B: Market, Discovery & Scrolling Badges ──────────────────
   for (const scheme of ['light', 'dark']) {
     harness.setScheme(scheme);
 
-    // 3a. UnifiedProductCard: unclipped glass vs clipped primary disc
     {
       let cardPressed = 0;
       let favPressed = 0;
@@ -811,13 +788,11 @@ async function runTests() {
       const clippedBtn = pressables.find((n) => n.props?.accessibilityLabel === 'Remove from your clips');
       assert.ok(unclippedBtn && clippedBtn);
       assert.equal(flattenStyle(unclippedBtn.props.style).borderWidth, 0);
-      // 1 lightweight WiezLiquidGlass specular SVG + 1 canonical AruIcon ("clip") SVG
       assert.equal(collectNodes(unclippedBtn, (n) => n.type === 'Svg').length, 2);
       assert.equal(
         flattenStyle(clippedBtn.props.style).backgroundColor,
         tokens.themes[scheme].colors.primary,
       );
-      // Active clipped pill drops WiezLiquidGlass and retains only the canonical AruIcon ("clip") SVG
       assert.equal(collectNodes(clippedBtn, (n) => n.type === 'Svg').length, 1);
 
       let stopped = false;
@@ -830,7 +805,6 @@ async function runTests() {
       await renderer.act(async () => tree.unmount());
     }
 
-    // 3b. CollectionShelfCard piecesPill uses lightweight dark glass without BlurView/lenses
     {
       let tree;
       await renderer.act(async () => {
@@ -854,11 +828,9 @@ async function runTests() {
     }
   }
 
-  // ── 4. Priority C: Runway SocialProofPill & Nav Chip ─────────────────────
   for (const scheme of ['light', 'dark']) {
     harness.setScheme(scheme);
 
-    // 4a. SocialProofPill
     {
       let tree;
       await renderer.act(async () => {
@@ -889,10 +861,6 @@ async function runTests() {
       await renderer.act(async () => tree.unmount());
     }
 
-    // 4b. Runway feed tabs are TEXT, like the tabs over Reels (owner, 20 Nov
-    // 2026): no glass plate in either state, white when inactive, the system
-    // colour with an underline when active. Option chips (every design-creation
-    // picker) stay Strong Lens glass in every state.
     {
       const { RunwayFeedTab } = harness.loadTs('src/features/feed/components/RunwayFeedTab.tsx');
       let tree;
@@ -936,13 +904,11 @@ async function runTests() {
     }
   }
 
-  // ── 5. Priority D: NativeIslandBottomNav (Android vs iOS platform gates) ─
   const navItems = [
     { key: 'runway', label: 'Runway', emoji: '✨', active: true },
     { key: 'market', label: 'Market', emoji: '🛍️', active: false },
   ];
 
-  // Android runtime harness
   for (const scheme of ['light', 'dark']) {
     harness.setScheme(scheme);
     let selectedKey = null;
@@ -965,8 +931,6 @@ async function runTests() {
       0,
       'Android IslandGlass uses the Strong Lens material SVG (no legacy gradient sheen)',
     );
-    // No backdrop inside the island: the droplet is plain glass behind the
-    // labels and never refracts the tab buttons.
     assert.equal(collectNodes(json, (n) => n.type === 'WiezLiquidGlassBackdropView').length, 0);
     assert.equal(collectNodes(json, (n) => n.type === 'WiezLiquidGlassLensView').length, 0);
     const svg = collectNodes(json, (n) => n.type === 'Svg')[0];
@@ -983,9 +947,6 @@ async function runTests() {
     await renderer.act(async () => tree.unmount());
   }
 
-  // 5b. Strong Lens island: with a backdrop target the Android island refracts
-  // (enhanced AGSL lens, lens tint, label halo); hidden or target-less islands
-  // keep the lightweight fallback (Runway video / Studio WebView path).
   {
     const { WiezLiquidGlassBackdrop, useLiquidGlassBlurTarget } = harness.loadTs(
       'components/ui/WiezLiquidGlass.tsx',
@@ -1040,7 +1001,6 @@ async function runTests() {
     }
   }
 
-  // Fresh iOS runtime harness verifies USE_LIVE_BLUR = true still mounts BlurView on iOS
   {
     const iosHarness = createPhase3Harness('ios', '18.0');
     iosHarness.setScheme('dark');
@@ -1063,11 +1023,9 @@ async function runTests() {
     await renderer.act(async () => tree.unmount());
   }
 
-  // ── 6. Priority E: Modals, Card liquidGlass & Dead Import Cleanups ───────
   for (const scheme of ['light', 'dark']) {
     harness.setScheme(scheme);
 
-    // 6a. ProfileImageModal
     {
       let closed = 0;
       let tree;
@@ -1120,7 +1078,6 @@ async function runTests() {
       await renderer.act(async () => tree.unmount());
     }
 
-    // 6b. Card variant="liquidGlass" on Android vs iOS
     {
       harness.setPlatform('android', 36);
       let androidTree;
@@ -1168,7 +1125,6 @@ async function runTests() {
     }
   }
 
-  // ── 7. Repo-Wide Android BlurView Audit & Source Migration Contracts ───────
   function walkSourceFiles(dir, out = []) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const fullPath = path.join(dir, entry.name);

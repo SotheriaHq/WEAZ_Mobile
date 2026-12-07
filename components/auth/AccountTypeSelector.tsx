@@ -111,7 +111,6 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.lg,
     overflow: 'hidden',
   },
-  // Borderless Strong Lens glass; the selected type is brand-tinted glass.
   card: {
     borderRadius: tokens.radius.lg,
     overflow: 'hidden',

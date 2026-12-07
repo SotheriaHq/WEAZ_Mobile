@@ -42,21 +42,12 @@ const assertCacheBypassIsForceGuarded = (relativePath) => {
   });
 };
 
-// The policy this guards is "a STALE query must not refetch on mount" — not the
-// literal `false`. A bare `false` also suppressed refetching for explicitly
-// INVALIDATED queries, which silently broke every invalidateQueries call in the
-// app (created content stayed invisible until a manual pull-to-refresh). The
-// predicate below keeps the perf policy and restores the invalidation contract;
-// both halves are asserted so neither can be dropped.
 assertIncludes(
   'src/query/queryClient.ts',
   "refetchOnMount: (query) => (query.state.isInvalidated ? 'always' : false)",
   'stale queries must not refetch on mount, but invalidated ones must',
 );
 assertIncludes('src/query/queryClient.ts', 'refetchOnWindowFocus: false', 'query defaults must not refetch on focus');
-// Constants carry the WIEZ_ prefix since the brand rename. This guard still
-// named them THREADLY_*, so these two assertions had been failing on every run
-// rather than protecting anything.
 assertIncludes('src/query/queryClient.ts', 'staleTime: WIEZ_QUERY_STALE_TIME_MS', 'query defaults must keep shared staleTime');
 assertIncludes('src/query/queryClient.ts', 'gcTime: WIEZ_QUERY_GC_TIME_MS', 'query defaults must keep shared gcTime');
 
@@ -95,10 +86,6 @@ assertIncludes('src/features/feed/components/FeedImage.tsx', 'allowSignedFallbac
 assertIncludes('src/features/feed/media/mediaUrlResolver.ts', 'allowSignedFallback: false', 'feed media resolver must keep public-first/no-signed policy');
 assertIncludes('src/features/feed/media/mediaCache.ts', 'isUsableImageHttpUrl', 'feed prefetch must require stable direct public URLs');
 assertIncludes('src/features/feed/components/FeedMediaCarousel.tsx', 'allowSignedFallback: false', 'feed carousel prefetch must not sign public media');
-// Repointed from the deprecated `MarketFeedScreen.tsx` re-export shim, which
-// contains no implementation — the same stale-target bug the Runway
-// responsiveness contract hit, where assertions ran against the shim and could
-// never pass. The real screen is RunwayFeedScreen.
 assertIncludes('src/features/feed/components/RunwayFeedScreen.tsx', 'lastSavedCheckKeyRef', 'feed saved status checks must dedupe stable item ID sets');
 assertIncludes('app/search.tsx', 'SEARCH_SCREEN_DEBOUNCE_MS', 'search screen must debounce API-backed query changes');
 assertIncludes('app/search.tsx', 'activeSearchRequestKeyRef', 'search screen must dedupe duplicate in-flight searches');

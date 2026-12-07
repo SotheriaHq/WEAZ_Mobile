@@ -15,9 +15,6 @@ type SessionSocket = {
   disconnect(): unknown;
 };
 
-/** Reconnect with the same live session after access expiry; never import the
- * next account into an old socket. Only auth rejection/server disconnect uses
- * refresh. Socket.IO retains its own ordinary network reconnection behavior. */
 export function bindSessionSocket(socket: SessionSocket, session: SessionPort): () => void {
   const initial = session.current();
   if (!initial) { socket.disconnect(); return () => undefined; }
@@ -48,8 +45,6 @@ export function bindSessionSocket(socket: SessionSocket, session: SessionPort): 
   };
   const retry = () => {
     if (!current() || socket.connected || retryTimer !== undefined) return;
-    // Bound retry rate and retain one owned timer. Temporary server/network
-    // failure must not permanently disable a server-disconnected socket.
     const delay = [1000, 3000, 10000, 30000][Math.min(retryIndex++, 3)];
     retryTimer = setTimeout(() => { retryTimer = undefined; attempted = false; void recover(); }, delay);
   };

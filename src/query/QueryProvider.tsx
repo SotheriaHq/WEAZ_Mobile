@@ -12,15 +12,6 @@ import {
   wiezQueryPersister,
 } from '@/src/query/queryPersistor';
 
-/**
- * `PersistQueryClientProvider`, minus its save path.
- *
- * Restore is identical — same persister, maxAge and buster, and
- * `useIsRestoring` still reads true until hydration finishes. Saving is what
- * changed: the stock provider re-dehydrated the whole cache on every cache
- * event, on the JS thread, while the user was tapping. See
- * `subscribeWiezQueryPersistence` for when the snapshot is written now.
- */
 export function QueryProvider({ children }: { children: React.ReactNode }) {
   const [isRestoring, setIsRestoring] = useState(true);
   const didRestore = useRef(false);

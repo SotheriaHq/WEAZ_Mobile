@@ -1,18 +1,3 @@
-/**
- * One order, as a row of a list — not as a card.
- *
- * Both order surfaces (the profile Orders tab and the full `/orders` history)
- * drew their own version of this, and both drew it as a bordered, rounded card
- * in a stack of bordered, rounded cards. Ten rounded rectangles down a phone
- * screen is ten outlines competing with the content inside them; a list reads
- * faster when the only rule between two entries is the one that separates them.
- * So: no box, no radius on the row, one hairline underneath.
- *
- * The cover carries the weight instead. An order is a garment, and the row was
- * showing an emoji where the garment should be — see `BuyerOrdersApi`, where
- * the list payload's flat `sourcePrimaryMediaUrl` was being read as a nested
- * `source.primaryMediaUrl` and always came back empty.
- */
 import React, { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -52,17 +37,12 @@ export function getOrderStatusTone(status: string): OrderStatusTone {
   return 'neutral';
 }
 
-/** `PENDING_BRAND_ACCEPTANCE` is a database value, not something to read. */
 export function humanizeOrderStatus(status: string): string {
   const cleaned = status.replace(/_/g, ' ').trim().toLowerCase();
   if (!cleaned) return 'Unknown';
   return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
-/**
- * A custom order has no line items — its count is how many measurements were
- * taken. Calling those "items" said the shopper had bought six of something.
- */
 export function orderCountLabel(order: BuyerOrderSummary): string | null {
   const count = order.itemCount;
   if (!Number.isFinite(count) || count <= 0) return null;
@@ -72,19 +52,6 @@ export function orderCountLabel(order: BuyerOrderSummary): string | null {
   return `${count} item${count === 1 ? '' : 's'}`;
 }
 
-/**
- * The time left on an order, as a shopper would say it.
- *
- * This is the whole point of putting a countdown on the row: someone with three
- * live orders should be able to see which one has slipped without opening any
- * of them. The API resolves the dates (it owns the lead-time rules and the
- * extension days folded into them); this only decides the wording and the
- * colour, so a row and the order screen can never disagree about lateness.
- *
- * `null` means there is nothing useful to say — the order has not started, or
- * it is finished — and the row simply omits the chip rather than printing a
- * reassuring "on track" over an order nobody is working on.
- */
 export function formatOrderCountdown(
   schedule: BuyerOrderSummary['schedule'],
 ): ReturnType<typeof formatScheduleCountdown> {
@@ -105,7 +72,6 @@ export const OrderListRow = memo(function OrderListRow({
   order,
   onPress,
   onPressIn,
-  /** The last row owns no rule — a list should not end in a line to nowhere. */
   last = false,
   variant = 'rule',
 }: {
@@ -113,21 +79,11 @@ export const OrderListRow = memo(function OrderListRow({
   onPress: () => void;
   onPressIn?: () => void;
   last?: boolean;
-  /**
-   * `rule` — rows separated by a hairline, no radius. Right for `/orders`,
-   *   where the list is long and ten rounded rectangles down a phone is ten
-   *   outlines competing with what is inside them.
-   * `card` — a stacked, raised card per order. Right for the profile, where
-   *   the preview is a handful of orders among other kinds of content and each
-   *   one needs an edge of its own to read as a separate thing.
-   */
   variant?: 'rule' | 'card';
 }) {
   const { theme } = useTheme();
   const isCard = variant === 'card';
   const statusTone = getOrderStatusTone(order.status);
-  // The dot is a View, so it takes the colour directly; the label takes the
-  // matching AppText tone, which is where colour belongs on type.
   const dotColor =
     statusTone === 'success'
       ? theme.colors.success

@@ -44,8 +44,6 @@ export default function DeleteAccountScreen() {
       return;
     }
 
-    // Fast local pre-check; the backend re-verifies against the authenticated
-    // account only and never looks up other users by this email.
     const accountEmail = (user?.email ?? '').trim().toLowerCase();
     if (accountEmail && email.trim().toLowerCase() !== accountEmail) {
       toast.error('The email you entered does not match this account.');
@@ -60,7 +58,6 @@ export default function DeleteAccountScreen() {
       });
       await signOut();
       toast.success('Your account has been deleted.');
-      // Browse-first: the account is gone — land on the guest Runway, not auth.
       router.replace('/(tabs)' as never);
     } catch (error) {
       const message =
@@ -90,7 +87,6 @@ export default function DeleteAccountScreen() {
         <KeyboardAwareFormScroll
           contentContainerStyle={[
             styles.content,
-            // The final button clears the home indicator with room to spare.
             { paddingBottom: insets.bottom + tokens.spacing['2xl'] },
           ]}
         >

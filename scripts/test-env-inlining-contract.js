@@ -1,23 +1,3 @@
-/**
- * EXPO_PUBLIC_* inlining contract.
- *
- * Expo replaces `process.env.EXPO_PUBLIC_FOO` with a literal at BUNDLE time.
- * Its docs are explicit about the limit:
- *
- *   "process.env['EXPO_PUBLIC_KEY'] or const {EXPO_PUBLIC_X} = process.env
- *    is invalid and will not be inlined."
- *
- * `src/config/env.ts` read `process.env[key]` for months. The bundler could not
- * see which keys were wanted, inlined none, and every value fell back to its
- * default in release builds — while development kept working, because the Expo
- * CLI populates `process.env` at runtime there. The bug was therefore invisible
- * in the one place with a console, and the first symptom on a real build was
- * "Google sign-up isn't available in this version of the app", because
- * `env.google.configured` was computed from three empty strings.
- *
- * A type error cannot catch this: a loop over `EnvKey` type-checks perfectly
- * and is just as broken. Only the shape of the source tells the truth.
- */
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -43,7 +23,6 @@ function walk(dir, out = []) {
   return out;
 }
 
-/** The declared key union — the set that must each be inlined. */
 function readEnvKeys(source) {
   const match = source.match(/type EnvKey =([\s\S]*?);/);
   assert.ok(match, 'env.ts must declare an EnvKey union.');
@@ -64,12 +43,6 @@ function testEveryDeclaredKeyIsStaticallyReferenced() {
   }
 }
 
-/**
- * Comments are stripped before scanning: this contract documents the invalid
- * patterns by quoting them, and `env.ts` does the same, so a scan of raw text
- * flags the explanation as the offence. The `[^:]` guard keeps `https://` from
- * being read as a line comment.
- */
 function stripComments(source) {
   return source
     .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -84,11 +57,9 @@ function testNoComputedOrDestructuredAccessAnywhere() {
       const source = stripComments(fs.readFileSync(file, 'utf8'));
       const relative = path.relative(repoRoot, file).replace(/\\/g, '/');
 
-      // Computed access: process.env[...]
       if (/process\.env\s*\[/.test(source)) {
         offenders.push(`${relative}: process.env[...] is never inlined`);
       }
-      // Destructuring: const { EXPO_PUBLIC_X } = process.env
       if (/(?:const|let|var)\s*\{[^}]*\}\s*=\s*process\.env\b/.test(source)) {
         offenders.push(`${relative}: destructuring process.env is never inlined`);
       }
@@ -107,7 +78,6 @@ function testTheMapStaysALiteral() {
   const map = source.match(/const RAW_ENV[\s\S]*?\n\};/);
   assert.ok(map, 'env.ts must keep a literal RAW_ENV map.');
 
-  // A loop or spread over the key union type-checks and reintroduces the bug.
   for (const pattern of [/\.map\(/, /\.forEach\(/, /\.reduce\(/, /\.\.\./, /for\s*\(/]) {
     assert.doesNotMatch(
       map[0],
@@ -128,7 +98,6 @@ function testTheMapStaysALiteral() {
 
 function testGoogleConfiguredCannotBeSilentlyEmpty() {
   const source = fs.readFileSync(envPath, 'utf8');
-  // The three ids whose emptiness produced the reported symptom.
   for (const key of [
     'EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID',
     'EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID',

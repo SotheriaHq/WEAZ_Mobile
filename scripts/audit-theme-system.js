@@ -1,23 +1,3 @@
-/**
- * Mobile Theme Audit Script - Phase 12 Guardrails
- *
- * Scans: app/**, components/**, src/**
- * Purpose: Prevent native theme regressions across the mobile codebase.
- *
- * ALLOWLIST CATEGORIES:
- * 1. THEME_UNIONS_ALLOWLIST   - canonical type definition file only
- * 2. APPEARANCE_API_ALLOWLIST - ThemeProvider only (system-level API gating)
- * 3. BINARY_TOGGLE_ALLOWLIST  - intentional StatusBar/resolved-theme reads only
- * 4. COLOR_ALLOWLIST          - pre-audited files with intentional colors:
- *    - tokens.ts (definitions)
- *    - ToastContext (alert semantics)
- *    - Studio webview (resolved scheme bridge)
- *    - Auth screens (brand gradient and visual identity)
- *    - CollectionCard and media viewer files (intentional media overlays)
- *    - ProfileMenuDropup (intentional glass surface)
- *    - orders/[orderId] (intentional status badge colors)
- *    - create-collection (brand CTA color, not a theme surface)
- */
 
 const fs = require('fs');
 const path = require('path');
@@ -34,8 +14,6 @@ const APPEARANCE_API_ALLOWLIST = [
   path.join('src', 'system', 'AndroidSystemBars.ts'), // Protected app-shell bridge for native system bar color scheme.
 ];
 
-// Files allowed to have binary scheme ternaries when they do not mutate
-// preference state and are limited to rendering/runtime contrast decisions.
 const BINARY_TOGGLE_ALLOWLIST = [
   path.join('app', '(tabs)', 'index.tsx'),   // StatusBar contrast only
   path.join('app', '(tabs)', 'store.tsx'),   // StatusBar contrast only
@@ -45,8 +23,6 @@ const BINARY_TOGGLE_ALLOWLIST = [
   path.join('src', 'system', 'AndroidSystemBars.ts'),                         // Protected native system bar bridge
 ];
 
-// Files allowed to have hardcoded surface/text/border colors.
-// Each entry documents why it is allowed.
 const COLOR_ALLOWLIST = [
   path.join('src', 'styles', 'tokens.ts'),                         // Token definitions - source of truth
   path.join('src', 'toast', 'ToastContext.tsx'),                   // Alert semantic colors

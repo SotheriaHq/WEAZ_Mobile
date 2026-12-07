@@ -1,4 +1,3 @@
-/** Retry only a transient storage completion conflict, never a draft edit conflict or validation failure. */
 export async function retryUploadCompletion<T>(operation: () => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try { return await operation(); }

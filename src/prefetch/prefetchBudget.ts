@@ -1,29 +1,11 @@
-/**
- * Phase 5 prefetch budget + priority scheduler.
- *
- * This is NOT a cache layer — it only orchestrates *when* the existing prefetch
- * primitives (router.prefetch, React Query prefetch, image prefetch) are allowed
- * to run, so predictive warming can never turn into a request storm, battery
- * drain, or memory spike.
- *
- * Rules (see PHASE_5 spec §5):
- *   - Per-lane concurrency caps: route=1, query=3, media=4
- *   - Priority order: tap > visible > near > idle
- *   - Lower-priority work yields (is cancelled) when higher-priority work needs room
- *   - Every task is keyed + deduped (incl. a short post-completion TTL)
- *   - When paused (app backgrounded / active gesture / memory pressure) only
- *     user-driven `tap` work is allowed to start
- */
 
 export type PrefetchLane = 'route' | 'query' | 'media';
 export type PrefetchPriority = 'tap' | 'visible' | 'near' | 'idle';
 
 export type PrefetchTaskInput = {
-  /** Stable identity for dedupe + cancellation. */
   key: string;
   lane: PrefetchLane;
   priority?: PrefetchPriority;
-  /** The actual prefetch work. Should honour `signal` where possible. */
   run: (signal: AbortSignal) => Promise<unknown>;
 };
 
@@ -64,11 +46,6 @@ function sortQueue(lane: PrefetchLane) {
   queues[lane].sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
 }
 
-/**
- * If a lane is saturated when a higher-priority task arrives, abort the
- * lowest-priority *idle* in-flight task to make room. We only ever pre-empt
- * `idle` work — visible/near/tap work is allowed to finish.
- */
 function tryYieldFor(lane: PrefetchLane, incoming: PrefetchPriority) {
   if (active[lane].size < LANE_LIMITS[lane]) return;
   if (PRIORITY_RANK[incoming] >= PRIORITY_RANK.near) return; // only tap/visible pre-empt
@@ -89,7 +66,6 @@ function tryYieldFor(lane: PrefetchLane, incoming: PrefetchPriority) {
 function pump(lane: PrefetchLane) {
   const queue = queues[lane];
   while (active[lane].size < LANE_LIMITS[lane] && queue.length > 0) {
-    // When paused, only user-driven tap work may start.
     if (paused && queue[0].priority !== 'tap') break;
 
     const task = queue.shift()!;
@@ -147,7 +123,6 @@ export function cancelPrefetch(key: string): void {
   tracked.delete(key);
 }
 
-/** Cancel all queued + in-flight work at or below a priority (used on navigation change). */
 export function cancelPrefetchAtOrBelow(priority: PrefetchPriority): void {
   const threshold = PRIORITY_RANK[priority];
   for (const lane of Object.keys(queues) as PrefetchLane[]) {
@@ -169,7 +144,6 @@ export function cancelPrefetchAtOrBelow(priority: PrefetchPriority): void {
   }
 }
 
-/** Pause non-tap prefetching (app backgrounded, active gesture, memory pressure). */
 export function setPrefetchPaused(next: boolean): void {
   paused = next;
   if (!next) {
@@ -181,7 +155,6 @@ export function isPrefetchPaused(): boolean {
   return paused;
 }
 
-/** Test/diagnostic helper. */
 export function __resetPrefetchBudget(): void {
   (Object.keys(queues) as PrefetchLane[]).forEach((lane) => {
     queues[lane].forEach((task) => task.controller.abort());

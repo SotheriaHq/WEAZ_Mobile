@@ -36,7 +36,6 @@ export function parseMfaStatus(payload: unknown): MfaStatus {
     throw new SecurityVerificationError('ARU returned an incomplete verification status. Reload your methods before making changes.');
   return value as MfaStatus;
 }
-// These responses contain secrets. Keep them in ephemeral component memory, never a persisted query cache.
 export const SecurityMfaApi = {
   async beginPasskey(password: string, label: string, enrollmentProof?: string, signal?: AbortSignal): Promise<{ challengeId: string; options: PublicKeyCredentialCreationOptionsJSON; expiresInSeconds: number }> {
     return unwrap((await apiClient.post(`${root}/passkeys/begin`, { password, label, enrollmentProof }, { signal })).data);

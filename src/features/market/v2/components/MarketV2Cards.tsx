@@ -19,18 +19,11 @@ import {
 } from '../marketV2Contract';
 import { formatMarketV2Price } from '../marketV2Runtime';
 
-/**
- * Everything a card needs from its screen. One object, built once per screen
- * render, so a rail does not take a dozen props it only passes through.
- */
 export type MarketV2CardContext = {
   isClipped: (item: MarketV2Item) => boolean;
   busy: Record<string, true>;
-  /** Brand accounts sell; they never bag (the button stays, disabled). */
   canBag: boolean;
-  /** The brand viewing its own pieces has nothing to clip. */
   ownBrandId: string | null;
-  /** Saved cards whose picture addresses expired wait for the refresh. */
   mediaPending: boolean;
   onOpen: (item: MarketV2Item, position: number, rowKey: string) => void;
   onBag: (item: MarketV2Item) => void;
@@ -47,16 +40,13 @@ const mediaSource = (item: MarketV2Item) => item.media?.thumbnailUrl ?? item.med
 type CardProps = {
   item: MarketV2Item;
   position: number;
-  /** The section (or list) the card was shown in, for the open signal. */
   rowKey: string;
   width: number;
-  /** Photo height for products and designs; the card's own frame otherwise. */
   height?: number;
   wrapTitle?: boolean;
   context: MarketV2CardContext;
 };
 
-/** A product or a Runway design: the one product card, with Bag It and Clip. */
 const MarketV2PieceCard = memo(function MarketV2PieceCard({ item, position, rowKey, width, height, wrapTitle, context }: CardProps) {
   const { onOpen, onBag, onClip, isClipped, busy, canBag, ownBrandId, mediaPending } = context;
   const clipped = isClipped(item);
@@ -102,7 +92,6 @@ const MarketV2PieceCard = memo(function MarketV2PieceCard({ item, position, rowK
   );
 });
 
-/** Any Market card, in the shape that suits what it is. */
 export const MarketV2Card = memo(function MarketV2Card(props: CardProps) {
   const { item, position, rowKey, width, context } = props;
   const open = useCallback(() => context.onOpen(item, position, rowKey), [context, item, position, rowKey]);

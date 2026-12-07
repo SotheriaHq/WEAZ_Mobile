@@ -240,7 +240,6 @@ async function main() {
   assert.equal(settingsReadCount, 1);
   assert.equal(registerCallCount, 0);
 
-  // Verify storage key constants
   assert.equal(
     pushRegistration.PRIMARY_PUSH_REGISTRATION_STORAGE_KEY,
     'aru.pushTokenRegistration.v1',
@@ -259,11 +258,7 @@ async function main() {
     },
   };
 
-  // =========================================================================
-  // EXECUTABLE PUSH-TOKEN REGISTRATION FAILURE-PATH SUITE (PR-01 THROUGH PR-18)
-  // =========================================================================
 
-  // PR-01: Valid legacy registration only -> Safely adopted
   {
     const legacyOnlyStore = { 'wiez.pushTokenRegistration.v1': storedRecord };
     let serverCalled = false;
@@ -283,7 +278,6 @@ async function main() {
     console.log('[PASS] PR-01: Valid legacy registration only -> safely adopted and migrated');
   }
 
-  // PR-02: Valid canonical registration only -> Retained
   {
     const canonicalOnlyStore = { 'aru.pushTokenRegistration.v1': storedRecord };
     let serverCalled = false;
@@ -305,7 +299,6 @@ async function main() {
     console.log('[PASS] PR-02: Valid canonical registration only -> retained without redundant call');
   }
 
-  // PR-03: Both keys agree -> No duplicate registration
   {
     const bothAgreeStore = {
       'aru.pushTokenRegistration.v1': storedRecord,
@@ -316,7 +309,6 @@ async function main() {
     console.log('[PASS] PR-03: Both keys agree -> no duplicate registration needed');
   }
 
-  // PR-04: Both keys conflict -> Approved precedence (primary is authoritative)
   {
     const legacyOldUser = { ...previous, userId: 'user-legacy-old' };
     const conflictStore = {
@@ -335,7 +327,6 @@ async function main() {
     console.log('[PASS] PR-04: Both keys conflict -> canonical primary key takes precedence');
   }
 
-  // PR-05: Corrupt canonical, valid legacy -> Safe fallback
   {
     const corruptCanonicalStore = {
       'aru.pushTokenRegistration.v1': '{ unparseable corrupt json',
@@ -358,7 +349,6 @@ async function main() {
     console.log('[PASS] PR-05: Corrupt canonical, valid legacy -> safe fallback to legacy and recovery');
   }
 
-  // PR-06: Both records corrupt -> No unsafe reuse
   {
     const bothCorruptStore = {
       'aru.pushTokenRegistration.v1': '{ bad json',
@@ -379,7 +369,6 @@ async function main() {
     console.log('[PASS] PR-06: Both records corrupt -> no unsafe reuse, fresh registration succeeds');
   }
 
-  // PR-07: Canonical write fails -> Valid legacy state not prematurely lost
   {
     const legacyStore = { 'wiez.pushTokenRegistration.v1': storedRecord };
     const { exports: pr07Exports } = loadPushRegistration({
@@ -401,7 +390,6 @@ async function main() {
     console.log('[PASS] PR-07: Canonical write fails -> valid legacy state preserved');
   }
 
-  // PR-08: Read-back fails or mismatches -> No unsafe legacy deletion
   {
     const legacyStore = { 'wiez.pushTokenRegistration.v1': storedRecord };
     let deleteLegacyCalled = false;
@@ -430,7 +418,6 @@ async function main() {
     console.log('[PASS] PR-08: Read-back fails or mismatches -> legacy key protected against premature deletion');
   }
 
-  // PR-09: Legacy deletion fails -> Idempotent retry
   {
     const legacyStore = { 'wiez.pushTokenRegistration.v1': storedRecord };
     const { exports: pr09Exports } = loadPushRegistration({
@@ -454,7 +441,6 @@ async function main() {
     console.log('[PASS] PR-09: Legacy deletion fails -> write is verified, safe idempotent retry');
   }
 
-  // PR-10: Interrupted migration -> Recoverable state
   {
     const interruptedStore = {
       'aru.pushTokenRegistration.v1': storedRecord,
@@ -465,7 +451,6 @@ async function main() {
     console.log('[PASS] PR-10: Interrupted migration -> recoverable state, primary serves seamlessly');
   }
 
-  // PR-11: Registration network failure -> Safe retry
   {
     const { exports: pr11Exports } = loadPushRegistration({
       constants: { executionEnvironment: 'standalone', expoConfig: { version: '1.0.0', extra: { eas: { projectId: 'project-1' } } } },
@@ -481,7 +466,6 @@ async function main() {
     console.log('[PASS] PR-11: Registration network failure -> error caught, safe retry possible');
   }
 
-  // PR-12: Token refresh -> Correct token association
   {
     const { exports: pr12Exports, store: pr12Store } = loadPushRegistration({
       store: { 'aru.pushTokenRegistration.v1': storedRecord },
@@ -504,7 +488,6 @@ async function main() {
     console.log('[PASS] PR-12: Token refresh -> new token correctly associated and stored');
   }
 
-  // PR-13: Logout with valid state -> Dual-key cleanup
   {
     const validStore = {
       'aru.pushTokenRegistration.v1': storedRecord,
@@ -528,7 +511,6 @@ async function main() {
     console.log('[PASS] PR-13: Logout with valid state -> dual-key cleanup verified');
   }
 
-  // PR-14: Logout with corrupt state -> Dual-key cleanup
   {
     const corruptStore = {
       'aru.pushTokenRegistration.v1': '{ bad json',
@@ -550,7 +532,6 @@ async function main() {
     console.log('[PASS] PR-14: Logout with corrupt state -> dual-key cleanup unconditionally executed');
   }
 
-  // PR-15: Logout with empty state -> Dual-key cleanup
   {
     const emptyStore = {};
     const deleted = [];
@@ -569,7 +550,6 @@ async function main() {
     console.log('[PASS] PR-15: Logout with empty state -> dual-key deletion executed without error');
   }
 
-  // PR-16: Network deactivation failure -> Defined safe cleanup behavior
   {
     const logoutStore = { 'aru.pushTokenRegistration.v1': storedRecord };
     const deleted = [];
@@ -587,7 +567,6 @@ async function main() {
     console.log('[PASS] PR-16: Network deactivation failure -> safe cleanup continues');
   }
 
-  // PR-17: SecureStore deletion failure -> Failure surfaced; no false success
   {
     const logoutStore = { 'aru.pushTokenRegistration.v1': storedRecord };
     const { exports: pr17Exports } = loadPushRegistration({
@@ -609,7 +588,6 @@ async function main() {
     console.log('[PASS] PR-17: SecureStore deletion failure -> failure surfaced, no false success');
   }
 
-  // PR-18: Account switching -> No cross-account token reuse
   {
     let serverRegisteredAccount = null;
     const { exports: pr18Exports, store: pr18Store } = loadPushRegistration({
@@ -637,7 +615,6 @@ async function main() {
     console.log('[PASS] PR-18: Account switching -> no cross-account token reuse verified');
   }
 
-  // Clear stored push registration purges both keys
   {
     const clearStore = {
       'aru.pushTokenRegistration.v1': storedRecord,

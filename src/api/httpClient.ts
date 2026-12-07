@@ -26,7 +26,6 @@ import {
   WIEZ_DEVICE_ID_HEADER,
 } from '@/src/utils/deviceId';
 
-/** Monotonic, for the pre-transport gate above the request interceptor. */
 const perfGateNow: () => number = (() => {
   const perf = (globalThis as { performance?: { now?: () => number } }).performance;
   if (perf && typeof perf.now === 'function') return () => perf.now!();
@@ -135,7 +134,6 @@ function buildBaseUrlWithHost(baseUrl: string, hostname: string): string | null 
         parsed.port = String(DEFAULT_PORT);
       }
     }
-    // Downgrade SSL protocol to http for private/loopback failover hosts
     if (isPrivateOrLoopbackHost(parsed.hostname) && parsed.protocol === 'https:') {
       parsed.protocol = 'http:';
     }
@@ -157,12 +155,7 @@ function pushUniqueCandidate(
   }
 }
 
-/**
- * Detect if running on a physical device vs simulator/emulator.
- * Physical devices cannot use localhost or 10.0.2.2 to reach the dev machine.
- */
 function isPhysicalDevice(): boolean {
-  // expo-constants provides isDevice which is true for physical devices
   return Constants.isDevice ?? false;
 }
 
@@ -176,10 +169,6 @@ function getDefaultBaseUrl() {
     );
   }
 
-  // Physical devices cannot use localhost or 10.0.2.2 to reach the dev machine.
-  // `10.0.2.2` is an Android-emulator-only alias. Starting a real phone there
-  // makes every initial request wait for the full Axios timeout before host
-  // failover can try the LAN address Metro already supplied.
   if (isPhysicalDevice()) {
     const expoHost = getExpoHostHint();
     if (expoHost) {
@@ -198,15 +187,12 @@ function getDefaultBaseUrl() {
       : `http://localhost:${DEFAULT_PORT}`;
   }
 
-  // Prefer app env config if present.
   if (env?.apiBaseUrl) return normalizeApiBaseUrl(env.apiBaseUrl);
 
-  // Emulator/Simulator
   if (Platform.OS === 'android') {
     return `http://10.0.2.2:${DEFAULT_PORT}`;
   }
 
-  // iOS simulator / web
   return `http://localhost:${DEFAULT_PORT}`;
 }
 
@@ -227,19 +213,6 @@ function getBaseUrlCandidates(): string[] {
         pushUniqueCandidate(candidates, buildBaseUrlWithHost(configuredUrl, expoHost));
       }
 
-      /*
-        Loopback fallbacks are for reaching a LOCAL dev server, so they only
-        make sense when the configured URL is itself local.
-
-        Without the `privateOrLoopback` guard, pointing the app at
-        `https://api.weaz.me` on an emulator produced the candidate list
-        [api.weaz.me, https://10.0.2.2, https://127.0.0.1, https://localhost] —
-        three hosts that cannot possibly serve this API. One transient failure
-        on the real host then walked the client down that list, and with a 15s
-        timeout each, a single request could burn 45 seconds before giving up.
-        That is the 23s `/bag/count` in the device log, and it gets worse the
-        flakier the network is: exactly when the app can least afford it.
-      */
       if (!runningOnPhysicalDevice && privateOrLoopback) {
         pushUniqueCandidate(
           candidates,
@@ -261,8 +234,6 @@ function getBaseUrlCandidates(): string[] {
       if (expoHost && expoHost !== primaryHost && privateOrLoopback) {
         pushUniqueCandidate(candidates, buildBaseUrlWithHost(configuredUrl, expoHost));
       }
-      // Same reasoning as the Android branch: never rewrite a remote host to
-      // localhost.
       if (privateOrLoopback) {
         pushUniqueCandidate(candidates, buildBaseUrlWithHost(configuredUrl, 'localhost'));
       }
@@ -313,32 +284,6 @@ export const apiClient: AxiosInstance = axios.create({
   },
 });
 
-/* ══════════════════════════════════════════════════════════════════════════
-   Transport-level GET coalescing.
-
-   `coalesceRequest` already exists, but it only helps a call site that opts in
-   — so every screen written since, and every screen that forgot, still issues
-   its own duplicate. A cold start as a brand showed the result plainly:
-
-     GET /collections/market                          x2
-     GET /designs/user/:id?limit=50                   x2
-     GET /store-collections/user/:id?limit=50         x2
-
-   Three redundant round trips that no single call site could see, because the
-   duplication is BETWEEN independent screens warming at the same moment.
-
-   Moving the dedupe into the adapter fixes the whole class at once: any two GETs
-   with the same URL and params, issued while the first is still in flight, share
-   one response. A short settle window also collapses the remount bursts that a
-   tab preloader produces, without behaving like a cache — nobody should see data
-   older than a few seconds from this.
-
-   Scope is deliberately narrow:
-   - GET only. Anything that mutates is never shared.
-   - Requests carrying an AbortSignal opt out, because one caller aborting must
-     not cancel another caller's work.
-   - Failures are never retained; the next caller retries for real.
-   ══════════════════════════════════════════════════════════════════════════ */
 const GET_DEDUPE_WINDOW_MS = 4_000;
 
 type DedupeEntry = {
@@ -360,14 +305,11 @@ function buildDedupeKey(config: InternalAxiosRequestConfig): string | null {
   try {
     params = config.params ? JSON.stringify(config.params) : '';
   } catch {
-    // Unserializable params (a Map, a circular object) mean we cannot prove two
-    // requests are the same, so we do not claim they are.
     return null;
   }
   return `${(config as RetryableConfig)._authScope ?? authScope}|${config.baseURL ?? ''}|${config.url ?? ''}|${params}`;
 }
 
-/** Drop coalesced GETs so the next read goes to the network. */
 export function invalidateGetDedupe(urlFragment?: string) {
   if (!urlFragment) {
     getDedupeEntries.clear();
@@ -409,7 +351,6 @@ let currentAuthToken: string | null = null;
 const securityIdentity = (token: string | null) => securityIdentityFromToken(token,
   value => String.fromCharCode(...toByteArray(value)));
 export const getApiSecurityIdentity = () => securityIdentity(currentAuthToken);
-/** Captured when a queued action starts; normal JWT refresh keeps this scope. */
 export type SessionRequestConfig = import('axios').AxiosRequestConfig & { _securityIdentity?: string; _authScope: number };
 export const getApiSessionScope = () => authScope;
 export const getApiAccessToken = () => currentAuthToken;
@@ -435,24 +376,10 @@ function advanceAuthScope() {
   flow?.blocked?.release();
 }
 function assertCurrentScope(config: RetryableConfig) {
-  // Push unregister must still finish as the account that registered it.
   if (!config._accountToken && config._authScope !== undefined && config._authScope !== authScope)
     throw new SecurityVerificationCancelled('Your sign-in session changed. Start this action again.');
 }
 
-/**
- * Set once the server has told us this session is definitively dead (the refresh
- * token itself was rejected), as opposed to a network blip.
- *
- * Without this latch every wave of 401s starts a *fresh* `/auth/refresh` round
- * trip, because `refreshPromise` clears in its own `finally`. A boot that fans
- * out ~15 authenticated calls against a dead session therefore pays for several
- * serial refresh attempts against a slow API — one `bag/count` was measured at
- * 10.5s. It also cannot succeed: a rejected refresh token stays rejected until
- * the user signs in again.
- *
- * Cleared by `setApiRefreshToken` whenever a real token arrives (sign-in).
- */
 let refreshTokenRejected = false;
 
 type RetryableConfig = InternalAxiosRequestConfig & SecurityRequestState & {
@@ -462,17 +389,9 @@ type RetryableConfig = InternalAxiosRequestConfig & SecurityRequestState & {
   _hostFailoverAttempts?: number;
   _hostFailoverStartIndex?: number;
   _hostCandidateIndex?: number;
-  /**
-   * Sends the request as this account no matter who is signed in by the time
-   * it leaves, and never refreshes or retries it as anyone else. Push token
-   * writes use it: the server gives a device token to whichever account
-   * registers it last, so a slow write from an account that has since signed
-   * out must fail rather than land under the next one.
-   */
   _accountToken?: string;
 };
 
-/** Request options for a call bound to one account; see `_accountToken`. */
 export type AccountBoundRequestConfig = AxiosRequestConfig & { _accountToken?: string };
 
 function findCandidateIndex(baseUrl: string | null | undefined): number {
@@ -582,10 +501,6 @@ export async function acceptPasswordSessionRotation(previousToken: string | null
   rotationHandler?.(accessToken, refreshToken);
 }
 
-/** A physical password send and its credential adoption form one transition.
- * Release the refresh barrier on428 before showing MFA, so verification can
- * refresh normally. Re-establish it for the approved retry, after any existing
- * refresh settles. A true sign-out still changes the epoch and cancels it. */
 export async function changePasswordWithSessionRotation(params: { currentPassword: string; newPassword: string }): Promise<{ message: string }> {
   if (passwordRotationFlow) throw new SecurityVerificationCancelled('A password change is already in progress.');
   const flow: PasswordRotationFlow = { id: Symbol('password-rotation'), token: currentAuthToken };
@@ -611,7 +526,6 @@ export async function refreshAccessToken(): Promise<string | null> {
     if (securityIdentity(flow.token) !== securityIdentity(currentAuthToken)) return null;
   }
   if (!currentRefreshToken) return null;
-  // Already told "no" by the server — fail fast instead of re-asking per request.
   if (refreshTokenRejected) return null;
 
   if (!refreshPromise) {
@@ -637,8 +551,6 @@ export async function refreshAccessToken(): Promise<string | null> {
 
         return accessToken;
       } catch (error) {
-        // Only latch on an explicit rejection. A timeout or offline device must
-        // stay retryable, or a tunnel blip would strand a valid session.
         const refreshStatus = Number((error as any)?.response?.status ?? 0);
         if (stillCurrent() && (refreshStatus === 401 || refreshStatus === 403)) {
           refreshTokenRejected = true;
@@ -653,8 +565,6 @@ export async function refreshAccessToken(): Promise<string | null> {
   return refreshPromise;
 }
 
-/** Realtime has no failed HTTP interceptor to finish a definitive sign-out.
- * Preserve transient retries, but notify only the same rejected account. */
 export async function refreshRealtimeAccessToken(): Promise<string | null> {
   const expectedEpoch = authEpoch;
   const token = await refreshAccessToken();
@@ -664,24 +574,6 @@ export async function refreshRealtimeAccessToken(): Promise<string | null> {
   return token;
 }
 
-/**
- * Cold-start auth gate.
- *
- * The access token lives in SecureStore, so restoring it is asynchronous — but
- * every screen mounts and starts fetching immediately, and this interceptor
- * attached whatever `currentAuthToken` happened to be at that instant, which
- * on a cold start is `null`. The result was a burst of ~15 authenticated
- * requests going out unauthenticated, all 401-ing, all retried after the token
- * landed: the entire authenticated cold-start payload, twice, plus a round of
- * server work spent rejecting requests. One `/bag/count` was measured at
- * 10.1 seconds because of it.
- *
- * Requests now wait for the token state to be KNOWN (which includes knowing
- * there isn't one). The wait is bounded so a failed restore degrades to the old
- * behaviour rather than hanging the app, and the unauthenticated `/auth/*`
- * endpoints are exempt — `/auth/refresh` is what OPENS the gate during a
- * refresh-token-only restore, so gating it would deadlock.
- */
 let authHydrated = false;
 let openAuthGate: (() => void) | null = null;
 const authHydrationPromise = new Promise<void>((resolve) => {
@@ -689,7 +581,6 @@ const authHydrationPromise = new Promise<void>((resolve) => {
 });
 const AUTH_HYDRATION_TIMEOUT_MS = 4000;
 
-/** Paths that must never wait on the gate — they run before a token exists. */
 const AUTH_GATE_EXEMPT_PREFIXES = [
   '/auth/refresh',
   '/auth/login',
@@ -732,8 +623,6 @@ export function setApiAuthToken(token: string | null) {
   if (token === null || securityIdentity(token) !== securityIdentity(currentAuthToken) ||
     (!securityIdentity(token) && token !== currentAuthToken)) advanceAuthScope();
   if (currentAuthToken !== token) authEpoch++;
-  // Any call here means the token state is now known — including `null`, which
-  // is a real answer ("signed out"), not an absence of one.
   markApiAuthHydrated();
   currentAuthToken = token;
   if (token) {
@@ -746,9 +635,6 @@ export function setApiAuthToken(token: string | null) {
 export function setApiRefreshToken(token: string | null) {
   if (currentRefreshToken !== token) authEpoch++;
   currentRefreshToken = token;
-  // A new refresh token means a new session — the previous rejection no longer
-  // applies. Clearing the token (sign-out) also resets the latch so the next
-  // sign-in starts clean.
   refreshTokenRejected = false;
 }
 
@@ -756,22 +642,6 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
   unauthorizedHandler = handler;
 }
 
-/*
-  Installed as an adapter rather than an interceptor because an interceptor
-  cannot stop a request from being sent — it can only observe it. The adapter IS
-  the send step, so returning a shared promise here means the second request
-  never touches the network.
-
-  `defaults.adapter` is NOT a function. Since Axios v1 it holds an adapter NAME
-  or a list of them — `["xhr","http","fetch"]` — which Axios resolves at send
-  time. Calling it directly throws `TypeError: Object is not a function` on
-  EVERY request, which is precisely what it did: the whole app lost its API.
-  `axios.getAdapter` turns that list into the real function.
-
-  Resolution is guarded. If Axios ever changes this shape again, the dedupe
-  silently switches itself off rather than taking the transport down with it —
-  losing an optimization is survivable, losing every request is not.
-*/
 let resolvedBaseAdapter: ((config: any) => Promise<any>) | null = null;
 try {
   const candidate = (axios as any).getAdapter?.(
@@ -808,13 +678,6 @@ if (resolvedBaseAdapter) {
     }
 
     if (isWiezDebugEnabled('network')) {
-      // Without this the network log is misleading in the one way that
-      // matters: `[api] GET ...` is printed by the REQUEST INTERCEPTOR, which
-      // runs before this adapter, so a coalesced call still logs a line. Two
-      // identical lines therefore prove two call SITES, not two round trips —
-      // and reading them as round trips sends you optimising a duplicate that
-      // was already being shared. Only lines without a matching `coalesced`
-      // are real network traffic.
       console.log(`[api] → SEND ${config.method?.toUpperCase()} ${config.url}`);
     }
 
@@ -828,7 +691,6 @@ if (resolvedBaseAdapter) {
         return response;
       })
       .catch((error: unknown) => {
-        // Never retain a failure — the next caller must be free to retry.
         if (getDedupeEntries.get(key)?.inFlight === promise) getDedupeEntries.delete(key);
         throw error;
       });
@@ -845,18 +707,8 @@ apiClient.interceptors.request.use(async (config) => {
   if (retryableConfig._securityIdentity && retryableConfig._securityIdentity !== securityIdentity(currentAuthToken))
     throw new SecurityVerificationCancelled('Your sign-in session changed. Start this action again.');
 
-  /*
-    Everything between here and `startNetworkTrace` below happens BEFORE the
-    request reaches the transport, so it is latency the user pays and T7 does
-    not see. On a cold start `waitForAuthHydration` is the big one: every
-    request in the app queues behind a SecureStore read, and the first screen's
-    whole fan-out therefore cannot start until that resolves. Measuring it
-    separately is what distinguishes "the API is slow" from "we did not ask it
-    anything for 400ms".
-  */
   const gateStartedAt = perfEnabled() ? perfGateNow() : 0;
 
-  // Hold until the restored token (or its confirmed absence) is known.
   await waitForAuthHydration(retryableConfig.url);
   retryableConfig._authScope ??= authScope;
   assertCurrentScope(retryableConfig);
@@ -874,8 +726,6 @@ apiClient.interceptors.request.use(async (config) => {
 
   if (perfEnabled()) {
     const waited = perfGateNow() - gateStartedAt;
-    // Sub-millisecond means it was already hydrated; that is the common case
-    // and logging it would drown the cold-start case that matters.
     if (waited >= 1) {
       perfNote(
         'API',
@@ -911,10 +761,6 @@ apiClient.interceptors.request.use(async (config) => {
   if (!headers.get('x-request-id')) {
     headers.set('x-request-id', createRequestId());
   }
-  // Durable install id. The server uses it for exactly one thing — suppressing
-  // a duplicate view count — so it never carries authority. It is what keeps a
-  // view from being counted twice when the same person views something signed
-  // out, signs in, and views it again.
   if (!headers.get(WIEZ_DEVICE_ID_HEADER) && !headers.get(ARU_DEVICE_ID_HEADER)) {
     const deviceId = getCachedDeviceId() ?? (await getDeviceId());
     if (deviceId) {
@@ -959,22 +805,6 @@ apiClient.interceptors.response.use(
     finishNetworkTrace(res.config, res);
     assertCurrentScope(res.config as RetryableConfig);
 
-    /*
-      A successful write invalidates the read cache. All of it.
-
-      `invalidateGetDedupe` was exported and never called from anywhere, so the
-      4-second settle window could answer a read that happened AFTER a write
-      with pre-write data. That is how a shopper types their measurements into
-      the bag fittings sheet, has them saved, and is then asked for the same
-      measurements again by the custom-order composer, whose fields seed from a
-      profile fetched moments earlier.
-
-      Clearing everything rather than guessing which reads a write affects: a
-      resource-scoped guess is wrong the first time a write changes something
-      under a different path — an order that changes a bag count, a save that
-      changes a saved-items list. The window is seconds, so the cost is a
-      handful of redundant reads right after a mutation.
-    */
     const method = String(res.config?.method ?? 'get').toUpperCase();
     if (method !== 'GET') invalidateGetDedupe();
 
@@ -1094,8 +924,6 @@ apiClient.interceptors.response.use(
       }
     }
 
-    // An account-bound request is never refreshed into, or allowed to sign out,
-    // whoever is signed in now; its 401 simply reaches the caller.
     if (
       status === 401 &&
       originalRequest &&

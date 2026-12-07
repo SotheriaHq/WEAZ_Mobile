@@ -1,10 +1,5 @@
 import { isAxiosError } from 'axios';
 
-/**
- * Transforms technical API errors into clean, human-readable error messages for end users.
- * Never exposes raw internal engineering messages such as "timeout of 15000ms exceeded",
- * "Network Error", "ECONNABORTED", etc.
- */
 export function getFriendlyErrorMessage(
   error: unknown,
   fallback: string = 'An unexpected error occurred. Please try again.',
@@ -12,7 +7,6 @@ export function getFriendlyErrorMessage(
   if (!error) return fallback;
 
   if (isAxiosError(error)) {
-    // 1. Network / Timeout / Connection abort errors (no response from server)
     if (
       error.code === 'ECONNABORTED' ||
       error.code === 'ETIMEDOUT' ||
@@ -29,7 +23,6 @@ export function getFriendlyErrorMessage(
       return 'Unable to connect to the server. Please check your internet connection and try again.';
     }
 
-    // 2. HTTP Status Code specific mappings
     const status = error.response.status;
     if (status === 429) {
       return 'Too many requests. Please wait a moment and try again.';
@@ -38,7 +31,6 @@ export function getFriendlyErrorMessage(
       return 'Something went wrong on our server. Please try again in a few moments.';
     }
 
-    // 3. Backend custom error messages from payload
     const data = error.response.data as Record<string, unknown> | undefined;
     const candidates = [
       data?.message,
@@ -71,7 +63,6 @@ export function getFriendlyErrorMessage(
     }
   }
 
-  // Handle standard JS Error objects or string errors
   const rawMsg =
     typeof (error as { message?: unknown })?.message === 'string'
       ? (error as { message: string }).message.trim()
@@ -99,7 +90,6 @@ export function getFriendlyErrorMessage(
     return 'Invalid credentials';
   }
 
-  // Fall back if message is an ugly technical string or stack artifact
   if (
     rawMsg.startsWith('AxiosError') ||
     rawMsg.startsWith('TypeError') ||

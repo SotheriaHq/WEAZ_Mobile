@@ -21,7 +21,6 @@ export const prefetchFeedImage = async ({
   fileId?: string | null;
   collectionId?: string | null;
   mediaIndex?: number | null;
-  /** The key `FeedImage` renders under — see `resolveFeedImagePrefetchTarget`. */
   cacheKey?: string | null;
 }) => {
   const directSrc = normalizeStableUri(src);
@@ -34,9 +33,6 @@ export const prefetchFeedImage = async ({
     prefetchDevLog('prefetch-skipped', { reason: 'unusable-url-without-file-id', collectionId, mediaIndex, hasFileId: false });
     return false;
   }
-  // File IDs are the durable identity. Some legacy rows expose only a file ID
-  // (or an unsigned S3 URL beside it), so keying on the usable URL alone left
-  // precisely those next pages cold until the user swiped onto them.
   const key = normalizedFileId ? `file:${normalizedFileId}` : directSrc!;
   if (inFlightPrefetches.has(key)) {
     prefetchDevLog('prefetch-skipped', { reason: 'duplicate', collectionId, mediaIndex });

@@ -11,7 +11,6 @@ import { useStoreSetupStatus } from '@/src/hooks/useStoreSetupStatus';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { tokens } from '@/src/styles/tokens';
 
-/** Browser/content setup gate; native Finance/Staff retain their own role checks. */
 export function StudioSetupGate({ children }: { children: React.ReactNode }) {
   const { user, status } = useAuth();
   const setup = useStoreSetupStatus();
@@ -30,7 +29,6 @@ export function StudioSetupGate({ children }: { children: React.ReactNode }) {
       return <Redirect href={{ pathname: '/studio', params: { routeKey: 'essentials' } } as never} />;
     }
   }
-  // A hidden, pre-warmed Studio must not navigate over the active tab.
   if (!focused) return null;
   const checking = status === 'loading' || (status === 'authenticated' && user?.type === 'BRAND' && workspace && setup.isLoading && !setup.isError);
   return (
@@ -45,7 +43,6 @@ export function StudioSetupGate({ children }: { children: React.ReactNode }) {
       </AppText> : null}
       {setup.isError ? <Button title="Retry" onPress={setup.retry} /> : null}
       <Button title="Back to settings" variant="secondary" onPress={() => {
-        // A known destination avoids replaying the blocked deep link.
         router.replace('/settings' as never);
       }} />
     </View>

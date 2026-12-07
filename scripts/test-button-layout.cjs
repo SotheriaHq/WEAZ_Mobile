@@ -1,4 +1,3 @@
-// Measure the real rendered Button tree with Yoga, including auto-height rows.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -37,9 +36,6 @@ function load(file) {
     if (name === '@/components/ui/AppText') return {
       AppText: props => React.createElement('Text', props, props.children),
     };
-    // The glass fill is absolutely positioned behind the label, so it never
-    // takes part in layout (nodeFor skips absolute children). Stub it rather
-    // than pull the native glass module graph into a pure layout test.
     if (name === '@/components/ui/LiquidGlassFill') return {
       LiquidGlassFill: () => React.createElement('View', { style: { position: 'absolute' } }),
     };
@@ -87,7 +83,6 @@ async function main() {
     if (element.type === 'Text') {
       const text = (element.children || []).join('');
       node.setMeasureFunc(width => {
-        // Deterministic glyph measurement; Yoga computes the surrounding layout.
         const fullWidth = text.length * 8;
         const limit = Number.isFinite(width) ? Math.max(1, width) : fullWidth;
         const lines = element.props.numberOfLines === 1 ? 1 : Math.max(1, Math.ceil(fullWidth / limit));

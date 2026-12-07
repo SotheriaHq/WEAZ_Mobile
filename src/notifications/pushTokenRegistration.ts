@@ -23,11 +23,6 @@ export type PushRegistrationRecord = {
   registeredAt?: number | null;
 };
 
-/**
- * `skipped`: a gate this device or account closed (permission, preference).
- * `failed`: an attempt that broke, at the phone (`device`, no push token) or at
- * ARU (`server`, token not saved). The settings screen shows them apart.
- */
 export type PushRegistrationResult =
   | { status: 'registered'; token: string }
   | { status: 'skipped'; reason: string }
@@ -35,13 +30,10 @@ export type PushRegistrationResult =
 
 export const PRIMARY_PUSH_REGISTRATION_STORAGE_KEY = 'aru.pushTokenRegistration.v1';
 export const LEGACY_PUSH_REGISTRATION_STORAGE_KEY = 'wiez.pushTokenRegistration.v1';
-/** @deprecated Use PRIMARY_PUSH_REGISTRATION_STORAGE_KEY */
 export const PUSH_REGISTRATION_STORAGE_KEY = PRIMARY_PUSH_REGISTRATION_STORAGE_KEY;
 const PUSH_REGISTRATION_REVALIDATION_MS = 24 * 60 * 60 * 1000;
 const REGISTRATION_RETRY_DELAYS_MS = [30_000, 2 * 60_000, 10 * 60_000, 30 * 60_000];
 
-// Server ownership and its durable local record must change in the same order.
-// Include logout in this queue so late cleanup cannot erase the next account.
 let pushMutationTail: Promise<void> = Promise.resolve();
 
 function enqueuePushMutation<T>(operation: () => Promise<T>): Promise<T> {
@@ -77,7 +69,6 @@ export function subscribePushRegistrationState(listener: () => void): () => void
   };
 }
 
-/** The last attempt on this device, for the notification settings screen. */
 export function usePushRegistrationState(): PushRegistrationState {
   return useSyncExternalStore(
     subscribePushRegistrationState,
@@ -86,11 +77,6 @@ export function usePushRegistrationState(): PushRegistrationState {
   );
 }
 
-/**
- * Why the phone produced no push token. Android needs Firebase Cloud Messaging
- * built into the app (google-services.json); without it every attempt fails the
- * same way, so this is a build to replace, not an attempt to repeat.
- */
 export function classifyDeviceRegistrationError(error: unknown): string {
   const message = String((error as { message?: unknown } | null)?.message ?? error ?? '');
   return /firebase|google-services|\bfcm\b|SENDER_ID|MISSING_INSTANCEID/i.test(message)
@@ -99,15 +85,11 @@ export function classifyDeviceRegistrationError(error: unknown): string {
 }
 
 export type PushDeviceStatus = {
-  /** This phone: can it produce a push token? */
   phone: 'ready' | 'needs-app-update' | 'failed' | 'waiting-for-permission' | 'not-checked';
-  /** ARU: has the server saved this phone for the account? */
   server: 'saved' | 'failed' | 'waiting' | 'not-checked';
-  /** Whether trying again now could change the answer. */
   retryable: boolean;
 };
 
-/** The phone and server halves of the last attempt, for the settings screen. */
 export function describePushDeviceStatus(result: PushRegistrationResult | null): PushDeviceStatus {
   if (!result) return { phone: 'not-checked', server: 'not-checked', retryable: true };
   if (
@@ -128,11 +110,6 @@ export function describePushDeviceStatus(result: PushRegistrationResult | null):
   return { phone: 'not-checked', server: 'not-checked', retryable: true };
 }
 
-/**
- * How long to wait before trying again on its own, or null when waiting cannot
- * help. `failures` counts the failed automatic attempts before this one. The
- * schedule is short and finite, so a broken phone or server is never polled.
- */
 export function nextRegistrationRetryDelay(
   result: PushRegistrationResult,
   failures: number,
@@ -294,7 +271,6 @@ async function readStoredPushRegistration(): Promise<PushRegistrationRecord | nu
           : null,
     };
 
-    // Opportunistically migrate to primary key with read-back verification
     try {
       const serialized = JSON.stringify(legacyRecord);
       await SecureStore.setItemAsync(PRIMARY_PUSH_REGISTRATION_STORAGE_KEY, serialized);
@@ -316,7 +292,6 @@ async function writeStoredPushRegistration(record: PushRegistrationRecord) {
   const serialized = JSON.stringify(record);
   await SecureStore.setItemAsync(PRIMARY_PUSH_REGISTRATION_STORAGE_KEY, serialized);
 
-  // Read-back verification before retiring legacy key
   try {
     const verified = await SecureStore.getItemAsync(PRIMARY_PUSH_REGISTRATION_STORAGE_KEY);
     if (verified === serialized) {
@@ -345,14 +320,6 @@ export function clearStoredPushRegistration(): Promise<void> {
   });
 }
 
-/**
- * Registers this device for the signed-in account, and records the outcome for
- * the settings screen. Never throws: a phone that cannot produce a token and a
- * server that cannot save it are both reported as `failed`, with the stage.
- *
- * `force` skips the "already registered" shortcut: a person pressing Retry, or
- * the OS rotating the push token, must reach the server.
- */
 export async function registerAuthenticatedPushToken(params: {
   userId: string | null | undefined;
   authToken: string | null | undefined;
@@ -380,7 +347,6 @@ async function attemptPushRegistration(params: {
   if (!userId || !authToken) return { status: 'skipped', reason: 'unauthenticated' };
   if (!apiBaseUrl) return { status: 'skipped', reason: 'api-base-url-missing' };
   if (isExpoGoAndroid()) return { status: 'skipped', reason: 'expo-go-android-unsupported' };
-  // A sign-out anywhere below (it bumps the epoch) cancels this attempt.
   const registrationEpochAtStart = registrationEpoch;
 
   if (params.requirePushEnabled) {
@@ -445,9 +411,6 @@ async function attemptPushRegistration(params: {
       return { status: 'skipped', reason: 'already-registered' };
     }
 
-    // A disk record cannot prove the server is still subscribed (logout may
-    // have deactivated it even if deleting the local record failed). Only a
-    // successful write in this runtime can take the shortcut above.
 
     const payload: RegisterPushTokenPayload = {
       token,
@@ -461,23 +424,18 @@ async function attemptPushRegistration(params: {
       return { status: 'skipped', reason: 'registration-cancelled' };
     }
 
-    // Sent as the account that started it (`asAccount`), never as whoever is
-    // signed in by the time it leaves.
     return NotificationsApi.registerPushToken(payload, {
       asAccount: authToken,
     })
       .then(async (): Promise<PushRegistrationResult> => {
-        // Keep the cleanup identity even if secure storage cannot write.
         acceptedPushRegistration = nextRecord;
         if (registrationEpochAtStart !== registrationEpoch) {
-          // That account signed out while this was in flight: undo it as itself.
           await NotificationsApi.deactivateCurrentPushToken(token, { asAccount: authToken }).catch(
             () => undefined,
           );
           return { status: 'skipped', reason: 'registration-cancelled' };
         }
 
-        // This is a durable cleanup cache, not the registration authority.
         await writeStoredPushRegistration(nextRecord).catch(() => undefined);
         if (registrationEpochAtStart !== registrationEpoch) {
           return { status: 'skipped', reason: 'registration-cancelled' };
@@ -493,26 +451,14 @@ async function attemptPushRegistration(params: {
   });
 }
 
-/**
- * Stops pushes to this device for the account signing out.
- *
- * `asAccount` is that account's access token, captured before sign-out clears
- * the session: by the time this runs the API client has no token, and a
- * deactivation sent without one is refused, which left the phone receiving the
- * previous account's notifications. A registration still in flight lands first
- * so it cannot re-register the device afterwards.
- */
 export function deactivateRegisteredPushTokenForLogout(
   options: { asAccount?: string | null } = {},
 ): Promise<void> {
-  // Fence the outgoing session before returning control to sign-in. Never
-  // invalidate here again after awaiting the network or durable storage.
   invalidatePushRegistration();
   const outgoingAccount = readString(options.asAccount);
   return enqueuePushMutation(async () => {
     try {
       const previousRecord = acceptedPushRegistration ?? await readStoredPushRegistration();
-      // Never fall back to the incoming account's global API credentials.
       if (previousRecord?.token && outgoingAccount) {
         await NotificationsApi.deactivateCurrentPushToken(previousRecord.token, {
           asAccount: outgoingAccount,
@@ -530,20 +476,6 @@ export function deactivateRegisteredPushTokenForLogout(
   });
 }
 
-/**
- * Plain-English, actionable text for every reason registration can bail out.
- *
- * `registerAuthenticatedPushToken` has eight `skipped` paths and NONE of them
- * used to be surfaced anywhere: the hook below only caught thrown errors, and a
- * skip is a resolved promise. So a device that never registered a token looked
- * exactly like a device that did — no token on the server, no push, and nothing
- * on screen or in the logs saying which gate closed. "Push doesn't work" was
- * unanswerable without reading the source.
- *
- * Note there is NO environment gate in this file or in the backend's
- * `push-notifications.service.ts` — push is not disabled in dev. If it is not
- * arriving, it is one of these.
- */
 export const PUSH_SKIP_EXPLANATIONS: Record<string, string> = {
   'expo-go-android-unsupported':
     'Expo Go on Android cannot receive push notifications (removed in SDK 53+). Test on a development build or a real release build.',
@@ -585,7 +517,6 @@ export function useAuthenticatedPushTokenRegistration(params: {
 
     let cancelled = false;
     let running = false;
-    // A token rotation during an attempt: run once more afterwards, forced.
     let rerunForced = false;
     let failures = 0;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -596,8 +527,6 @@ export function useAuthenticatedPushTokenRegistration(params: {
       retryTimer = null;
     };
 
-    // One attempt at a time per session. A failure schedules the next from a
-    // short finite list; success, sign-out or this effect ending stops it.
     const attempt = (force = false) => {
       if (cancelled) return;
       if (running) {
@@ -616,7 +545,6 @@ export function useAuthenticatedPushTokenRegistration(params: {
             return;
           }
           if (__DEV__ && result.status !== 'registered') {
-            // The single most useful line in the log when push "doesn't work".
             console.warn(
               `[Push] Not registered (${result.reason}). ${describePushSkipReason(result.reason)}`,
             );
@@ -636,9 +564,6 @@ export function useAuthenticatedPushTokenRegistration(params: {
 
     attempt();
 
-    // Coming back to the app is when a restored connection, a permission
-    // granted in system settings or a fixed server shows up. Retry then, once,
-    // unless this device is already registered; leaving pauses the schedule.
     const appStateSubscription = AppState.addEventListener('change', (nextState) => {
       if (nextState !== 'active') {
         clearRetry();
@@ -649,16 +574,6 @@ export function useAuthenticatedPushTokenRegistration(params: {
       attempt();
     });
 
-    // The OS can replace the push token at any time; the server must get the
-    // new one or pushes go to a token that no longer exists.
-    //
-    // Only a token that actually CHANGED forces a re-registration. Fetching a
-    // token can echo the same token through this listener, and forcing on
-    // every echo made each successful registration trigger the next one: a
-    // device logged POST /notifications/push-tokens + GET /notifications/settings
-    // about once a second on opening a tab (2026-11-08). The first sighting is
-    // not forced, so the "registered recently" check absorbs it; a genuine
-    // rotation (a different token) still forces the server to learn it.
     let lastDeviceToken: string | null = null;
     void getNotificationsModule().then((NotificationsModule) => {
       if (cancelled || !NotificationsModule) return;

@@ -34,18 +34,6 @@ export function useBrandProfileQuery(brandId?: string | null, options?: EnabledO
     queryKey,
     queryFn: () => brandApi.getProfileById(String(brandId), { forceRefresh: true, throwOnError: true }),
     enabled: isEnabled(brandId, options?.enabled ?? true),
-    /**
-     * Opts out of the global `refetchOnMount: false` perf default.
-     *
-     * The query cache is PERSISTED to storage, so without this a mount is
-     * served data from a previous app launch and nothing ever refetches it —
-     * the only escape was an explicit pull-to-refresh. For these queries that
-     * is a correctness bug, not an acceptable stale read: it is what made a
-     * brand's own email arrive blank on their profile, and what let catalog
-     * tab counts sit on last session's numbers. `true` (not 'always') still
-     * respects staleTime, so a remount inside the stale window is free and the
-     * tab-navigator thrash the default guards against does not return.
-     */
     refetchOnMount: true,
   });
 }
@@ -114,39 +102,14 @@ export function useBrandDraftsQuery(
   return useQuery({
     queryKey,
     queryFn: async () => {
-      // Drafts use the dedicated /designs/my/drafts endpoint (merged with store
-      // drafts) via brandApi.getDrafts. `getMyDrafts` never existed and crashed
-      // with "undefined is not a function" on catalogue entry.
       return brandApi.getDrafts({ ownerId: options?.ownerId, forceRefresh: true });
     },
     enabled: isEnabled(options?.ownerId, options?.enabled ?? true),
-    // Matches the other two owner buckets. This query now runs on catalogue
-    // entry (the tab bar needs its count before the tab is opened), so re-entry
-    // inside the stale window must not refetch.
     staleTime: WIEZ_QUERY_STALE_TIME_MS,
-    /**
-     * Opts out of the global `refetchOnMount: false` perf default.
-     *
-     * The query cache is PERSISTED to storage, so without this a mount is
-     * served data from a previous app launch and nothing ever refetches it —
-     * the only escape was an explicit pull-to-refresh. For these queries that
-     * is a correctness bug, not an acceptable stale read: it is what made a
-     * brand's own email arrive blank on their profile, and what let catalog
-     * tab counts sit on last session's numbers. `true` (not 'always') still
-     * respects staleTime, so a remount inside the stale window is free and the
-     * tab-navigator thrash the default guards against does not return.
-     */
     refetchOnMount: true,
   });
 }
 
-/**
- * The owner's whole catalogue (both scopes, every page), fetched once per
- * refresh. Published/Private, In Review and Needs Attention are views of this
- * one list, so a focus refresh sends one request per endpoint instead of one
- * per bucket, every bucket lands in the same render, and status filtering
- * never runs after a server page limit has cut the list short.
- */
 export const ownerCatalogueQueryKey = (ownerId?: string | null) =>
   queryKeys.brand.collections(ownerId, { scope: 'all', status: 'OWNER_CATALOGUE' });
 
@@ -164,20 +127,10 @@ function useOwnerCatalogueQuery(
     enabled: isEnabled(ownerId, enabled),
     select,
     staleTime: WIEZ_QUERY_STALE_TIME_MS,
-    /**
-     * Opts out of the global `refetchOnMount: false` perf default: the query
-     * cache is persisted, so without this a mount shows the previous launch's
-     * catalogue and counts. `true` still respects staleTime.
-     */
     refetchOnMount: true,
   });
 }
 
-/**
- * Needs Attention = everything the owner must act on before it can go live.
- * CHANGES_REQUESTED shares the bucket with FAILED: to the owner both mean
- * "handed back to you, open it and change something".
- */
 const NEEDS_ATTENTION: readonly CollectionPublicationStatus[] = [
   'FAILED',
   'PROCESSING',
@@ -194,14 +147,12 @@ export function useBrandNeedsAttentionQuery(
   return useOwnerCatalogueQuery(options?.ownerId, options?.enabled ?? true, selectNeedsAttention);
 }
 
-/** Preloads on catalogue entry so the In Review count needs no tab tap. */
 export function useBrandInReviewQuery(
   options?: EnabledOption & { ownerId?: string | null; isFocused?: boolean },
 ) {
   return useOwnerCatalogueQuery(options?.ownerId, options?.enabled ?? true, selectInReview);
 }
 
-/** The owner's own Published/Private (or review-status) list, from the same list. */
 export function useOwnerCollectionsQuery(
   args: Pick<BrandCollectionsArgs, 'ownerId' | 'visibility' | 'status'>,
   options?: EnabledOption,
@@ -216,7 +167,6 @@ export function useOwnerCollectionsQuery(
           (!statuses || statuses.includes(statusOf(item))) &&
           (!visibility || item.visibility === visibility),
       ),
-    // statusKey stands in for the array identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [statusKey, visibility],
   );
@@ -314,8 +264,6 @@ export function useMediaSignedUrlQuery(fileId?: string | null, options?: Enabled
     queryFn: () => brandApi.getPrivateSignedFileUrl(String(fileId)),
     enabled: isEnabled(fileId, options?.enabled ?? true),
     staleTime: WIEZ_QUERY_STALE_TIME_MS,
-    // Not the stale time: evicting a signed URL the moment the screen unmounts
-    // forces a re-mint per image on return, which re-downloads the grid.
     gcTime: WIEZ_MEDIA_URL_GC_TIME_MS,
   });
 }

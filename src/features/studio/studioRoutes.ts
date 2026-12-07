@@ -60,8 +60,6 @@ export const STUDIO_ROUTES: Record<StudioRouteKey, StudioRouteConfig> = {
     subtitle: 'Products, collections, stock, and settings',
     emoji: '🛍️',
     icon: 'market',
-    // Stay on StudioHome (`?tab=`) so an island hop does not unmount the
-    // dashboard shell and lazy-load `/studio/store` as a new document tree.
     path: '/studio?tab=store',
   },
   createProduct: {
@@ -279,7 +277,6 @@ export function getStudioRouteSignature(routeKey: StudioRouteKey, params?: Studi
   return JSON.stringify([routeKey, params?.productId ?? '', params?.orderId ?? '']);
 }
 
-/** Native chrome mirrors this report; it must never turn it into a command. */
 export function getStudioRouteReport(path: string): ({
   routeKey: StudioRouteKey;
   productId: string;

@@ -1,20 +1,9 @@
-/**
- * Native Atomic Components Contract Test
- *
- * Verifies that canonical mobile UI primitives (Button, Input, Card, AppBadge, Chip, AppText)
- * conform to the design system contracts:
- * - Proper variant exports (including 'brand' variant on Button)
- * - Accessibility properties (accessibilityRole="button", accessibilityState)
- * - Safe-area / touch-target dimension contracts (tokens.button[size].height >= 44 for md/lg)
- * - Semantic token consumption
- */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 
-// ── 1. Button Primitive Verification ──────────────────────────────────────────
 const buttonSource = fs.readFileSync(path.join(ROOT, 'components', 'ui', 'Button.tsx'), 'utf8');
 
 assert.ok(
@@ -70,7 +59,6 @@ assert.ok(
   'Button.tsx must use stepped dual-tone borders for tactile secondary variant',
 );
 
-// ── 2. Input Primitive Verification ───────────────────────────────────────────
 const inputSource = fs.readFileSync(path.join(ROOT, 'components', 'ui', 'Input.tsx'), 'utf8');
 
 assert.ok(
@@ -90,7 +78,6 @@ assert.ok(
   'Input.tsx must consume theme.colors.surfacePage',
 );
 
-// ── 3. Card Primitive Verification ────────────────────────────────────────────
 const cardSource = fs.readFileSync(path.join(ROOT, 'components', 'ui', 'Card.tsx'), 'utf8');
 
 assert.ok(
@@ -118,7 +105,6 @@ assert.ok(
   'Card.tsx must consume theme.colors.surfaceCard',
 );
 
-// ── 4. AppBadge Status Verification ───────────────────────────────────────────
 const badgeSource = fs.readFileSync(path.join(ROOT, 'components', 'ui', 'AppBadge.tsx'), 'utf8');
 
 assert.ok(
@@ -134,7 +120,6 @@ assert.ok(
   "AppBadge.tsx must support 'muted' status tone",
 );
 
-// ── 5. AppText Typography Verification ────────────────────────────────────────
 const textSource = fs.readFileSync(path.join(ROOT, 'components', 'ui', 'AppText.tsx'), 'utf8');
 
 const REQUIRED_TYPOGRAPHY_VARIANTS = [
@@ -156,7 +141,6 @@ for (const variant of REQUIRED_TYPOGRAPHY_VARIANTS) {
   );
 }
 
-// ── 6. Touch-Target Standard Verification ─────────────────────────────────────
 const tokensSource = fs.readFileSync(path.join(ROOT, 'src', 'styles', 'tokens.ts'), 'utf8');
 assert.ok(
   tokensSource.includes('height: 44'),

@@ -1,22 +1,3 @@
-/**
- * Everything on an order that wants the shopper, behind ONE row.
- *
- * These used to be three stacked cards at the top of the order screen — a
- * request for more time, a lateness state, and ARU's notices — each with its
- * own coloured border and its own grey fill, pushing the order itself below the
- * fold. Three outlined boxes in a column is the look of a page that has nothing
- * under control, and it is what "it looks bad and stupid and too much border"
- * was describing.
- *
- * A notification is not a document. The screen now carries a single line that
- * says how many things are waiting and how urgent the worst of them is; the
- * detail and the actions live in a sheet, which is where a decision belongs on
- * a phone. Nothing is hidden — the row is loud when something is wrong — but
- * the order stays the subject of its own screen.
- *
- * Ordering is by severity, not by arrival: whatever most needs an answer sets
- * the row's tone and sits at the top of the sheet.
- */
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -31,25 +12,15 @@ export type AttentionTone = 'danger' | 'warning' | 'primary' | 'neutral';
 export interface AttentionItem {
   id: string;
   tone: AttentionTone;
-  /** Emoji marker. Rule 5: every marker in the app is an emoji. */
   marker: string;
-  /** Short, in sentence case — this is a heading, not a shout. */
   title: string;
   body: string;
-  /** Timestamp line, already formatted. */
   meta?: string;
   action?: {
     label: string;
     onPress: () => void;
     loading?: boolean;
   };
-  /**
-   * A second answer, for the items that are a question rather than a task.
-   *
-   * A proposed settlement is the case: "yes" and "no" are both real answers and
-   * neither is a dismissal, so offering only one and expecting the shopper to
-   * close the sheet to decline would quietly bias the outcome.
-   */
   secondaryAction?: {
     label: string;
     onPress: () => void;
@@ -161,8 +132,6 @@ export function OrderAttentionPanel({ items }: { items: AttentionItem[] }) {
                       size="sm"
                       loading={item.action.loading}
                       onPress={() => {
-                        // Close first: an action that routes elsewhere must not
-                        // leave a sheet open behind the destination.
                         setOpen(false);
                         item.action?.onPress();
                       }}

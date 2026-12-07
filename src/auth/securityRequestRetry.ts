@@ -8,7 +8,6 @@ export type SecurityRequestState = {
   _securityParentRetried?: boolean;
 };
 
-/** Only a pre-admission 428 can be retried. No network/provider failure enters this flow. */
 export async function verifyChallengedRequest(state: SecurityRequestState, payload: unknown,
   sentIdentity: string | null, currentIdentity: () => string | null,
   signal?: Parameters<typeof securityChallenges.request>[3]): Promise<{ proof: string | null } | null> {

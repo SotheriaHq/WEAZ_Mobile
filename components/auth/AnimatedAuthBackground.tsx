@@ -22,7 +22,6 @@ function FloatingOrb({ size, color, initialX, initialY, delay = 0, duration = 80
   const opacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    // Fade in
     Animated.timing(opacity, {
       toValue: 1,
       duration: 800,
@@ -31,7 +30,6 @@ function FloatingOrb({ size, color, initialX, initialY, delay = 0, duration = 80
       isInteraction: false,
     }).start();
 
-    // Float animation Y
     Animated.loop(
       Animated.sequence([
         Animated.timing(translateY, {
@@ -51,7 +49,6 @@ function FloatingOrb({ size, color, initialX, initialY, delay = 0, duration = 80
       ])
     ).start();
 
-    // Float animation X (slower, less movement)
     Animated.loop(
       Animated.sequence([
         Animated.timing(translateX, {
@@ -71,7 +68,6 @@ function FloatingOrb({ size, color, initialX, initialY, delay = 0, duration = 80
       ])
     ).start();
 
-    // Pulse scale
     Animated.loop(
       Animated.sequence([
         Animated.timing(scale, {

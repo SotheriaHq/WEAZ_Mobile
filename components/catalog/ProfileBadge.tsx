@@ -190,9 +190,6 @@ export function getBrandBadges(source: BrandBadgeSource): ProfileBadgeModel[] {
   }
 
   const storeStatus = getStoreStatusBadge(source.storeStatus, source.isStoreOpen, Boolean(source.storeVerified || source.brandVerified));
-  // A store held for verification and a verification under review are one
-  // fact. Both used to push `pending_verification`, so the profile showed two
-  // identical "Pending" chips under the location (owner, Nov 2026).
   if (storeStatus && !badges.some((badge) => badge.variant === storeStatus.variant)) {
     badges.push(storeStatus);
   }
@@ -200,23 +197,6 @@ export function getBrandBadges(source: BrandBadgeSource): ProfileBadgeModel[] {
   return badges.slice(0, 3);
 }
 
-/**
- * Verification is a SEAL. Everything else is a chip.
- *
- * The two claims are different in kind, so they are different in shape: a seal
- * is a mark of trust and reads at a glance without being read; a chip is a
- * status label and has to be read. Rendering brand verification as a chip —
- * which is what "✦ Verified" in a bordered plate was — made the platform's
- * strongest signal look like the weakest kind of UI element on the screen, and
- * left native disagreeing with web, which has always drawn the seal.
- *
- * Email verification collapses to a bare tick: see `EmailVerifiedTick`.
- */
-/*
-  Only the variants that ARE a verification claim. `store_open_verified` and
-  `store_closed_verified` are not: their label is "Open"/"Closed", and replacing
-  that with a wordless seal would delete the one fact they exist to carry.
-*/
 const SEAL_VARIANTS: Partial<Record<ProfileBadgeVariant, VerifiedSealTone>> = {
   brand_verified: 'brand',
   store_verified: 'store',

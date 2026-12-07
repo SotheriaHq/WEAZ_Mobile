@@ -6,17 +6,11 @@ const repoRoot = path.resolve(__dirname, '..');
 const read = (relativePath) => fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
 
 const tabLayout = read('app/(tabs)/_layout.tsx');
-// Was pointed at the deprecated `MarketFeedScreen.tsx` re-export shim, so every
-// `runway` assertion below was running against an eight-line re-export.
 const runway = read('src/features/feed/components/RunwayFeedScreen.tsx');
 const profile = read('app/(tabs)/me.tsx');
 const inbox = read('app/(tabs)/inbox.tsx');
 const catalog = read('app/(tabs)/catalog/index.tsx');
 
-// Automatic route warm must wait until Runway is usable. A route preload mounts
-// a hidden screen and starts its data work, so an immediate fallback competes
-// with first paint on constrained phones. The fallback remains bounded for an
-// empty/offline feed; explicit destinations still warm at press-in.
 assert.match(
   tabLayout,
   /const TAB_PRELOAD_FALLBACK_DELAY_MS = 8_000;/,

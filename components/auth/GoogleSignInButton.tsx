@@ -5,23 +5,7 @@ import { GoogleMark } from '@/components/auth/GoogleMark';
 import { MuseLoader } from '@/components/ui/MuseLoader';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
-/**
- * Sign in with Google — the mark, and nothing else.
- *
- * This is its own component rather than `<Button title="" left={<GoogleMark/>}/>`
- * because a button with no visible text has no accessible name. `Button` gets
- * its name from the label it renders, so an empty title would ship a control
- * that a screen reader announces as nothing at all. The name has to be stated
- * explicitly, and a control shaped that differently — a circle, fixed size,
- * centred, no label slot — earns its own component instead of a mode flag on
- * the text button.
- *
- * `accessibilityLabel` stays the full sentence. Dropping the words is a visual
- * decision; it is not a reason to make the control anonymous to anyone who
- * cannot see the mark.
- */
 
-/** iOS HIG and Material both floor a tap target at 44dp. */
 const SIZE = 56;
 
 type Props = {
@@ -42,9 +26,6 @@ export function GoogleSignInButton({
   const { theme } = useTheme();
   const lastPressRef = useRef(0);
 
-  // Same single-fire guard the text Button carries: under SIT latency a press
-  // can take seconds to show feedback, and the second press starts a second
-  // OAuth session.
   const handlePress = useCallback(() => {
     const now = Date.now();
     if (now - lastPressRef.current < 650) return;

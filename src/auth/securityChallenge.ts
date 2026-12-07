@@ -42,7 +42,6 @@ export class SecurityVerificationError extends Error {
   readonly code = 'MFA_VERIFICATION_UNAVAILABLE';
 }
 
-/** Local cancellation binding only. The server alone verifies JWTs and grants access. */
 export function securityIdentityFromToken(token: string | null | undefined, decodeBase64: (value: string) => string): string | null {
   try {
     if (!token || token.length > 16384) return null;

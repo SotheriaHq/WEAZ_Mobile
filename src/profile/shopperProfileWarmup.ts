@@ -1,12 +1,3 @@
-/**
- * The shopper profile is a destination, not a loading exercise.
- *
- * A sign-in clears the previous account's private snapshot by design. Without
- * a fresh warm-up, the first trip to Me then starts six independent reads only
- * after the shopper has tapped the tab, which is why Saved, Patches and Orders
- * briefly looked empty. Start those reads as soon as the authenticated tab
- * shell is available and hand the complete, user-scoped snapshot to Me.
- */
 import {
   ProfileApi,
   type ComputedSizeFitProfile,
@@ -37,22 +28,10 @@ export type ShopperProfileWarmState = {
 export const shopperProfileWarmStateKey = (userId: string): string => `me:v2:${userId}`;
 const inFlightWarmups = new Map<string, Promise<ShopperProfileWarmState | null>>();
 
-/**
- * Forget outstanding warm-up ownership when the authenticated identity ends.
- * Requests already on the wire cannot be cancelled reliably, but no later
- * session may join an old promise and publish its private snapshot.
- */
 export function clearShopperProfileWarmups(): void {
   inFlightWarmups.clear();
 }
 
-/**
- * Fetch an all-tab profile snapshot without persisting it.
- *
- * The caller owns the identity check immediately before persistence. That
- * prevents an in-flight request belonging to a signed-out account from ever
- * writing private profile content back after session cleanup.
- */
 export async function fetchShopperProfileWarmState(
   userId: string,
 ): Promise<ShopperProfileWarmState | null> {
@@ -64,17 +43,6 @@ export async function fetchShopperProfileWarmState(
   if (alreadyLoading) return alreadyLoading;
 
   const warmup = (async (): Promise<ShopperProfileWarmState | null> => {
-    /*
-      `allSettled` waits for the slowest of the six.
-
-      The profile header only needs the first of them. Resolving the batch as a
-      unit means the shopper's own name cannot appear until the orders list and
-      both size-fit reads have also come back, so first meaningful paint is
-      pinned to max(six requests) rather than to the one request that produces
-      the content at the top of the screen. The marks either side bound that
-      cost; `fanout_slowest` names which request actually set it, because
-      optimising the wrong one of six is the easy mistake here.
-    */
     perfNote('API', 'profile_fanout_began', 'requests=6');
     const fanoutStartedAt = perfEnabled() ? warmupNow() : 0;
     const settleTimes = new Map<string, number>();
@@ -109,9 +77,6 @@ export async function fetchShopperProfileWarmState(
 
     const profile = profileResult.status === 'fulfilled' ? profileResult.value : null;
 
-    // A profile without its identity is not a usable warm snapshot. Let Me use
-    // its normal partial-failure handling instead of persisting a false empty
-    // state that could look like a real account with no content.
     if (!profile) return null;
 
     return {

@@ -9,7 +9,6 @@ const marketApiPath = path.join(repoRoot, 'src', 'api', 'MarketApi.ts');
 const sessionCleanupPath = path.join(repoRoot, 'src', 'auth', 'sessionCleanup.ts');
 
 const queueSource = fs.readFileSync(queuePath, 'utf8');
-// The V2 Market (home, See All, shared runtime and navigation) owns the signals now.
 const marketScreenSource = [
   'components/MarketV2HomeScreen.tsx',
   'components/MarketV2ListScreen.tsx',
@@ -25,8 +24,6 @@ assert.match(queueSource, /MARKET_SIGNAL_BATCH_LIMIT\s*=\s*25/);
 assert.match(queueSource, /MARKET_SIGNAL_FLUSH_INTERVAL_MS\s*=\s*5000/);
 assert.match(queueSource, /MARKET_SIGNAL_EVENT_TTL_MS\s*=\s*24 \* 60 \* 60 \* 1000/);
 assert.match(queueSource, /MARKET_SIGNAL_MAX_RETRIES\s*=\s*5/);
-// Renamed `threadly.` -> `wiez.` with the rebrand; one declaration serves both
-// the writer and the logout purge, so they cannot drift apart.
 assert.match(queueSource, /MARKET_SIGNAL_QUEUE_STORAGE_KEY\s*=\s*['"]wiez\.market\.signalQueue\.v1['"]/);
 assert.match(queueSource, /MARKET_SIGNAL_RECENT_STORAGE_KEY\s*=\s*['"]wiez\.market\.signalRecent\.v1['"]/);
 assert.match(queueSource, /MARKET_SIGNAL_IDENTITY_STORAGE_KEY\s*=\s*['"]wiez\.market\.signalIdentity\.v1['"]/);

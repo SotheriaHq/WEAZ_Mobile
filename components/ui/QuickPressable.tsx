@@ -6,13 +6,6 @@ import {
   type View,
 } from 'react-native';
 
-/**
- * A finger that rests this long without drifting is a press, not a scroll.
- *
- * 60ms within 3px is 0.05px/ms — under half the speed of the gentlest scroll
- * start — and shorter than a quick tap, so a normal tap activates before the
- * finger lifts instead of after it.
- */
 const EARLY_PRESS_MS = 60;
 const EARLY_PRESS_SLOP_PX = 3;
 
@@ -24,27 +17,7 @@ type PressState = {
   timer: ReturnType<typeof setTimeout> | null;
 };
 
-/**
- * `Pressable` that acts while the finger is still down.
- *
- * A plain `onPress` fires on RELEASE, so every link and header button waited
- * for the finger to lift before anything happened — the "press, lift, then
- * the screen" report (2026-10-20), on top of the screen's own render. This
- * fires `onPress` once the finger has held still for `EARLY_PRESS_MS`, or on
- * release if that comes first.
- *
- * Scroll-safe: moving past `EARLY_PRESS_SLOP_PX` forfeits the early press,
- * and a ScrollView that takes the gesture ends it without `onPress`, as
- * before. `onPress` runs at most once per touch. Anything with `onLongPress`
- * keeps the platform behaviour, since acting early would pre-empt the hold.
- */
 type QuickPressableProps = PressableProps & {
-  /**
-   * Act on touch-down with no hold at all. Only for controls that cannot be
-   * the start of a scroll — fixed chrome such as Runway's header, which sits
-   * over the feed, not inside it. The hold exists to tell a press from a
-   * scroll; where there is no scroll it is just 60ms of waiting.
-   */
   actOnTouchDown?: boolean;
 };
 
@@ -119,7 +92,6 @@ export const QuickPressable = React.forwardRef<View, QuickPressableProps>(functi
   const handlePressOut = React.useCallback(
     (event: GestureResponderEvent) => {
       onPressOut?.(event);
-      // Release or a scroll taking over: either way the early press is off.
       const state = stateRef.current;
       if (state?.timer) {
         clearTimeout(state.timer);

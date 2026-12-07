@@ -266,7 +266,6 @@ export function EditBrandProfileSheet({
     }
   }, [visible, profile, backdropOpacity, slideY]);
 
-  // Load countries when sheet opens (same service as catalog edit-profile)
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
@@ -285,7 +284,6 @@ export function EditBrandProfileSheet({
     };
   }, [visible]);
 
-  // Cascade states when country changes
   useEffect(() => {
     const country = brandCountry.trim();
     if (!visible || !country) {
@@ -304,7 +302,6 @@ export function EditBrandProfileSheet({
     };
   }, [brandCountry, visible]);
 
-  // Cascade cities / LGAs when state changes
   useEffect(() => {
     const country = brandCountry.trim();
     const state = brandState.trim();

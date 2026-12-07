@@ -36,7 +36,6 @@ const rendererSrc = fs.readFileSync(mobileRenderer, 'utf8');
 assert.ok(/react-native-svg/.test(rendererSrc), 'Mobile renderer must use existing react-native-svg dependency');
 assert.ok(!/Animated\.loop|requestAnimationFrame/.test(rendererSrc), 'Mobile renderer must not run continuous animations');
 
-// Cross-repo parity check when sibling frontend worktree/checkout exists locally
 const workspaceRoot = path.resolve(mobileRoot, '..');
 const candidateWebDirs = [
   path.join(workspaceRoot, 'fthreadly-icons-phase5', 'src', 'components', 'icons'),

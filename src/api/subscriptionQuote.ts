@@ -8,7 +8,6 @@ export type SubscriptionQuoteClock = {
 type WireClock = Pick<SubscriptionQuoteClock, 'quoteId' | 'expiresAt' | 'serverNow'>;
 const expired = () => new Error('This price quote expired. Review a fresh price before paying.');
 
-/** Server timestamps plus elapsed request time; a wrong device clock cannot extend the offer. */
 export function timeSubscriptionQuote<T extends WireClock>(quote: T, brandId: string, requestedAt: number): T & SubscriptionQuoteClock {
   if (!quote || typeof quote !== 'object') throw expired();
   const lifetime = Date.parse(quote.expiresAt) - Date.parse(quote.serverNow);

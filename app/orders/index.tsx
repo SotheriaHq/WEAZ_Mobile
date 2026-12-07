@@ -34,16 +34,6 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 import { useToast } from '@/src/toast/ToastContext';
 import { MuseLoader } from '@/components/ui/MuseLoader';
 
-/**
- * Two INDEPENDENT axes, and the screen used to confuse them.
- *
- * `status` is where an order is in its life; `kind` is what sort of order it
- * is. The header carried the status axis twice — a row of count pills and a
- * row of chips, both writing `statusFilter`, both looking like controls, so a
- * press on one silently changed the other. Now the counts ARE the status
- * control (a number is a better label for a filter than a word alone), and the
- * tab rail carries the kind, which nothing offered before.
- */
 type StatusFilter = 'all' | 'pending' | 'held' | 'active' | 'completed' | 'cancelled';
 type KindFilter = 'all' | 'STANDARD' | 'CUSTOM';
 
@@ -96,8 +86,6 @@ function matchesSearch(order: BuyerOrderSummary, query: string) {
   return haystack.includes(query.trim().toLowerCase());
 }
 
-// Shaped like the row it stands in for, so the list does not re-flow when the
-// real orders arrive.
 function OrderSkeleton() {
   const { theme } = useTheme();
   return (
@@ -112,14 +100,6 @@ function OrderSkeleton() {
   );
 }
 
-/**
- * Two different nothings.
- *
- * An empty history is a fact and shopping is the useful next step. A filter
- * that matched nothing is not — telling a shopper with forty orders that they
- * have none, and offering to send them to the market, is the screen arguing
- * with the counts directly above it.
- */
 function EmptyState({ filtered, onClear }: { filtered: boolean; onClear: () => void }) {
   if (filtered) {
     return (
@@ -134,8 +114,6 @@ function EmptyState({ filtered, onClear }: { filtered: boolean; onClear: () => v
     );
   }
 
-  // No "Retry" here: an empty order history is a fact, not a failure, and
-  // offering to retry it implies the list might be wrong.
   return (
     <ScreenState
       kind="empty"
@@ -170,8 +148,6 @@ export default function OrdersScreen() {
   const [activeReviewPrompt, setActiveReviewPrompt] = useState<ReviewPromptDto | null>(null);
   const [skippingPromptId, setSkippingPromptId] = useState<string | null>(null);
 
-  // Cache-first: render the last known orders immediately, revalidate in the
-  // background. Skeleton only shows on a true cold load (no cached data).
   const ordersQuery = useCachedQuery<BuyerOrderSummary[]>({
     key: queryKeys.orders.list(user?.id),
     fetcher: () => BuyerOrdersApi.list({ page: 1 }),
@@ -222,9 +198,6 @@ export default function OrdersScreen() {
   }, [refetchOrders]);
   useOrderQueueRefresh(load, status === 'authenticated', user?.id);
 
-  // A mutation returns the newly resolved schedule. Patch the mounted history
-  // directly, rather than making an approved extension wait for a route change
-  // or the list query's next refetch before the day count becomes truthful.
   useEffect(() => {
     if (status !== 'authenticated' || !user?.id) return undefined;
 
@@ -239,8 +212,6 @@ export default function OrdersScreen() {
     });
   }, [status, user?.id, refetchOrders]);
 
-  // Phase 5 scroll-proximity: warm the detail query for on-screen orders so a
-  // tap opens instantly. Bounded by the prefetch budget (query lane) + dedupe.
   const handleViewableOrders = useRef(
     ({ viewableItems }: { viewableItems: Array<{ item: BuyerOrderSummary }> }) => {
       viewableItems.forEach(({ item }) => {
@@ -305,9 +276,6 @@ export default function OrdersScreen() {
     [items, kindFilter, search, statusFilter],
   );
 
-  // The counts describe whichever kind is on screen — showing "3 active" over a
-  // list filtered to Custom, when two of those three are standard orders, is a
-  // number that contradicts the rows underneath it.
   const kindScopedItems = useMemo(
     () => items.filter((item) => matchesKindFilter(item, kindFilter)),
     [items, kindFilter],
@@ -397,8 +365,6 @@ export default function OrdersScreen() {
         )}
         onViewableItemsChanged={handleViewableOrders}
         viewabilityConfig={orderViewabilityConfig}
-        // No separator view: each row draws its own rule, so the last one can
-        // leave it off rather than ending the list on a line to nowhere.
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
         refreshControl={
           <RefreshControl
@@ -436,8 +402,6 @@ export default function OrdersScreen() {
             <View style={[styles.statBand, { backgroundColor: theme.colors.surfaceCard, ...tokens.elevation.sm }]}>
               {statItems.map((stat, index) => {
                 const selected = statusFilter === stat.key;
-                // The cap is a View and takes the colour; the numeral takes the
-                // matching AppText tone.
                 const capColor =
                   stat.tint === 'success'
                     ? theme.colors.success
@@ -488,8 +452,6 @@ export default function OrdersScreen() {
           loading ? (
             <OrdersLoadingState />
           ) : error ? (
-            // Classified from the raw error so an offline device is told it is
-            // offline, rather than "could not load orders".
             <ErrorScreenState
               error={ordersQuery.error}
               message={error}
@@ -553,11 +515,6 @@ const styles = StyleSheet.create({
     gap: tokens.spacing.sm,
     marginBottom: tokens.spacing.sm,
   },
-  /**
-   * A BAND, not a row of cards. Five counts that belong to one history read as
-   * one object divided into parts; five rounded pills read as five things.
-   * Square corners and shared hairlines are what make the difference.
-   */
   statBand: {
     flexDirection: 'row',
     borderRadius: tokens.radius.lg,
@@ -572,7 +529,6 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.spacing.sm,
     gap: 2,
   },
-  /** The 2px rule along the top edge of the selected cell. */
   statCap: {
     position: 'absolute',
     top: 0,

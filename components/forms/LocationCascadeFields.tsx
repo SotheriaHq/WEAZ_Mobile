@@ -11,30 +11,6 @@ import {
 } from '@/src/hooks/useLocationCascade';
 import { tokens } from '@/src/styles/tokens';
 
-/**
- * Country → State/Province → City (LGA) → street address, as one block.
- *
- * ## Why it can never dead-end
- *
- * The option lists come from a third-party API. Rendering an empty list as a
- * disabled dropdown — which is what every hand-rolled copy of this did — turns
- * somebody else's outage into a form the user physically cannot complete: they
- * pick a country, the state field stays grey forever, and nothing explains why.
- *
- * So each level shows a picker when it has options and a plain text input when
- * it does not, once we know the list is not merely in flight. Flipping while
- * loading would yank the control out from under a finger, so `loading` gates the
- * swap. This mirrors web's `LocationCascadeSelect` deliberately.
- *
- * ## Why City and LGA are one field
- *
- * They are the same administrative level under different names: Nigeria divides
- * a state into Local Government Areas, most other countries into cities. The
- * upstream API returns one list for the level whatever it is called, and giving
- * it two fields would ask every Nigerian to fill in a city AND an LGA when they
- * only have one, or leave one of the two permanently empty. The label names both
- * so neither reader is left looking for a field that is not there.
- */
 
 export const LOCATION_FIELD_LABELS = {
   country: 'Country',
@@ -48,16 +24,12 @@ type Sheet = 'country' | 'state' | 'city' | null;
 export type LocationCascadeFieldsProps = {
   value: LocationCascadeValue & { address: string };
   onChange: (patch: Partial<LocationCascadeValue & { address: string }>) => void;
-  /** `bare` when the parent panel draws its own field rows. */
   variant?: 'default' | 'bare' | 'underline';
-  /** Rendered around each field, so a caller can supply its own row chrome. */
   renderField?: (field: React.ReactNode, key: string) => React.ReactNode;
-  /** Hidden when a caller collects the street address elsewhere. */
   showAddress?: boolean;
   addressHelperText?: string;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
-  /** Reports the resolved ISO2 so a phone field can follow the country. */
   onCountryIso2Change?: (iso2: string | undefined) => void;
 };
 
@@ -89,10 +61,6 @@ export function LocationCascadeFields({
       <React.Fragment key={key}>{node}</React.Fragment>
     );
 
-  /**
-   * A level is typable when its PARENT is chosen, its list is settled, and the
-   * list is still empty. Anything else is either not ready yet or has options.
-   */
   const stateIsFreeText =
     Boolean(value.country) && !cascade.loading && cascade.stateOptions.length === 0;
   const cityIsFreeText =
@@ -102,11 +70,6 @@ export function LocationCascadeFields({
     options.find((option) => option.value === current)?.label ?? current;
 
   return (
-    /*
-      When the caller supplies its own row chrome the rows carry their own
-      dividers and padding, so the stack must NOT also add a gap — that would
-      float these fields apart inside a panel whose other rows are flush.
-    */
     <View style={[renderField ? null : styles.stack, style]}>
       {wrap(
         <SelectField
@@ -259,8 +222,6 @@ const styles = StyleSheet.create({
     gap: tokens.spacing.md,
   },
   error: {
-    // Padded on its own, because with `renderField` this notice is the one
-    // child that does not go through the caller's row wrapper.
     paddingHorizontal: tokens.spacing.lg,
     paddingBottom: tokens.spacing.sm,
   },

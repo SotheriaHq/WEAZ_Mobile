@@ -21,7 +21,6 @@ for (const params of [{}, { blank: '0' }, { recoveryTaskId: 'task-1' }]) {
   assert.equal(isBlankComposerStart(params), false, JSON.stringify(params));
 }
 
-// Runs the installed router's own reducer, so this breaks if setParams stops being one merge.
 const arrival = { autoOpenPickerSource: 'library', brandId: 'brand-1' };
 const afterSetParams = (params) => BaseRouter.getStateForAction(
   { index: 0, routes: [{ key: 'composer', name: 'composer', params: arrival }] },
@@ -40,9 +39,6 @@ assert.match(composer, /const isBlankStart = isBlankComposerStart\(params\);/);
 assert.match(composer, /router\.setParams\(AUTO_OPEN_CONSUMED_PARAMS\);/);
 assert.match(composer, /!isEditMode &&\s+!isBlankStart &&/);
 assert.equal((composer.match(/router\.setParams\(/g) ?? []).length, 1, 'Composer params may only change through the entry handover');
-// Save draft / Preview end the form; no pinned footer and its band of page
-// colour under them (owner, Nov 2026: "the darkbg under the buttons on the
-// create design form is back again").
 assert.doesNotMatch(composer, /KeyboardStickyFooter/, 'the composer actions are not a pinned footer');
 assert.ok(
   composer.indexOf('styles.footerActions') > composer.indexOf('<KeyboardAwareFormScroll') &&

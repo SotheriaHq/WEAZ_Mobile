@@ -145,7 +145,6 @@ function ProductCard({
   busy: boolean;
   pulseStatus: BagPulseStatus;
   onPress: () => void;
-  /** Save to wishlist from the card. Absent on the brand's own products. */
   onWishlistPress?: () => void;
 }) {
   const { theme } = useTheme();
@@ -161,12 +160,6 @@ function ProductCard({
     : discountLabel ?? (product.customOrderEnabled ? 'Custom' : 'Product');
   const metaLabel = product.categoryName ?? (product.customOrderEnabled ? 'Custom-ready' : 'Ready to wear');
 
-  /*
-    The bag lives in the card's Bag It button now — the same mark, bag state
-    and heartbeat it had as a plate in the corner, on the same button every
-    other card uses. Pressing it opens the product, where size and fittings are
-    chosen before anything is bagged (as the old "View" action did).
-  */
   return (
     <UnifiedProductCard
       width={width}
@@ -647,11 +640,7 @@ export function BrandShopTab({
 
   const openProductDetail = useCallback(
     async (product: StoreProduct) => {
-      // The owner's own product opens in the Studio editor — published or
-      // draft. It used to open the shopper product page (bag it, sizes, price
-      // to pay), which is the wrong screen for the person who sells it.
       if (isOwner) {
-        // `from: 'catalog'`: Studio's 👈 brings the brand back here.
         drillDownPush({
           pathname: '/studio',
           params: { routeKey: 'editProduct', productId: product.id, from: 'catalog' },
@@ -1003,9 +992,6 @@ export function BrandShopTab({
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.colors.primary} />}
           showsVerticalScrollIndicator={false}
           removeClippedSubviews={false}
-          // First paint = the rows on screen (3 rows of 2). The default 10 rows
-          // built 20 product cards before the shop could appear — part of the
-          // `Catalog:self=458ms` on the 2026-10-17 21:39 capture.
           initialNumToRender={3}
           maxToRenderPerBatch={3}
           windowSize={7}
@@ -1027,11 +1013,6 @@ export function BrandShopTab({
           ItemSeparatorComponent={() => <View style={{ height: CARD_GAP }} />}
         />
       ) : (
-        // Embedded mode (scrollEnabled=false): the parent catalogue ScrollView is
-        // the single scroll owner. A nested non-scroll ScrollView here collapsed /
-        // measured unreliably, which clipped the lower product rows and made the
-        // Shop tab feel scroll-locked. A plain View reports its true content height
-        // to the pager's onLayout so every row scrolls fully above the bottom island.
         <View>
           {listHeader}
           {/*
@@ -1514,7 +1495,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   modalContent: {
-    // No horizontal padding: the sheet body brings its own.
     paddingBottom: 24,
     gap: 12,
   },

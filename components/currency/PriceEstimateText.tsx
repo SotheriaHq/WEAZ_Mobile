@@ -10,7 +10,6 @@ import {
 import { tokens } from '@/src/styles/tokens';
 import { drillDownPush } from '@/src/utils/mobileNavigation';
 
-/** "≈ £27" under a Naira price, for shoppers who read another currency. */
 export function PriceEstimateText({
   amount,
   currency,
@@ -32,7 +31,6 @@ export function PriceEstimateText({
   );
 }
 
-/** States that the charge is in Naira whenever prices are read in another currency. */
 export function CurrencyChargeNote() {
   const current = useDisplayCurrency();
   const display = foreignDisplayCurrency(current);

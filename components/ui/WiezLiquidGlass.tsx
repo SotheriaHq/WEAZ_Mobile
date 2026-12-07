@@ -51,65 +51,25 @@ export type WiezLiquidGlassSize = {
 
 export type WiezLiquidGlassProps = AccessibilityProps & {
   children?: React.ReactNode;
-  /**
-   * Optical rendering path:
-   * - `lightweight`: multi-layer sheer translucency, hairline directional SVG specular rim,
-   *   and outer-corner specular highlight with zero native backdrop capture pass. Preferred
-   *   for scrolling `FlatList` rows, multi-card grids, live video (`SurfaceView`), `WebView`
-   *   containers, and cross-window Android `Modal` overlays.
-   * - `enhanced`: uses the hardware Android `RenderNode` + `RenderEffect` + API 33+ AGSL
-   *   optical refraction pipeline when `blurTarget` points to a sibling
-   *   `WiezLiquidGlassBackdrop` (no Dimezis stipple or opaque grey fills); falls back cleanly
-   *   to API 31–32 `RenderEffect` blur or `lightweight` on older APIs, missing targets, or iOS.
-   */
   mode?: WiezLiquidGlassMode;
-  /** Visual density preset (`subtle` | `regular` | `prominent`) or normalized scalar `0..1`. */
   intensity?: WiezLiquidGlassIntensity;
-  /** Corner radius in logical pixels. Defaults to circular/pill radius (`tokens.radius.full`). */
   borderRadius?: number;
-  /** Specular rim and directional highlight intensity (`0..1.5`), or `false` to disable highlights. */
   highlightIntensity?: number | false;
-  /** Follow active ARU theme (`auto`) or lock to `light` / `dark` optical tuning. */
   tintMode?: WiezLiquidGlassTintMode;
-  /**
-   * Enables geometric convex meniscus refraction on supported hardware (Android API 33+ AGSL
-   * in `enhanced` mode). Defaults to `true`.
-   */
   refraction?: boolean;
-  /** Override displacement amplitude scalar (`0..2`). Defaults to `tokens.liquidGlass.optics.refractionStrength`. */
   refractionStrength?: number;
-  /** Override curved fraction of the short half-axis (`0..1`, 1 = full dome). Defaults to `tokens.liquidGlass.optics.curvature`. */
   curvature?: number;
-  /** Override optical thickness: bezel reach + depth (`0..1`). Defaults to `tokens.liquidGlass.optics.opticalThickness`. */
   opticalThickness?: number;
-  /** Override optional Gaussian scatter blur radius in dp (`0..24`). Defaults to `0` on AGSL and token-derived blur on API 31–32 `RenderEffect`. */
   blurRadius?: number;
-  /** Override Fresnel edge lighting intensity (`0..1.5`). Defaults to `highlightIntensity`. */
   fresnelIntensity?: number;
-  /** Override specular shoulder reflection intensity (`0..1.5`). Defaults to `highlightIntensity`. */
   reflectionIntensity?: number;
-  /** Override tint alpha on every path (`0..0.6`). Defaults to `optics.lensTintAlpha` when refracting, else the theme token. */
   tintAlpha?: number;
-  /**
-   * Tint used only when this surface cannot refract (lightweight, API < 33, missing target).
-   * Lets an `enhanced` control keep the Strong Lens tint while staying legible on fallback.
-   * Use a `tokens.liquidGlass.fallbackTint.*` role, never a literal.
-   */
   fallbackTintAlpha?: number;
-  /**
-   * Glass colour (theme brand/danger colour for tinted glass). Defaults to the neutral
-   * theme tint. Alpha still comes from `tintAlpha` / `fallbackTintAlpha` / intensity.
-   */
   tintColor?: string;
-  /** Optional chromatic dispersion (`0..1`). Defaults to `0` (disabled). */
   chromaticAberration?: number;
-  /** Sibling backdrop ref paired with `WiezLiquidGlassBackdrop` via `useLiquidGlassBlurTarget()` on Android. Never attach to an ancestor containing this lens. */
   blurTarget?: React.RefObject<View | null>;
-  /** Initial control dimensions used to paint curved rim geometry before async layout completes. */
   initialSize?: WiezLiquidGlassSize;
-  /** Optional pressed state illumination without heavy opaque fill shifts. */
   pressed?: boolean;
-  /** Optional touch behavior for decorative/non-interactive glass badges or pills. */
   pointerEvents?: ViewProps['pointerEvents'];
   style?: StyleProp<ViewStyle>;
   contentStyle?: StyleProp<ViewStyle>;
@@ -159,17 +119,6 @@ export function getLiquidGlassCapabilities() {
   };
 }
 
-/**
- * Synchronizes a target View ref as an immutable ref-object snapshot once mounted.
- *
- * Exposing a fresh snapshot upon target attachment ensures sibling glass lenses
- * resolve the native view handle deterministically on the initial synchronous commit
- * pass without mounting stale opaque fallback frames.
- *
- * Pair `{ targetRef, onTargetLayout }` with `<WiezLiquidGlassBackdrop>` and pass
- * `blurTargetRef` to sibling `<WiezLiquidGlass mode="enhanced" />` instances only.
- * Do not attach `targetRef` to an ancestor containing `WiezLiquidGlass` children.
- */
 export function useLiquidGlassBlurTarget() {
   const targetRef = React.useRef<View | null>(null);
   const [attachedTarget, setAttachedTarget] = React.useState<View | null>(null);
@@ -179,9 +128,6 @@ export function useLiquidGlassBlurTarget() {
     setAttachedTarget((current) => (current === node ? current : node));
   }, []);
 
-  // Keep `attachedTarget` synchronized across conditional backdrop mounts/unmounts
-  // (e.g., loading -> content transitions in viewers) while bailing out with zero
-  // extra renders whenever `targetRef.current` is unchanged.
   React.useLayoutEffect(() => {
     syncTarget();
   });
@@ -205,16 +151,6 @@ export function useLiquidGlassBlurTarget() {
   };
 }
 
-/**
- * Wraps background media behind Android Liquid Glass controls so native optical
- * lenses sample underlying pixels cleanly without capturing interactive glass chrome.
- *
- * Must be rendered as a **sibling** behind floating controls (never wrap a
- * `WiezLiquidGlass mode="enhanced"` lens inside `WiezLiquidGlassBackdrop`). Avoid
- * placing live `Video` (`SurfaceView`), Chromium `WebView`, or fast-scrolling `FlatList`
- * cards inside `WiezLiquidGlassBackdrop`; those surfaces should pair with
- * `mode="lightweight"` controls on Android.
- */
 export const WiezLiquidGlassBackdrop = React.memo(function WiezLiquidGlassBackdrop({
   targetRef,
   collapsable = false,
@@ -275,9 +211,6 @@ function resolveTintAlpha(
   tintAlphaOverride?: number,
 ): number {
   if (typeof tintAlphaOverride === 'number' && Number.isFinite(tintAlphaOverride)) {
-    // Up to 0.92: brand/danger CTAs ask for 0.86. The old 0.6 ceiling turned
-    // them into a pale lavender wash on the light theme (white page under 40%
-    // see-through) while looking right on dark, so light buttons read flat.
     return clamp(tintAlphaOverride, 0, 0.92);
   }
   const palette = tokens.liquidGlass[scheme];
@@ -333,7 +266,6 @@ function resolveRenderEffectBlurDp(
   return clamp(Math.round((baseBlur / reductionFactor) * 10) / 10, 0, 24);
 }
 
-/** Strong Lens uses one refraction strength on every control; `intensity` only tunes tint/blur. */
 function resolveRefractionAmount(refractionStrengthOverride?: number): number {
   if (typeof refractionStrengthOverride === 'number' && Number.isFinite(refractionStrengthOverride)) {
     return clamp(refractionStrengthOverride, 0, 2);
@@ -341,20 +273,6 @@ function resolveRefractionAmount(refractionStrengthOverride?: number): number {
   return tokens.liquidGlass.optics.refractionStrength;
 }
 
-/**
- * Shared ARU Liquid Glass optical material primitive.
- *
- * Shape-aware optical system across circles, pills, and rounded cards:
- * - Android API 33+ (`mode="enhanced"` + `blurTarget`): Single-pass hardware `RenderNode`
- *   + verified AGSL `RuntimeShader` with smooth finite-difference SDF normals, convex
- *   meniscus refraction, optional scatter blur (0dp default), sheer tint, and
- *   luminance-aware Fresnel edge lighting without 1px dark-ring outlines.
- * - Android API 31–32 (`mode="enhanced"` + `blurTarget`): Noise-free `RenderEffect` blur
- *   derived from `tokens.liquidGlass.{scheme}.blurIntensity / blurReductionFactor` +
- *   hairline SVG specular rim.
- * - Older APIs / `lightweight` / missing target / iOS fallback: Clean sheer translucent
- *   stack + hairline SVG rim (or `BlurView` on iOS `enhanced`).
- */
 export const WiezLiquidGlass = React.memo(function WiezLiquidGlass({
   children,
   mode = 'lightweight',
@@ -464,8 +382,6 @@ export const WiezLiquidGlass = React.memo(function WiezLiquidGlass({
     ? (tokens.withAlpha(tintColor, resolveTintAlpha(effectiveScheme, intensity, nonRefractingTint)) ??
       neutralTransmission)
     : neutralTransmission;
-  // The refracting (AGSL) path always uses the Strong Lens tint from tokens unless a caller
-  // explicitly overrides it; API 31-32 blur, iOS and lightweight use the fallback tint.
   const tintAlphaValue =
     androidAgslActive && !hasExplicitTint
       ? tokens.liquidGlass.optics.lensTintAlpha
@@ -486,8 +402,6 @@ export const WiezLiquidGlass = React.memo(function WiezLiquidGlass({
   const effectiveCurvature = clamp(curvature, 0, 1);
   const effectiveThickness = clamp(opticalThickness, 0, 1);
   const effectiveChroma = clamp(chromaticAberration, 0, 1);
-  // `highlightIntensity` is relative (1 = spec), so it is scaled into the Strong Lens
-  // reflection level on the refracting path; explicit fresnel/reflection values stay absolute.
   const lensReflectionScale = androidAgslActive ? tokens.liquidGlass.optics.reflectionStrength : 1;
   const nativeRimStrength =
     typeof fresnelIntensity === 'number' && Number.isFinite(fresnelIntensity)
@@ -505,9 +419,6 @@ export const WiezLiquidGlass = React.memo(function WiezLiquidGlass({
 
   const tintColorInt = toAndroidColorInt(tintColor ?? palette.tintHex);
 
-  // When Android API 33+ AGSL is active, refraction + tint + Fresnel + specular all
-  // composite inside one hardware fragment shader pass; no JS layers on top. Everywhere
-  // else (lightweight, API < 33, iOS) the Strong Lens material is drawn with one SVG.
   const renderJsGlassOverlays = !androidAgslActive;
   const canRenderMaterialSvg = renderJsGlassOverlays && surfaceWidth > 6 && surfaceHeight > 6 && effectiveReflectionStrength > 0;
   const material = tokens.liquidGlass.lensMaterial[effectiveScheme];

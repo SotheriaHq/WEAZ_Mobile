@@ -32,11 +32,6 @@ type Props = {
 
 const STAGE = tokens.themes.dark.colors;
 
-/**
- * Full-screen look at the design's photos before submitting: each photo shown
- * whole (contain, never cropped), swipe between them, and set the cover from
- * here too. Always on the dark stage so photos read the same in either theme.
- */
 export function DesignMediaGallery({ visible, assets, initialIndex, coverAssetId, onSetCover, onClose }: Props) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -148,7 +143,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: tokens.spacing.lg,
   },
-  // Stage chrome is borderless Strong Lens glass (dark in both themes).
   pill: {
     borderRadius: tokens.radius.full,
     paddingHorizontal: tokens.spacing.md,

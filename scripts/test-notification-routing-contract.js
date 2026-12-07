@@ -190,9 +190,6 @@ function main() {
     '/checkout',
   );
 
-  // The size/fits reminder opens the fittings screen, not the profile it sits
-  // on. It shipped as a bare '/profile', so the one thing the notification was
-  // about was a further tap away that the notification never named.
   assert.equal(
     toJson(routeForNotification({
       type: 'SIZE_FIT_UPDATE_REMINDER',
@@ -205,7 +202,6 @@ function main() {
     '/fittings',
   );
 
-  // The neighbouring tab values must keep their own destinations.
   assert.equal(
     toJson(routeForNotification({
       type: 'ORDER_STATUS_CHANGED',
@@ -254,10 +250,6 @@ function main() {
   const notificationRoutingSource = fs.readFileSync(notificationRoutingPath, 'utf8');
   assert.match(notificationRoutingSource, /pendingNotificationRef\.current = notification/);
   assert.match(notificationRoutingSource, /pendingNotificationRef\.current = null;\s*navigateToNotification\(pending\)/s);
-  // Taps route through the SAME resolver the in-app list uses. The viewer is
-  // passed alongside the notification because account-lifecycle types resolve to
-  // the viewer's own home, which differs for a brand and a shopper — so this
-  // asserts the resolver is used, not the exact arity it is called with.
   assert.match(notificationRoutingSource, /routeForNotification\(\s*notification\s*(?:,[^)]*)?\)/);
   assert.match(notificationRoutingSource, /buildNotificationFromPushData\(\{ targetUrl: url \}\)/);
 

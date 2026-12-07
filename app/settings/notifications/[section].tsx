@@ -27,12 +27,6 @@ import { tokens } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useToast } from '@/src/toast/ToastContext';
 
-/**
- * One notification section on its own screen.
- *
- * Reads the same settings the overview holds (useNotificationSettings), so a
- * switch flipped here is already right on the overview when the user goes back.
- */
 export default function NotificationSectionScreen() {
   const params = useLocalSearchParams<{ section?: string | string[] }>();
   const sectionId = Array.isArray(params.section) ? params.section[0] : params.section;
@@ -69,9 +63,6 @@ export default function NotificationSectionScreen() {
 
   const renderBody = () => {
     if (!settings) return null;
-    // The master switch decides: a push-only section with push off explains
-    // itself and offers the way back, instead of showing switches that do
-    // nothing.
     if (section.requiresPush && !pushOn) {
       return (
         <SettingsStateCard
@@ -145,7 +136,6 @@ export default function NotificationSectionScreen() {
           style={styles.scroll}
           contentContainerStyle={[
             styles.content,
-            // The last row clears the home indicator with room to spare.
             { paddingBottom: insets.bottom + tokens.spacing['2xl'] },
           ]}
           showsVerticalScrollIndicator={false}

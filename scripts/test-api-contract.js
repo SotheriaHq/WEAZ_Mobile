@@ -67,7 +67,6 @@ assertIncludes(notificationsApi, "'/notifications/unread-count'", 'notification 
 assertIncludes(notificationsApi, "'/notifications/push-tokens'", 'push token registration');
 
 const mobileMe = read('app/(tabs)/me.tsx');
-// The orders section reports both order kinds now, so the diagnostic names both.
 assertIncludes(
   mobileMe,
   "endpoint: '/store/orders + /custom-orders'",

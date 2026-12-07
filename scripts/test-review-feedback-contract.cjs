@@ -1,16 +1,3 @@
-/**
- * Content review on the app (owner, Nov 2026).
- *
- *  - A review notification opens the brand's EDITOR (never the shopper view)
- *    until the piece is approved; approved/published open it where the brand
- *    manages it (the Studio editor / the catalogue's Public shelf), never the
- *    shopper product page or design viewer.
- *  - The editor and the preview show what the reviewer asked for, mark the
- *    part of the form it points at, and the submit button says "Resubmit for
- *    review" instead of "Create".
- *  - Notification rows are lighter: 15px/400, the whole sentence in true italic (the
- *    italic faces are loaded), names at 600.
- */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -50,7 +37,6 @@ const cycle = (status, reasonCode = null, extra = {}) => ({
   ...extra,
 });
 
-// Only the newest cycle counts; a resubmission (IN_REVIEW) clears the notes.
 assert.equal(review.feedbackFromHistory([]), null);
 assert.equal(review.feedbackFromHistory([cycle('IN_REVIEW'), cycle('CHANGES_REQUESTED', 'POOR_IMAGE_QUALITY')]), null);
 assert.equal(review.feedbackFromHistory([cycle('APPROVED')]), null);
@@ -63,13 +49,11 @@ assert.equal(review.feedbackFromHistory([cycle('REJECTED', 'WRONG_CATEGORY_OR_ME
 assert.equal(review.feedbackFromHistory([cycle('CHANGES_REQUESTED', 'UNSAFE_OR_FALSE_CLAIM')]).focus, 'listing');
 assert.equal(review.feedbackFromHistory([cycle('CHANGES_REQUESTED', null)]).guidance.length > 0, true, 'a note with no code still guides');
 
-// The button says what it does.
 assert.equal(review.submitLabelFor('CHANGES_REQUESTED'), 'Resubmit for review');
 assert.equal(review.submitLabelFor('REJECTED'), 'Resubmit for review');
 assert.equal(review.submitLabelFor('DRAFT'), 'Create');
 assert.equal(review.statusMayCarryFeedback('IN_REVIEW'), false, 'nothing to fix while in review');
 
-// Wiring.
 const composer = read('app/(tabs)/catalog/create-design/composer.tsx');
 assert.match(composer, /useReviewFeedback\(\{ designId: activeDesignId, status: activeDesignStatus \}\)/);
 assert.match(composer, /<ReviewFeedbackCard feedback=\{reviewFeedback\} \/>/, 'the notes sit at the top of the editor');
@@ -79,7 +63,6 @@ const preview = read('app/(tabs)/catalog/create-design/preview.tsx');
 assert.match(preview, /submitLabelFor\(activeDesignStatus\)/, 'the preview submit button is named for what it does');
 assert.match(preview, /<ReviewFeedbackCard feedback=\{reviewFeedback\} \/>/, 'the notes are beside the resubmit button');
 
-// Routing: the editor until approved, never the shopper view.
 const routing = read('src/utils/mobileRouting.ts');
 for (const type of [
   'CONTENT_SUBMITTED_FOR_REVIEW',
@@ -92,8 +75,6 @@ for (const type of [
   assert.match(routing, new RegExp(`CONTENT_REVIEW_EDIT_TYPES = new Set\\(\\[[^\\]]*'${type}'`), `${type} opens the editor`);
 }
 assert.match(routing, /CONTENT_REVIEW_LIVE_TYPES = new Set\(\['CONTENT_REVIEW_APPROVED', 'CONTENT_PUBLISHED'\]\)/);
-// Approved/published: the brand's own surfaces, never a shopper view (owner,
-// Nov 2026: "Notifications routing brands to view screens. That is bad.").
 {
   const start = routing.indexOf('if (CONTENT_REVIEW_LIVE_TYPES.has(type)) {');
   const end = routing.indexOf('} else {', start);
@@ -102,14 +83,11 @@ assert.match(routing, /CONTENT_REVIEW_LIVE_TYPES = new Set\(\['CONTENT_REVIEW_AP
   assert.doesNotMatch(liveBranch, /\/products\/\[productId\]/, 'an approved product does not open the shopper product page');
   assert.doesNotMatch(liveBranch, /routeForDesignTarget/, 'an approved design does not open the design viewer');
   assert.match(liveBranch, /routeKey: 'editProduct', productId/, 'an approved product opens in the Studio editor');
-  // The shelf the design now sits on (Private if set private), with the card
-  // itself highlighted (owner, Nov 2026).
   assert.match(liveBranch, /tab: 'Collections',/, 'an approved design opens the content tab');
   assert.match(liveBranch, /visibility: payload\.isPrivate === true \? 'Private' : 'Public'/, 'on its Public or Private shelf');
   assert.match(liveBranch, /highlightDesign: designId/, 'naming the card to highlight');
 }
 
-// The highlighted card: ringed, scrolled into view, gone on touch or leaving.
 {
   const catalog = read('app/(tabs)/catalog/index.tsx');
   assert.match(catalog, /highlightDesign\?: string \| string\[\];/, 'the catalogue reads the highlight param');
@@ -131,7 +109,6 @@ assert.ok(
   'the review branch runs before the generic design (shopper view) target',
 );
 
-// Notification typography: lighter, with true italics.
 const appText = read('components/ui/AppText.tsx');
 assert.match(appText, /\| 'notification'/);
 assert.match(appText, /variant === 'notification'\s*\?\s*tokens\.fontFamily\.regular/);
@@ -139,22 +116,15 @@ assert.match(appText, /\[tokens\.fontFamily\.regular\]: tokens\.fontFamily\.regu
 const layout = read('app/_layout.tsx');
 assert.match(layout, /Roboto_400Regular_Italic,/, 'the italic face is loaded, not faked');
 const notifications = read('app/notifications.tsx');
-// The whole sentence slants, not just titles (owner, Nov 2026).
 assert.match(notifications, /<AppText variant="notification" italic accessibilityLabel=/, 'the sentence is italic');
 assert.match(notifications, /variant="notificationStrong" italic/, 'the actor is italic too');
 assert.match(notifications, /variant="notification" tone="primary" italic/, 'titles are italic');
-// The count lives on the header action, not as a floating badge.
-// The number is the system colour, bold, on light and dark (owner, Nov 2026:
-// "the notification count too on light theme is not the system color").
 assert.match(
   notifications,
   /Mark all as read ·\{' '\}\s*<AppText variant="captionBold" tone="primary">\s*\{unreadCount > 99 \? '99\+' : unreadCount\}/,
   'count on the Mark all action, in the system colour',
 );
 assert.doesNotMatch(notifications, /unreadPill|headerActions/, 'no separate badge or action row');
-// Unread rows lift edge to edge onto `theme.colors.surface` over the quiet
-// `#F8FAFC` light / `#000000` dark canvas, paired with a purposeful 2px brand
-// indicator rule (Rule 35) and unread dot; no inset list padding.
 assert.match(
   notifications,
   /backgroundColor: unread \? theme\.colors\.surface : 'transparent'/,

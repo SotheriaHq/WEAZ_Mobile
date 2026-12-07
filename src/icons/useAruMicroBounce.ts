@@ -16,11 +16,6 @@ function resolveMicroBounceEasing() {
   return Easing.out(Easing.cubic);
 }
 
-/**
- * UI-thread micro-bounce feedback for Clip, Comments, and Bag actions, matching
- * the handover `380ms` (`1 -> 0.92 -> 1.13 -> 1`) timing while cancelling prior
- * runs on rapid taps and honoring system reduced-motion settings.
- */
 export function useAruMicroBounce() {
   const scale = useSharedValue(1);
   const [reduceMotion, setReduceMotion] = useState(false);

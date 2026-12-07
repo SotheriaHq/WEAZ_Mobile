@@ -1,23 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 
-/**
- * Which garment's size the PROFILE shows.
- *
- * The profile used to render every category it could compute — Tops, Bottoms,
- * Dresses, Shirts, Jackets — plus a progress bar, plus eight measurements,
- * plus a region switcher. That is the fittings screen's job. The profile needs
- * to answer one question at a glance ("what size am I?"), and the shopper is
- * the only one who knows which garment that means for them.
- *
- * Stored on the DEVICE rather than the account, deliberately: this is a display
- * choice about one screen, not identity or sizing data, and nothing else — no
- * brand, no order, no recommendation — reads it. Keeping it local avoids a
- * schema change and a round trip for something that must be instant.
- *
- * `null` means "not chosen yet", which the UI resolves to the first available
- * category rather than showing nothing.
- */
 const STORAGE_KEY = 'wiez.profile.sizeCategory.v1';
 
 let cached: string | null = null;
@@ -38,7 +21,6 @@ async function load(): Promise<string | null> {
 export async function setProfileSizeCategory(category: string | null): Promise<void> {
   cached = category;
   loaded = true;
-  // Notify before persisting: the UI should track the tap, not the disk.
   listeners.forEach((listener) => listener(category));
   try {
     if (category) await AsyncStorage.setItem(STORAGE_KEY, category);
@@ -49,13 +31,6 @@ export async function setProfileSizeCategory(category: string | null): Promise<v
   }
 }
 
-/**
- * Read the preference, and stay in step when it changes elsewhere.
- *
- * The subscription matters because the fittings screen and the profile card
- * are mounted at the same time — the profile is the screen underneath. Without
- * it, changing the preference would not be visible until the profile remounted.
- */
 export function useProfileSizeCategory(): {
   category: string | null;
   ready: boolean;
@@ -87,13 +62,6 @@ export function useProfileSizeCategory(): {
   return { category, ready, setCategory };
 }
 
-/**
- * The category the profile should display.
- *
- * Falls back to the first computed category so a shopper who has never opened
- * the fittings screen still sees a size, and falls back again if the chosen
- * category stops being computable (measurements removed, chart withdrawn).
- */
 export function resolveDisplayCategory(
   preferred: string | null,
   available: Array<{ category: string }>,

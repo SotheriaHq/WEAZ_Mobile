@@ -1,21 +1,3 @@
-/**
- * Drift check for the gender-prompt twin.
- *
- * `src/lib/profileGender.ts` and `fthreadly/src/lib/profileGender.ts` decide
- * WHO gets asked how to size their clothes. They live in separate repos, cannot
- * import each other, and have already drifted twice: web excluded console
- * operators before native did, and the auth-route skip lists diverged so the
- * prompt opened over `/verify-email` on one surface after being fixed on the
- * other.
- *
- * A comment saying "change both" did not prevent either. This does: it runs the
- * REAL function from both repos over the same accounts and asserts identical
- * answers, so a rule added on one side and forgotten on the other fails CI
- * rather than shipping.
- *
- * Skips with a printed reason when the sibling repo is not checked out, so a
- * standalone mobile clone still passes.
- */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -51,10 +33,6 @@ const webPath = path.join(
 
 const mobile = loadTsModule(mobilePath);
 
-/*
-  Cases chosen to pin the DECISIONS, not the implementation. Each one is a
-  question someone actually asked and a product answer that was given.
-*/
 const CASES = [
   { label: 'shopper who has not answered', account: { gender: null }, expected: true },
   {
@@ -124,9 +102,6 @@ for (const testCase of CASES) {
   );
 }
 
-// The option list is what the person actually chooses from; a value present on
-// one surface and not the other means an account can hold a gender the other
-// surface cannot render.
 const mobileValues = mobile.PROFILE_GENDERS.slice().sort();
 const webValues = web.PROFILE_GENDERS.slice().sort();
 assert.deepStrictEqual(

@@ -1,6 +1,5 @@
 export type CatalogTaskBucket = 'DRAFT' | 'IN_REVIEW' | 'FAILED';
 
-/** Upload failure is an owner action, never a pending moderation decision. */
 export function resolveCatalogTaskBucket(task: { status: string; action: 'draft' | 'publish' }): CatalogTaskBucket | null {
   if (task.status === 'failed') return 'FAILED';
   if (!['running', 'complete', 'publishing', 'settling'].includes(task.status)) return null;

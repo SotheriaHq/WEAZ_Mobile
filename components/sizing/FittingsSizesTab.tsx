@@ -16,25 +16,7 @@ import {
   useProfileSizeCategory,
 } from '@/src/features/sizing/profileSizePreference';
 
-/**
- * Everything about the shopper's SIZE, as opposed to their measurements.
- *
- * These three things used to be spread across the profile: the computed size
- * per garment, which chart it was computed against, and no way at all to say
- * which one the profile should lead with. The profile is the wrong place for
- * any of it — it showed five size pills, a progress bar and eight measurements
- * on a screen whose job is to show a person their account.
- *
- * So the profile keeps one size and this tab owns the rest.
- */
 
-/**
- * The systems a shopper can be sized against.
- *
- * `NG_WEST_AFRICA` leads because ARU is Naira-first and its brands cut to
- * local charts; the rest follow in the order a Nigerian shopper is most likely
- * to have encountered them.
- */
 const SIZING_REGIONS: SizingRegion[] = [
   'NG_WEST_AFRICA',
   'UK',

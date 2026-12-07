@@ -1,6 +1,5 @@
 const privateKey = /password|secret|token|proof|authori[sz]ation|cookie|credential|recovery[-_]?codes?|enrollment|evidenceReference|^(?:code|otp|pin|uri)$/i;
 
-/** MFA material can be nested in Axios configs or serialized request bodies. */
 export function scrubSecurityTelemetry<T>(value: T): T {
   const scrub = (entry: unknown, depth: number): unknown => {
     if (typeof entry === 'string') {

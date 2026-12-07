@@ -3,13 +3,6 @@ import { AppState, type AppStateStatus } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { WIEZ_QUERY_STALE_TIME_MS } from '@/src/query/queryClient';
 
-/**
- * Hook to invalidate queries when app comes to foreground.
- * Prevents stale data after app is backgrounded.
- * 
- * Usage:
- * useAppStateListener(['market', 'feed'], 3 * 60 * 1000); // Refetch after 3min
- */
 export const useAppStateListener = (queryPatterns: (string | string[])[] = [], staleTimeMs?: number) => {
   const queryClient = useQueryClient();
   const staleThresholdMs = staleTimeMs ?? WIEZ_QUERY_STALE_TIME_MS;

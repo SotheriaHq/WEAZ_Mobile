@@ -4,47 +4,19 @@ import { FlatList, StyleSheet, View, type LayoutChangeEvent, type ListRenderItem
 import { tokens } from '@/src/styles/tokens';
 import { useScreenChrome } from '@/src/system/ScreenChrome';
 
-/**
- * A two-column card grid whose height stops growing.
- *
- * The Catalogue's Content and Shop tabs drew every card in the page, so the
- * profile got one row taller per two cards — 50 pieces made a 25-row screen
- * (owner, Nov 2026: "the height is the most important issue"). Up to
- * `inlineAfter` cards the grid draws normally. Beyond that the grid keeps its
- * two cards per row but sits in a fixed-height area about two and a half rows
- * tall that scrolls UP AND DOWN inside itself. The half-visible row is the cue
- * that there is more; no scrollbar is drawn.
- *
- * (A sideways two-row strip was tried first and rejected: it put three cards
- * across the screen and made people scroll sideways.)
- *
- *  - Same card width as the grid: two per row, always.
- *  - Virtualized (FlatList): 50 cards cost about what 6 do.
- *  - Nested scrolling hands back to the page at the ends.
- *  - A fixed height also means it can never feed the Catalogue pager's
- *    measure-then-resize loop (see BagItButton.tsx).
- */
 export type InlineCardGridProps<T> = {
   items: readonly T[];
   keyOf: (item: T) => string;
   renderCard: (item: T, width: number) => React.ReactNode;
-  /** The card width the two-column grid uses. */
   gridCardWidth: number;
   sidePadding: number;
   columnGap: number;
   rowGap: number;
-  /** Above this many cards the grid gets a fixed height and scrolls inside. */
   inlineAfter?: number;
-  /** Rows visible in the capped area; a fraction leaves the next row peeking. */
   visibleRows?: number;
-  /** Card height before the first card has been measured. */
   estimatedCardHeight?: number;
   paddingVertical?: number;
   accessibilityLabel?: string;
-  /**
-   * Scroll the capped area so this card is in view — the card a notification
-   * pointed at. Each key scrolls once.
-   */
   scrollToKey?: string | null;
 };
 
@@ -52,7 +24,6 @@ export function shouldCapGridHeight(count: number, inlineAfter = 4): boolean {
   return count > inlineAfter;
 }
 
-/** The capped area's height: whole rows plus the gaps between them, plus padding. */
 export function cappedGridHeight(args: {
   cardHeight: number;
   rowGap: number;
@@ -63,17 +34,6 @@ export function cappedGridHeight(args: {
   return Math.round(cardHeight * visibleRows + rowGap * Math.floor(visibleRows) + paddingVertical);
 }
 
-/**
- * The capped area must fit in the part of the screen nothing floats over.
- *
- * Two and a half rows of full-size cards is about 850pt — nearly the whole
- * phone. So while scrolling inside the grid its bottom row sat under the
- * floating island, and the last cards could only be seen by scrolling the
- * page out of the grid (owner, Nov 2026: "i had to extra scroll out of it to
- * see the complete part of the bottom cards"). The area is now never taller
- * than the space between the status bar and the island, so with the grid in
- * view its last row clears the island.
- */
 export function fitGridHeightToViewport(args: {
   height: number;
   windowHeight: number;
@@ -83,7 +43,6 @@ export function fitGridHeightToViewport(args: {
 }): number {
   const { height, windowHeight, topInset, bottomClearance, margin } = args;
   const available = Math.round(windowHeight - topInset - bottomClearance - margin);
-  // A degenerate window (zero before layout) must not collapse the grid.
   if (available <= 0) return height;
   return Math.min(height, available);
 }
@@ -109,11 +68,6 @@ export function InlineCardGrid<T>({
   const listRef = useRef<FlatList<T>>(null);
   const scrolledToKeyRef = useRef<string | null>(null);
 
-  /*
-    Bring a notified card into view inside the capped area. Row arithmetic,
-    not `scrollToIndex`: two cards share a row, and the offset only needs the
-    measured card height. Waits for that height so it lands on the row.
-  */
   useEffect(() => {
     if (!capped || !scrollToKey || scrolledToKeyRef.current === scrollToKey) return;
     const index = items.findIndex((item) => keyOf(item) === scrollToKey);
@@ -175,8 +129,6 @@ export function InlineCardGrid<T>({
         numColumns={2}
         keyExtractor={keyOf}
         renderItem={renderCell}
-        // A new card renderer (e.g. the highlight moving) must reach the
-        // cells already on screen.
         extraData={renderCard}
         accessibilityLabel={accessibilityLabel}
         showsVerticalScrollIndicator={false}

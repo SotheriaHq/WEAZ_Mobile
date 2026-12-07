@@ -590,7 +590,6 @@ async function uploadDesignAsset(
 ): Promise<UploadCompletion> {
   const method = resolvePresignedUploadMethod(upload);
 
-    // Native File bodies avoid a full JavaScript Blob copy, especially for video.
     const body = Platform.OS === 'web'
       ? await (await fetch(asset.uri)).blob()
       : new File(asset.uri);
@@ -624,11 +623,6 @@ async function initializeNewDesignUploads(payload: DesignSavePayload): Promise<I
       size: asset.fileSize,
       viewSlot: toBackendMediaViewSlot(asset.viewSlot),
     })),
-    // NOTE: do NOT send `isAvailableInStore` — it is not part of the backend
-    // InitializeDesignUploadDto/DesignMetadataDto and the global ValidationPipe
-    // runs with forbidNonWhitelisted, so including it 400s with
-    // "property isAvailableInStore should not exist". A design is always made
-    // to order, so the server sets its sizing itself.
     draftOnly: payload.action === 'draft',
   });
 
@@ -714,11 +708,6 @@ export async function getMeasurementPoints(params?: {
   }));
 }
 
-/**
- * Lists custom-order configurations for the authenticated brand owner only.
- * Platform-wide dumps are no longer allowed (IDOR hardening). Prefer
- * getActiveDesignCustomConfiguration(designId) for a single source.
- */
 export async function getVisibleCustomOrderConfigurations(
   limit = 50,
   options?: { brandId?: string; sourceType?: 'PRODUCT' | 'DESIGN'; sourceId?: string },
@@ -1006,13 +995,6 @@ export async function deleteDesign(designId: string) {
   await apiClient.delete(`/designs/${designId}`);
 }
 
-/**
- * Photos in flight at once. They used to upload strictly one after another —
- * a design needs at least four required views, so publishing waited out four
- * or more full round trips to the bucket back to back. Each upload is its own
- * XHR with no shared state, so three run side by side; more would mostly
- * split the same phone uplink without finishing sooner.
- */
 const DESIGN_UPLOAD_CONCURRENCY = 3;
 
 async function uploadDesignAssetsConcurrently(
@@ -1020,9 +1002,6 @@ async function uploadDesignAssetsConcurrently(
   assets: MobileDesignAsset[],
   onAssetDone: (doneCount: number, total: number) => void,
 ): Promise<UploadCompletion[]> {
-  // Same pairing and skip rule as the old sequential loop: upload i carries
-  // asset i, and an upload with no asset is dropped. Completions keep upload
-  // order, which finalize relies on.
   const pairs = uploads
     .map((upload, index) => ({ upload, asset: assets[index] }))
     .filter((pair): pair is { upload: PresignedUpload; asset: MobileDesignAsset } => Boolean(pair.asset));
@@ -1049,24 +1028,11 @@ export async function saveDesignEditor(
   onProgress?: (value: number, message: string) => void,
   onDesignCreated?: (designId: string) => void,
 ): Promise<{ id: string; detail: DesignDetail }> {
-  /**
-   * No silent "Untitled design" fallback.
-   *
-   * This substitution was how untitled drafts got saved at all: the editor let
-   * an empty title through and this line invented one, so the owner's Drafts
-   * list filled with identical "Untitled design" cards they could not tell
-   * apart. The title is now required before Save draft is pressable; this is
-   * the boundary guard that keeps any other caller from reintroducing it.
-   */
   const trimmedTitle = payload.title.trim();
   if (!trimmedTitle) {
     throw new Error('Give this design a title before saving it.');
   }
 
-  // Two network round trips that depend on nothing below, so they start now
-  // and overlap image compression instead of following it. The no-op catch
-  // only keeps an early failure from surfacing as an unhandled rejection
-  // before it is awaited; the await below still throws it.
   const policyAcknowledged = payload.action === 'publish' ? acknowledgeContentPolicy() : null;
   policyAcknowledged?.catch(() => undefined);
 
@@ -1090,7 +1056,6 @@ export async function saveDesignEditor(
           height: compressed.height,
           mimeType: compressed.mimeType,
           fileName: compressed.fileName,
-          // Validate measured output bytes; keep original bytes on fallback.
           fileSize: compressed.fileSize ?? (compressed.compressed ? 0 : asset.fileSize),
         };
       } catch {
@@ -1128,8 +1093,6 @@ export async function saveDesignEditor(
 
     const uploads = Array.isArray(initialized.uploads) ? initialized.uploads : [];
 
-    // Custom-order setup needs only the design id, so it runs alongside the
-    // uploads rather than after them. It still completes before finalize.
     const customOrderReady =
       payload.action === 'publish'
         ? ensureDesignCustomOrderConfiguration(designId, payload)
@@ -1192,7 +1155,6 @@ export async function saveDesignEditor(
 
   const uploads = Array.isArray(initialized.uploads) ? initialized.uploads : [];
 
-  // As in the new-design path: custom-order setup overlaps the uploads.
   const customOrderReady =
     payload.action === 'publish'
       ? ensureDesignCustomOrderConfiguration(payload.designId, payload)
@@ -1215,25 +1177,6 @@ export async function saveDesignEditor(
   }
 
   onProgress?.(0.7, payload.action === 'publish' ? 'Finalizing design...' : 'Saving draft...');
-  /**
-   * Finalize carries NO `draftVersion`.
-   *
-   * `payload.draftVersion` is the version this editor read when it opened, and
-   * by the time we get here we have deliberately invalidated it ourselves: the
-   * `updateDesign` PATCH above increments it server-side, and so does every
-   * media delete. Sending the opening version to finalize therefore always
-   * described a draft that no longer existed, and the server correctly
-   * answered "Draft was modified by another session" — about this session, on
-   * this device, mid-save. The media had already uploaded, so the design was
-   * left half-saved with a Retry that repeated the same sequence and failed
-   * the same way.
-   *
-   * Concurrency is not lost by dropping it here. `draftSessionToken` goes with
-   * the request and the server still rejects a caller that does not hold the
-   * live editing session, which is the check that actually distinguishes
-   * another editor from this one. The version number cannot: it does not
-   * record WHO moved it.
-   */
   await finalizeExistingDesign(
     payload.designId,
     {

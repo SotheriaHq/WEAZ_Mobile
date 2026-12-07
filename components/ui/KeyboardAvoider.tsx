@@ -13,10 +13,6 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-/**
- * Keyboard avoidance for non-scroll surfaces (chat composer, modals).
- * Reanimated padding — one smooth ease, no React-state layout jumps.
- */
 export type KeyboardAvoiderProps = {
   offset?: number;
   style?: StyleProp<ViewStyle>;

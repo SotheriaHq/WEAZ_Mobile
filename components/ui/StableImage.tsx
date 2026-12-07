@@ -24,7 +24,6 @@ type StableImageProps = {
   fallback?: React.ReactNode;
   fadeDuration?: number;
   onError?: () => void;
-  /** Fires when an image has decoded, so a caller can drop its loading skeleton. */
   onLoad?: () => void;
   aspectAware?: boolean;
   imageWidth?: number | null;
@@ -33,16 +32,9 @@ type StableImageProps = {
   blurhash?: string | null;
   dominantColor?: string | null;
   strategyOverride?: AspectAwareMediaStrategy | null;
-  /**
-   * Stable cache identity for this picture (for example `fileId:variant`).
-   * Optional: without it the image is cached by URL, as before. With it, a
-   * re-signed URL for the same rendition is served from the memory/disk cache
-   * instead of being downloaded again.
-   */
   cacheKey?: string | null;
 };
 
-/** One painted picture: its address and the cache identity it was given with. */
 type Layer = { uri: string; cacheKey: string | null };
 
 const layerSource = (layer: Layer) =>
@@ -81,9 +73,6 @@ export function StableImage({
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const retry = useRef({ identity: sourceUri ? getMediaUrlIdentity(sourceUri) : '', used: false });
   const identity = sourceUri ? getMediaUrlIdentity(sourceUri) : '';
-  // Refs are written after commit, never during render: a render React throws
-  // away must not leave its values behind. Image events only arrive after
-  // commit, so they always see the props of the frame on screen.
   useLayoutEffect(() => {
     active.current = { source: sourceUri, epoch: getMediaSessionEpoch() };
     if (retry.current.identity !== identity) retry.current = { identity, used: false };
@@ -100,8 +89,6 @@ export function StableImage({
     }
     onError?.();
   }, [onError, refreshUri, sourceUri, uri]);
-  // Each layer keeps the cache identity it was given with, so a crossfade
-  // between two renditions never files one picture under the other's key.
   const [display, setDisplay] = React.useState<Layer | null>(uri ? { uri, cacheKey } : null);
   const [incoming, setIncoming] = React.useState<Layer | null>(null);
   const displayUri = display?.uri ?? null;
@@ -177,7 +164,6 @@ export function StableImage({
       <View style={containerStyle}>
         {fallback}
         {uri ? (
-          // Aspect-aware rendering intentionally skips the crossfade stack; all current call sites keep the default path.
           <AspectAwareMedia
             source={cacheKey ? { uri, cacheKey } : { uri }}
             imageWidth={imageWidth}

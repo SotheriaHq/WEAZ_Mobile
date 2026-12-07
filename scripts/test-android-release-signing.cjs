@@ -35,7 +35,6 @@ test('APK verification requires one actual certificate digest, ignoring unrelate
 });
 function fixture(context) {
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'wiez-sign-test-'));
-  // Tests only: verify the disposable root before any recursive fixture cleanup.
   context.after(() => { assert(path.dirname(root) === fs.realpathSync(os.tmpdir())); fs.rmSync(root, { recursive: true, force: true }); });
   const lib = path.join(root, 'sdk/build-tools/36.0.0/lib'); fs.mkdirSync(lib, { recursive: true });
   fs.writeFileSync(path.join(lib, 'apksigner.jar'), 'fixture');

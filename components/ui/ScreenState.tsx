@@ -8,19 +8,6 @@ import { Card } from '@/components/ui/Card';
 import { tokens } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
-/**
- * The single non-content state for every screen.
- *
- * Surfaces used to each invent their own: Runway and Market had hand-built
- * cards, while search, orders, inbox and the section detail screens fell back to
- * a bare line of text — or rendered nothing at all, so a screen with no data was
- * indistinguishable from a screen that failed to load. That ambiguity is the
- * actual defect: "empty" and "broken" must never look the same, because only one
- * of them is worth retrying.
- *
- * Every kind below therefore answers three questions: what happened, whether it
- * is the user's doing or ours, and what action (if any) resolves it.
- */
 export type ScreenStateKind =
   | 'empty' // nothing exists here yet — normal, not a failure
   | 'noResults' // the query/filters excluded everything
@@ -35,7 +22,6 @@ type Preset = {
   emoji: string;
   title: string;
   message: string;
-  /** Retry only helps when the failure might be transient. */
   retryable: boolean;
 };
 
@@ -92,18 +78,10 @@ const PRESETS: Record<ScreenStateKind, Preset> = {
   },
 };
 
-/**
- * Maps a thrown error onto the state that describes it.
- *
- * Screens should not hand-classify errors — doing so is how "offline" ends up
- * rendered as "no results", which tells the user to change filters when the real
- * problem is their signal.
- */
 export function classifyScreenState(error: unknown): ScreenStateKind {
   if (!error) return 'empty';
 
   if (isAxiosError(error)) {
-    // No response at all — never reached the server.
     if (
       !error.response ||
       error.code === 'ERR_NETWORK' ||
@@ -129,19 +107,15 @@ export function classifyScreenState(error: unknown): ScreenStateKind {
 
 export type ScreenStateProps = {
   kind: ScreenStateKind;
-  /** Override the preset copy when a surface can be more specific. */
   title?: string;
   message?: string;
   emoji?: string;
-  /** Canonical custom hero icon replacing the preset emoji when provided. */
   icon?: React.ReactNode;
   actionLabel?: string;
   onAction?: () => void | Promise<void>;
   secondaryActionLabel?: string;
   onSecondaryAction?: () => void | Promise<void>;
-  /** Short reassurance chips, e.g. ['📶 Check signal', '✈️ Airplane mode off']. */
   hints?: string[];
-  /** Inline variant for use inside a list or section rather than a whole screen. */
   compact?: boolean;
   testID?: string;
 };
@@ -163,8 +137,6 @@ export function ScreenState({
   const { theme } = useTheme();
   const preset = PRESETS[kind];
 
-  // A retryable state always offers the retry, even if the caller only passed a
-  // handler — otherwise the user is told to try again with no way to do it.
   const resolvedActionLabel =
     actionLabel ?? (preset.retryable && onAction ? 'Try again' : undefined);
 
@@ -233,9 +205,6 @@ export function ScreenState({
   );
 }
 
-/**
- * Convenience wrapper: give it whatever the query threw and it picks the state.
- */
 export function ErrorScreenState({
   error,
   onRetry,

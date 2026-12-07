@@ -1,38 +1,3 @@
-/**
- * My fittings — a screen, not a sheet.
- *
- * ## Why this is a screen
- *
- * This was a bottom sheet on the profile, and it had a fault that cost people
- * their measurements: its Cancel/Done footer sat below a body that could outgrow
- * the sheet's 88% cap once the keyboard was up, so on a normal handset the
- * buttons were simply not on screen. There is no visible way to commit a form
- * whose only commit control is off-screen — so shoppers typed their fittings,
- * swiped the sheet away, and lost every value. A sheet is the wrong container
- * for a form this size regardless: it competes with the keyboard for the same
- * vertical space, and it has to be dismissible by a gesture that also discards.
- *
- * A full screen has the height, a back button that means "go back", and a
- * footer pinned by `KeyboardStickyFooter` that rides the keyboard instead of
- * being buried under it. It lives OUTSIDE the `(tabs)` group deliberately: a
- * drill-down window gets a back control, not the floating island.
- *
- * ## What it collects
- *
- * Two clearly separated groups, because they answer different questions:
- *
- *  - **The eight core points** are what `SizeComputationService` weighs. They
- *    are the only ones that decide whether a size can be computed at all, so
- *    they are the only ones marked required, and they are the ones worth asking
- *    for once up front.
- *  - **Everything else** is garment-specific — a brand asks for it against a
- *    particular design, at order time, in `BagFittingsSheet`. Those values are
- *    kept and shown here so they are editable in one place, but they are never
- *    presented as something the shopper owes us.
- *
- * Collecting the second group up front is what turned the profile into a
- * nineteen-row wall of numbers. Order-time collection stays exactly as it was.
- */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
@@ -80,7 +45,6 @@ const FOOTER_CLEARANCE = 112;
 
 type FittingsTab = 'measurements' | 'sizes';
 
-/** Measurements are a form you fill in; sizes are a result you read. */
 const FITTINGS_TABS = [
   { key: 'measurements', label: 'Measurements' },
   { key: 'sizes', label: 'Sizes' },
@@ -91,7 +55,6 @@ const emptyCoreValues = (): CoreValues =>
 
 const sanitizeNumeric = (value: string) => value.replace(/[^0-9.]/g, '');
 
-/** The form as one comparable string, for the unsaved-changes check. */
 const snapshotForm = (
   core: Record<string, string>,
   extras: Record<string, string>,
@@ -119,20 +82,8 @@ export default function FittingsScreen() {
   const [extraValues, setExtraValues] = useState<Record<string, string>>({});
   const [extrasExpanded, setExtrasExpanded] = useState(false);
 
-  /**
-   * The form is the draft; the server response is only its seed.
-   *
-   * Without this guard a background refresh landing mid-typing would overwrite
-   * whatever the user had entered with the stored values — the same class of
-   * bug as the missing Done button, and just as silent.
-   */
   const seededRef = useRef(false);
 
-  /**
-   * What the form held when it last matched the server — on load, and after
-   * every save. Comparing against it is how the Charts button knows whether
-   * leaving would throw typed numbers away.
-   */
   const savedSnapshotRef = useRef<string | null>(null);
 
   const [extraKeys, setExtraKeys] = useState<Array<{ key: string; label: string }>>([]);
@@ -191,15 +142,6 @@ export default function FittingsScreen() {
   const [activeTab, setActiveTab] = useState<FittingsTab>('measurements');
   const [regionSaving, setRegionSaving] = useState(false);
 
-  /**
-   * Switch the chart the shopper is sized against.
-   *
-   * The saved measurements do not change — only what they are compared to — so
-   * the computed profile has to be re-read afterwards or every size on screen
-   * still reflects the previous chart. The optimistic local write is what keeps
-   * the chip selection immediate over a slow connection; it is reverted if the
-   * server rejects it.
-   */
   const handleChangeRegion = useCallback(
     async (region: SizingRegion) => {
       if (regionSaving) return;
@@ -235,10 +177,6 @@ export default function FittingsScreen() {
   const handleUnitChange = useCallback(
     (nextUnit: LengthUnit) => {
       if (nextUnit === unit) return;
-      // See `convertMeasurementValues`: stored scalars carry no unit marker, so
-      // flipping the toggle without converting silently redefines a 182cm
-      // shopper as 182 INCHES, which the server then multiplies into a
-      // four-and-a-half-metre body.
       setCoreValues((values) => convertMeasurementValues(values, unit, nextUnit));
       setExtraValues((values) => convertMeasurementValues(values, unit, nextUnit));
       setUnit(nextUnit);
@@ -250,14 +188,6 @@ export default function FittingsScreen() {
     if (saving) return false;
     setSaving(true);
     try {
-      /*
-        Canonical keys only.
-
-        The server fans each value back out to its gendered registry key
-        (`CHEST_BUST` -> `MEN_CHEST`) and prefers the canonical one when they
-        disagree, so writing canonical is what makes this screen the authority
-        over whatever key a brand's order form happened to use.
-      */
       const measurements: Record<string, string> = {};
       for (const slot of CORE_MEASUREMENT_SLOTS) {
         const value = String(coreValues[slot.key] ?? '').trim();
@@ -273,8 +203,6 @@ export default function FittingsScreen() {
         preferredLengthUnit: unit,
       });
       setSizeFit(updated);
-      // The estimate is derived from what we just saved, so re-read it rather
-      // than leaving a stale size on screen next to fresh numbers.
       setComputed(await ProfileApi.getComputedSizeFit().catch(() => computed));
       savedSnapshotRef.current = snapshotForm(coreValues, extraValues, unit);
       toast.success('Fittings saved.');
@@ -293,18 +221,6 @@ export default function FittingsScreen() {
 
   const { from } = useLocalSearchParams<{ from?: string }>();
 
-  /**
-   * Fittings ↔ Charts, both ways.
-   *
-   * Opened FROM the charts, this steps back to them — the charts are a tab that
-   * stayed mounted underneath, so going back returns to the same chart and
-   * scroll position, now re-read against whatever was just saved. Opened from
-   * anywhere else, it navigates to the Charts tab.
-   *
-   * Leaving with typed but unsaved numbers asks first. The round trip exists
-   * precisely so a shopper can change a measurement and check where it lands;
-   * losing the change on the way over would defeat it.
-   */
   const openCharts = useCallback(() => {
     const go = () => {
       if (from === 'charts' && router.canGoBack()) {

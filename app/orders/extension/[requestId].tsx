@@ -1,21 +1,3 @@
-/**
- * The shopper's decision on a request for more time.
- *
- * Mobile had NOTHING for this. The extension notification routed to
- * `/orders/[orderId]`, which never mapped `extensionRequests` at all, so a
- * shopper who tapped "your maker needs 2 more days" arrived at an order screen
- * with no mention of the request and no way to answer it. The brand waited on an
- * answer that could not be given.
- *
- * It is a screen rather than a sheet so the push notification can land directly
- * on the decision, and so the consequence of each answer has room to be stated
- * before either button is pressed — the common misreading of "Decline" is that
- * it cancels the order and refunds the money.
- *
- * Counters exist in the API and are deliberately not offered here. Two answers is
- * the whole decision; a third option with a number picker turns a phone screen
- * into a form, and the web console keeps the counter path for the rare case.
- */
 import React, { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
@@ -52,7 +34,6 @@ function dayLabel(days: number) {
   return `${days} day${days === 1 ? '' : 's'}`;
 }
 
-/** A deadline a shopper has to feel, not a timestamp they have to subtract. */
 function formatCountdown(value: string | null): string | null {
   if (!value) return null;
   const target = new Date(value).getTime();
@@ -129,26 +110,8 @@ export default function ExtensionDecisionScreen() {
           note: note.trim() || undefined,
         });
         setOrder(updated);
-        /*
-          Publish the answer to the order screen BEFORE routing back to it.
-
-          This screen loads the order itself; the order screen reads it through
-          `useCachedQuery`. Without this write, going back re-rendered that
-          screen's own cached copy — which still had the request open — so a
-          shopper who had just declined was shown the request again, told they
-          had already answered when they opened it, and had to refresh twice
-          before the notice cleared.
-
-          Both key variants: the screen keys on the `kind` route param, which is
-          present when a notification deep-linked into it and absent when the
-          shopper tapped through from the order.
-        */
         writeCachedQueryData(queryKeys.orders.detail(order.id, 'CUSTOM'), updated);
         writeCachedQueryData(queryKeys.orders.detail(order.id), updated);
-        // `BuyerOrdersApi.respondToExtension` also publishes this detail as a
-        // row summary. Both Orders and the profile preview replace their
-        // countdown synchronously, so an approval never briefly shows the old
-        // deadline while a list refetch catches up.
 
         toast.success(
           decision === 'ACCEPTED'
@@ -232,9 +195,6 @@ export default function ExtensionDecisionScreen() {
     );
   }
 
-  // A request that is no longer open is a dead end for the decision, but the
-  // shopper arrived here from a notification and is owed an explanation rather
-  // than a blank screen.
   if (!request || request.buyerResponseStatus !== 'OPEN') {
     const settled = request?.buyerResponseStatus ?? 'RESOLVED';
     const copy =

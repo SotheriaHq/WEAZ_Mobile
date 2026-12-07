@@ -19,47 +19,16 @@ import {
 import { tokens } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
-/**
- * Phone entry with an explicit country and a derived dial code.
- *
- * Native had no such control: every phone field was a bare `TextInput` with a
- * `+234 800 000 0000` placeholder, validated against a single hardcoded default
- * country. Two things went wrong with that. A non-Nigerian user had no way to
- * say which country their number belonged to, and a Nigerian who typed their
- * number the way it is printed (0803…, 11 digits) got no guidance about the
- * trunk zero that has to be dropped once a country code is attached.
- *
- * ## The picker names a COUNTRY; the field shows the code. Never both.
- *
- * Web shipped this showing "🇳🇬 +234" on the trigger with "+234" printed again
- * two millimetres to its right inside the input. Repeating it is not just noise:
- * it reads as two separate inputs, and a reader shown a code twice reasonably
- * wonders whether they are meant to type it a third time. The country is the
- * only thing the picker says; the code appears exactly once, where it applies.
- *
- * ## Why the trigger is narrow and shows the code
- *
- * On a phone there is no room for "United Arab Emirates" beside a number field,
- * and a truncated country name is a country name you cannot read. The trigger
- * carries the flag and the dial code — both short, both unambiguous — and the
- * full name lives in the open list, which is always browsable and searchable by
- * name, ISO code or dial code.
- */
 
 export type PhoneNumberFieldProps = {
   label?: string;
-  /** Stored value in E.164 (e.g. '+2348031234567'). */
   value: string;
-  /** Emits E.164 when complete, otherwise the raw partial for draft-saving. */
   onChange: (e164OrPartial: string, isValid: boolean) => void;
-  /** Seeds the picker — e.g. from the country chosen in the location cascade. */
   defaultCountry?: CountryCode;
   required?: boolean;
   disabled?: boolean;
-  /** External error (e.g. from a save attempt) shown while input is untouched. */
   error?: string;
   helperText?: string;
-  /** Matches `Input`'s variants so the field stacks with the rest of the form. */
   variant?: 'default' | 'bare' | 'underline';
   testID?: string;
 };
@@ -79,8 +48,6 @@ export function PhoneNumberField({
   const { theme } = useTheme();
   const initial = useMemo(
     () => splitE164(value, defaultCountry),
-    // Seeded once; the field owns its state after mount so a remote profile
-    // refresh cannot yank half-typed digits out from under the user.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
@@ -92,9 +59,6 @@ export function PhoneNumberField({
   const nationalNumberRef = useRef(nationalNumber);
   nationalNumberRef.current = nationalNumber;
 
-  // Adopt a country the parent supplies only while the field is still empty —
-  // e.g. the user picks "Ghana" in the location cascade before typing a number.
-  // Changing it under a number already typed would silently re-home it.
   useEffect(() => {
     if (!nationalNumberRef.current && defaultCountry && defaultCountry !== iso2) {
       setIso2(defaultCountry);
@@ -116,11 +80,6 @@ export function PhoneNumberField({
     );
   };
 
-  /*
-    The flag and the full name are both in the label so the open list is
-    browsable; `description` carries the dial code so it is searchable and
-    visible without crowding the name.
-  */
   const countryOptions: SelectSheetOption[] = useMemo(
     () =>
       PHONE_COUNTRIES.map((country) => ({
@@ -192,9 +151,6 @@ export function PhoneNumberField({
           }
           leadingWidth={Math.max(54, 16 + getDialCode(iso2).length * 10 + 14)}
           onChangeText={(next) => {
-            // Keep only digits in state; formatting is a view concern. The
-            // leading trunk zero survives typing and is stripped at validation,
-            // so 0803… and 803… both work.
             const digits = next.replace(/[^0-9]/g, '');
             setNationalNumber(digits);
             setTouched(true);
@@ -259,7 +215,6 @@ const styles = StyleSheet.create({
     gap: tokens.spacing.sm,
   },
   picker: {
-    // Sized for flag plus 3-letter country initials (e.g. 🇳🇬 NGN) and chevron.
     width: 90,
     flexShrink: 0,
   },

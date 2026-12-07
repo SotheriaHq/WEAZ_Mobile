@@ -1,21 +1,3 @@
-/**
- * Drift check for "whose UI is this?" across web and native.
- *
- * `isBrandAccount` and `hasActiveBrandMembership` answer two different
- * questions, and collapsing them is what sent a freshly verified brand to the
- * shopper profile on BOTH surfaces:
- *
- *   IDENTITY   — whose UI is this? A brand mid-setup is still a brand.
- *   CAPABILITY — can this account manage a store right now? Correctly false
- *                until a store exists; the setup flow depends on that false.
- *
- * The two copies live in separate repos and cannot import each other, so this
- * runs the real functions from both over the same accounts. It also asserts the
- * predicates stay DIFFERENT — collapsing them back into one would pass a naive
- * "they agree" test while reintroducing the bug.
- *
- * Skips with a printed reason when the sibling repo is not checked out.
- */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -32,7 +14,6 @@ function loadTsModule(filePath, stubs = {}) {
   const module = { exports: {} };
   const localRequire = (specifier) => {
     if (specifier in stubs) return stubs[specifier];
-    // Every import in these files is type-only at runtime.
     return {};
   };
   new Function('module', 'exports', 'require', transpiled)(
@@ -54,11 +35,6 @@ const webPath = path.join(
   'brandAccess.ts',
 );
 
-/*
-  Both files read a stored active-brand id from platform storage. Neither is
-  available here and neither is what this test is about, so they are stubbed to
-  "nothing stored" — which is also the state a newly verified account is in.
-*/
 const mobile = loadTsModule(mobilePath);
 
 const CASES = [
@@ -72,7 +48,6 @@ const CASES = [
       brandFullName: 'Nuel Cotour',
     },
     identity: true,
-    // Deliberately false: the store-setup flow is shown on this.
     capability: false,
   },
   {
@@ -137,8 +112,6 @@ function check(moduleUnderTest, surface) {
 
 check(mobile, 'native');
 
-// The predicates must stay distinct. If a later change makes them identical,
-// the brand-mid-setup case is broken again on one side or the other.
 const midSetup = CASES[0].account;
 assert.notStrictEqual(
   mobile.isBrandAccount(midSetup),

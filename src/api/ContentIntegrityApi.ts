@@ -11,7 +11,6 @@ export interface ContentReviewDecision {
   };
 }
 
-/** One review cycle of an item, newest first, from the owner's history. */
 export interface ContentReviewHistoryItem {
   id: string;
   entityType: string;
@@ -29,7 +28,6 @@ export const contentIntegrityApi = {
     return response.data?.data ?? response.data;
   },
 
-  /** The owner's review cycles for one design or product (newest first). */
   async getMyReviewHistory(target: {
     designId?: string | null;
     productId?: string | null;

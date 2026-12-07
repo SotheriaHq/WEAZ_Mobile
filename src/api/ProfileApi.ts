@@ -4,7 +4,6 @@ import { normalizeThemePreference, type ThemePreference } from '@/src/types/them
 import type { ProfilePhotoViewState } from '@/src/types/profilePhoto';
 import { resolveProfileImageSource } from '@/src/utils/profileImage';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface UserProfile {
   id: string;
@@ -22,13 +21,10 @@ export interface UserProfile {
     url?: string | null;
   } | null;
   bannerImage?: string | null;
-  /** Street address only — the administrative levels are their own fields. */
   address?: string | null;
   country?: string | null;
   state?: string | null;
-  /** Same administrative level Nigeria calls a Local Government Area. */
   city?: string | null;
-  /** Server-composed "City, State, Country" for display. Never editable. */
   location?: string | null;
   profileVisibility: 'UNLOCKED' | 'LOCKED';
   showUsername: boolean;
@@ -106,18 +102,11 @@ export interface SizeRecommendationResponse {
   fabricStretch?: 'NONE' | 'LOW' | 'MEDIUM' | 'HIGH' | 'UNKNOWN' | null;
 }
 
-/**
- * One saved measurement the backend audit rejected, and why.
- *
- * Mirrors `bthreadly/src/sizing/measurement-integrity.ts`. `key` is canonical,
- * so a screen can point at the field that needs correcting.
- */
 export type MeasurementProblem = {
   key: string;
   code: 'IMPLAUSIBLE' | 'OUT_OF_PROPORTION' | 'LIKELY_HALF_GIRTH' | 'LIKELY_INCHES';
   value: number;
   message: string;
-  /** The height-anchored band this value should have fallen in. */
   expected?: { min: number; max: number };
   suggestedValue?: number;
 };
@@ -148,13 +137,6 @@ export interface ComputedSizeFitProfile {
   fitPreference: FitPreference | null;
   categoryBreakdown: Record<string, SizeRecommendationResponse>;
   missingBaselineMeasurements: string[];
-  /**
-   * Measurements the engine refused to size against, each with a shopper-facing
-   * reason. Distinct from `missingBaselineMeasurements`: those were never
-   * entered, these were entered wrongly. A value that cannot describe a body is
-   * withheld rather than scored, because scored, it stopped ranking sizes and
-   * let the remaining measurements elect one on their own.
-   */
   measurementProblems?: MeasurementProblem[];
   staleMeasurementWarning?: boolean;
   measurementUpdatePrompt?: {
@@ -237,7 +219,6 @@ export interface PatchedBrand {
   location?: string | null;
 }
 
-// ─── Normalisers ──────────────────────────────────────────────────────────────
 
 function unwrap(payload: unknown): unknown {
   if (payload && typeof payload === 'object' && 'data' in (payload as any)) {
@@ -415,7 +396,6 @@ function normalizePatches(raw: unknown): PatchedBrand[] {
   }));
 }
 
-// ─── API calls ────────────────────────────────────────────────────────────────
 
 export const ProfileApi = {
   async getMe(): Promise<UserProfile | null> {
@@ -433,11 +413,6 @@ export const ProfileApi = {
     lastName: string;
     username: string;
     address?: string;
-    /*
-      Sent as '' to CLEAR, never omitted for that purpose. The server treats
-      undefined as "leave it alone", so an omitted country cannot erase a stored
-      one — which is what a user expects when they empty the field.
-    */
     country?: string;
     state?: string;
     city?: string;
@@ -519,11 +494,6 @@ export const ProfileApi = {
       .filter((entry: SavedDeliveryAddress) => Boolean(entry.id && entry.street && entry.city));
   },
 
-  /**
-   * Save the whole address book. The server keeps one list per account (the
-   * same one web reads), caps it at 10, and drops any entry without a name,
-   * street, city, state and phone — so what comes back is what was kept.
-   */
   async replaceDeliveryAddresses(items: SavedDeliveryAddress[]): Promise<SavedDeliveryAddress[]> {
     await apiClient.put('/users/me/delivery-addresses', { items });
     return ProfileApi.getDeliveryAddresses();
@@ -573,13 +543,6 @@ export const ProfileApi = {
     return normalizeSaved(res.data);
   },
 
-  /**
-   * Coalesced: three screens ask for this independently and simultaneously.
-   *
-   * `RunwayFeedScreen`, `me.tsx` and `profile/[id].tsx` each await this
-   * directly, so a cold start issued the identical query four times in one
-   * burst. None of them can see the others, so the dedupe belongs here.
-   */
   async getPatches(userId: string): Promise<PatchedBrand[]> {
     return coalesceRequest(`patches:${userId}`, async () => {
       const res = await apiClient.get(`/users/${userId}/patches`);

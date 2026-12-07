@@ -1,12 +1,3 @@
-/**
- * Settings sections contract (Rule 37) and bottom clearance.
- *
- * Every Settings section is `Label  ─────────`: the label first, then a 2px
- * divider on the same row with at least 12px clear space; the label wraps and
- * never truncates; the section itself is bare. And the end of every Settings
- * screen stays reachable: the last row, link or button clears the home
- * indicator instead of sitting on it.
- */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');

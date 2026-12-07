@@ -1,7 +1,3 @@
-/**
- * CollectionsGrid - Mobile
- * Grid display for collections with masonry-like layout
- */
 
 import React, { useCallback, useMemo } from 'react';
 import {
@@ -19,9 +15,6 @@ import type { CollectionDto } from '@/src/api/BrandApi';
 import { tokens } from '@/src/styles/tokens';
 import { useFrameBatchedItems } from '@/src/hooks/useFrameBatchedItems';
 
-// ─────────────────────────────────────────────────────────────
-// Types
-// ─────────────────────────────────────────────────────────────
 
 interface CollectionsGridProps {
   collections: CollectionDto[];
@@ -42,14 +35,12 @@ interface CollectionsGridProps {
   saveBusyById?: Record<string, boolean>;
   isOwner?: boolean;
   showDrafts?: boolean;
-  /** Status this grid is filtered to; cards matching it drop their status chip. */
   impliedStatus?: string | null;
   emptyComponent?: React.ReactNode;
   numColumns?: number;
   initialRenderCount?: number;
   batchRenderCount?: number;
   renderKey?: string;
-  /** The card a notification pointed at: ringed, and scrolled into view. */
   highlightedId?: string | null;
 }
 
@@ -60,9 +51,6 @@ const GRID_LAYOUT = {
   verticalPadding: tokens.spacing.lg,
 };
 
-// ─────────────────────────────────────────────────────────────
-// Main Component
-// ─────────────────────────────────────────────────────────────
 
 export const CollectionsGrid = React.memo(function CollectionsGrid({
   collections,
@@ -97,7 +85,6 @@ export const CollectionsGrid = React.memo(function CollectionsGrid({
   const screenPadding = GRID_LAYOUT.screenPadding;
   const columnGap = GRID_LAYOUT.columnGap;
   const resolvedNumColumns = useMemo(() => {
-    // Phase 4 uses a balanced responsive grid; true uneven-column masonry should be a dedicated catalog layout pass.
     if (typeof numColumns === 'number' && numColumns > 0) return numColumns;
     if (screenWidth >= 1024) return 4;
     if (screenWidth >= 700) return 3;
@@ -109,15 +96,6 @@ export const CollectionsGrid = React.memo(function CollectionsGrid({
     const availableWidth = screenWidth - screenPadding * 2 - totalColumnGap;
     return Math.floor(availableWidth / resolvedNumColumns);
   }, [columnGap, resolvedNumColumns, screenPadding, screenWidth]);
-  /**
-   * A grid cannot draw the same card twice, and duplicate ids are how it tried.
-   *
-   * Callers merge several sources — server buckets plus in-flight upload tasks
-   * — and a design that failed and was retried arrives from two of them at
-   * once. That produced a duplicate React key on every render. Callers dedupe
-   * at their own source too; this is the invariant the grid itself owns, so a
-   * new caller cannot reintroduce it.
-   */
   const uniqueCollections = useMemo(() => {
     const seen = new Set<string>();
     return collections.filter((item) => {
@@ -166,7 +144,6 @@ export const CollectionsGrid = React.memo(function CollectionsGrid({
   );
   const keyOfCollection = useCallback((item: CollectionDto) => item.id, []);
 
-  // Loading skeleton
   if (isLoading && uniqueCollections.length === 0) {
     return (
       <View
@@ -186,18 +163,10 @@ export const CollectionsGrid = React.memo(function CollectionsGrid({
     );
   }
 
-  // Empty state
   if (!isLoading && uniqueCollections.length === 0 && emptyComponent) {
     return <>{emptyComponent}</>;
   }
 
-  /*
-    Up to four cards: the grid. More: the same two-per-row grid in a fixed
-    area about two and a half rows tall that scrolls up and down inside
-    itself (InlineCardGrid), so 50 designs never make a 25-row profile. The
-    capped list is virtualized, so it takes every card; the plain grid keeps
-    the frame-batched slice.
-  */
   const inline = shouldCapGridHeight(uniqueCollections.length);
   return (
     <InlineCardGrid
@@ -215,9 +184,6 @@ export const CollectionsGrid = React.memo(function CollectionsGrid({
   );
 });
 
-// ─────────────────────────────────────────────────────────────
-// Styles
-// ─────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
   grid: {

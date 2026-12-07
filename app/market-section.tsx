@@ -7,7 +7,6 @@ import { MarketV2ListScreen } from '@/src/features/market/v2/components/MarketV2
 type Param = string | string[];
 
 export default function MarketSectionRoute() {
-  // First, so it times the section screen's whole first render (commitCost.ts).
   useCommitCost('MarketSection');
   const params = useLocalSearchParams<{
     sectionKey?: Param;
@@ -17,7 +16,6 @@ export default function MarketSectionRoute() {
     filters?: Param;
     sort?: Param;
   }>();
-  // Server-composed See All and category pages only: no retained section reader.
   const catalogue = readMarketSectionParam(params.catalogue) === '1';
   return (
     <MarketV2ListScreen

@@ -53,7 +53,6 @@ export default function StudioStaffScreen() {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<BrandMemberRole>('VIEWER');
 
-  // Cache-first: staff list paints from cache on re-entry, then revalidates.
   const staffQuery = useCachedQuery<StaffData>({
     key: queryKeys.brandStaff.list(activeBrandId),
     fetcher: () => brandStaffApi.list(activeBrandId as string),
@@ -64,8 +63,6 @@ export default function StudioStaffScreen() {
   const invites = staffQuery.data?.invites ?? [];
   const loading = staffQuery.isLoading;
   const mutateStaff = staffQuery.mutate;
-  // Wrap mutate as drop-in setMembers/setInvites so the mutation handlers below
-  // stay unchanged while writing through to the cache.
   const setMembers = useCallback(
     (updater: (current: BrandStaffMember[]) => BrandStaffMember[]) =>
       mutateStaff((current) => ({
@@ -214,8 +211,6 @@ export default function StudioStaffScreen() {
       ) : (
         <KeyboardAwareFormScroll
           style={styles.scroll}
-          // Studio now sits inside (tabs), so the floating island overlays the
-          // bottom of this screen — reserve the shared clearance for it.
           contentContainerStyle={[styles.content, { paddingBottom: standardScreenBottomPadding }]}
         >
           <View style={[styles.panel, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>

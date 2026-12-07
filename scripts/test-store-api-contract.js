@@ -154,8 +154,6 @@ async function main() {
   );
 
   const discoverTabSource = fs.readFileSync(discoverTabPath, 'utf8');
-  // Owner, 30 Nov 2026: the server-composed Market is the only Market. No
-  // build flag, and no fallback to the retained Market or its endpoints.
   assert.match(discoverTabSource, /return <MarketV2Gate \/>/);
   assert.doesNotMatch(discoverTabSource, /MarketScreen|marketV2\.enabled/);
   const marketV2Root = path.join(__dirname, '..', 'src', 'features', 'market', 'v2');
@@ -175,25 +173,9 @@ async function main() {
 
   const nativeIslandConfigSource = fs.readFileSync(nativeIslandConfigPath, 'utf8');
   assert.match(nativeIslandConfigSource, /market:\s*'market'/);
-  // The island chip is labelled "Market" — the commerce discover surface's
-  // product name. This assertion still read 'Shop' from before the rename and
-  // had been failing on an unchanged config.
   assert.match(nativeIslandConfigSource, /label:\s*'Market'/);
   assert.match(nativeIslandConfigSource, /return '\/\(tabs\)\/discover' as const/);
 
-  /*
-    The pager-dot regression, reproduced against the REAL payload shape.
-
-    `store.service.ts` builds `media` as `images.map(...)` where each object's
-    `url` has been swapped for a resolved display URL. So the same photograph
-    appears twice under two different hosts and paths, and the string alias
-    carries no file id — nothing links the two by identity, which is why five
-    photos rendered ten dots on a product whose server-side cap is six.
-
-    This is a behavioural test on purpose: the failure is silent (no error, no
-    type change, just a wrong count in a row of dots) and a source-text
-    assertion would not have caught it.
-  */
   const RAW = (n) => `https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/wiez-sit-media/products/p${n}.webp`;
   const DISPLAY = (n) => `https://cdn.test/media/file-${n}?X-Amz-Signature=abc${n}`;
   const photoCount = 5;
@@ -223,9 +205,6 @@ async function main() {
     photoCount,
     `raw + display aliases for the same ${photoCount} photos must collapse to ${photoCount} entries, not ${photoCount * 2}`,
   );
-  // Joined rather than deep-equal: the module runs in a `vm` realm, so arrays
-  // it returns have that realm's Array prototype and `deepStrictEqual` fails on
-  // prototype identity even when every element matches.
   assert.equal(
     dualAliasItem.images.map((entry) => entry.fileId).join(','),
     Array.from({ length: photoCount }, (_, i) => `file-${i}`).join(','),
@@ -236,9 +215,6 @@ async function main() {
     'the RESOLVED url must win over the raw storage url; the raw one is not fetchable by the client',
   );
 
-  // `sourceUrl` joins the aliases by identity, so it must work when the lengths
-  // DISAGREE too — one resolved entry plus two raw ones is two photographs, not
-  // three. Position-alignment cannot help here; only the identity can.
   const unevenProduct = {
     ...rawProduct,
     id: 'product-uneven',
@@ -252,11 +228,6 @@ async function main() {
     'a raw entry with no resolved twin is still its own photo, and the twinned pair collapses',
   );
 
-  /*
-    An older API that predates `sourceUrl` must still page correctly — installed
-    builds talk to whatever server they are pointed at. Equal alias lengths are
-    the evidence there, since `media` is `images.map(...)`.
-  */
   const legacyServerProduct = {
     ...rawProduct,
     id: 'product-legacy-server',

@@ -1,21 +1,5 @@
-/**
- * Notification copy, as SEGMENTS rather than one flat sentence.
- *
- * `describeNotification` used to return a string, so "nuelscotour commented on
- * your design" rendered in one uniform weight and colour. Every notification in
- * the list then looked like the same grey paragraph, and the two things a
- * person actually scans for — WHO did it and WHAT they did it to — carried no
- * more emphasis than "on your". A notification list is read by skimming; if
- * nothing is emphasised, it has to be read word by word instead.
- *
- * Returning segments keeps the sentence in one place (the copy and the emphasis
- * are decided together, not by a renderer guessing at substrings) while letting
- * the row set the actor and the content title apart. Matching substrings in the
- * view would break the moment a brand is called "your design".
- */
 
 export type NotificationSegmentKind =
-  /** Ordinary sentence text. */
   | 'plain'
   /** The person or brand who acted — the primary thing being scanned for. */
   | 'actor'
@@ -38,27 +22,16 @@ export type NotificationCopySource = {
   type: string;
   message?: string | null;
   actorName: string;
-  /** Title of the design/product/collection, when the payload carries one. */
   contentTitle?: string | null;
-  /** Comment excerpt, when the payload carries one. */
   excerpt?: string | null;
 };
 
-/**
- * The object of the sentence.
- *
- * Falls back to "your design" when the payload has no title — which is what the
- * copy said before, and is still true, just less specific. A title is always
- * preferable: "commented on Adire Wrap Dress" tells someone which of forty
- * pieces without opening anything.
- */
 const target = (contentTitle: string | null | undefined, fallback: string): NotificationSegment =>
   contentTitle && contentTitle.trim() ? content(contentTitle.trim()) : plain(fallback);
 
 const QUOTED_SPLIT = /(“[^”]+”|"[^"]+")/;
 const QUOTED_WHOLE = /^(“[^”]+”|"[^"]+")$/;
 
-/** "“Ankara Dress” sent for review" → [content("“Ankara Dress”"), plain(" sent for review")]. */
 export function splitQuotedTitles(text: string): NotificationSegment[] {
   return text
     .split(QUOTED_SPLIT)
@@ -104,17 +77,7 @@ export function describeNotificationSegments(
     return [actor(name), plain(' mentioned you in new activity.')];
   }
 
-  /*
-    Server-authored messages stay whole.
-
-    Order and custom-order notifications carry a sentence written by the backend
-    with amounts, statuses and reference numbers in it. Splitting that on the
-    client would mean re-deriving its grammar from the outside; the actor is
-    still emphasised when the message is absent and we compose our own.
-  */
   if (source.message && source.message.trim()) {
-    // Whole, except that a quoted title becomes a title segment.
-    // Splitting on quotes changes no words or grammar.
     return splitQuotedTitles(source.message.trim());
   }
 
@@ -137,15 +100,6 @@ export function describeNotificationSegments(
   return [actor(name), plain(' sent you a notification.')];
 }
 
-/**
- * The short category label above a row.
- *
- * The row printed the raw enum (`type.replace(/_/g, ' ')`), so a bag
- * confirmation was captioned "BAG ITEM ADDED" — a database value shown to a
- * shopper. An unmapped type falls back to sentence-cased words rather than a
- * generic label, so a newly added notification type stays legible here before
- * anyone gets round to naming it.
- */
 export function describeNotificationCategory(type: string): string {
   const value = type.toUpperCase();
 
@@ -177,7 +131,6 @@ export function describeNotificationCategory(type: string): string {
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Update';
 }
 
-/** Flat text, for accessibility labels and anywhere a single string is needed. */
 export function describeNotificationText(source: NotificationCopySource): string {
   return describeNotificationSegments(source)
     .map((segment) => segment.text)

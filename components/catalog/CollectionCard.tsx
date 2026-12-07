@@ -31,7 +31,6 @@ export interface CollectionCardProps {
   saveBusy?: boolean;
   showActions?: boolean;
   isDraft?: boolean;
-  /** Status the surrounding list is already filtered to; matching cards drop the chip. */
   impliedStatus?: string | null;
   isOwner?: boolean;
   cardWidth?: number;
@@ -39,14 +38,6 @@ export interface CollectionCardProps {
   onClientDismiss?: (collection: CollectionDto) => void;
 }
 
-/**
- * These were US DOLLARS.
- *
- * `Intl.NumberFormat('en-US', { currency: 'USD' })` rendered every catalog card
- * price as `$40,000` — on a Naira storefront, on the first thing a shopper
- * sees. ARU trades in Naira; the shared formatter owns the symbol so no screen
- * can pick its own currency by accident again.
- */
 const priceRange = (minPrice?: number | null, maxPrice?: number | null) => {
   const positive = (value?: number | null) =>
     typeof value === 'number' && value > 0 ? value : null;
@@ -61,16 +52,6 @@ const compactCount = (value?: number | null): string => {
   }).format(Math.max(0, count));
 };
 
-/**
- * The loading card, built in the real card's shell.
- *
- * It used to be one flat rounded block — no shadow, no frame, no text area —
- * so on the Private/Drafts tabs the placeholders read as a different kind of
- * card that was then swapped for the real one. This uses the card's own
- * `card` + `cardClip` styles (elevation, radius, surface) and lays the title
- * and meta lines where `metadataPanel` puts them, so the content lands in
- * exactly the space the skeleton was holding.
- */
 export const CollectionCardSkeleton = ({ width = 180 }: { width?: number }) => {
   const { theme } = useTheme();
   const imageHeight = Math.round(width * 1.58);
@@ -155,11 +136,6 @@ export const CollectionCard = React.memo(function CollectionCard({
   const needsReviewDecision =
     backendStatus === 'CHANGES_REQUESTED' || backendStatus === 'REJECTED';
 
-  /**
-   * True when the surrounding list is ALREADY filtered to this card's status —
-   * the Drafts tab, the In Review tab, and so on. The chip then says nothing
-   * the heading has not, so it is dropped and the artwork gets the corner back.
-   */
   const statusIsImplied =
     Boolean(impliedStatus) &&
     String(impliedStatus).toUpperCase() ===
@@ -191,17 +167,6 @@ export const CollectionCard = React.memo(function CollectionCard({
   );
 
   const showImage = Boolean(coverUri && !imageFailed);
-  /*
-    Loading is not "unavailable".
-
-    The "Image unavailable" panel used to be StableImage's `fallback`, which is
-    painted UNDER the image for as long as it loads — and while a file-ID cover
-    is still resolving there is no image at all, so the panel stood alone. Every
-    tab switch therefore showed a grey card reading "Image unavailable" before
-    perfectly good photos appeared. Now: a skeleton while a cover exists but has
-    not painted, and the unavailable panel only when there is no cover or it
-    really failed.
-  */
   const hasCoverSource = Boolean(collection.coverImage || collection.coverFileId);
   const [paintedCoverUri, setPaintedCoverUri] = useState<string | null>(null);
   const coverPainted = Boolean(coverUri) && paintedCoverUri === coverUri;
@@ -216,11 +181,6 @@ export const CollectionCard = React.memo(function CollectionCard({
         styles.card,
         {
           width,
-          // Explicit height guarantees the card can never collapse into a thin
-          // line. Elevation lives here (NOT combined with overflow:hidden) — on
-          // Android, elevation + overflow:hidden on the same view drops child
-          // layers, which is what made draft cards render as gray slivers. The
-          // rounded clipping is delegated to the inner cardClip view below.
           height: imageHeight,
           backgroundColor: theme.colors.surface,
           opacity: disabled ? 0.82 : 1,
@@ -254,8 +214,6 @@ export const CollectionCard = React.memo(function CollectionCard({
                 resizeMode="cover"
                 containerStyle={[styles.coverImage, { width, height: imageHeight }]}
                 imageStyle={[styles.coverImage, { width, height: imageHeight }]}
-                // No fade: the skeleton already covers the wait, and a fade made
-                // even memory-cached covers flash on every tab switch.
                 fadeDuration={0}
                 onLoad={() => setPaintedCoverUri(coverUri)}
                 onError={() => setImageFailed(true)}
@@ -418,8 +376,6 @@ export const CollectionCard = React.memo(function CollectionCard({
                   )}
                 </View>
               ) : isDraft && !statusIsImplied ? (
-                // Suppressed on the Drafts tab: the heading has already said it,
-                // so the chip only restates where the user is standing.
                 <View style={styles.statusPill}>
                   <LiquidGlassFill glassRole="stage" borderRadius={tokens.radius.full} />
                   <AppText variant="badgeLabel" tone="primary" numberOfLines={1}>
@@ -682,7 +638,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     zIndex: 4,
   },
-  // Card chrome over cover photography is borderless Strong Lens glass.
   menu: {
     position: 'absolute',
     top: 48,
@@ -711,8 +666,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spacing.md,
     paddingBottom: tokens.spacing.sm,
   },
-  // The skeleton's text lines sit in the same panel, without the gradient's
-  // minimum height pushing them off the real title's baseline.
   skeletonMeta: {
     minHeight: 0,
   },

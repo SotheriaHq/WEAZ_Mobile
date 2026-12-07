@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-/**
- * The extension flow, as a contract across three repos.
- *
- * This flow was broken in a way no single-repo test would have caught: the
- * backend had the whole state machine, the web console had a control nobody could
- * find, and mobile had nothing at all — the notification routed to an order screen
- * that did not so much as mention the request. These checks pin the parts that
- * have to agree.
- *
- * Plain node, no test runner, same as the other mobile contract scripts.
- */
 const fs = require('fs');
 const path = require('path');
 
@@ -35,7 +24,6 @@ function check(label, condition, detail) {
   }
 }
 
-// ── 1. The policy is in ONE place, with the agreed numbers ────────────────────
 const policy = read(
   path.join(BACKEND, 'src/custom-orders/custom-order-extension.policy.ts'),
 );
@@ -64,7 +52,6 @@ check(
     /dueAt\.getTime\(\) < window\.getTime\(\)/.test(policy),
 );
 
-// ── 2. The service enforces it, counts it, and keeps the original promise ─────
 const policyDispute = read(
   path.join(BACKEND, 'src/custom-orders/custom-order-dispute.policy.ts'),
 );
@@ -129,7 +116,6 @@ check(
     /hasUnreadBuyerAdminNotice/.test(service),
 );
 
-// ── 3. Silence escalates. It never auto-accepts ───────────────────────────────
 const cron = read(
   path.join(BACKEND, 'src/custom-order-ops/custom-order-ops.cron.service.ts'),
 );
@@ -163,7 +149,6 @@ check(
   'A shopper answering in the same minute must win the race.',
 );
 
-// ── 4. Notification payloads survive validation and carry the request ─────────
 const registry = read(
   path.join(BACKEND, 'src/notifications/notifications.registry.ts'),
 );
@@ -181,7 +166,6 @@ check(
   'The formatter always read it; the schema always removed it.',
 );
 
-// ── 5. Web: the decision is a banner, not a buried select ─────────────────────
 const panel = read(
   path.join(WEB, 'src/components/custom-orders/ExtensionDecisionPanel.tsx'),
 );
@@ -208,7 +192,6 @@ check(
   /AdminNoticePanel/.test(ordersPanel) && /ackAdminNotices/.test(ordersPanel),
 );
 
-// ── 6. Mobile: the data exists, the screen exists, the link lands on it ───────
 const mobileApi = read(path.join(MOBILE, 'src/api/BuyerOrdersApi.ts'));
 check(
   'mobile maps extension requests at all',
@@ -245,9 +228,6 @@ check(
 const mobileDetail = read(path.join(MOBILE, 'app/orders/[orderId].tsx'));
 check(
   'the mobile order screen surfaces an open request and the notices',
-  // These are no longer three stacked bordered cards on the screen — they are
-  // collected into one attention row that opens a sheet. Assert the states are
-  // still built and still reachable, not the markup they used to be drawn in.
   /needs \$\{openExtension\.requestedExtraDays\} more day/.test(mobileDetail) &&
     /Note from ARU/.test(mobileDetail) &&
     /<OrderAttentionPanel items=\{attentionItems\} \/>/.test(mobileDetail),
@@ -261,7 +241,6 @@ check(
   'This branch used to drop requestId and land on the order list.',
 );
 
-// ── 6b. Disputing a LATE order, which was impossible on both clients ─────────
 check(
   'the API decides delay eligibility, so neither client re-derives the policy',
   /delayDispute: resolveDelayEligibility\(/.test(service),
@@ -299,8 +278,6 @@ check(
 );
 check(
   'the report control states that reporting does not cancel the order',
-  // The reassurance has to be in the body, which renders ABOVE the button —
-  // without it "Report the delay" reads as "cancel my order".
   /does not cancel or refund your order/.test(mobileDetail),
   'A shopper must know what the control does before they press it.',
 );
@@ -309,7 +286,6 @@ check(
   /reportDelay/.test(mobileApi) && /closeDelayDispute/.test(mobileApi),
 );
 
-// ── 6c. The brand debt is a record, and is recovered from later earnings ─────
 const brandBalance = read(path.join(BACKEND, 'src/finance/brand-balance.service.ts'));
 check(
   'debt is recovered oldest-first from subsequent earnings',
@@ -348,7 +324,6 @@ check(
   })(),
 );
 
-// ── 7. The legal documents say the same numbers as the code ──────────────────
 const buyerPolicy = read(
   path.join(WORKSPACE, 'docs/legal/user-facing/06_BUYER_MARKETPLACE_POLICY.md'),
 );

@@ -58,9 +58,6 @@ export function NewDropBadge({
 
   useEffect(() => {
     if (!info.isNewDrop || dismissed) return undefined;
-    // Bounded, and stopped on unmount. It looped forever with no cleanup on
-    // every new-drop card — see the note in BagPulseIcon.tsx for what an
-    // endless native-driven loop per card cost on the A17.
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, {
@@ -77,9 +74,6 @@ export function NewDropBadge({
           useNativeDriver: true,
           isInteraction: false,
         }),
-        // `Animated.delay` defaults to `isInteraction: true` and has no
-        // opt-out. Hold the pose with a no-op timing instead so this loop
-        // cannot stall `useDeferredScreenWork`.
         Animated.timing(pulseAnim, {
           toValue: 1,
           duration: 2000,
@@ -95,26 +89,6 @@ export function NewDropBadge({
 
   if (!info.isNewDrop || dismissed) return null;
 
-  /*
-    A word, not a plate.
-
-    The badge was a bordered pill with horizontal padding, and on a market card
-    it was ALSO constrained to `maxWidth: '18%'` of the card. On a two-up grid
-    that is roughly 30pt, of which the padding took most — so the pill rendered
-    at full opacity with its label squeezed to nothing. The reported symptom was
-    exactly that: cards carrying the new-drop marker with no text in it.
-
-    Widening the cap would have fixed the clipping and left a chip pasted over
-    the artwork, competing with the price panel and the bag action for the same
-    corner of a photograph the card exists to show. The plate was never carrying
-    meaning — "NEW!" is the whole message, and set bold over the image it reads
-    at a glance without taking a rectangle out of the picture.
-
-    Legibility over an arbitrary photo comes from a text shadow rather than a
-    fill. `textShadow*` is one of the sanctioned `AppText` style overrides (only
-    typography and colour are forbidden), and it is the same technique the
-    content viewer's bare dock glyphs use.
-  */
   return (
     <Animated.View
       pointerEvents="none"

@@ -1,12 +1,3 @@
-/**
- * The single visual language for a buyer order's timeline.
- *
- * Schedule arithmetic belongs to the API: it owns the production and delivery
- * commitments captured when an order is accepted, plus every approved time
- * extension. This component only turns that server verdict into language and
- * a stateful surface. Keeping it shared ensures a row and its detail view can
- * never disagree about whether an order is late.
- */
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -28,7 +19,6 @@ function dayLabel(days: number) {
   return `${days} day${days === 1 ? '' : 's'}`;
 }
 
-/** The time left on an order, in shopper language rather than API tokens. */
 export function formatOrderCountdown(
   schedule: BuyerOrderSchedule,
   variant: OrderScheduleBadgeVariant = 'row',
@@ -38,8 +28,6 @@ export function formatOrderCountdown(
       return {
         label: `${dayLabel(Math.max(1, schedule.daysOverdue))} late`,
         tone: 'danger',
-        // The required issue rectangle: immediate warning without adding a
-        // second, redundant "issue" sentence to every delayed order.
         marker: '🟥',
       };
     case 'DUE_SOON': {
@@ -101,9 +89,6 @@ export function OrderScheduleBadge({
     </>
   );
 
-  // The soft purple gradient is intentionally reserved for a healthy time
-  // signal. It carries the useful "on track" state across list and detail
-  // screens without turning error and warning states into decorative colour.
   if (countdown.tone === 'primary') {
     return (
       <Card variant="tinted" padding="sm" style={styles.badge}>
@@ -112,7 +97,6 @@ export function OrderScheduleBadge({
     );
   }
 
-  // Borderless glass; the label's own tone (and marker) carries the urgency.
   return (
     <View style={[styles.badge, styles.plainBadge]}>
       <LiquidGlassFill

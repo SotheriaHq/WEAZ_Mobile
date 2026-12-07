@@ -95,10 +95,7 @@ export default function MyReviewsScreen() {
   const [deleteReview, setDeleteReview] = useState<ReviewDto | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Browse-first policy: no mount redirect to /(auth)/login. Signed-out renders
-  // the guest branch in `content` below with a sign-in button instead.
 
-  // Cache-first: the reviews list paints from cache on re-entry, then revalidates.
   const reviewsQuery = useCachedQuery<ReviewDto[]>({
     key: queryKeys.reviews.mine(currentUserId),
     fetcher: () => reviewApi.getMyReviews({ limit: 50 }, currentUserId).then((response) => response.items),

@@ -16,11 +16,6 @@ type RunwayFeedItemProps = {
   pageIndex: number;
   scrollY: Animated.Value;
   scrimColor: string;
-  /**
-   * False under Reduce Motion. Only the scale is suppressed — the scrim and
-   * chrome cross-fades stay, because a cross-fade is what Reduce Motion wants
-   * *instead of* movement, not another thing to strip.
-   */
   pageScaleEnabled: boolean;
   mediaItems: FeedViewerMedia[];
   activeMediaIndex: number;
@@ -50,15 +45,7 @@ function RunwayFeedItemComponent({
   onCarouselIndexChange,
   onContentPress,
 }: RunwayFeedItemProps) {
-  // Rows should skip on an unrelated feed re-render — every child here is
-  // memoized and the comparator below is explicit. This label is how we learn
-  // whether they actually do: the occurrence count in the `by=` breakdown says
-  // how many rows re-rendered, and a row appearing at all on a navigation away
-  // from the feed means the comparator is being defeated. See `RunwayFeedList`.
   useCommitCost('FeedItem');
-  // Names the prop that defeated the comparator (or `mount`). Opening 🔔 from
-  // Runway re-rendered every row, ×9 for 320ms, while the push waited behind
-  // it (2026-10-21 trace); this says which input moved.
   useRenderCause('FeedItem', {
     collectionId,
     pageHeight,
@@ -83,9 +70,6 @@ function RunwayFeedItemComponent({
     onContentPress(collectionId);
   }, [collectionId, onContentPress]);
 
-  // Geometry and rationale live in runwayTransitCurves.ts, which is pure and
-  // unit-tested. Everything here does is bind those ranges to the shared native
-  // scroll value — there is no transition maths in the component layer.
   const scrimOpacity = useMemo(
     () => scrollY.interpolate({ ...buildScrimCurve(pageIndex, pageHeight), extrapolate: 'clamp' }),
     [pageHeight, pageIndex, scrollY],
@@ -99,10 +83,6 @@ function RunwayFeedItemComponent({
     [pageHeight, pageIndex, scrollY],
   );
 
-  // Scale is optional. When disabled (default), skip the transform entirely so
-  // the compositor is not layering multi-megapixel bitmaps on every scroll frame.
-  // getItemLayout still agrees on `pageHeight * index` either way — scale never
-  // feeds back into row height.
   return (
     <Animated.View
       style={[
@@ -117,9 +97,6 @@ function RunwayFeedItemComponent({
         pageHeight={pageHeight}
         isActive={isActive}
         initialActiveIndex={activeMediaIndex}
-        /* The dot row is chrome that happens to live inside the carousel, so it
-           has to be handed the fade rather than wrapped by it — nesting the
-           carousel under the chrome layer would fade the media too. */
         chromeOpacity={chromeOpacity}
         onActiveIndexChange={handleActiveIndexChange}
         onContentPress={handleContentPress}
@@ -147,8 +124,6 @@ function RunwayFeedItemComponent({
 
 export const RunwayFeedItem = React.memo(
   RunwayFeedItemComponent,
-  // Overlay/action elements are composed by the parent. The primitive version
-  // captures their visible state so unrelated row updates can skip safely.
   (previous, next) =>
     previous.collectionId === next.collectionId &&
     previous.pageHeight === next.pageHeight &&

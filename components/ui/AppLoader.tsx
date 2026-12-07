@@ -10,12 +10,6 @@ import { MuseLoader } from './MuseLoader';
 
 type LoaderTone = 'light' | 'dark';
 
-/**
- * `title` / `message` are gone: nothing renders them since the loader stopped
- * narrating. What remains is a backdrop and two ambient orbs, all from tokens —
- * the dark branch used to hardcode its backdrop and four alpha values while the
- * light branch right beside it read from the theme.
- */
 type LoaderVisualTheme = {
   background: string;
   orbPrimary: string;
@@ -84,20 +78,6 @@ function LoaderBackdrop({ visualTheme }: { visualTheme: LoaderVisualTheme }) {
   );
 }
 
-/**
- * The mark IS the loading state — no wordmark, no caption.
- *
- * This used to paint the logo, then "ARU" under it, then a sentence under
- * that. Stacked behind the Studio shell's own narrated wait it read as three
- * consecutive loading screens for one navigation. `title` / `message` are still
- * accepted (call sites pass them) and deliberately not rendered; a wait needs a
- * heartbeat, not a script. Anything the user must ACT on is an error state, not
- * a loader.
- *
- * A full screen is the one place with room for the figure, so it gets the mark
- * with the spinner beneath it. Everywhere smaller — `LoaderBlock`, buttons,
- * rows — is the orb alone, because the muse's face stops reading below ~96px.
- */
 function LoaderContent({ size = 56 }: LoaderContentProps) {
   return (
     <View style={styles.content} accessibilityLabel={`Loading ${PRODUCT_NAME}`}>

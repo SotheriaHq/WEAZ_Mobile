@@ -2,31 +2,18 @@ import { apiClient } from '@/src/api/httpClient';
 import { getOfflineRegions } from '@/src/data/countryRegions';
 import { flagEmojiFromIso2 } from '@/src/utils/countryFlag';
 
-/**
- * Location cascade source for profile/checkout forms.
- * Kept in parity with `fthreadly/src/services/LocationService.ts`:
- * Country (name) → State/Province → City/LGA.
- *
- * Everything comes from the ARU API (`/locations/*`). The app used to call
- * restcountries.com and countriesnow.space directly, which showed every
- * person's IP address to them. Flags are emoji (see `countryFlag.ts`).
- */
 
 export type CountryOption = {
   name: string;
-  /** ISO-3166 alpha-2 (same as web `iso2`). */
   iso2: string;
-  /** @deprecated alias of iso2 — prefer iso2 */
   code: string;
   flag: string;
-  /** Unused on native, which renders `flag`; kept for shape parity with web. */
   flagImage: string;
 };
 
 export type StateOption = {
   name: string;
   iso2: string;
-  /** @deprecated alias of iso2 — prefer iso2 */
   code: string;
 };
 
@@ -44,7 +31,6 @@ const toCountryOption = (iso2: string, name: string): CountryOption => ({
   flagImage: '',
 });
 
-/** Platform operating markets (same fallback list as web). */
 export const FALLBACK_COUNTRIES: CountryOption[] = [
   toCountryOption('GH', 'Ghana'),
   toCountryOption('KE', 'Kenya'),
@@ -116,28 +102,17 @@ export const locationService = {
       // Fall through to the bundled list rather than returning [].
     }
 
-    // An empty list is rendered as a DISABLED dropdown by every caller, so
-    // returning [] on a network failure strands the user on a form they cannot
-    // finish. Bundled data for our operating markets is worth more than a
-    // perfect list nobody can reach.
     const offline = getOfflineRegions(normalizedCountry, iso2).map((name) => ({
       name,
       iso2: '',
       code: '',
     }));
     if (offline.length > 0) {
-      // Cached so a flaky connection does not re-await the timeout every time
-      // the cascade re-runs.
       statesCache.set(normalizedCountry, offline);
     }
     return offline;
   },
 
-  /**
-   * Cities/LGAs for a state. There is deliberately NO bundled fallback — the
-   * list is far too large to ship and too country-specific to guess at — so an
-   * empty result means "let the user type one", never "disable the field".
-   */
   async getCities(countryName: string, stateName: string): Promise<string[]> {
     const normalizedCountry = countryName.trim();
     const normalizedState = stateName.trim();

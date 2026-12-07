@@ -1,4 +1,3 @@
-/** Server-relative duration tolerates a shopper's incorrect device clock. */
 export function customerEntitlementRemainingMs(
   timing: { serverNow: string; entitlementExpiresAt: string | null },
   receivedAt: number,

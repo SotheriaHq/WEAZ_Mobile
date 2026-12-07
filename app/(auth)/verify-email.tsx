@@ -36,13 +36,6 @@ export default function VerifyEmailScreen() {
 
   const [state, setState] = useState<VerifyEmailState>('verifying');
   const [message, setMessage] = useState('Verifying your email address...');
-  /**
-   * A request that never reached the server is a different failure from a link
-   * the server rejected, and only one of them is worth trying again. Tapping a
-   * verification link is exactly when the connection is least settled — the app
-   * is usually cold starting — so this screen offers the retry rather than
-   * sending someone back to login to request a whole new email.
-   */
   const [retryable, setRetryable] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
 
@@ -58,14 +51,6 @@ export default function VerifyEmailScreen() {
     router.replace('/login' as any);
   };
 
-  /**
-   * Where a verified account belongs.
-   *
-   * `isBrandAccount` and not `hasActiveBrandMembership`: this screen is reached
-   * moments after signup, when a brand has no store yet, and the capability
-   * predicate is false for exactly that window. Using it sent a brand that had
-   * just verified its email to the shopper profile.
-   */
   const destinationAfterVerification = useMemo(
     () =>
       (!isAuthenticated
@@ -92,12 +77,6 @@ export default function VerifyEmailScreen() {
       setRetryable(false);
       setMessage('Verifying your email address...');
 
-      /*
-        The same request `AuthLinkGate` already started for this link, not a
-        second one: the gate spends the token the moment the link arrives, so
-        verification survives this screen never mounting, or mounting twice.
-        The gate also owns the "Email verified." toast.
-      */
       const outcome = await spendEmailVerificationToken(token);
       if (outcome?.status === 'verified') {
         if (isAuthenticated) {
@@ -112,9 +91,6 @@ export default function VerifyEmailScreen() {
       setState('error');
       setRetryable(outcome?.status === 'failed' && outcome.retryable);
       setMessage(outcome?.message ?? 'Unable to verify email right now.');
-      // An older link (superseded by a resend) fails even when the account is
-      // already verified. Ask the server; the effect below turns that into
-      // success instead of a false "verification unavailable".
       if (isAuthenticated) {
         await validateToken({ forceRefresh: true }).catch(() => false);
       }
@@ -162,17 +138,6 @@ export default function VerifyEmailScreen() {
     </View>
   );
 
-  /**
-   * Verification is the last step, not a checkpoint.
-   *
-   * The screen used to end on a "Go to profile" button, which asks the person
-   * to confirm something they already confirmed by tapping the link in their
-   * email. There is no decision to make here and no other destination, so the
-   * app takes them there itself.
-   *
-   * The short pause is deliberate: the confirmation has to be readable, or the
-   * screen flashes and the user cannot tell whether it worked.
-   */
   useEffect(() => {
     if (state !== 'success') return;
     const timer = setTimeout(() => {

@@ -31,12 +31,6 @@ export function WiezSheet({
 }: WiezSheetProps) {
   const { theme } = useTheme();
 
-  /*
-    Rendered through the shared AppBottomSheet, so an action menu slides, drags
-    and dismisses exactly like every selector in the app. It was a plain
-    Modal with a cross-fade: no slide, no swipe-to-close, and a different close
-    timing from the sheet opened a second earlier.
-  */
   return (
     <AppBottomSheet
       visible={visible}
@@ -58,8 +52,6 @@ export function WiezSheet({
                 disabled={option.disabled}
                 onPress={() => {
                   if (option.disabled) return;
-                  // Act immediately so destination routes don't wait a frame
-                  // (or longer) while the sheet dismissal animation settles.
                   option.onSelect();
                   onClose();
                 }}

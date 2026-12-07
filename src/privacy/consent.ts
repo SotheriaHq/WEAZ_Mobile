@@ -1,34 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
-/**
- * The person's analytics choice for this install: one versioned record.
- *
- * Twin of `fthreadly/src/privacy/consent.ts` (separate repos, same key and
- * record shape). Essential storage (sign-in, bag, theme, push) never needs
- * consent and is not modelled here. Analytics start off and stay off until the
- * person allows them, including while the stored choice is still being read.
- *
- * Raise `CONSENT_VERSION` when a new optional purpose is added, so everyone is
- * asked again instead of the new purpose inheriting an old "yes".
- */
 export const CONSENT_VERSION = 1;
 export const CONSENT_STORAGE_KEY = 'wiez.consent';
-/** A choice is kept for twelve months, then the person is asked again. */
 export const CONSENT_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
 
 export type ConsentRecord = {
   version: number;
   decidedAt: string;
-  /** What they view and tap, sent to improve the feed, and app performance tracing. */
   analytics: boolean;
 };
 
 export type ConsentState = {
-  /** The stored choice has been read (or saved) this launch. */
   ready: boolean;
   record: ConsentRecord | null;
-  /** True when a current, unexpired choice exists. */
   decided: boolean;
 };
 
@@ -59,7 +44,6 @@ export const parseConsentRecord = (raw: string | null, now = Date.now()): Consen
 
 let loading: Promise<void> | null = null;
 
-/** Reads the stored choice once per launch. Safe to call repeatedly. */
 export function loadConsent(): Promise<void> {
   if (state.ready) return Promise.resolve();
   if (loading) return loading;
@@ -67,7 +51,6 @@ export function loadConsent(): Promise<void> {
     .then((raw) => parseConsentRecord(raw))
     .catch(() => null)
     .then((record) => {
-      // A choice made while storage was being read wins over the stored one.
       if (state.ready) return;
       publish({ ready: true, record, decided: record !== null });
     })
@@ -79,7 +62,6 @@ export function loadConsent(): Promise<void> {
 
 export const getConsentState = (): ConsentState => state;
 
-/** True only once the person has allowed analytics on this install. */
 export const analyticsPermitted = (): boolean => state.record?.analytics === true;
 
 export const subscribeConsent = (listener: () => void) => {
@@ -96,7 +78,6 @@ export function saveAnalyticsConsent(analytics: boolean) {
     analytics,
   };
   publish({ ready: true, record, decided: true });
-  // If the write fails the choice still applies for this launch.
   void AsyncStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify(record)).catch(() => undefined);
 }
 

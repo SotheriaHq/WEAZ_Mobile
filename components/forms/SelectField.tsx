@@ -5,44 +5,20 @@ import { AppText } from '@/components/ui/AppText';
 import { tokens } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
-/**
- * A labelled trigger for a value the user PICKS rather than types.
- *
- * It is deliberately `Input`'s twin, not `OptionRow`'s: the two components
- * answer different questions. `OptionRow` is a settings row — a destination with
- * a current value shown as a pill on the right. This is a FORM FIELD, and it has
- * to line up beside real `Input`s in a stack of fields, share their label
- * treatment, their required mark, their error/helper slot and their three
- * variants, or a form of mixed typed and picked fields reads as two forms
- * spliced together.
- *
- * Every screen that needed one had been re-implementing it locally (the brand
- * profile editor's `ProfileSelectField` is the surviving example), which is
- * exactly the duplication Rule 31 is about. This is the shared one.
- *
- * The trigger itself is a `Pressable`, not a disabled `TextInput`: a disabled
- * input is still a tab stop on some platforms and reads to a screen reader as a
- * field the user has failed to fill in, when there is nothing here to type.
- */
 
 export type SelectFieldProps = {
   label: string;
   hideLabel?: boolean;
-  /** The chosen value's display text. Empty renders `placeholder`. */
   value?: string | null;
   placeholder: string;
   required?: boolean;
   error?: string;
   helperText?: string;
   disabled?: boolean;
-  /** Shown in place of the chevron while the option list is in flight. */
   loading?: boolean;
-  /** Rendered before the value — a flag, a mark. */
   leading?: React.ReactNode;
   containerStyle?: StyleProp<ViewStyle>;
-  /** Matches `Input`'s variants so the two stack cleanly. */
   variant?: 'default' | 'bare' | 'underline';
-  /** Tighter padding and typography for compact inline pickers (e.g. phone country codes). */
   compact?: boolean;
   onPress: () => void;
   testID?: string;
@@ -205,7 +181,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   fieldUnderline: {
-    // Square, so the rule reads as a writing line and not a clipped box.
     borderRadius: 0,
   },
   leading: {
@@ -217,7 +192,6 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   chevron: {
-    // The glyph's own bearing sits it slightly low against a 52pt row.
     marginTop: -2,
   },
   disabled: {

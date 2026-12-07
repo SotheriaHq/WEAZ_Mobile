@@ -125,8 +125,6 @@ function main() {
     'Deep-link handling must leave auth links to AuthLinkGate; a second navigation raced the gate.',
   );
 
-  // Cold-start auth links: Expo Router's Android launch-URL read races a 150 ms
-  // timeout and dropped the verify link, so a gate owns them instead.
   const nativeIntentSource = fs.readFileSync(path.join(repoRoot, 'app', '+native-intent.tsx'), 'utf8');
   assert.match(nativeIntentSource, /export async function redirectSystemPath/, 'app/+native-intent.tsx must export redirectSystemPath.');
   assert.match(nativeIntentSource, /resolveMobileAuthRoute\(path\)/, 'Expo Router must not route auth links itself.');
@@ -144,9 +142,6 @@ function main() {
     'AuthLinkGate must retry a link an earlier run could not spend; a request lost to a cold start had nothing to retry it.',
   );
 
-  // Verification happens outside this process, and the request carrying it can
-  // die with the process. Everything that notices the account is still
-  // unverified must be able to finish the job, not just re-read the account.
   const noticeSource = fs.readFileSync(path.join(repoRoot, 'components', 'auth', 'EmailVerificationNotice.tsx'), 'utf8');
   assert.match(
     noticeSource,
@@ -215,9 +210,6 @@ function main() {
     /signInWithGoogle\(\{\s*idToken,\s*intent:\s*'LOGIN'\s*\}\)/,
     'Mobile login must send the ID token with an explicit LOGIN intent (and no other credentials).',
   );
-  // The backend refuses to provision an account from the login screen and
-  // answers GOOGLE_NO_ACCOUNT. Without this branch the user hits a dead end on
-  // the one screen that cannot resolve it.
   assert.match(
     loginSource,
     /GOOGLE_NO_ACCOUNT[\s\S]{0,240}\(auth\)\/signup/,
@@ -230,16 +222,12 @@ function main() {
   assert.match(signupSource, /signup-google-button/, 'Mobile signup must render a Google signup action.');
   assert.match(signupSource, /signInWithGoogle\(\{\s*idToken,/s, 'Mobile signup must send Google ID token to backend auth.');
   assert.match(signupSource, /brandFullName: trimmedBrandName/, 'Mobile Google brand signup must send brand full name.');
-  // The mirror of login's GOOGLE_NO_ACCOUNT branch.
   assert.match(
     signupSource,
     /EMAIL_ALREADY_EXISTS[\s\S]{0,240}\(auth\)\/login/,
     'Mobile signup must route an already-registered Google account to login.',
   );
 
-  // Neither screen may toast a raw `error.message`: that is how "Google did not
-  // return an ID token." reached a user. Copy comes from `getAuthErrorMessage`,
-  // which falls back to a generic line for anything unvetted.
   for (const [label, source] of [['login', loginSource], ['signup', signupSource]]) {
     assert.match(
       source,
@@ -287,11 +275,6 @@ function main() {
   const googleHookSource = fs.readFileSync(googleHookPath, 'utf8');
   assert.match(googleHookSource, /expo-auth-session\/providers\/google/, 'Mobile Google auth must use Expo AuthSession Google provider.');
   assert.match(googleHookSource, /useIdTokenAuthRequest/, 'Mobile Google auth must request ID tokens.');
-  // On native, `useIdTokenAuthRequest` falls back to the PKCE code flow, so
-  // `promptAsync` resolves with an authorization code and NEVER an id_token —
-  // the provider's auto-exchange publishes on a later render and cannot reach
-  // that promise. Reading `id_token` off it broke every Android sign-in before
-  // the API was ever called. The exchange has to be explicit.
   assert.match(
     googleHookSource,
     /exchangeCodeAsync\(/,
@@ -302,8 +285,6 @@ function main() {
     /code_verifier:\s*codeVerifier/,
     'Mobile Google auth must send the PKCE verifier on the code exchange.',
   );
-  // Toast copy is owned by `authErrors`; a bare `throw new Error(...)` here is
-  // how engineer-facing strings reach users.
   assert.doesNotMatch(
     googleHookSource,
     /throw new Error\(/,
@@ -484,8 +465,6 @@ function main() {
   assert.equal(resolveMobileAuthRoute('threadlymobile://brand/staff/invite?token=abc123'), null);
 
   const appJson = JSON.parse(fs.readFileSync(appJsonPath, 'utf8'));
-  // Phase 4: `scheme` registers ARU primary custom schemes alongside legacy scheme:
-  // ["arumobile", "aru", "wiezmobile", "com.wiez.wiez"]
   const declaredSchemes = Array.isArray(appJson.expo.scheme)
     ? appJson.expo.scheme
     : [appJson.expo.scheme];
@@ -496,9 +475,6 @@ function main() {
     declaredSchemes.includes(appJson.expo.android?.package),
     'Expo schemes must include the Android package so the Google OAuth redirect can reach the app.',
   );
-  // `com.wiez.wiez` is the only package the Google Android OAuth client is
-  // registered for. `com.sotheriahq.wiez` is the retired pre-rename package; a
-  // build carrying it sends a redirect Google will not accept.
   assert.equal(appJson.expo.android?.package, 'com.wiez.wiez', 'Android package must be com.wiez.wiez.');
   const appConfigSource = fs.readFileSync(appConfigPath, 'utf8');
   assert.match(

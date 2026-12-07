@@ -1,24 +1,3 @@
-/**
- * Two regressions that both present as "the app looks and feels wrong", and
- * neither of which is visible in a typecheck or a design-system audit.
- *
- * 1. TYPOGRAPHY. `isFontFallbackMode` was a module-level `let`, written once by
- *    the boot path and read during render by every `AppText`. Nothing
- *    subscribed to it. When the Inter load lost a race with the boot timeout
- *    the flag latched true, `fontFamily` was dropped, and Android resolved the
- *    DEVICE's default typeface — which on a phone whose owner has chosen a
- *    handwriting system font means the entire app renders in that face. Inter
- *    finishing a second later changed nothing, because a plain `let` schedules
- *    no re-render. The whole session stayed wrong.
- *
- * 2. WARM START. The profile's snapshot lived in an in-memory `Map`, so every
- *    cold start opened the screen empty and waited on the network, and the
- *    fetch itself was queued behind a `requestAnimationFrame` that cannot fire
- *    while the JS thread is busy rendering the feed.
- *
- * Both are the kind of thing that silently comes back the next time someone
- * simplifies the code they live in.
- */
 const fs = require('fs');
 const path = require('path');
 
@@ -41,7 +20,6 @@ function check(label, condition, why) {
   }
 }
 
-// ── 1. Font fallback must be recoverable ────────────────────────────────────
 const fontMode = read('src/styles/FontMode.ts');
 const appText = read('components/ui/AppText.tsx');
 const layout = read('app/_layout.tsx');
@@ -73,7 +51,6 @@ check(
   'Metro serves each face over the LAN; 3s loses that race most sessions.',
 );
 
-// ── 2. Money has its own type tier ──────────────────────────────────────────
 const tokens = read('src/styles/tokens.ts');
 check(
   'the type scale carries a money tier',
@@ -86,7 +63,6 @@ check(
   'Proportional digits make a column of prices ragged.',
 );
 
-// ── 3. One card background ──────────────────────────────────────────────────
 const card = read('components/ui/Card.tsx');
 check(
   'the elevated card no longer fills with a different colour than surface',
@@ -102,7 +78,6 @@ check(
   (tokens.match(/surfaceTintGradient: \[/g) || []).length >= 2,
 );
 
-// ── 4. The profile opens on content, not on a spinner ───────────────────────
 const persistent = read('src/state/persistentScreenCache.ts');
 const me = read('app/(tabs)/me.tsx');
 const tabLayout = read('app/(tabs)/_layout.tsx');
@@ -141,7 +116,6 @@ check(
   'A fast route must share the in-flight work, not compete with it.',
 );
 
-// ── 5. An answered extension does not come back ─────────────────────────────
 const extensionScreen = read('app/orders/extension/[requestId].tsx');
 check(
   'answering an extension publishes the result to the order screen cache',
@@ -164,7 +138,6 @@ check(
   'The returned schedule must replace the old countdown without a reroute or refetch.',
 );
 
-// ── 5b. The island clips to its own shape ───────────────────────────────────
 const island = read('components/navigation/NativeIslandBottomNav.tsx');
 check(
   'the island clips content to the pill, not to its bounding box',
@@ -180,7 +153,6 @@ check(
   'At the shared 4pt the first and last chips sit inside the corner arc.',
 );
 
-// ── 6. Lateness is answerable on every order ────────────────────────────────
 const schedulePolicy = fs.readFileSync(
   path.join(MOBILE, '..', 'bthreadly/src/custom-orders/custom-order-schedule.policy.ts'),
   'utf8',

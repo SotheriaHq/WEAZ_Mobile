@@ -26,13 +26,9 @@ import { ARU_SHARED_GRADIENTS } from '@/src/icons/sharedGradients';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
 export interface AruIconBaseProps {
-  /** Logical edge size in dp. */
   size?: number;
-  /** Selected / active visual state. */
   active?: boolean;
-  /** Optional explicit theme override; otherwise tracks ThemeProvider scheme. */
   theme?: IconThemeMode;
-  /** Accessibility label; omit when wrapper control supplies it. */
   label?: string;
   style?: StyleProp<ViewStyle>;
 }
@@ -107,10 +103,6 @@ function renderMobilePrimitive(
   }
 }
 
-/**
- * Low-level canonical ARU native vector glyph renderer backed by react-native-svg.
- * Consumes the exact geometric definitions shared with Web (`AruIconDefinition`).
- */
 export const AruIconGlyph = React.memo(function AruIconGlyph({
   def,
   size = 22,

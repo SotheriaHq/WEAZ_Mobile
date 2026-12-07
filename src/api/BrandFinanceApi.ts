@@ -1,7 +1,3 @@
-/**
- * Brand finance API — payouts overview, held funds, incoming credits.
- * Mirrors web BrandApi payout endpoints; errors propagate (no silent null).
- */
 import { apiClient } from './httpClient';
 
 function unwrapData<T>(payload: unknown): T {

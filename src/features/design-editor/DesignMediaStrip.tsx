@@ -15,17 +15,10 @@ type Props = {
   assets: DesignEditorAsset[];
   coverAssetId: string | null;
   onSetCover: (assetId: string) => void;
-  /** Composer only — the review screen shows the set, it does not edit it. */
   onRemove?: (assetId: string) => void;
-  /** Tap a photo to see it whole (review screen gallery). */
   onOpen?: (index: number) => void;
 };
 
-/**
- * The selected-media strip, exactly as the composer shows it after picking.
- * The review screen renders the same strip so a design looks the same in both
- * places; there it adds a tap-to-view gallery and drops Remove.
- */
 export function DesignMediaStrip({ assets, coverAssetId, onSetCover, onRemove, onOpen }: Props) {
   const { theme } = useTheme();
 

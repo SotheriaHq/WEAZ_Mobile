@@ -67,7 +67,6 @@ export function OrderQueueActions({ order, onChange, onRefresh }: {
     onChange(updated);
     markOrdersChanged({ summary: toBuyerOrderSummary(updated) });
     setDialog(null); setQuote(null);
-    // The mutation is already confirmed; preserve it if this background read fails.
     void BuyerOrdersApi.getById(order.id, { prefer: 'CUSTOM' }).then((detail) => {
       if (started === generation.current && detail.kind === 'CUSTOM' && (!detail.queue || detail.queue.orderRevision >= result.queue.orderRevision)) {
         onChange(detail); markOrdersChanged({ summary: toBuyerOrderSummary(detail) });

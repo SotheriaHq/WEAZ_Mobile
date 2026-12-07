@@ -1,34 +1,9 @@
-/**
- * Market presentation contract: one product card, one bag mark, one section
- * system — on the web and in the app.
- *
- * Studio's store grid renders inside the app's WebView from the web repo,
- * while the Shop tab and Market render natively here. The owner's rule is that
- * a product card looks the same in all three places, that Bag It always shows
- * the same mark, and that a Market section is drawn the same way on both
- * surfaces. The repos cannot import each other, so this loads the REAL
- * modules from both and asserts they agree, and pins the decisions that were
- * actually made:
- *
- *   1. the photo frame is 100:148 on both surfaces;
- *   2. the bag mark is the shopping-bags emoji (U+1F6CD + VS16) on both;
- *   3. section formats resolve identically from (layout, contents);
- *   4. section markers are identical, and never the bag mark;
- *   5. sections are grouped by spacing — between-section space at least
- *      three times the title-to-cards space;
- *   6. the Bag It heartbeat is a bounded shared clock, not a loop per card.
- *
- * The cross-repo half skips with a printed reason when fthreadly is not
- * checked out beside this repo, so a standalone clone still passes.
- */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const ts = require('typescript');
 
 const mobileRoot = path.join(__dirname, '..');
-// WIEZ_WEB_ROOT points at a web checkout other than the sibling `fthreadly`
-// (a separate worktree, for instance).
 const webRoot = process.env.WIEZ_WEB_ROOT
   ? path.resolve(process.env.WIEZ_WEB_ROOT)
   : path.join(mobileRoot, '..', 'fthreadly');
@@ -46,7 +21,6 @@ function check(name, fn) {
 
 const read = (root, relative) => fs.readFileSync(path.join(root, relative), 'utf8');
 
-/** Transpile and run a TS module, resolving `@/` and relative imports inside `root`. */
 function createLoader(root) {
   const cache = new Map();
   const resolveFile = (base) => {
@@ -83,7 +57,6 @@ const mobileBagging = loadMobile('src/constants/bagging.ts');
 
 const SHOPPING_BAGS = String.fromCodePoint(0x1f6cd, 0xfe0f);
 
-/* Each case is a product question that was asked and answered. */
 const FORMAT_CASES = [
   { label: 'a plain product rail', layout: 'HORIZONTAL_RAIL', types: ['PRODUCT', 'PRODUCT'], expected: 'product-rail' },
   { label: 'low-stock grid stays a grid', layout: 'PRODUCT_GRID', types: ['PRODUCT', 'PRODUCT'], expected: 'product-grid' },

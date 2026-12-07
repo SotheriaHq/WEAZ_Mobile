@@ -11,48 +11,16 @@ import examples from 'libphonenumber-js/examples.mobile.json';
 import { COUNTRY_NAMES_BY_ISO2 } from '@/src/utils/countryNames';
 import { flagEmojiFromIso2 } from '@/src/utils/countryFlag';
 
-/**
- * Country dial codes and per-country phone completeness, for the native phone
- * field.
- *
- * Deliberate cross-repo twin of `fthreadly/src/utils/phoneCountries.ts`, with
- * two knowing differences:
- *
- * 1. **Names are bundled, not resolved.** Web calls `Intl.DisplayNames`; Hermes
- *    does not implement it, so on device that path names every country by its
- *    bare ISO2 code. `countryNames.ts` is generated instead.
- * 2. **Metadata entry point is `libphonenumber-js`, not `/max`.** Web pays ~65KB
- *    for full digit patterns. Here, `src/utils/phoneNumber.ts` — the canonical
- *    validator this app has always used, wired into every phone-bearing form —
- *    is already on the default entry point, and importing both pulls BOTH
- *    metadata sets into one bundle. One set, and the same set the rest of the
- *    app validates against, is worth more than a stricter check in one field
- *    that then disagrees with the check the payload goes through.
- *
- *    The practical gap: min metadata validates the possible LENGTH of a number
- *    rather than its digit patterns, so a well-formed-but-unassigned number can
- *    pass here and be rejected by the backend, which runs its own check. The
- *    length errors below still name the country and the expected digit count,
- *    which is where nearly all real mistakes are.
- *
- * Everything here is derived from metadata that is already bundled — no
- * hardcoded dial-code table to drift, and no network call. That matters: the
- * LOCATION country list comes from a third-party API, and phone entry has to
- * keep working when that API is down.
- */
 
 export interface PhoneCountry {
   iso2: CountryCode;
   name: string;
-  /** Dial code WITHOUT the leading '+', e.g. '234'. */
   callingCode: string;
-  /** Regional-indicator flag. Renders natively on iOS and Android. */
   flag: string;
 }
 
 const countryName = (iso2: string): string => COUNTRY_NAMES_BY_ISO2[iso2] ?? iso2;
 
-/** Markets shown first, because that is who is actually signing up. */
 const PRIORITY_ISO2: CountryCode[] = ['NG', 'GH', 'KE', 'ZA', 'GB', 'US'];
 
 export const PHONE_COUNTRIES: PhoneCountry[] = (() => {
@@ -143,24 +111,12 @@ const COUNTRY_INITIALS_MAP: Record<string, string> = {
   PE: 'PER',
 };
 
-/**
- * Country initials / 3-letter code, formatted for compact trigger displays
- * (e.g. Nigeria -> NGN, USA, EUR) without truncation.
- */
 export const getCountryInitials = (iso2?: string): string => {
   if (!iso2) return '';
   const upper = iso2.toUpperCase();
   return COUNTRY_INITIALS_MAP[upper] ?? upper;
 };
 
-/**
- * The ISO2 for a country NAME, so the phone field can follow the country the
- * user just picked in the location cascade.
- *
- * Name matching is the only join available: the cascade stores country names,
- * not codes. Comparison is case- and accent-insensitive so "Cote d'Ivoire"
- * typed into the free-text fallback still finds "Côte d'Ivoire".
- */
 const NORMALIZED_NAME_TO_ISO2 = new Map<string, CountryCode>(
   PHONE_COUNTRIES.map((entry) => [normalizeCountryName(entry.name), entry.iso2]),
 );
@@ -182,10 +138,6 @@ export const iso2ForCountryName = (
   return NORMALIZED_NAME_TO_ISO2.get(normalized);
 };
 
-/**
- * An example national number for the country, used as the input placeholder so
- * the expected shape and length are visible BEFORE the user types.
- */
 export const getExampleNationalNumber = (iso2: CountryCode): string => {
   try {
     const example = getExampleNumber(iso2, examples);
@@ -196,25 +148,12 @@ export const getExampleNationalNumber = (iso2: CountryCode): string => {
 };
 
 export interface PhoneCompleteness {
-  /** Passes libphonenumber's validity check for the selected country. */
   isValid: boolean;
-  /** Nothing typed yet. */
   isEmpty: boolean;
-  /** E.164 form, only when valid. */
   e164: string | null;
-  /** Human-readable reason, null when valid or empty. */
   error: string | null;
 }
 
-/**
- * Validates a NATIONAL number against the selected country.
- *
- * A leading zero is stripped first. Nigerian numbers are written locally as 11
- * digits starting 0 (0803…), but the 0 is a trunk prefix that is dropped once a
- * country code is present — +2340803… is not a real number, +234803… is. Users
- * type what is printed on their SIM pack, so accepting the zero and removing it
- * is the only behaviour that does not feel broken.
- */
 export const checkPhoneCompleteness = (
   nationalNumber: string,
   iso2: CountryCode,
@@ -248,7 +187,6 @@ export const checkPhoneCompleteness = (
     };
   }
 
-  // Say what is wrong in terms of the country the user picked, not "invalid".
   const example = getExampleNationalNumber(iso2);
   const expectedDigits = example.replace(/\D/g, '').length;
   const name = country?.name ?? iso2;
@@ -278,7 +216,6 @@ export const checkPhoneCompleteness = (
   };
 };
 
-/** Progressive formatting as the user types, e.g. '803 123 4567'. */
 export const formatAsYouType = (
   nationalNumber: string,
   iso2: CountryCode,
@@ -288,10 +225,6 @@ export const formatAsYouType = (
   return new AsYouType(iso2).input(digits);
 };
 
-/**
- * Splits a stored E.164 number back into (country, national) so an existing
- * value can populate the field on open.
- */
 export const splitE164 = (
   value: unknown,
   fallbackIso2: CountryCode = 'NG',

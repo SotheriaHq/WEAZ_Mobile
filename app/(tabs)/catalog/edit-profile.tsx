@@ -105,13 +105,10 @@ function toPayload(form: BrandFormState): UpdateBrandProfilePayload {
     brandDescription: form.brandDescription.trim() || undefined,
     businessType: form.businessType.trim() || undefined,
     brandCity: form.brandCity.trim() || undefined,
-    // Write key differs from the read key — see UpdateBrandProfilePayload.
     brandStreetAddress: form.streetAddress.trim() || undefined,
     brandState: form.brandState.trim() || undefined,
     brandCountry: form.brandCountry.trim() || undefined,
     brandTags: form.brandTags.slice(0, BRAND_TAG_SELECTION_LIMIT),
-    // The API validates every social field with `@IsUrl()`. Our placeholders ask
-    // for "@brand" and "@handle", so the raw values were guaranteed 400s.
     socialInstagram: normalizeSocialLink('instagram', form.socialInstagram),
     socialFacebook: normalizeSocialLink('facebook', form.socialFacebook),
     socialTwitter: normalizeSocialLink('twitter', form.socialTwitter),
@@ -119,12 +116,6 @@ function toPayload(form: BrandFormState): UpdateBrandProfilePayload {
   };
 }
 
-/**
- * Nest's ValidationPipe answers a 400 with `message` as an ARRAY of per-field
- * strings. Every generic error helper here reads `message` as a string, so the
- * only thing that ever reached the user was "Failed to save your brand
- * profile." — true, but it never said which field to fix.
- */
 function getProfileSaveErrorMessage(error: unknown): string {
   const fallback = 'Failed to save your brand profile.';
   const response = (error as { response?: { data?: unknown } } | null)?.response;
@@ -244,13 +235,6 @@ export default function BrandProfileEditScreen() {
   const latestFormRef = useRef<BrandFormState | null>(null);
   const pendingChangesRef = useRef(false);
   const isNavigatingAwayRef = useRef(false);
-  /**
-   * True once the user has typed anything. A refetch must not overwrite work in
-   * progress: `loadProfile` resets `form` AND `baseline`, so a reload mid-edit
-   * did not just revert the fields on screen, it made `hasPendingChanges` false
-   * and left `beforeRemove`/`handleBack` with nothing to save. `me-edit.tsx` has
-   * carried this guard; this screen did not.
-   */
   const hasUserEditedRef = useRef(false);
 
   const hasPendingChanges = useMemo(() => {
@@ -272,15 +256,11 @@ export default function BrandProfileEditScreen() {
       return;
     }
 
-    // Only the first load blocks the screen. A later refetch used to flip
-    // `loading` back on and replace the whole editor with the full-page loader —
-    // the "entire screen reloaded" on avatar upload.
     setLoading((current) => current || !latestFormRef.current);
     setLoadError(null);
     try {
       const data = await brandApi.getProfileById(targetBrandId, { throwOnError: true });
       if (!data) {
-        // The request succeeded but carried no usable profile.
         if (!latestFormRef.current) setLoadError('notFound');
         else toast.error('Could not refresh the brand profile.');
         return;
@@ -293,13 +273,6 @@ export default function BrandProfileEditScreen() {
         setSaveState('idle');
       }
     } catch (error) {
-      /*
-        With nothing on screen yet, the failure IS the screen. This used to toast
-        and leave `form` null, and `loading || !form` kept the full-screen loader
-        (the mark with a spinner under it) up forever: a toast over a loader that
-        never ends, no reason, no retry. A refetch failing under an editor that
-        already has data stays a toast so it cannot wipe work in progress.
-      */
       if (!latestFormRef.current) setLoadError(classifyScreenState(error));
       else toast.error('Could not refresh the brand profile.');
     } finally {
@@ -396,24 +369,6 @@ export default function BrandProfileEditScreen() {
       try {
         const updated = await brandApi.updateProfile(targetBrandId, toPayload(resolvedDraft));
 
-        /**
-         * `updateProfile` PATCHes and then re-reads, and the re-read can come
-         * back null on its own. That is NOT a failed save — `apiClient.patch`
-         * throws on any non-2xx, so reaching here means the server accepted
-         * and stored the change; only the confirmation read was lost.
-         *
-         * This used to fall through the `if (updated)` block and `return true`
-         * anyway, which is the bug people actually hit: the baseline was never
-         * advanced, `saveState` never left `'saving'` — so the status line sat
-         * on "Saving changes..." — and yet `persistOnExit` was told the save
-         * had succeeded, so `beforeRemove` dispatched the navigation and took
-         * them off the screen mid-save with no flag and no error. Everything
-         * downstream then read the STALE baseline as the brand's truth.
-         *
-         * The draft is what the server now holds, so it becomes the baseline
-         * either way. Only the reconciliation that genuinely needs the server
-         * copy is skipped.
-         */
         setBaseline(resolvedDraft);
         hasUserEditedRef.current = false;
         setSaveState('saved');
@@ -445,11 +400,6 @@ export default function BrandProfileEditScreen() {
     [baseline, profile?.brandFullName, targetBrandId, toast, updateUser, user],
   );
 
-  /**
-   * Every write to `form` goes through here so `hasUserEditedRef` cannot drift
-   * out of sync with what is on screen — a background refetch that lands while
-   * a field is dirty must not be allowed to replace it.
-   */
   const updateField = useCallback((patch: Partial<BrandFormState>) => {
     hasUserEditedRef.current = true;
     setForm((current) => (current ? { ...current, ...patch } : current));
@@ -459,9 +409,6 @@ export default function BrandProfileEditScreen() {
     if (!pendingChangesRef.current || !latestFormRef.current) {
       return true;
     }
-    // `persistDraft` owns the 'saving' state. Setting it here too left the
-    // status line stuck on "Saving changes..." whenever persistDraft took its
-    // `formsEqual` early return and never moved the state on.
     return persistDraft(latestFormRef.current);
   }, [persistDraft]);
 
@@ -500,8 +447,6 @@ export default function BrandProfileEditScreen() {
       isNavigatingAwayRef.current = false;
       return;
     }
-    // Owner edit-profile lives in the (tabs) group; fall back to the catalog
-    // when there is no history (e.g. entered from Settings) instead of Runway.
     backOrNavigate('/catalog');
   }, [persistOnExit]);
 
@@ -569,11 +514,6 @@ export default function BrandProfileEditScreen() {
         profileImageId: uploaded.id,
         profileImageFile: { id: uploaded.id, url: uploaded.url, s3Url: uploaded.url },
       }, 'tabs/catalog/edit-profile');
-      // The catalogue renders the brand avatar from the cached `brand.profile`
-      // query, not from auth state, so `updateUser` alone never reached it.
-      // Write through rather than only invalidating: the new image is already
-      // in hand, so the catalogue should be correct the instant we navigate
-      // back, not one refetch later.
       if (targetBrandId) {
         const profileKey = queryKeys.brand.profile(targetBrandId);
         queryClient.setQueryData<BrandProfileDto>(profileKey, (current) =>
@@ -610,15 +550,6 @@ export default function BrandProfileEditScreen() {
   const statusTone =
     saveState === 'error' ? 'danger' : saveState === 'saving' ? 'warning' : 'muted';
   const currentStatusLabel = statusLabel(saveState, lastSavedAt);
-  /**
-   * A brand name is set once, at signup, and then fixed — it is how buyers and
-   * orders identify the brand, so it is not a field to re-type freely.
-   *
-   * This reads the name the SERVER returned, not the form, so typing cannot
-   * unlock it. Note this is a UI lock only: `updateProfile` still accepts
-   * `brandFullName`, so the rule is not enforced until the API rejects changes
-   * to it. Treat that as the real fix; this stops the accidental case.
-   */
   const brandNameLocked = Boolean(profile?.brandFullName?.trim());
   const tagOptions: SelectSheetOption[] = useMemo(() => {
     const byValue = new Map<string, SelectSheetOption>();
@@ -634,13 +565,6 @@ export default function BrandProfileEditScreen() {
     () => withCurrentOption(BUSINESS_TYPE_OPTIONS, form?.businessType ?? ''),
     [form?.businessType],
   );
-  /*
-    The flag rides in the LABEL rather than as a separate field, because the
-    label is what both the picker row and the collapsed field render — adding
-    it here means it appears in both without touching either component. The
-    stored `value` stays the bare country name, so nothing downstream (the
-    form, the API payload, `getOptionLabel`) sees the emoji.
-  */
   const countryOptions = useMemo(
     () =>
       withCurrentOption(
@@ -693,10 +617,6 @@ export default function BrandProfileEditScreen() {
         <View style={styles.headerTextWrap}>
           <AppText variant="bodyBold">Edit Brand Profile</AppText>
           {currentStatusLabel ? (
-            // A spinner beside the label. "Saving changes..." as static text
-            // gives no sign the app is working, so a save in flight looks
-            // identical to a frozen screen — which is exactly how it read when
-            // swiping back triggered the save-on-exit.
             <View style={styles.statusRow}>
               {saveState === 'saving' ? (
                 <MuseLoader size={20} />
@@ -852,14 +772,6 @@ export default function BrandProfileEditScreen() {
               placeholder="Building, street, area"
               containerStyle={styles.group}
               variant="underline"
-              /*
-                Wraps. A single-line `TextInput` scrolls its content sideways
-                instead, so an address longer than the field could only be read
-                by dragging it left and right — and the one field on this form
-                where that is guaranteed to happen is the one asking for
-                "Building, street, area". An address is multi-line data; the Bio
-                field above already takes the same treatment.
-              */
               multiline
             />
             <AppText variant="caption" tone="muted">

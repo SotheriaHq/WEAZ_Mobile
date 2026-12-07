@@ -13,7 +13,6 @@ const ROW_HEIGHT = 44;
 
 const pad = (value: number) => String(value).padStart(2, '0');
 
-/** Parses `HH:mm`; anything else falls back to the supplied default. */
 function parseTime(value: string | null | undefined, fallbackHour: number) {
   const match = /^(\d{1,2}):(\d{2})$/.exec(String(value ?? '').trim());
   if (!match) return { hour: fallbackHour, minute: 0 };
@@ -25,7 +24,6 @@ function parseTime(value: string | null | undefined, fallbackHour: number) {
   if (!Number.isInteger(minute) || minute < 0 || minute > 59) {
     return { hour, minute: 0 };
   }
-  // Snap to the step the wheel offers so the selection is always reachable.
   return { hour, minute: Math.round(minute / MINUTE_STEP) * MINUTE_STEP % 60 };
 }
 
@@ -46,8 +44,6 @@ function Wheel({
   useEffect(() => {
     const index = values.indexOf(selected);
     if (index < 0) return;
-    // Land the current value near the middle rather than at the top, so the
-    // neighbouring values are visible and the column reads as a dial.
     const offset = Math.max(0, index * ROW_HEIGHT - ROW_HEIGHT);
     const timeout = setTimeout(() => scrollRef.current?.scrollTo({ y: offset, animated: false }), 0);
     return () => clearTimeout(timeout);
@@ -89,16 +85,6 @@ function Wheel({
   );
 }
 
-/**
- * A 24-hour time picker in a bottom sheet.
- *
- * Quiet hours used two free-text fields validated against `HH:mm` — the user
- * had to know the format, type it correctly, and find out on blur if they had
- * not. A time is a choice from a known set, so it gets a picker. Built from the
- * app's own sheet primitives rather than a native date-time module: adding a
- * native dependency mid-cycle forces a rebuild and breaks Expo Go, and nothing
- * here needs the platform widget.
- */
 export function AppTimePickerSheet({
   visible,
   title,
@@ -111,7 +97,6 @@ export function AppTimePickerSheet({
   visible: boolean;
   title: string;
   value: string | null;
-  /** Hour to open on when no value is set yet. */
   fallbackHour?: number;
   allowClear?: boolean;
   onChange: (next: string | null) => void;

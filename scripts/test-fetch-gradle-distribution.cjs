@@ -34,7 +34,6 @@ function fixture(context) {
   return { root, properties, cache: path.join(root, 'cache') };
 }
 
-/** Fake curl: `responses[host]` is the body to serve, or null for a failure. */
 function fakeCurl(responses, calls) {
   return (_cmd, args) => {
     const source = args[args.length - 1];

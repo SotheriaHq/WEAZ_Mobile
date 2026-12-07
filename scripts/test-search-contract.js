@@ -81,10 +81,6 @@ assert.match(searchApi, /normalizeSearchResponse/);
 
 assert.match(mobileRouting, /case 'profile'/);
 assert.match(mobileRouting, /pathname: '\/profile\/\[id\]'/);
-// Phase 1: brand-owning profile results (carrying brand metadata) must reach the
-// brand catalogue, while plain user profiles still open the public profile. The
-// previous guard forbidding any catalog routing inside the profile case is
-// intentionally removed; the runtime fixtures below enforce both behaviors.
 assert.match(mobileRouting, /isBrandProfile[\s\S]{0,160}pathname: '\/catalog\/\[brandId\]'/);
 
 const { routeForSearchItem } = loadMobileRouting();
@@ -170,9 +166,6 @@ assert.deepEqual(
   },
 );
 
-// Phase 1: a profile result that owns a brand storefront (brandId/brandName in
-// metadata) must open the brand catalogue using its owner user id, since the
-// backend collapses the standalone brand row into this richer profile row.
 assert.deepEqual(
   toJson(routeForSearchItem({
     id: 'brand-owner-profile',
@@ -208,7 +201,6 @@ assert.match(marketSuggestions, /getMarketSuggestions/);
 assert.doesNotMatch(marketSuggestions, /SearchApi\.search/);
 assert.doesNotMatch(marketSuggestions, /SearchApi\.suggest/);
 
-// SEARCH-CORE-4/5: Runway search-pinned feed contract parity (mobile).
 const marketApiSource = read('src/api/MarketApi.ts');
 const marketTypesSource = read('src/types/market.ts');
 assert.match(

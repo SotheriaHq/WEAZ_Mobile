@@ -13,8 +13,6 @@ import {
 import { tokens } from '@/src/styles/tokens';
 import { useToast } from '@/src/toast/ToastContext';
 
-// Control names and descriptions follow the Privacy Policy §3.4 wording
-// (owner-approved, v1.8). Change them only together with the policy.
 const COPY = {
   heading: 'Personalisation',
   adultPrompt: 'Personalisation starts only after you confirm, once, that you are 18 or over.',
@@ -79,7 +77,6 @@ export function MarketPersonalisationCard({
     ]);
   }, [save]);
 
-  // Nothing to control until the owner switches a feature on.
   if (!preferences.personalizationAvailable && !preferences.regionalAvailable) return null;
 
   const hasState = Boolean(preferences.declaredState);
@@ -120,7 +117,6 @@ export function MarketPersonalisationCard({
               description={hasState ? COPY.regionalDescription : COPY.regionalNeedsState}
               value={preferences.regionalOptIn}
               busy={busy === 'regional'}
-              // Opting out always works; opting in needs a declared state.
               disabled={busy !== null || (!hasState && !preferences.regionalOptIn)}
               onChange={(next) => void save('regional', { regionalOptIn: next })}
             />

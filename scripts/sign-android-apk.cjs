@@ -3,16 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-/** APK Signature Scheme block IDs: v2, v3 and v3.1. */
 const SIGNATURE_SCHEME_IDS = new Set([0x7109871a, 0xf05368c0, 0x1b93ad61]);
 
-/**
- * SHA-256 of every signer's certificate in an APK's signing block (v2/v3/v3.1),
- * read from the binary format itself rather than from a tool's printed text —
- * apksigner builds word their output differently, and a check that parsed the
- * text refused a correctly signed APK because one build laid it out another way.
- * apksigner still proves the signatures are valid; this only says WHOSE they are.
- */
 function apkSignerCertificates(apk) {
   const magic = Buffer.from('APK Sig Block 42');
   const magicAt = apk.lastIndexOf(magic);
@@ -28,13 +20,11 @@ function apkSignerCertificates(apk) {
     const id = apk.readUInt32LE(pair + 8);
     const value = apk.subarray(pair + 12, pair + 8 + pairLength);
     if (SIGNATURE_SCHEME_IDS.has(id)) {
-      // value: u32 signers length, then length-prefixed signers.
       let cursor = 4;
       const signersEnd = 4 + value.readUInt32LE(0);
       while (cursor + 4 <= signersEnd) {
         const signerLength = value.readUInt32LE(cursor);
         const signer = value.subarray(cursor + 4, cursor + 4 + signerLength);
-        // signer: u32 signed-data length, signed data = digests seq, certificates seq.
         const signedData = signer.subarray(4, 4 + signer.readUInt32LE(0));
         const digestsLength = signedData.readUInt32LE(0);
         const certificates = 4 + digestsLength + 4;
@@ -63,14 +53,6 @@ function signingInputs(env) {
     throw Error('Invalid Android signing configuration.');
   return { bytes, certificate };
 }
-/**
- * The single signer certificate apksigner verified, or an error.
- *
- * Identical lines are one signer: some apksigner builds repeat a signer's
- * lines (once per scheme), and counting the repeat as a second signer refused
- * a correctly signed APK. Two DIFFERENT signer entries still fail, as does a
- * reported signer count other than one.
- */
 function signerCertificate(output) {
   const text = String(output).replace(/\r\n/g, '\n');
   const lines = [...text.matchAll(/^Signer #\d+ certificate SHA-256 digest:\s*([0-9a-f]{64})\s*$/gim)]
@@ -83,7 +65,6 @@ function signerCertificate(output) {
   return /([0-9a-f]{64})\s*$/.exec(unique[0])[1];
 }
 
-/** Public facts about the signers, for the build log when verification fails. */
 function signerSummary(output) {
   const text = String(output || '').replace(/\r\n/g, '\n');
   const count = (/^Number of signers:\s*(\d+)/im.exec(text) || [])[1] ?? 'not reported';
@@ -101,7 +82,6 @@ function signingJar(env) {
   return jar;
 }
 
-/** Sign into private temporary storage, verify the pinned certificate, then publish a copy. */
 function signApk(input, output, {
   env = process.env,
   execute = spawnSync,
@@ -132,7 +112,6 @@ function signApk(input, output, {
     const verified = execute(java, ['-jar', jar, 'verify', '--verbose', '--print-certs', signed], options);
     if (verified.status !== 0)
       throw Error('The APK signature does not match the configured release certificate. No APK was published.');
-    // apksigner proved the signatures valid; the signing block says whose they are.
     const signers = [...new Set(readCertificates(signed))];
     if (signers.length !== 1) {
       console.log(`The APK signer check found ${signers.length} distinct signer certificates: ${signers.join(' | ') || 'none'}.`);
@@ -146,7 +125,6 @@ function signApk(input, output, {
     fs.copyFileSync(signed, destination, fs.constants.COPYFILE_EXCL);
     return { output: destination, certificateSha256: certificate };
   } finally {
-    // Only our two named files, inside the verified runner temporary directory.
     if (path.dirname(directory) === temporaryRoot) {
       for (const filename of [keystore, signed]) if (fs.existsSync(filename)) fs.unlinkSync(filename);
       fs.rmdirSync(directory);
@@ -161,7 +139,6 @@ if (require.main === module) {
     const result = signApk(process.argv[2], process.argv[3]);
     console.log(`Verified release APK: ${result.output}; SHA-256 certificate ${result.certificateSha256}`);
   } catch (error) {
-    // Never forward Java/provider output: it may include credential details.
     const allowed = /^(Missing required signing configuration: [A-Z_]+|Invalid Android (?:keystore encoding|signing configuration)\.|A private release signing certificate is required\.|Android SDK .*|Android release signing failed\..*|The APK .*|Signing requires .*|A private runner .*|Usage: .*)$/;
     console.error(allowed.test(error.message) ? error.message : 'Android signing could not finish. No APK was published.');
     process.exitCode = 1;

@@ -131,9 +131,6 @@ const STYLE_DETAIL_DIMENSION_SLUGS = new Set([
 const STANDALONE_DISCOVERY_DIMENSION_SLUGS = new Set(['heritage', 'occasion']);
 
 function formatPriceSummary(minPrice: string, maxPrice: string) {
-  // Raw digits, unseparated, prefixed with the ISO code: "NGN 40000". The
-  // shared formatter gives the symbol and thousands grouping the brand's own
-  // storefront will show the buyer.
   return formatMoneyRange(
     minPrice.trim() ? Number(minPrice) : null,
     maxPrice.trim() ? Number(maxPrice) : null,
@@ -141,9 +138,6 @@ function formatPriceSummary(minPrice: string, maxPrice: string) {
 }
 
 export default function CreateDesignComposerScreen() {
-  // Opening Create Design blocked JS for ~1.8s on device with every bit of it
-  // unattributed (create_design: worstBlock=1776ms, unattribMs=1776). Labelled
-  // so the next capture says whether the composer's own render is the cost.
   useCommitCost('Composer');
   const {
     booting,
@@ -178,7 +172,6 @@ export default function CreateDesignComposerScreen() {
     rushFeeCap,
   } = useDesignEditor();
   const { scheme, theme } = useTheme();
-  // What the reviewer asked for, when this design came back with changes.
   const reviewFeedback = useReviewFeedback({ designId: activeDesignId, status: activeDesignStatus });
   const [categorizationExpanded, setCategorizationExpanded] = useState(true);
   const [audienceExpanded, setAudienceExpanded] = useState(false);
@@ -192,8 +185,6 @@ export default function CreateDesignComposerScreen() {
   const autoOpenPickerSourceParam = Array.isArray(params.autoOpenPickerSource)
     ? params.autoOpenPickerSource[0]
     : params.autoOpenPickerSource;
-  // The user explicitly chose "Start a design" (no media yet) — keep the empty
-  // composer open instead of bouncing back to the catalogue.
   const isBlankStart = isBlankComposerStart(params);
   const hasEverHadAssetsRef = useRef(false);
 
@@ -212,9 +203,6 @@ export default function CreateDesignComposerScreen() {
   const [revisionPolicyOpen, setRevisionPolicyOpen] = useState(false);
   const [returnPolicyOpen, setReturnPolicyOpen] = useState(false);
   const [defectPolicyOpen, setDefectPolicyOpen] = useState(false);
-  // Source chosen in the media option sheet, launched only AFTER the sheet has
-  // fully dismissed so the app sheet/backdrop never lingers behind the system
-  // picker (see the pending-picker effect below).
   const [pendingPickerSource, setPendingPickerSource] = useState<
     'camera' | 'library' | null
   >(null);
@@ -350,8 +338,6 @@ export default function CreateDesignComposerScreen() {
       })),
     [tagSuggestions],
   );
-  // Shared rule, so the price sheet, the delivery fields and the Market filter
-  // all reject an inverted range with the same words at the same moment.
   const priceRangeError = useMemo(
     () => getRangeError(form.minPrice, form.maxPrice, { label: 'price' }),
     [form.maxPrice, form.minPrice],
@@ -369,19 +355,6 @@ export default function CreateDesignComposerScreen() {
     () => getMissingRequiredMediaSlots(assets),
     [assets],
   );
-  // Per-field inline errors for the custom-order / rush inputs. These mirror the
-  // backend rules (custom-order-configurations service + DTO: production 1-7,
-  // delivery 1-7, rush 1-3) so the creator sees the problem next to the field and
-  // is blocked before Preview — never as a submit-time 400. Null per field = valid.
-  /*
-    Messages are deliberately SHORT ("Required", "1–7 days", "Max ₦12,600"):
-    these inputs sit two to a row, and a message that wraps to a second line
-    grows the row and makes the fields jump. Each field reserves one message
-    line (Input's feedback row), and the full rule is the muted helper line
-    under its row. Blank delivery/production/fallback fields mean "use the
-    default shown as the placeholder", exactly as the provider and the server
-    treat them, so they never block Preview.
-  */
   const customOrderFieldErrors = useMemo(() => {
     const amountError = (value: string, { required }: { required: boolean }) => {
       if (!value.trim()) return required ? 'Required' : null;
@@ -400,8 +373,6 @@ export default function CreateDesignComposerScreen() {
     const fallbackYards = amountError(form.fallbackOutputYards, { required: false });
     const productionTime = dayError(form.productionLeadDays, 1, 7);
 
-    // Phase 2B: delivery range locked to 1-7 days, min <= max (the inverted
-    // range itself is reported by `deliveryRangeError` next to each field).
     const deliveryMin = dayError(form.deliveryMinDays, 1, 7);
     const deliveryMax = dayError(form.deliveryMaxDays, 1, 7);
     const deliveryMinValue = Number(form.deliveryMinDays.trim() || DESIGN_CUSTOM_ORDER_DEFAULTS.deliveryMinDays);
@@ -413,8 +384,6 @@ export default function CreateDesignComposerScreen() {
     let rushTime: string | null = null;
     if (form.rushEnabled) {
       rushFee = amountError(form.rushFee, { required: true });
-      // The server's 70% guardrail, checked here so the creator can never
-      // reach Review with a fee that would fail the upload.
       if (!rushFee && rushFeeCap != null && Number(form.rushFee) > rushFeeCap) {
         rushFee = `Max ${formatNaira(rushFeeCap)}`;
       }
@@ -514,9 +483,6 @@ export default function CreateDesignComposerScreen() {
       points,
     }));
   }, [measurementPoints]);
-  // True when something inside the (collapsed) Custom orders sheet is
-  // missing/invalid — used to flag the row on the main form so the creator
-  // knows to open it, since the inline field errors live in there.
   const customOrderNeedsAttention =
     customMeasurementKeys.length === 0 ||
     Boolean(
@@ -580,11 +546,6 @@ export default function CreateDesignComposerScreen() {
     [],
   );
 
-  // Sequencing guard: only one sheet/picker is active at a time. Once the media
-  // option sheet has closed (mediaOpen === false), wait for its dismissal
-  // animation/interactions to settle, then launch the system picker. This stops
-  // the system picker from opening on top of a still-collapsing app sheet (the
-  // "layered/double-collapse" bug).
   useEffect(() => {
     if (mediaOpen || !pendingPickerSource) return;
     const source = pendingPickerSource;
@@ -618,7 +579,6 @@ export default function CreateDesignComposerScreen() {
     navPerf.firstVisibleUi('create_design');
   }, []);
 
-  // data_ready = all metadata finished loading (full readiness).
   useEffect(() => {
     if (!booting) {
       navPerf.dataReady('create_design');
@@ -630,8 +590,6 @@ export default function CreateDesignComposerScreen() {
       isActive: () => boolean = () => true,
       options?: { forceRefresh?: boolean },
     ) => {
-      // Seed from the React Query cache so re-opening the hashtag sheet shows the
-      // popular tags immediately instead of flashing a loader (Issue #2).
       const cacheKey = queryKeys.tags.popular(50);
       const cached = queryClient.getQueryData<
         {
@@ -718,14 +676,6 @@ export default function CreateDesignComposerScreen() {
     updateField,
   ]);
 
-  /**
-   * Picking a garment type IS the decision — there is nothing left to confirm.
-   *
-   * The final step used to set the draft and wait for a Done press, which asks
-   * the user to state the same intent twice. Commits from the tapped value
-   * rather than from state, because the state write has not landed yet in this
-   * tick and reading `draftSubCategoryId` here would commit the previous choice.
-   */
   const handleSubCategorySelect = useCallback(
     (subCategoryId: string) => {
       setDraftSubCategoryId(subCategoryId);
@@ -750,7 +700,6 @@ export default function CreateDesignComposerScreen() {
     !hasEverHadAssetsRef.current &&
     !permissionIssue;
 
-  // usable_ui = the form + footer actions are actually interactive
   useEffect(() => {
     navPerf.mark('usable_ui');
     navPerf.mark('footer_actions_visible');
@@ -841,8 +790,6 @@ export default function CreateDesignComposerScreen() {
         <KeyboardAwareFormScroll
           style={styles.flex}
           contentContainerStyle={styles.content}
-          // The actions scroll with the form, so the focused field only needs
-          // breathing room above the keyboard, not footer room.
           bottomOffset={tokens.spacing.xl}
           extraKeyboardSpace={0}
           automaticallyAdjustKeyboardInsets={false}
@@ -1941,10 +1888,6 @@ const styles = StyleSheet.create({
     marginTop: tokens.spacing.xs,
   },
   sectionHeaderTitle: {
-    // Colour comes from `tone="primary"` on the call sites. It used to be a
-    // `color` here, which AppText strips by design — so the header rendered in
-    // default ink and every mount of this screen logged "Ignored forbidden
-    // style override".
     marginBottom: tokens.spacing.md,
   },
   copyField: {

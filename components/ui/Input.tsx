@@ -9,43 +9,17 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 export type InputProps = Omit<TextInputProps, 'style'> & {
   label: string;
   hideLabel?: boolean;
-  /**
-   * Marks the field itself, with the `*` beside its label.
-   *
-   * Required-ness belongs ON the field. The alternative — a roll-call of field
-   * names in a banner or footer — asks the reader to match names against fields
-   * they cannot see, which is how a form ends up reporting a problem the user
-   * cannot find. The mark is state-aware: brand colour at rest, danger once the
-   * field is actually blocking.
-   */
   required?: boolean;
   error?: string;
   helperText?: string;
   leading?: React.ReactNode;
-  /** Custom left padding to clear wider leading elements (e.g. dial codes). */
   leadingWidth?: number;
   trailing?: React.ReactNode;
   containerStyle?: StyleProp<ViewStyle>;
-  /**
-   * `default` — filled, rounded box.
-   * `bare` — no chrome at all; the parent draws the container.
-   * `underline` — a single rule under the field. Reads as a line of writing
-   *   rather than a stack of boxes, which is what a long profile form wants:
-   *   the placeholder carries the hint and the label sits above.
-   */
   variant?: 'default' | 'bare' | 'underline';
-  /**
-   * `comfortable` — a form field: 52pt tall, or 104 when multiline.
-   * `compact` — a field inside another control, where the control around it
-   *   supplies the touch target and the padding. The chat composer is the
-   *   case: at form height it made the message bar taller than the messages,
-   *   and a multiline composer that opens 104pt tall is a text editor, not a
-   *   place to write one line. Compact starts at one line and grows.
-   */
   density?: 'comfortable' | 'compact';
 };
 
-/** Tallest a compact multiline field grows before it scrolls internally. */
 const COMPACT_MULTILINE_MAX_HEIGHT = 112;
 
 export const Input = React.forwardRef<TextInput, InputProps>(function Input({
@@ -70,10 +44,6 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
   const isBare = variant === 'bare';
   const isUnderline = variant === 'underline';
   const isPlain = isBare || isUnderline;
-  // A field that looks identical whether or not the caret is in it gives the
-  // user nothing to read the form by. Focus now moves the border to the brand
-  // colour and thickens it, which is the difference between "a box" and "the
-  // box I am typing in".
   const [isFocused, setIsFocused] = React.useState(false);
   const activeBorderColor = hasError
     ? theme.colors.danger
@@ -131,7 +101,6 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
           onFocus={(event) => {
             setIsFocused(true);
             onFocus?.(event);
-            // Scroll the caret clear of the keyboard when nested in KeyboardAwareFormScroll.
             keyboardForm?.onFieldFocus();
           }}
           style={[
@@ -151,10 +120,6 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
               paddingTop: multiline ? (isCompact ? tokens.spacing.sm : tokens.spacing.lg) : 0,
               paddingBottom: multiline ? (isCompact ? tokens.spacing.sm : tokens.spacing.lg) : 0,
               textAlignVertical: multiline ? 'top' : 'center',
-              // Medium, not regular. What the user types is the content of the
-              // screen and was rendering one weight lighter than the body text
-              // around it — the field read as a disabled preview of itself.
-              // Typed text matches the body tier (SemiBold) — see AppText.
               fontFamily: tokens.fontFamily.semiBold,
               fontWeight: '500',
               fontSize: tokens.typography.body.size,
@@ -203,8 +168,6 @@ const styles = StyleSheet.create({
     minHeight: 20,
   },
   label: {
-    // Vertical rhythm moved to `labelRow`, which now owns the row the label and
-    // the required mark share.
     flexShrink: 1,
     letterSpacing: 0,
     textTransform: 'none',
@@ -214,7 +177,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   fieldUnderline: {
-    // Square, so the rule reads as a writing line and not a clipped box.
     borderRadius: 0,
   },
   input: {

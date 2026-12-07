@@ -35,8 +35,6 @@ import {
   fetchShopperProfileWarmState,
   shopperProfileWarmStateKey,
 } from '@/src/profile/shopperProfileWarmup';
-// Written through to disk, not only to the in-memory warm map: the profile is
-// the screen where an empty first frame reads as a broken app.
 import { persistScreenState } from '@/src/state/persistentScreenCache';
 import { trackMobileEvent } from '@/src/analytics/mobileAnalytics';
 import { useAuth, type AuthUser } from '@/src/auth/AuthContext';
@@ -91,19 +89,8 @@ const PROFILE_TABS: ProfileTab[] = ['Saved', 'Patches', 'Orders'];
 const PROFILE_INITIAL_SECTION_ITEMS = 6;
 const PROFILE_SECTION_BATCH_ITEMS = 8;
 const PROFILE_ORDERS_PREVIEW_LIMIT = 6;
-/** Below this many orders, the tab rail alone is enough to find one. */
 const PROFILE_ORDERS_SEARCH_THRESHOLD = 5;
-/** The saved grid, laid out like Market's: two up, same gap, same proportions. */
 const SAVED_CARD_GAP = tokens.spacing.md;
-/*
-  The measurement vocabulary now lives in `src/features/sizing/measurementCatalog.ts`.
-
-  It was defined here, and only here, which is how the profile ended up speaking
-  a different language from both the server and the order flow: this file's six
-  points were `CHEST`/`HIPS`, the recommendation engine weighs `CHEST_BUST`/
-  `HIP_SEAT`, and a brand's order form asks for `MEN_CHEST`. The server resolves
-  all three to one measurement; the profile rendered them as three rows.
-*/
 
 const getSavedLooksCountBucket = (count: number) => {
   if (count <= 0) return '0';
@@ -112,25 +99,8 @@ const getSavedLooksCountBucket = (count: number) => {
   return '10+';
 };
 
-/*
-  The tab is the shopper's CLIPS.
-
-  It read "Saved Looks", which is a third name for the thing the runway rail
-  called "Save look", the viewer called "Save" and the browser called "Saved" —
-  four labels for one feature. `ProfileTab` keeps its internal 'Saved' key so
-  the deep links and analytics buckets already in the wild keep resolving; only
-  what the reader sees changes.
-*/
 const getProfileTabLabel = (tab: ProfileTab) => (tab === 'Saved' ? CLIPS_TAB_LABEL : tab);
 
-/**
- * The stat label under each count beside the avatar.
- *
- * Past tense, not the tab's noun: these read as "1 CLIPPED", describing what
- * the shopper has done, where the rail below reads "Clips", naming a place to
- * go. The old label said SAVED, which is not a word this app uses anywhere
- * else — the feature has been called clipping throughout.
- */
 const getProfileStatLabel = (tab: ProfileTab) =>
   tab === 'Saved' ? 'Clipped' : tab;
 
@@ -277,13 +247,6 @@ function ProfileAction({
   emoji: string;
   icon?: AruIconLookupName;
   label: string;
-  /**
-   * `neutral` exists because Settings used `textSecondary`, and
-   * `theme.colors.textSecondary` in the dark theme is a near-white plate — the
-   * grey gear glyph sat on it at almost no contrast and read as disabled. Text
-   * tokens are not surface tokens; `controlSurfaceActive` is the subtle
-   * overlay meant for exactly this, and it works in both schemes.
-   */
   accent: 'primary' | 'success' | 'warning' | 'neutral';
   onPress: () => void;
 }) {
@@ -296,8 +259,6 @@ function ProfileAction({
       accessibilityRole="button"
       style={({ pressed }) => [
         styles.actionCard,
-        // Bare, theme-neutral tiles: no fill in either theme so they sit ON the
-        // page instead of looking like misplaced cards; press feedback only.
         { backgroundColor: pressed ? theme.colors.surfaceAlt : 'transparent' },
       ]}
     >
@@ -313,39 +274,7 @@ function ProfileAction({
   );
 }
 
-/**
- * The profile shows the ANSWER, not the workings.
- *
- * `FittingsChips` (raw measurement values under the name) and
- * `FittingsSummaryCard` (the "My fittings" card under the summary row) both
- * lived here and are deliberately gone. Between them they put the sizing
- * points, their completeness bar, their problem count and a SECOND copy of
- * the computed size on a screen whose sizing question is one word long.
- *
- * What a profile shows about sizing is now exactly one thing: the computed
- * size, beside the avatar (`ComputedSizeChip`). The values, the duplicate
- * keys the server stores them under, the completeness state and every
- * correction path live on `app/fittings.tsx`, one tap away via the 📏 tile —
- * which is the screen that can actually act on any of them.
- */
 
-/**
- * Saved Looks uses the same card as every other grid in the app.
- *
- * It used to have its own: a tall photo with a solid copy panel bolted
- * underneath, which is why the saved grid read as a different product from
- * Market, the brand shop and Adire. `UnifiedProductCard` is the agreed
- * treatment — full-bleed media, frosted copy over the bottom of the image —
- * and a saved item carries everything it asks for.
- *
- * No favourite button here: on this grid every card is already saved, so a
- * heart would have nothing to say. Tapping opens the item, as before.
- *
- * The brand line the old card carried is gone with it — no grid in the app
- * puts a brand name on a card, and the shared card has no slot for one. Saved
- * items with a price show it; a saved look that is quoted per order reads
- * "Price on request", the same as it does in Market.
- */
 function SavedDesignCard({ item, width }: { item: SavedItem; width: number }) {
   const destinationId =
     item.targetType === 'DESIGN'
@@ -356,8 +285,6 @@ function SavedDesignCard({ item, width }: { item: SavedItem; width: number }) {
           ? item.collectionId ?? item.targetId
           : item.collectionId ?? item.targetId;
   const onPress = () => {
-    // Dev-only nav timing. Destination (product/design/collection) emits its own
-    // screen_mounted/data_ready; this measures tap→navigation_called.
     navPerf.tap('wishlist→product');
     navPerf.navigationCalled();
     if (item.targetType === 'PRODUCT') {
@@ -370,9 +297,6 @@ function SavedDesignCard({ item, width }: { item: SavedItem; width: number }) {
     }
     drillDownPush(
       routeForDesignTarget(destinationId, {
-        // This card's thumbnail is already decoded and in cache — handing it
-        // over lets the viewer paint immediately instead of showing a loader
-        // for the ~1.7s the detail request takes.
         coverImage: item.thumbnail ?? null,
       }) as any,
     );
@@ -446,15 +370,9 @@ export default function BuyerProfileScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ProfileTab>('Saved');
-  // This is deliberately a ref rather than state. `load` is intentionally
-  // stable across ordinary auth-profile object updates; capturing the initial
-  // `false` value in that stable callback made a later refresh behave like the
-  // very first load and turn a warm profile section back into a skeleton.
   const hasWarmProfileSnapshotRef = useRef(Boolean(initialWarmProfileState));
   const unreadNotificationCount = useUnreadNotificationCount();
   const { width: windowWidth } = useWindowDimensions();
-  // Measured, not a percentage: `UnifiedProductCard` needs a number to size its
-  // copy panel against, and a whole-pixel width keeps the two columns even.
   const savedCardWidth = Math.floor(
     (windowWidth - tokens.spacing.lg * 2 - SAVED_CARD_GAP) / 2,
   );
@@ -475,16 +393,6 @@ export default function BuyerProfileScreen() {
     navPerf.shellVisible('tabs→me');
   }, []);
 
-  /*
-    T4 / T9 / T10 for this screen.
-
-    T4 is deliberately `state.profile`, not the rendered profile record. The
-    screen falls back to the auth user for the header, which is available
-    synchronously and would make T4 read ~0ms on every run — a flattering
-    number that says nothing, since the tabs underneath are still empty. The
-    shopper's report was about the tabs, so the stage that matters is the one
-    where real profile content exists.
-  */
   useScreenArrival('tabs→me');
   useFirstMeaningfulRender(Boolean(state.profile), 'me:profile');
   useDataUsable(Boolean(state.profile), 'me:profile');
@@ -506,38 +414,11 @@ export default function BuyerProfileScreen() {
   }, [state, warmProfileStateKey]);
 
   const fallbackProfile = useMemo(() => buildFallbackProfile(user), [user]);
-  /**
-   * `load` reads the fallback through a ref, and depends only on primitives.
-   *
-   * This was the most expensive line in the app. `fallbackProfile` is a
-   * `useMemo` on the auth `user` OBJECT, so it got a new identity every time
-   * the auth context re-set the user — and `EmailVerificationNotice` calls
-   * `validateToken({ forceRefresh: true })` on a 15-second interval for every
-   * unverified account. So: poll → new `user` → new `fallbackProfile` → new
-   * `load` → the `[deferredWorkReady, load]` effect below re-fires → EIGHT
-   * requests (`/auth/profile`, `/users/me/profile`, `/users/me/size-fit`,
-   * `/users/me/size-fit/computed`, `/saved/me`, `/users/:id/patches`,
-   * `/store/orders`, `/custom-orders`).
-   *
-   * Every fifteen seconds. For as long as the app was open. On whatever tab
-   * the user happened to be looking at, because this screen is preloaded at
-   * launch and therefore mounted the whole time. That is ~32 requests a minute
-   * per idle unverified user, none of which anyone was waiting for.
-   */
   const fallbackProfileRef = useRef(fallbackProfile);
   fallbackProfileRef.current = fallbackProfile;
   const profileRecord = state.profile ?? fallbackProfile;
   const profileIdentity = useMemo(() => resolveIdentity(profileRecord), [profileRecord]);
   const shopperEmail = user?.email?.trim() || profileRecord?.email?.trim() || null;
-  /**
-   * The PLACE, as a brand's header shows it — city, state, country.
-   *
-   * The street used to lead this line, which is what made it wrap: a full
-   * street address does not fit one line in the column beside the avatar at any
-   * readable size. Where someone lives is identity; the street is delivery
-   * detail, and it lives with the delivery address at checkout. The street is
-   * the last fallback only, for a profile with nothing else to show.
-   */
   const shopperAddress = useMemo(() => {
     const parts = [
       profileRecord?.city?.trim(),
@@ -572,13 +453,6 @@ export default function BuyerProfileScreen() {
     batchCount: PROFILE_SECTION_BATCH_ITEMS,
     resetKey: `Patches:${state.patches.length}:${state.patches[0]?.id ?? ''}:${state.patches[state.patches.length - 1]?.id ?? ''}`,
   });
-  /**
-   * Orders are filtered BEFORE the frame batcher sees them.
-   *
-   * The batcher reveals a slice of whatever it is given, so filtering its
-   * output would search only the handful of rows already on screen and report
-   * "no matches" for an order sitting two rows below the fold.
-   */
   const orderMatches = useMemo(() => {
     const query = orderSearch.trim().toLowerCase();
     return state.orders.filter((order) => {
@@ -598,11 +472,6 @@ export default function BuyerProfileScreen() {
     resetKey: `Orders:${orderKind}:${orderSearch}:${orderMatches.length}:${orderMatches[0]?.id ?? ''}:${orderMatches[orderMatches.length - 1]?.id ?? ''}`,
   });
 
-  /*
-    Labels only, no counts. Same reason the button below carries no number:
-    this tab holds a preview, so a count here would describe the preview and
-    read as the total. `/orders` loads the history and shows them there.
-  */
   const orderKindTabs = useMemo(
     () => [
       { key: 'all' as const, label: 'All' },
@@ -627,9 +496,6 @@ export default function BuyerProfileScreen() {
   }, [activeTab, state.saved.length, status]);
 
   useEffect(() => {
-    // The identity can change while one of the six profile reads is still in
-    // flight. Invalidate that completion before clearing visible state, or a
-    // late response can repopulate a signed-out or different user's profile.
     loadRequestIdRef.current += 1;
     lastProfileLoadAtRef.current = 0;
 
@@ -654,11 +520,6 @@ export default function BuyerProfileScreen() {
     hasWarmProfileSnapshotRef.current = false;
   }, [status, user?.id, warmProfileStateKey]);
 
-  /**
-   * The tab shell starts its shopper-profile warm-up before this route is
-   * opened. If the route wins that race, adopt the completed snapshot instead
-   * of leaving the shopper on a cold skeleton until a second request settles.
-   */
   useEffect(() => {
     if (!warmProfileStateKey) return undefined;
 
@@ -675,11 +536,6 @@ export default function BuyerProfileScreen() {
     });
   }, [warmProfileStateKey]);
 
-  // NO auto-redirect to /(auth)/login here. ARU is browse-first: signing in is
-  // a choice, never a toll gate. This screen also mounts unfocused during the
-  // island tab pre-warm, so a mount-time `router.replace` yanked a signed-out
-  // shopper off the Runway and onto the login form seconds after cold start.
-  // The signed-out branch below offers sign-in instead of forcing it.
 
   useEffect(() => {
     if (!requestedTab) return;
@@ -702,9 +558,6 @@ export default function BuyerProfileScreen() {
       return;
     }
 
-    // Tab pre-warm + deferredWorkReady can both schedule `load` within a few
-    // hundred ms. Coalesce so Me does not double-hit profile/size-fit/saved/
-    // patches/orders (the log showed every endpoint twice in one open).
     const now = Date.now();
     if (!options?.force && now - lastProfileLoadAtRef.current < 15_000) {
       setLoading(false);
@@ -721,12 +574,6 @@ export default function BuyerProfileScreen() {
     setOrdersLoading(true);
     setError(null);
     try {
-      /*
-       * If the tab shell has already started the all-tab profile warm-up, join
-       * that exact promise instead of issuing the six requests again. This is
-       * the fast-tap case: the shopper reaches Me while the island shell is
-       * still warming it.
-       */
       if (!options?.force && !stateRef.current.profile) {
         const warmSnapshot = await fetchShopperProfileWarmState(user.id);
         if (requestId !== loadRequestIdRef.current) return;
@@ -828,22 +675,6 @@ export default function BuyerProfileScreen() {
 
   useOrderQueueRefresh(() => { void load({ silent: true, force: true }); }, status === 'authenticated' && activeTab === 'Orders', user?.id);
 
-  /**
-   * Fetch on mount, NOT behind the deferred-work gate.
-   *
-   * `useDeferredScreenWork` yields one animation frame before running, which is
-   * the right contract for work that competes with the destination's first
-   * paint — subscriptions, analytics, prefetch. A network request competes with
-   * nothing: it is latency on another thread, and the sooner it leaves the
-   * sooner the screen can settle.
-   *
-   * Worse, a rAF callback cannot run while the JS thread is busy, and on this
-   * tab it reliably is: the Runway feed and the market pre-warm are both
-   * rendering when Me mounts. The trace showed `screen_mounted` and then a
-   * 2.5-SECOND wait before the request was even issued — the gate, not the API,
-   * was most of the delay a shopper felt. Starting here overlaps the round trip
-   * with that render instead of queueing behind it.
-   */
   useEffect(() => {
     navPerf.mark('background_refresh_started', 'tabs→me');
     void load().finally(() => {
@@ -851,14 +682,6 @@ export default function BuyerProfileScreen() {
     });
   }, [load]);
 
-  /**
-   * Re-read size-fit when the user comes back from `/fittings`.
-   *
-   * Just the two size endpoints, not the whole profile: this fires on every
-   * focus, and the rest of the screen has its own refresh path. Failures are
-   * swallowed on purpose — the card is still showing the last good values, and
-   * a toast about a background read the user did not ask for is noise.
-   */
   const refreshSizeFit = useCallback(async () => {
     try {
       const [nextSizeFit, nextComputed] = await Promise.all([
@@ -876,9 +699,7 @@ export default function BuyerProfileScreen() {
   }, []);
 
   const hasFocusedOnceRef = useRef(false);
-  /** Last clip-write count this screen has reloaded for. */
   const lastClipRevisionRef = useRef(getClipRevision());
-  /** Same, for order writes that can move a date on a row. */
   const lastOrderRevisionRef = useRef(getOrderRevision());
   useEffect(() => {
     return subscribeOrderChanges((change) => {
@@ -886,9 +707,6 @@ export default function BuyerProfileScreen() {
       const summary = change.summary;
       if (!summary) { void load({ force: true }); return; }
 
-      // The extension endpoint has already returned the new server-resolved
-      // schedule. Replace the visible row synchronously; do not make the
-      // shopper leave and re-enter this tab to stop seeing the old deadline.
       setState((current) => ({
         ...current,
         orders: applyOrderSummaryUpdate(current.orders, summary),
@@ -902,35 +720,15 @@ export default function BuyerProfileScreen() {
         authenticated: status === 'authenticated',
         forceRefresh: true,
       });
-      // Not on the first focus — `load()` has just fetched both of these, and a
-      // second identical pair of requests on every cold open is pure cost.
       if (hasFocusedOnceRef.current && status === 'authenticated') {
         void refreshSizeFit();
       }
 
-      /*
-        Clips made elsewhere since the last time this screen was looked at.
-
-        `load()` coalesces anything inside 15 seconds, which is right for a
-        focus that changed nothing and wrong for the one case where the shopper
-        just clipped a piece in the viewer and came straight here. The counter
-        moves only on a real write, so this forces a reload exactly then.
-      */
       if (status === 'authenticated' && lastClipRevisionRef.current !== getClipRevision()) {
         lastClipRevisionRef.current = getClipRevision();
         void load({ silent: true, force: true });
       }
 
-      /*
-        The same, for orders — and it matters more here.
-
-        An order row carries a countdown, and an approved extension moves the
-        date it counts to. Left to the 15-second coalescing window, a shopper
-        who granted extra time and came straight back to their profile saw the
-        OLD number: not merely stale, but wrong about the single fact the row
-        exists to state. `silent` so the list updates underneath rather than
-        collapsing into a skeleton the shopper has to watch reload.
-      */
       if (status === 'authenticated' && lastOrderRevisionRef.current !== getOrderRevision()) {
         lastOrderRevisionRef.current = getOrderRevision();
         void load({ silent: true, force: true });
@@ -995,22 +793,6 @@ export default function BuyerProfileScreen() {
     drillDownPush('/settings' as any);
   }, []);
 
-  /**
-   * Pulling down on your own profile is also "check my email again".
-   *
-   * Refreshing already re-read the account, which is enough when the server
-   * recorded the confirmation. It is not enough when the link reached this
-   * device and its request never landed — a cold start with no network, or the
-   * OS reclaiming the app while the person was still in their mail client. The
-   * account is then genuinely unverified and no number of re-reads will change
-   * that, which is exactly the "I confirmed it, the flag is still there, and
-   * refreshing does nothing" case.
-   *
-   * So an unverified account retries the stored link first, and only then reads
-   * the account back. The toast belongs here and nowhere else in this flow: the
-   * person just asked, so an answer is owed. Every other path to the same check
-   * runs on its own and lets the banner disappear without comment.
-   */
   const emailUnverified = user?.isEmailVerified === false;
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -1133,8 +915,6 @@ export default function BuyerProfileScreen() {
         text: 'Sign out',
         style: 'destructive',
         onPress: () => {
-          // Local session cleanup happens synchronously. Leave this private
-          // screen at once; server revocation continues safely in background.
           void signOut();
           router.replace('/(tabs)' as any);
         },
@@ -1142,20 +922,6 @@ export default function BuyerProfileScreen() {
     ]);
   }, [signOut]);
 
-  /*
-    Wait for the session to settle before showing anyone their profile.
-
-    A cold start restores a CACHED user and reports `authenticated` before the
-    server has been asked — great for the Runway, wrong here. This screen is
-    nothing but private data, so rendering on the guess meant a stale session
-    displayed a full profile for the 3-5s the validation request took, then
-    replaced it with the guest state. The reader saw their own account appear
-    and then be taken away.
-
-    `sessionSettled` is not the same as "verified": an offline start keeps the
-    cached session on purpose, settles, and renders it. So this waits for an
-    ANSWER, never for a guarantee — which is why it cannot hang.
-  */
   if (status === 'loading' || (status === 'authenticated' && !sessionSettled)) {
     return (
       <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]} edges={['top']}>
@@ -1166,8 +932,6 @@ export default function BuyerProfileScreen() {
   }
 
   if (status !== 'authenticated') {
-    // Signed-out is a valid, permanent state — not a stopover on the way to a
-    // login form. Offer the door; never push anyone through it.
     return (
       <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]} edges={['top']}>
         <View style={styles.loadingState}>
@@ -1515,9 +1279,6 @@ export default function BuyerProfileScreen() {
                       key={order.id}
                       order={order}
                       last={index === visibleOrderItems.length - 1}
-                      // Stacked cards here, hairline rules on `/orders`. This is
-                      // a short preview among other kinds of content, so each
-                      // order needs an edge of its own to read as one thing.
                       variant="card"
                       onPress={() =>
                         topLevelNavigate({
@@ -1557,7 +1318,6 @@ export default function BuyerProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  /** Centred under the sign-up buttons it replaces a button in. */
   signedOutBackLink: {
     alignSelf: 'center',
   },
@@ -1654,8 +1414,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   identityBlock: {
-    // `minWidth: 0` so a long display name wraps inside the row instead of
-    // pushing the size chip off the right edge.
     flex: 1,
     minWidth: 0,
     gap: tokens.spacing.xs,
@@ -1671,7 +1429,6 @@ const styles = StyleSheet.create({
     marginTop: tokens.spacing.xs,
   },
   identityMetaLine: {
-    // Full column width is what `adjustsFontSizeToFit` measures against.
     alignSelf: 'stretch',
   },
   identityMetaRow: {
@@ -1688,8 +1445,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: tokens.spacing.xs,
   },
-  // Instagram-style soft action tile: solid tokenized fill, no outline —
-  // hairline accent borders rendered as scratchy dashes on Android densities.
   actionCard: {
     flex: 1,
     minWidth: 0,
@@ -1698,8 +1453,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'flex-start',
     gap: tokens.spacing.xs,
-    // Two horizontal padding units, not three: at five across on a 360pt
-    // handset each tile is ~64pt wide, and the label needs every point of it.
     paddingHorizontal: tokens.spacing.xs,
     paddingVertical: tokens.spacing.sm,
   },
@@ -1775,15 +1528,8 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-  /**
-   * Orders are a LIST, so they get list geometry: rows the full width of the
-   * column, each closed by a hairline, and no gap. The gap plus a rounded,
-   * bordered card per order made six orders read as six separate objects that
-   * happened to be stacked.
-   */
   ordersList: {
     marginTop: tokens.spacing.xs,
-    // Cards need air between them; the hairline variant on `/orders` does not.
     gap: tokens.spacing.sm,
   },
   ordersSearch: {

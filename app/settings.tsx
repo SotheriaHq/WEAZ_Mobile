@@ -99,10 +99,6 @@ function SettingRow({
   );
 }
 
-/*
-  Rule 37: the label, then a divider on its row; the section itself is bare.
-  No card fill, shadow or row rules under it — the heading is the separator.
-*/
 function SettingsSectionBlock({ section }: { section: SettingsSection }) {
   return (
     <View style={styles.sectionWrap}>
@@ -117,7 +113,6 @@ function SettingsSectionBlock({ section }: { section: SettingsSection }) {
 }
 
 export default function SettingsScreen() {
-  // First, so it times this screen's whole first render (see commitCost.ts).
   useCommitCost('Settings');
   const { theme } = useTheme();
   const { user, signOut } = useAuth();
@@ -145,9 +140,6 @@ export default function SettingsScreen() {
             icon: 'me',
             title: 'Your bio',
             subtitle: 'Photo, name, username, phone, location',
-            // `from` is what brings the user back HERE. Your bio lives in the
-            // (tabs) group, and popping that group boundary lands on Runway
-            // rather than on Settings — see the note in me-edit.tsx.
             onPress: () =>
               drillDownPush({
                 pathname: '/(tabs)/me-edit',
@@ -194,13 +186,6 @@ export default function SettingsScreen() {
           },
         ],
       },
-      // Shopping — shopper-only, and settings ONLY.
-      //
-      // Two rows are gone. "Saved runway" and "Measurements / My fits" were not
-      // settings at all: they navigated to a tab on the profile screen, so a
-      // brand tapping "Saved runway" was handed a shopper profile rendered with
-      // brand data, and a shopper got a round trip out of Settings to a screen
-      // they reach in one tap from the nav bar. Settings rows open settings.
       {
         title: 'Shopping',
         rows: [
@@ -215,8 +200,6 @@ export default function SettingsScreen() {
             icon: 'charts',
             title: 'Size charts',
             subtitle: 'Find your size on common charts, and how to measure',
-            // A top-level destination now (it is on the island), so navigate to
-            // the tab rather than push a second copy of it over Settings.
             onPress: () => topLevelNavigate('/charts' as never),
           },
           {
@@ -299,8 +282,6 @@ export default function SettingsScreen() {
             title: 'Sign out',
             subtitle: 'Sign out of this device',
             onPress: () => {
-              // Browse-first: after sign-out the home surface is the guest
-              // Runway, never the auth screen.
               void signOut();
               router.replace('/(tabs)' as never);
             },
@@ -318,9 +299,6 @@ export default function SettingsScreen() {
 
     if (!isBrand) return base;
 
-    // A brand does not shop. Sizing, size charts, market preferences and
-    // checkout settings are all buyer surfaces, and leaving them in the brand's
-    // Settings is what put a brand on a shopper profile in the first place.
     const brandSections = base.filter(
       (section) => section.title !== 'Shopping',
     );
@@ -408,7 +386,6 @@ export default function SettingsScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.content,
-          // The last row clears the home indicator with room to spare.
           { paddingBottom: insets.bottom + tokens.spacing['2xl'] },
         ]}
       >

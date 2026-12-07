@@ -143,8 +143,6 @@ export default function CustomerSettings() {
 }
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  // The safe area already lifts the content off the home indicator; the extra
-  // bottom space keeps the last control from sitting on the screen's edge.
   content: { padding: tokens.spacing.lg, paddingBottom: tokens.spacing['2xl'], gap: tokens.spacing.lg },
   group: { gap: tokens.spacing.md },
 });

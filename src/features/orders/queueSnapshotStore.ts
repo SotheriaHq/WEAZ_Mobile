@@ -4,7 +4,6 @@ const MAX_SNAPSHOTS = 200;
 const MAX_AGE_MS = 10 * 60000;
 const snapshots = new Map<string, { queue: QueuePresenter; receivedAt: number }>();
 
-/** A slow pre-retain read must not replace a newer confirmed cancellation deadline. */
 export function acceptQueueSnapshot(id: string, incoming: QueuePresenter | null | undefined): QueuePresenter | null {
   const now = performance.now();
   const current = snapshots.get(id);

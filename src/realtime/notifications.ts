@@ -9,12 +9,6 @@ import { queryClient, WIEZ_COUNT_STALE_TIME_MS } from '@/src/query/queryClient';
 import { queryKeys } from '@/src/query/queryKeys';
 import { markMarketFeedDirty } from '@/src/features/feed/api/feedApi';
 
-/**
- * Notification types that mean the recipient's own content moved between review
- * states. When one arrives we eagerly refresh the catalogue tabs (In Review /
- * Public / etc.) so an approved design leaves "In Review" without a manual
- * refresh, and flag the runway feed for revalidation on next focus.
- */
 const CONTENT_REVIEW_NOTIFICATION_TYPES = new Set([
   'CONTENT_REVIEW_APPROVED',
   'CONTENT_PUBLISHED',
@@ -26,8 +20,6 @@ const CONTENT_REVIEW_NOTIFICATION_TYPES = new Set([
 
 function maybeHandleContentReviewNotification(payload: RealtimeNotification) {
   if (!payload || !CONTENT_REVIEW_NOTIFICATION_TYPES.has(String(payload.type))) return;
-  // `['brand', 'collections']` is a prefix: every per-tab query carries its own
-  // {scope,status} filter, so the broad prefix is what refetches all of them.
   void queryClient.invalidateQueries({ queryKey: ['brand', 'collections'] });
   void queryClient.invalidateQueries({ queryKey: ['designs', 'user'] });
   markMarketFeedDirty();
@@ -42,7 +34,6 @@ type NotificationDeletedPayload = {
 type NotificationListeners = {
   onCreated?: (notification: RealtimeNotification) => void;
   onDeleted?: (payload: NotificationDeletedPayload) => void;
-  /** Events may have been missed: re-read the list from the server. */
   onResync?: () => void;
 };
 
@@ -56,7 +47,6 @@ const createdListeners = new Set<(notification: RealtimeNotification) => void>()
 const deletedListeners = new Set<(payload: NotificationDeletedPayload) => void>();
 const resyncListeners = new Set<() => void>();
 let lastResyncAt = 0;
-/** Several triggers fire together on a resume; one round trip answers all. */
 const RESYNC_MIN_GAP_MS = 2_000;
 
 let unreadCount = 0;
@@ -72,9 +62,6 @@ function setUnreadCount(nextCount: number) {
   if (normalized === unreadCount) return;
   unreadCount = normalized;
   queryClient.setQueryData(queryKeys.notifications.unreadCount(), { count: normalized });
-  // Every unread mutation (inbox load, mark read, realtime, logout reset)
-  // funnels through here, so the OS app-icon badge stays in lock-step with
-  // the same backend count pushes stamp on delivery.
   void syncAppBadgeCount(normalized);
   emitUnreadCount();
 }
@@ -120,8 +107,6 @@ function ensureSocket(token: string, userId: string) {
   });
   unbindSession = bindNativeSessionSocket(socket);
 
-  // The first connect follows the sign-in count read; every later one is a
-  // reconnect after a gap in which events were not delivered to this device.
   let connectedBefore = false;
   socket.on('connect', () => {
     socket?.emit('join', { room: `USER:${userId}` });
@@ -154,20 +139,6 @@ function ensureSocket(token: string, userId: string) {
   return socket;
 }
 
-/**
- * Catch up with what happened while this device was not listening.
- *
- * The socket only delivers events while it is connected, and Android drops it
- * as soon as the app is in the background — so whatever arrived meanwhile
- * (the "email verified" notice after tapping a link in Gmail, a push that came
- * in) never reached the in-app count or list. The push showed; the badge and
- * the inbox stayed stale until something unrelated refreshed them.
- *
- * Forces past the 30s count cache, marks the cached list stale so the next
- * open re-reads it, and tells a mounted Notifications screen to re-read now.
- * Called on reconnect, on return to the foreground, on a push received in the
- * foreground, and after email verification.
- */
 export function resyncNotifications(): void {
   if (!getApiSecurityIdentity()) return;
   const now = Date.now();

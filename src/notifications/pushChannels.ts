@@ -2,15 +2,6 @@ import type * as ExpoNotifications from 'expo-notifications';
 
 type ExpoNotificationsModule = typeof ExpoNotifications;
 
-/**
- * Canonical Android notification channel ids.
- *
- * These string ids are the contract between the client (which creates the OS
- * channels) and the backend (`push-notifications.service.ts`, which stamps
- * `channelId` on each Expo push message). They MUST stay in lock-step with the
- * backend `PUSH_CHANNEL_IDS` mapping or Android will silently fall back to the
- * default channel.
- */
 export const PUSH_CHANNEL_IDS = {
   default: 'default',
   messages: 'messages',
@@ -77,10 +68,6 @@ const CHANNEL_DEFINITIONS: ChannelDefinition[] = [
   },
 ];
 
-/**
- * Create/refresh every Android notification channel. Safe to call repeatedly —
- * `setNotificationChannelAsync` is idempotent per id. No-op on non-Android.
- */
 export async function ensureAndroidPushChannels(
   NotificationsModule: ExpoNotificationsModule,
 ): Promise<void> {

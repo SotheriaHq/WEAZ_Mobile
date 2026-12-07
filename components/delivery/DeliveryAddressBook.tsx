@@ -30,20 +30,6 @@ import {
 } from '@/src/features/delivery/deliveryAddressCache';
 import { tokens } from '@/src/styles/tokens';
 
-/**
- * The saved-address book, as web has it: pick one, edit it, add another.
- *
- * Web's checkout and custom-order composer both show saved addresses as cards
- * with the most recent selected, keep the form folded until something needs
- * typing, and offer "Update address" and "Add new address". The app had none of
- * it — checkout silently copied the first saved address into a nine-field form,
- * and the custom sheet showed one address with no way to choose another.
- *
- * One component for every place that needs a delivery address, so they cannot
- * drift apart again. It owns loading, choosing, adding, editing and removing,
- * and saves the whole book to the server (the book is one list per account,
- * shared with web). The parent only learns which address is chosen.
- */
 
 export type DeliveryAddressDefaults = {
   customerName?: string;
@@ -59,14 +45,8 @@ type FormState = { mode: 'add' | 'edit'; draft: DeliveryAddressDraft } | null;
 
 export type DeliveryAddressBookProps = {
   selectedId: string | null;
-  /** The chosen address, or null when the book is empty. */
   onSelect: (address: SavedDeliveryAddress | null) => void;
-  /**
-   * Prefill for a brand-new address — the signed-in account's name, email and
-   * phone. A shopper should never retype details their account already has.
-   */
   defaults?: DeliveryAddressDefaults;
-  /** True while the add/edit form is open, so a parent can hold its own action. */
   onEditingChange?: (editing: boolean) => void;
   title?: string;
   subtitle?: string;
@@ -108,7 +88,6 @@ export function DeliveryAddressBook({
     return { mode: 'add', draft: emptyAddressDraft(defaults) };
   });
 
-  // Read inside effects without making them re-run when the parent re-renders.
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
   const defaultsRef = useRef(defaults);
@@ -118,7 +97,6 @@ export function DeliveryAddressBook({
   const formRef = useRef(form);
   formRef.current = form;
   const touchedRef = useRef(false);
-  /** "Add another" stays open when a background refresh republishes the book. */
   const heldOpenRef = useRef(false);
   const announcedIdRef = useRef<string | null | undefined>(undefined);
 
@@ -438,7 +416,6 @@ const styles = StyleSheet.create({
   head: {
     gap: tokens.spacing.xs,
   },
-  // Borderless Strong Lens glass (selected = brand-tinted glass, not a border).
   card: {
     gap: tokens.spacing.xs,
     padding: tokens.spacing.md,

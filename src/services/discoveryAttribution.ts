@@ -1,19 +1,6 @@
 import type { MarketSignalEvent } from '@/src/api/MarketApi';
 import { analyticsPermitted } from '@/src/privacy/consent';
 
-/**
- * Discovery attribution: which Market section a bag line came from. The cart
- * and bag-all endpoints accept `sourceSection`/`sourcePosition`; the server
- * keeps the first touch per bag line and the offline evaluator reads it.
- *
- * It is first-party analytics, recorded only from signals that consent already
- * let through and attached only while consent still allows it. It never
- * affects price, stock or whether an add succeeds. The memory lives only
- * while the app runs, bounded and short-lived; logout and consent withdrawal clear it.
- *
- * Shapes match the server's validation exactly (a malformed value would fail
- * the whole add), so anything else is left out rather than sent.
- */
 export const DISCOVERY_SECTION_PATTERN = /^[a-z0-9][a-z0-9-]{0,79}$/;
 export const DISCOVERY_MAX_POSITION = 500;
 export const DISCOVERY_TOUCH_LIMIT = 200;
@@ -26,7 +13,6 @@ export type DiscoveryAttributionFields = {
   sourcePosition?: number;
 };
 
-/** Signals that mean a person acted on a card inside a section. */
 const TOUCH_SIGNALS: ReadonlySet<MarketSignalEvent['signalType']> = new Set<MarketSignalEvent['signalType']>([
   'OPEN',
   'CLICK',
@@ -38,7 +24,6 @@ const TOUCH_SIGNALS: ReadonlySet<MarketSignalEvent['signalType']> = new Set<Mark
 
 type Touch = { sourceSection: string; sourcePosition?: number; at: number };
 
-/** Insertion-ordered: the oldest touch is evicted first. */
 const touches = new Map<string, Touch>();
 
 const touchKey = (target: DiscoveryTarget, id: string) => `${target}:${id}`;
@@ -49,7 +34,6 @@ const validPosition = (value: unknown): value is number =>
   value >= 0 &&
   value <= DISCOVERY_MAX_POSITION;
 
-/** Remembers the latest section touch for a product or collection card. */
 export const recordDiscoveryTouch = (event: MarketSignalEvent): void => {
   if (event.targetType !== 'PRODUCT' && event.targetType !== 'COLLECTION') return;
   if (!TOUCH_SIGNALS.has(event.signalType)) return;
@@ -71,7 +55,6 @@ export const recordDiscoveryTouch = (event: MarketSignalEvent): void => {
   }
 };
 
-/** The fields to send with an add, or none. */
 export const discoveryAttributionFor = (
   target: DiscoveryTarget,
   id: string | null | undefined,
@@ -89,7 +72,6 @@ export const discoveryAttributionFor = (
     : { sourceSection: touch.sourceSection, sourcePosition: touch.sourcePosition };
 };
 
-/** The payload plus attribution; values the caller set explicitly win. */
 export const withDiscoveryAttribution = <T extends object>(
   payload: T,
   target: DiscoveryTarget,
