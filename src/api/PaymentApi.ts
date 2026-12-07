@@ -297,10 +297,12 @@ export const paymentApi = {
     };
   },
 
-  async quoteUnified(shippingState: string): Promise<UnifiedCheckoutQuote> {
-    const response = await apiClient.post('/payment/quote-unified', {
-      shippingState,
-    });
+  async quoteUnified(shippingState: string, signal?: AbortSignal): Promise<UnifiedCheckoutQuote> {
+    const response = await apiClient.post(
+      '/payment/quote-unified',
+      { shippingState },
+      signal ? { signal } : undefined,
+    );
     return extract<UnifiedCheckoutQuote>(response);
   },
 };

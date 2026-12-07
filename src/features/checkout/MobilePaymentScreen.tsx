@@ -104,7 +104,7 @@ export function MobilePaymentScreen() {
     async (nextReference = reference) => {
       const normalizedReference = nextReference.trim();
       if (!normalizedReference) {
-        const pending = await loadPendingMobileCheckout(userId);
+        const pending = await loadPendingMobileCheckout(userId).catch(() => null);
         if (pending?.reference) {
           setReference(pending.reference);
           setGateway(pending.gateway || 'PAYSTACK');

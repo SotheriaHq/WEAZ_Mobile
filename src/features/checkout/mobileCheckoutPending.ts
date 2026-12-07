@@ -20,6 +20,13 @@ export type PendingMobileCheckout = {
 
 const MAX_FIELD_LENGTH = 200;
 
+export class PendingCheckoutStorageError extends Error {
+  constructor() {
+    super('Pending checkout storage is unavailable.');
+    this.name = 'PendingCheckoutStorageError';
+  }
+}
+
 function readString(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
@@ -73,16 +80,26 @@ export function isReusableCheckoutIntent(
 export async function savePendingMobileCheckout(
   checkout: PendingMobileCheckout,
 ) {
-  await SecureStore.setItemAsync(
-    MOBILE_PENDING_CHECKOUT_STORAGE_KEY,
-    JSON.stringify(checkout),
-  );
+  if (!readString(checkout.userId)) throw new PendingCheckoutStorageError();
+  try {
+    await SecureStore.setItemAsync(
+      MOBILE_PENDING_CHECKOUT_STORAGE_KEY,
+      JSON.stringify(checkout),
+    );
+  } catch {
+    throw new PendingCheckoutStorageError();
+  }
 }
 
 export async function loadPendingMobileCheckout(userId?: string | null) {
-  const raw = await SecureStore.getItemAsync(
-    MOBILE_PENDING_CHECKOUT_STORAGE_KEY,
-  ).catch(() => null);
+  const owner = readString(userId);
+  if (!owner) return null;
+  let raw: string | null;
+  try {
+    raw = await SecureStore.getItemAsync(MOBILE_PENDING_CHECKOUT_STORAGE_KEY);
+  } catch {
+    throw new PendingCheckoutStorageError();
+  }
   if (!raw) {
     return null;
   }
@@ -92,7 +109,7 @@ export async function loadPendingMobileCheckout(userId?: string | null) {
   } catch {
     pending = null;
   }
-  if (!pending || (userId && pending.userId && pending.userId !== userId)) {
+  if (!pending || !pending.userId || pending.userId !== owner) {
     await clearPendingMobileCheckout();
     return null;
   }
