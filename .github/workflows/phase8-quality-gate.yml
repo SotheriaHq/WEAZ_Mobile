@@ -33,6 +33,8 @@ jobs:
         run: npm run test:subscription-quotes
       - name: Verify MFA request and privacy safety
         run: npm run test:mfa-security
+      - name: Durable logout storage ordering
+        run: npm run test:secure-storage-ordering
       - name: Session response isolation
         run: npm run test:session-response-isolation
       - name: Device-session modals and identity-bound actions
