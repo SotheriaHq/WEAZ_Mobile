@@ -59,17 +59,38 @@ assertIncludes(checkoutScreen, 'paymentApi.initializeUnified', 'checkout screen 
 assertIncludes(checkoutScreen, 'createMobileCheckoutIdempotencyKey', 'checkout screen idempotency');
 assertIncludes(checkoutScreen, 'savePendingMobileCheckout', 'checkout screen pending persistence');
 assertIncludes(checkoutScreen, "paymentMethod: 'PAYSTACK'", 'checkout screen payment method');
-assertIncludes(checkoutScreen, "channel: 'CARD'", 'checkout screen hosted card channel');
+assertIncludes(checkoutScreen, "channel: effectiveChannel", 'checkout screen hosted channel');
+assertIncludes(checkoutScreen, "channel === 'BANK_TRANSFER' && bankTransferAvailable", 'bank transfer only when eligible');
+assertMatches(checkoutScreen, /paymentApi\s*\.quoteUnified\(/, 'checkout screen server quote');
+assertIncludes(checkoutScreen, 'expectedTotalMinor: quote.grandTotalMinor', 'checkout binds accepted total');
+assertIncludes(checkoutScreen, 'CHECKOUT_TOTAL_CHANGED', 'checkout reconfirms a changed total');
+assertIncludes(checkoutScreen, "phase: 'SUBMITTING'", 'checkout persists intent before posting');
+assertIncludes(checkoutScreen, 'isReusableCheckoutIntent', 'checkout reuses a lost-response key');
+assertIncludes(checkoutScreen, 'submittingRef.current', 'checkout ignores repeated taps');
+assertMatches(paymentApi, /APPROVED_HOSTED_PAYMENT_HOSTS[\s\S]*checkout\.paystack\.com[\s\S]*standard\.paystack\.co/, 'approved hosted payment hosts');
+assertIncludes(paymentApi, "parsed.protocol !== 'https:'", 'hosted payment https only');
+
+const pendingModule = read('src/features/checkout/mobileCheckoutPending.ts');
+assertIncludes(pendingModule, 'pending.userId !== userId', 'pending checkout is bound to the account');
+assertIncludes(pendingModule, 'MOBILE_CHECKOUT_INTENT_MAX_AGE_MS', 'pending intent expires');
+assertNotIncludes(pendingModule, 'authorizationUrl', 'pending checkout stores no provider destination');
+assertNotIncludes(pendingModule, 'accessCode', 'pending checkout stores no provider credential');
 assertIncludes(checkoutScreen, "queryClient.invalidateQueries({ queryKey: ['store'] })", 'checkout screen lifecycle refetch');
 
 const paymentScreen = read('src/features/checkout/MobilePaymentScreen.tsx');
 assertIncludes(paymentScreen, 'WebBrowser.openBrowserAsync', 'payment screen secure browser');
 assertIncludes(paymentScreen, "AppState.addEventListener('change'", 'payment screen resume verification');
-assertIncludes(paymentScreen, 'paymentApi.verifyWithStatus', 'payment screen backend verification');
+assertMatches(paymentScreen, /paymentApi\s*\.verifyWithStatus\(/, 'payment screen backend verification');
 assertIncludes(paymentScreen, 'paymentApi.getAttempt', 'payment screen backend attempt refresh');
 assertIncludes(paymentScreen, 'clearPendingMobileCheckout', 'payment screen pending cleanup');
 assertIncludes(paymentScreen, "finalStatus === 'PAID'", 'payment screen success branch');
 assertNotIncludes(paymentScreen, 'markPaid', 'payment screen must not mark paid locally');
+assertIncludes(paymentScreen, 'approvedHostedPaymentUrl(summary.authorizationUrl)', 'payment screen validates destination before opening');
+assertIncludes(paymentScreen, 'verifyCustomOrderByReference', 'payment screen routes custom-order references');
+assertIncludes(paymentScreen, 'AUTO_VERIFY_MAX_ATTEMPTS', 'payment screen bounds automatic checks');
+
+const subscriptionsScreen = read('app/settings/subscriptions.tsx');
+assertIncludes(subscriptionsScreen, 'approvedHostedPaymentUrl(payment.authorizationUrl)', 'subscription payment destination validated');
 
 const myBagSheet = read('components/bagging/MyBagSheet.tsx');
 // The DESTINATION is the contract. `drillDownPush` replaced `router.push` to add
