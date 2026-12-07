@@ -31,6 +31,8 @@ jobs:
         run: npm run test:runway-categories
       - name: Held subscription quote API
         run: npm run test:subscription-quotes
+      - name: Play submission guard (B9)
+        run: npm run test:play-submission-guard
       - name: Verify MFA request and privacy safety
         run: npm run test:mfa-security
       - name: Durable logout storage ordering

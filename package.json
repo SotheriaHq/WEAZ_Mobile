@@ -7,6 +7,7 @@
     "test:creator-options": "node scripts/test-creator-option-races.cjs",
     "test:profile-root": "node scripts/test-profile-root-navigation.cjs",
     "test:runway-categories": "node scripts/test-runway-categories.cjs",
+    "test:play-submission-guard": "node --test scripts/test-play-submission-guard.cjs",
     "check:borders": "node scripts/check-border-widths.cjs",
     "start": "expo start",
     "start:dev": "expo start --dev-client --scheme wiezmobile",
