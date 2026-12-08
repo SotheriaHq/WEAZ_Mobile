@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   agent-hygiene:
     name: Block agent files and interaction traces
