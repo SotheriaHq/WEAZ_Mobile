@@ -680,7 +680,7 @@ const styles = StyleSheet.create({
     marginBottom: tokens.spacing.md,
   },
   fieldsContainer: {
-    gap: tokens.spacing.md,
+    gap: tokens.spacing.xs,
   },
   nameRow: {
     flexDirection: 'row',

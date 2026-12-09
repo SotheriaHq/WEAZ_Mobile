@@ -1007,7 +1007,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   fieldsContainer: {
-    gap: tokens.spacing.md,
+    gap: tokens.spacing.xs,
   },
   statePanel: {
     marginTop: tokens.spacing.lg,

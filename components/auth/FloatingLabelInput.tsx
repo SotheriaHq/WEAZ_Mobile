@@ -157,8 +157,8 @@ const styles = StyleSheet.create({
     marginTop: tokens.spacing.xs,
   },
   feedbackRow: {
-    minHeight: 20,
-    marginTop: tokens.spacing.xs,
+    minHeight: 18,
+    marginTop: 2,
     justifyContent: 'center',
   },
 });
