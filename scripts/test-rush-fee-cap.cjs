@@ -51,7 +51,7 @@ assert.match(composer, /rushFee = `Max \$\{formatNaira\(rushFeeCap\)\}`/, 'Compo
 assert.match(composer, /if \(customOrderFieldErrors\.rushFee \|\| customOrderFieldErrors\.rushTime\)/, 'Rush errors block Preview');
 assert.doesNotMatch(composer, /delivery\?\.includes\('min'\)/, 'Delivery errors are structured, not matched on message text');
 // The submit path enforces the same cap (never a submit-time 400).
-assert.match(provider, /getCustomOrderRushValidationMessage\(form, rushFeeCap\)/, 'Provider checks the cap before saving');
+assert.match(provider, /getCustomOrderRushValidationMessage\(form, rushFeeCap, productionLeadCap\)/, 'Provider checks the cap before saving');
 assert.match(provider, /rushFee > rushFeeCap/, 'Provider rejects a rush fee above the cap');
 // Reopening a draft restores rush terms and blanks zero amounts.
 assert.match(provider, /rushEnabled: Boolean\(activeCustomConfiguration\.rushEnabled\)/, 'Rush terms are restored on edit');
