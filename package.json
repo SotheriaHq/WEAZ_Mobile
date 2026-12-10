@@ -92,6 +92,7 @@
     "test:scoped-media-picker": "node scripts/test-scoped-media-picker.cjs",
     "test:design-composer-entry": "node scripts/test-design-composer-entry.cjs",
     "test:rush-fee-cap": "node scripts/test-rush-fee-cap.cjs",
+    "test:custom-order-lead-time-cap": "node scripts/test-custom-order-lead-time-cap.cjs",
     "test:catalog-draft-recovery": "node scripts/test-catalog-draft-recovery.cjs",
     "test:upload-finalize-retry": "node scripts/test-upload-finalize-retry.cjs",
     "test:media-url-policy": "node scripts/test-media-url-policy.cjs",

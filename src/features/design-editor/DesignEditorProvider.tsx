@@ -45,6 +45,12 @@ import {
   mapCreatorMetadataError,
 } from '@/src/utils/creatorMetadata';
 import { getRangeError } from '@/src/utils/rangeValidation';
+import { apiClient } from '@/src/api/httpClient';
+import {
+  getCustomOrderLeadTimeMaxDays,
+  productionLeadCapMessage,
+  readCustomOrderLeadTime,
+} from '@/src/utils/customOrderLeadTime';
 import {
   consumeDesignEditorAssetBundle,
   DESIGN_EDITOR_MAX_MEDIA,
@@ -125,6 +131,8 @@ type ContextValue = {
   form: FormState;
   /** Largest rush fee the server accepts for the current terms (null = no estimate yet). */
   rushFeeCap: number | null;
+  productionLeadCap: number | null;
+  storeCustomOrderLeadTime: string | null;
   assets: DesignEditorAsset[];
   coverAssetId: string | null;
   filterSelection: DesignFilterSelection;
@@ -323,10 +331,14 @@ function hasMeaningfulDraftContent(form: FormState, tags: string[], filterSelect
   return Object.values(filterSelection).some((values) => values.length > 0);
 }
 
-function getCustomOrderProductionValidationMessage(form: FormState): string | null {
+function getCustomOrderProductionValidationMessage(
+  form: FormState,
+  productionLeadCap: number | null,
+  storeLeadTime: string | null,
+): string | null {
   const productionLeadDays = form.productionLeadDays.trim()
     ? Number(form.productionLeadDays)
-    : DEFAULT_PRODUCTION_LEAD_DAYS;
+    : productionLeadCap ?? DEFAULT_PRODUCTION_LEAD_DAYS;
 
   if (
     !Number.isInteger(productionLeadDays) ||
@@ -335,6 +347,9 @@ function getCustomOrderProductionValidationMessage(form: FormState): string | nu
   ) {
     return 'Set standard production time between 1 and 7 days.';
   }
+  if (productionLeadCap != null && productionLeadDays > productionLeadCap) {
+    return productionLeadCapMessage(productionLeadCap, storeLeadTime);
+  }
 
   return null;
 }
@@ -342,7 +357,11 @@ function getCustomOrderProductionValidationMessage(form: FormState): string | nu
 // Mirrors the backend custom-order rush rules so the creator gets clear inline
 // guidance instead of a raw 400 from POST /custom-order-configurations. Returns
 // null when rush is disabled (rush fields are then ignored).
-function getCustomOrderRushValidationMessage(form: FormState, rushFeeCap: number | null): string | null {
+function getCustomOrderRushValidationMessage(
+  form: FormState,
+  rushFeeCap: number | null,
+  productionLeadCap: number | null,
+): string | null {
   if (!form.rushEnabled) return null;
 
   const rushFee = Number(form.rushFee);
@@ -365,7 +384,7 @@ function getCustomOrderRushValidationMessage(form: FormState, rushFeeCap: number
 
   const standardLeadDays = form.productionLeadDays.trim()
     ? Number(form.productionLeadDays)
-    : DEFAULT_PRODUCTION_LEAD_DAYS;
+    : productionLeadCap ?? DEFAULT_PRODUCTION_LEAD_DAYS;
   if (rushLeadDays >= standardLeadDays) {
     return 'Rush production lead time must be shorter than the standard production lead time.';
   }
@@ -409,6 +428,8 @@ function getPublishValidationMessage({
   filterValueIds,
   customMeasurementKeys,
   rushFeeCap,
+  productionLeadCap,
+  storeLeadTime,
 }: {
   assets: DesignEditorAsset[];
   form: FormState;
@@ -416,6 +437,8 @@ function getPublishValidationMessage({
   filterValueIds: string[];
   customMeasurementKeys: string[];
   rushFeeCap: number | null;
+  productionLeadCap: number | null;
+  storeLeadTime: string | null;
 }) {
   const missingRequiredSlots = getMissingRequiredMediaSlots(assets);
   const missingRequiredImageSlots = getMissingRequiredImageMediaSlots(assets);
@@ -444,11 +467,11 @@ function getPublishValidationMessage({
   if (!form.baseProductionCharge.trim() || !form.fabricCostPerYard.trim()) {
     return 'Add custom-order pricing before previewing.';
   }
-  const productionMessage = getCustomOrderProductionValidationMessage(form);
+  const productionMessage = getCustomOrderProductionValidationMessage(form, productionLeadCap, storeLeadTime);
   if (productionMessage) return productionMessage;
   const deliveryMessage = getCustomOrderDeliveryValidationMessage(form);
   if (deliveryMessage) return deliveryMessage;
-  const rushMessage = getCustomOrderRushValidationMessage(form, rushFeeCap);
+  const rushMessage = getCustomOrderRushValidationMessage(form, rushFeeCap, productionLeadCap);
   if (rushMessage) return rushMessage;
   return null;
 }
@@ -543,6 +566,26 @@ export function DesignEditorProvider({
   const [loadedSizeExtraYards, setLoadedSizeExtraYards] = useState<any[] | null>(null);
   const [loadedFabricRuleBasisId, setLoadedFabricRuleBasisId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(INITIAL_FORM);
+  const [storeCustomOrderLeadTime, setStoreCustomOrderLeadTime] = useState<string | null>(null);
+  const productionLeadCap = getCustomOrderLeadTimeMaxDays(storeCustomOrderLeadTime);
+  useEffect(() => {
+    let cancelled = false;
+    apiClient
+      .get('/store/policies')
+      .then((response) => {
+        if (cancelled) return;
+        const payload = response.data && typeof response.data === 'object' && 'data' in response.data
+          ? (response.data as { data: unknown }).data
+          : response.data;
+        setStoreCustomOrderLeadTime(readCustomOrderLeadTime(payload));
+      })
+      .catch(() => {
+        if (!cancelled) setStoreCustomOrderLeadTime(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
   // The server's rush cap for the CURRENT terms: base charge + largest rule
   // yardage x fabric/yd (the fallback rule uses the form value or its default).
   const rushFeeCap = useMemo(
@@ -898,8 +941,10 @@ export function DesignEditorProvider({
         filterValueIds: selectedFilterValueIds,
         customMeasurementKeys,
         rushFeeCap,
+        productionLeadCap,
+        storeLeadTime: storeCustomOrderLeadTime,
       }),
-    [assets, customMeasurementKeys, form, rushFeeCap, selectedFilterValueIds, tags],
+    [assets, customMeasurementKeys, form, productionLeadCap, rushFeeCap, selectedFilterValueIds, storeCustomOrderLeadTime, tags],
   );
   /**
    * A title is the one thing a draft cannot be saved without.
@@ -1104,12 +1149,16 @@ export function DesignEditorProvider({
       // Rush config is sent for both draft and publish when custom orders are on,
       // so guard both paths against the backend rush rules (publish is also gated
       // earlier via publishValidationMessage, this catches draft saves too).
-      const productionValidationMessage = getCustomOrderProductionValidationMessage(form);
+      const productionValidationMessage = getCustomOrderProductionValidationMessage(
+        form,
+        productionLeadCap,
+        storeCustomOrderLeadTime,
+      );
       if (productionValidationMessage) {
         toast.error(productionValidationMessage);
         return;
       }
-      const rushValidationMessage = getCustomOrderRushValidationMessage(form, rushFeeCap);
+      const rushValidationMessage = getCustomOrderRushValidationMessage(form, rushFeeCap, productionLeadCap);
       if (rushValidationMessage) {
         toast.error(rushValidationMessage);
         return;
@@ -1192,7 +1241,9 @@ export function DesignEditorProvider({
           rushFee: form.rushFee || undefined,
           rushProductionLeadDays: form.rushProductionLeadDays ? Number(form.rushProductionLeadDays) : undefined,
           notes: form.notes || undefined,
-          productionLeadDays: form.productionLeadDays ? Number(form.productionLeadDays) : DEFAULT_PRODUCTION_LEAD_DAYS,
+          productionLeadDays: form.productionLeadDays
+            ? Number(form.productionLeadDays)
+            : productionLeadCap ?? DEFAULT_PRODUCTION_LEAD_DAYS,
           deliveryMinDays: Number(
             form.deliveryMinDays.trim() || DESIGN_CUSTOM_ORDER_DEFAULTS.deliveryMinDays,
           ),
@@ -1436,6 +1487,8 @@ export function DesignEditorProvider({
       filterDimensions,
       filterSelection,
       form,
+      productionLeadCap,
+      storeCustomOrderLeadTime,
       hydrateFromDetail,
       originalMediaIds,
       normalizedRecoveryTaskId,
@@ -1510,6 +1563,8 @@ export function DesignEditorProvider({
       measurementPoints,
       form,
       rushFeeCap,
+      productionLeadCap,
+      storeCustomOrderLeadTime,
       assets,
       coverAssetId,
       filterSelection,
@@ -1563,6 +1618,8 @@ export function DesignEditorProvider({
       filterSelection,
       form,
       rushFeeCap,
+      productionLeadCap,
+      storeCustomOrderLeadTime,
       loadingError,
       measurementPoints,
       originalMediaIds,

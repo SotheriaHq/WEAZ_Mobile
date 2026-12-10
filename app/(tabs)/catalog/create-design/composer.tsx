@@ -176,6 +176,8 @@ export default function CreateDesignComposerScreen() {
     openMediaPermissionSettings,
     retryBootstrap,
     rushFeeCap,
+    productionLeadCap,
+    storeCustomOrderLeadTime,
   } = useDesignEditor();
   const { scheme, theme } = useTheme();
   // What the reviewer asked for, when this design came back with changes.
@@ -398,7 +400,11 @@ export default function CreateDesignComposerScreen() {
     const baseCharge = amountError(form.baseProductionCharge, { required: true });
     const fabricCost = amountError(form.fabricCostPerYard, { required: true });
     const fallbackYards = amountError(form.fallbackOutputYards, { required: false });
-    const productionTime = dayError(form.productionLeadDays, 1, 7);
+    const productionTime =
+      dayError(form.productionLeadDays, 1, 7) ??
+      (productionLeadCap != null && form.productionLeadDays.trim() && Number(form.productionLeadDays) > productionLeadCap
+        ? `Max ${productionLeadCap} days (store lead time${storeCustomOrderLeadTime ? `: ${storeCustomOrderLeadTime} days` : ''})`
+        : null);
 
     // Phase 2B: delivery range locked to 1-7 days, min <= max (the inverted
     // range itself is reported by `deliveryRangeError` next to each field).
@@ -418,7 +424,7 @@ export default function CreateDesignComposerScreen() {
       if (!rushFee && rushFeeCap != null && Number(form.rushFee) > rushFeeCap) {
         rushFee = `Max ${formatNaira(rushFeeCap)}`;
       }
-      const standardDays = Number(form.productionLeadDays.trim() || 7);
+      const standardDays = Number(form.productionLeadDays.trim() || productionLeadCap || 7);
       if (!form.rushProductionLeadDays.trim()) {
         rushTime = 'Required';
       } else {
@@ -449,7 +455,9 @@ export default function CreateDesignComposerScreen() {
     form.rushEnabled,
     form.rushFee,
     form.rushProductionLeadDays,
+    productionLeadCap,
     rushFeeCap,
+    storeCustomOrderLeadTime,
   ]);
   const missingRequiredFields = useMemo(() => {
     const missing: string[] = [];
@@ -1642,7 +1650,7 @@ export default function CreateDesignComposerScreen() {
               value={form.productionLeadDays}
               onChangeText={(value) => updateField('productionLeadDays', value.replace(/[^0-9]/g, ''))}
               keyboardType="numeric"
-              placeholder="7"
+              placeholder={String(productionLeadCap ?? 7)}
               containerStyle={styles.priceInput}
               error={customOrderFieldErrors.productionTime ?? undefined}
             />

@@ -60,6 +60,7 @@ jobs:
           npm run test:scoped-media-picker
           npm run test:design-composer-entry
           npm run test:rush-fee-cap
+          npm run test:custom-order-lead-time-cap
           npm run test:catalog-draft-recovery
           npm run test:image-compression
           npm run test:upload-finalize-retry
