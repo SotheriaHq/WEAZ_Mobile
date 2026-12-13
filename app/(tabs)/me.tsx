@@ -3,7 +3,7 @@ import { useOrderQueueRefresh } from '@/src/features/orders/useOrderQueueRefresh
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import EmailVerificationNotice from '@/components/auth/EmailVerificationNotice';
 import { AruIcon } from '@/components/icons/AruIcon';
@@ -39,6 +39,7 @@ import {
 // the screen where an empty first frame reads as a broken app.
 import { persistScreenState } from '@/src/state/persistentScreenCache';
 import { trackMobileEvent } from '@/src/analytics/mobileAnalytics';
+import { isBrandAccount } from '@/src/auth/brandAccess';
 import { useAuth, type AuthUser } from '@/src/auth/AuthContext';
 import { drainPendingEmailVerification } from '@/src/auth/pendingEmailVerification';
 import { useFrameBatchedItems } from '@/src/hooks/useFrameBatchedItems';
@@ -427,11 +428,31 @@ function PatchRow({ brand }: { brand: PatchedBrand }) {
 
 
 export default function BuyerProfileScreen() {
+  const { status, sessionSettled, user } = useAuth();
+  const { theme } = useTheme();
+  const { standardScreenBottomPadding } = useScreenChrome();
+  if (status === 'loading' || (status === 'authenticated' && !sessionSettled)) {
+    return (
+      <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]} edges={['top']}>
+        <BrandHeader />
+        <ProfileSkeleton bottomPadding={standardScreenBottomPadding} />
+      </SafeAreaView>
+    );
+  }
+
+  if (status === 'authenticated' && !user?.id) return <Redirect href="/" />;
+  if (status === 'authenticated' && isBrandAccount(user)) {
+    return <Redirect href="/catalog" />;
+  }
+  return <BuyerProfileContent key={user?.id ?? 'guest'} />;
+}
+
+function BuyerProfileContent() {
   const { theme } = useTheme();
   const { standardScreenBottomPadding } = useScreenChrome();
   const deferredWorkReady = useDeferredScreenWork();
   const contentBottomPadding = standardScreenBottomPadding;
-  const { status, sessionSettled, user, updateUser, validateToken, signOut } = useAuth();
+  const { status, user, updateUser, validateToken, signOut } = useAuth();
   const toast = useToast();
   const params = useLocalSearchParams<{ tab?: string | string[] }>();
   const requestedTab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
@@ -1141,29 +1162,6 @@ export default function BuyerProfileScreen() {
       },
     ]);
   }, [signOut]);
-
-  /*
-    Wait for the session to settle before showing anyone their profile.
-
-    A cold start restores a CACHED user and reports `authenticated` before the
-    server has been asked — great for the Runway, wrong here. This screen is
-    nothing but private data, so rendering on the guess meant a stale session
-    displayed a full profile for the 3-5s the validation request took, then
-    replaced it with the guest state. The reader saw their own account appear
-    and then be taken away.
-
-    `sessionSettled` is not the same as "verified": an offline start keeps the
-    cached session on purpose, settles, and renders it. So this waits for an
-    ANSWER, never for a guarantee — which is why it cannot hang.
-  */
-  if (status === 'loading' || (status === 'authenticated' && !sessionSettled)) {
-    return (
-      <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]} edges={['top']}>
-        <BrandHeader />
-        <ProfileSkeleton bottomPadding={contentBottomPadding} />
-      </SafeAreaView>
-    );
-  }
 
   if (status !== 'authenticated') {
     // Signed-out is a valid, permanent state — not a stopover on the way to a

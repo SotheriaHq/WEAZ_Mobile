@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { KeyboardAwareFormScroll } from '@/components/ui/KeyboardAwareFormScroll';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams, useNavigation, type Href } from 'expo-router';
 
 import { drillDownPush } from '@/src/utils/mobileNavigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/Button';
 import { InlineNavLink } from '@/components/ui/InlineNavLink';
 import AruMark from '@/src/brand/AruMark';
 import { useAuth } from '@/src/auth/AuthContext';
-import { hasActiveBrandMembership } from '@/src/auth/brandAccess';
+import { isBrandAccount } from '@/src/auth/brandAccess';
 import { useGoogleIdTokenRequest } from '@/src/auth/useGoogleIdTokenRequest';
 import { useAuthFlowLock } from '@/src/auth/useAuthFlowLock';
 import {
@@ -109,7 +109,7 @@ function isCredentialFailure(error: unknown) {
 
 export default function LoginScreen() {
   const { theme } = useTheme();
-  const { signIn, signInWithGoogle, status, user } = useAuth();
+  const { signIn, signInWithGoogle, status, sessionSettled, user } = useAuth();
   const toast = useToast();
   const params = useLocalSearchParams<{ reason?: string; next?: string }>();
   const insets = useSafeAreaInsets();
@@ -140,7 +140,6 @@ export default function LoginScreen() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [passwordSetupLoading, setPasswordSetupLoading] = useState(false);
-  const [pendingNavigation, setPendingNavigation] = useState(false);
   const [credentialFailures, setCredentialFailures] = useState<{ email: string; count: number }>({
     email: '',
     count: 0,
@@ -201,28 +200,14 @@ export default function LoginScreen() {
     ]).start();
   }, [formOpacity, formSlide, headlineOpacity, headlineSlide, logoOpacity]);
 
+  const navigation = useNavigation();
   const nextPath = useMemo(() => {
     const next = typeof params.next === 'string' ? params.next : undefined;
-    return next || '/(tabs)/me';
+    return next?.startsWith('/') && !next.startsWith('//') && !next.includes('\\') &&
+      !/^\/(?:\(auth\)(?:\/|$)|login(?:[/?#]|$))/.test(next)
+      ? next
+      : '/(tabs)/me';
   }, [params.next]);
-
-  useEffect(() => {
-    if (pendingNavigation && status === 'authenticated' && user) {
-      const next = typeof params.next === 'string' ? params.next : undefined;
-      const shouldForceBrandCatalog =
-        hasActiveBrandMembership(user) &&
-        (!next || next === '/(tabs)/me' || next.startsWith('/(tabs)/me?'));
-
-      if (shouldForceBrandCatalog) {
-        router.replace('/catalog' as any);
-      } else if (next) {
-        router.replace(next as any);
-      } else {
-        router.replace(nextPath as any);
-      }
-      setPendingNavigation(false);
-    }
-  }, [pendingNavigation, status, user, params.next, nextPath]);
 
   const normalizedEmail = stripInvisibleAuthSpacing(email).trim().toLowerCase();
   const showAuthRequired = params.reason === 'auth_required';
@@ -274,8 +259,9 @@ export default function LoginScreen() {
       if (options.methods.password) {
         setLoginStep('password');
       } else if (options.methods.google || options.methods.passwordSetupAvailable) {
-        setLoginStep('code-login');
-        void sendDirectLoginCode(normalizedEmail, options.requestId);
+        if (await sendDirectLoginCode(normalizedEmail, options.requestId)) {
+          setLoginStep('code-login');
+        }
       } else {
         recordCredentialFailure();
         toast.error('Invalid credentials');
@@ -293,7 +279,7 @@ export default function LoginScreen() {
     }
   };
 
-  const sendDirectLoginCode = async (emailToUse: string, requestId?: string) => {
+  const sendDirectLoginCode = async (emailToUse: string, requestId?: string): Promise<boolean> => {
     setDirectLoginSendLoading(true);
     try {
       await requestEmailLoginCode({
@@ -301,10 +287,16 @@ export default function LoginScreen() {
         purpose: 'DIRECT_LOGIN',
         requestId,
       });
+      if (!navigation.isFocused()) return false;
       setEmailCode('');
-      toast.success("If this email can use a sign-in code, we've sent one.");
+      toast.success("If there’s an account for this email, we’ll send a sign-in code.");
+      return true;
     } catch (error) {
-      setFlowError(getErrorMessage(error, 'Unable to send direct login code.'));
+      if (!navigation.isFocused()) return false;
+      const message = getErrorMessage(error, 'We could not send a sign-in code. Try again.');
+      setFlowError(message);
+      toast.error(message);
+      return false;
     } finally {
       setDirectLoginSendLoading(false);
     }
@@ -315,8 +307,9 @@ export default function LoginScreen() {
   const startCodeLogin = async () => {
     setFlowError('');
     setPasswordError('');
-    setLoginStep('code-login');
-    await sendDirectLoginCode(normalizedEmail, loginOptions?.requestId);
+    if (await sendDirectLoginCode(normalizedEmail, loginOptions?.requestId)) {
+      setLoginStep('code-login');
+    }
   };
 
   const confirmDirectLoginCodeFn = async () => {
@@ -331,7 +324,6 @@ export default function LoginScreen() {
       const result = await confirmDirectLoginCode(normalizedEmail, code);
       await signIn({ email: normalizedEmail, tokenPayload: result });
       toast.success('Welcome back!');
-      setPendingNavigation(true);
     } catch (error) {
       setFlowError(getErrorMessage(error, 'Invalid or expired code.'));
     } finally {
@@ -363,7 +355,6 @@ export default function LoginScreen() {
     try {
       await signIn({ email: normalizedEmail, password: normalizedPassword });
       toast.success('Welcome back!');
-      setPendingNavigation(true);
     } catch (error) {
       const responseData = (error as any)?.response?.data;
       const structuredErrors =
@@ -415,7 +406,6 @@ export default function LoginScreen() {
       const idToken = await googleTokenRequest.requestGoogleIdToken({ intent: 'LOGIN' });
       await signInWithGoogle({ idToken, intent: 'LOGIN' });
       toast.success('Welcome back!');
-      setPendingNavigation(true);
     } catch (error) {
       // Backing out of the Google sheet is a decision, not a failure. Toasting
       // it just nags someone who already knows what they did.
@@ -527,6 +517,14 @@ export default function LoginScreen() {
   const bgGradient = [theme.colors.bg, theme.colors.bg, theme.colors.bg] as const;
   const accentGradient = [theme.colors.surface, theme.colors.surfaceAlt, theme.colors.surface] as const;
 
+  if (status === 'loading' || (status === 'authenticated' && !sessionSettled)) return null;
+  if (status === 'authenticated' && user) {
+    const destination = isBrandAccount(user) && nextPath.split('?')[0] === '/(tabs)/me'
+      ? '/catalog'
+      : nextPath;
+    return <Redirect href={destination as Href} />;
+  }
+
   return (
     <View style={[styles.root, { backgroundColor: theme.colors.bg }]}>
       <LinearGradient
@@ -579,7 +577,7 @@ export default function LoginScreen() {
             Back.
           </AppText>
           <AppText variant="subtitle" tone="muted" style={styles.tagline}>
-            Your world of fashion awaits.
+            Use the email you signed up with.
           </AppText>
         </Animated.View>
 
@@ -652,7 +650,7 @@ export default function LoginScreen() {
               <View style={styles.inlineFlow}>
                 <AppText variant="bodyBold">Enter your sign-in code</AppText>
                 <AppText variant="caption" tone="muted">
-                  If this email can use a sign-in code, we&apos;ve sent one.
+                  If there’s an account for this email, we’ll send a sign-in code.
                 </AppText>
                 <FloatingLabelInput
                   label="Verification Code"
@@ -677,9 +675,9 @@ export default function LoginScreen() {
                     title="Resend code"
                     variant="outline"
                     onPress={() =>
-                      authFlow.run('login-code-send', () =>
-                        sendDirectLoginCode(normalizedEmail, loginOptions?.requestId),
-                      )
+                      authFlow.run('login-code-send', async () => {
+                        await sendDirectLoginCode(normalizedEmail, loginOptions?.requestId);
+                      })
                     }
                     loading={directLoginSendLoading}
                     disabled={authFlow.busy || directLoginConfirmLoading || directLoginSendLoading}
@@ -837,8 +835,8 @@ export default function LoginScreen() {
                 <PrimaryAuthButton
                   title="SIGN IN"
                   onPress={() => authFlow.run('password-login', submitPasswordLogin)}
-                  loading={submitting || status === 'loading'}
-                  disabled={authFlow.busy || submitting || status === 'loading'}
+                  loading={submitting}
+                  disabled={authFlow.busy || submitting}
                 />
               </View>
             ) : null}

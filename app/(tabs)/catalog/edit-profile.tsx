@@ -8,6 +8,7 @@ import { useNavigation } from 'expo-router';
 
 import { brandApi, type BrandProfileDto, type UpdateBrandProfilePayload } from '@/src/api/BrandApi';
 import { useAuth } from '@/src/auth/AuthContext';
+import { withSignedInScreen } from '@/src/auth/SignedInScreenGuard';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useToast } from '@/src/toast/ToastContext';
@@ -213,7 +214,9 @@ function ProfileSelectField({
   );
 }
 
-export default function BrandProfileEditScreen() {
+export default withSignedInScreen(BrandProfileEditScreen);
+
+function BrandProfileEditScreen() {
   const { brandId: routeBrandId } = useLocalSearchParams<{ brandId?: string }>();
   const { user, updateUser } = useAuth();
   const { theme } = useTheme();
