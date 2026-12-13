@@ -33,6 +33,7 @@
     "test:category-proposals": "node scripts/test-category-proposals.js",
     "test:refund-presentation-contract": "node scripts/test-refund-presentation-contract.js",
     "test:phase2a-selector-tags-contract": "node scripts/test-phase2a-selector-tags-contract.js",
+    "test:auth-back-exit": "node scripts/test-auth-back-exit-contract.cjs",
     "test:auth-link-routing-contract": "node scripts/test-auth-link-routing-contract.js",
     "test:auth-flow-lock-contract": "node scripts/test-auth-flow-lock-contract.js",
     "test:env-inlining-contract": "node scripts/test-env-inlining-contract.js",

@@ -9,6 +9,7 @@ import type { CountryCode } from 'libphonenumber-js';
 
 import { ProfileApi, type UserProfile } from '@/src/api/ProfileApi';
 import { useAuth, type AuthUser } from '@/src/auth/AuthContext';
+import { withSignedInScreen } from '@/src/auth/SignedInScreenGuard';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useToast } from '@/src/toast/ToastContext';
@@ -131,7 +132,9 @@ function statusLabel(state: SaveState, savedAt: Date | null, error: string | nul
   return null;
 }
 
-export default function MeEditScreen() {
+export default withSignedInScreen(MeEditScreen);
+
+function MeEditScreen() {
   const { user, updateUser } = useAuth();
   const { theme } = useTheme();
   /*

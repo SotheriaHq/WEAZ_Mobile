@@ -24,7 +24,7 @@ import {
 import * as Clipboard from 'expo-clipboard';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { router, useLocalSearchParams, useRoute } from 'expo-router';
+import { Redirect, router, useLocalSearchParams, useRoute } from 'expo-router';
 import { useFocusEffect } from 'expo-router';
 import Animated, { useSharedValue, useAnimatedScrollHandler, runOnJS } from 'react-native-reanimated';
 import { useQueryClient } from '@tanstack/react-query';
@@ -32,9 +32,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AruIcon } from '@/components/icons/AruIcon';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useAuth, useAuthSession } from '@/src/auth/AuthContext';
+import { SignedInScreenGuard } from '@/src/auth/SignedInScreenGuard';
 import {
   canManageCatalog,
   getActiveBrandId,
+  isBrandAccount,
   isSelfIdentity,
   isUnprovisionedBrandPrincipal,
 } from '@/src/auth/brandAccess';
@@ -429,6 +431,26 @@ const CreateMenuWrapper = forwardRef<{ open: (e?: any) => void }, { options: Flo
 });
 
 export default function CatalogScreen() {
+  const ownerCatalogRoot = useRoute().name !== '[brandId]';
+  const { status, sessionSettled, userId } = useAuthSession();
+  if (ownerCatalogRoot) {
+    return (
+      <SignedInScreenGuard>
+        <OwnerCatalog />
+      </SignedInScreenGuard>
+    );
+  }
+  if (status === 'loading' || (status === 'authenticated' && !sessionSettled)) return null;
+  return <CatalogScreenContent key={userId} />;
+}
+
+function OwnerCatalog() {
+  const { user } = useAuth();
+  if (!isBrandAccount(user)) return <Redirect href="/(tabs)/me" />;
+  return <CatalogScreenContent key={getActiveBrandId(user) ?? user?.id} />;
+}
+
+function CatalogScreenContent() {
   useCommitCost('Catalog');
   /*
     T3 on a REVISIT, which is the only kind of visit this screen usually gets.
@@ -520,10 +542,10 @@ export default function CatalogScreen() {
   // `isUnprovisionedBrandPrincipal` is narrow — no memberships, so no role to
   // respect. Once any membership exists, CATALOG_WRITE_ROLES governs again.
   const isOwner = Boolean(
-    viewingSelf && (canManageCatalog(user) || isUnprovisionedBrandPrincipal(user)),
+    status === 'authenticated' && viewingSelf && (canManageCatalog(user) || isUnprovisionedBrandPrincipal(user)),
   );
   const { isSetupComplete: storeSetupComplete } = useStoreSetupStatus();
-  const targetBrandId = routeBrandId || activeBrandId || null;
+  const targetBrandId = routeBrandId || (onOwnerCatalogRoot ? activeBrandId || userId : null);
   const catalogUiStateKey = targetBrandId ? buildCatalogUiStateKey(targetBrandId, isOwner) : null;
   const initialCatalogUiStateRef = useRef<CatalogUiLifetimeState | null>(
     catalogUiStateKey ? readWarmScreenUiState<CatalogUiLifetimeState>(catalogUiStateKey) : null,
@@ -2479,7 +2501,19 @@ export default function CatalogScreen() {
     ],
   );
 
-  if (showInitialSkeleton) {
+  if (!effectiveProfile && (!targetBrandId || !profileQuery.isPending || profileQuery.isPaused)) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.surface }]} edges={['top']}>
+        <View style={styles.emptyState}>
+          <AppText variant="subtitle">Could not load this brand profile.</AppText>
+          {targetBrandId && <Button title="Retry" onPress={() => void profileQuery.refetch()} />}
+          <Button title="Back to Runway" onPress={() => router.replace('/')} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!effectiveProfile || showInitialSkeleton) {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.surface }]} edges={[]}>
         <StatusBar style={isDark ? 'light' : 'dark'} />

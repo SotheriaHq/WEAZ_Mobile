@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
+import { withSignedInScreen } from '@/src/auth/SignedInScreenGuard';
+
 import { drillDownPush } from '@/src/utils/mobileNavigation';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -18,7 +20,9 @@ import { useScreenChrome } from '@/src/system/ScreenChrome';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useToast } from '@/src/toast/ToastContext';
 
-export default function CreateCollectionScreen() {
+export default withSignedInScreen(CreateCollectionScreen);
+
+function CreateCollectionScreen() {
   const { theme } = useTheme();
   const { standardScreenBottomPadding } = useScreenChrome();
   const toast = useToast();

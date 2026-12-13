@@ -167,7 +167,7 @@ export default function TabLayout() {
   */
   useCommitCost('TabShell');
   const { theme } = useTheme();
-  const { status, token, user } = useAuth();
+  const { status, sessionSettled, token, user } = useAuth();
   const toast = useToast();
   const bagFlow = useBagFlow();
   const { count: bagCount } = useBagCount();
@@ -304,7 +304,7 @@ export default function TabLayout() {
     };
   }, [isBrand, status, user?.id]);
 
-  const canOpenProfileMenu = status === 'authenticated';
+  const canOpenProfileMenu = status === 'authenticated' && sessionSettled && Boolean(user?.id);
   const profileNavLabel = status === 'loading' || canOpenProfileMenu ? 'Me' : 'Sign In';
   const profileNavEmoji = status === 'loading' || canOpenProfileMenu
     ? NATIVE_ISLAND_ICONS.profile
@@ -608,6 +608,7 @@ export default function TabLayout() {
 
   const handleProfilePress = useCallback(
     () => {
+      if (!sessionSettled) return;
       if (!canOpenProfileMenu) {
         const navFlow = 'tabs→login';
         scheduleRouteAfterFrame(navFlow, () => {
@@ -621,7 +622,7 @@ export default function TabLayout() {
 
       navigateToProfile();
     },
-    [canOpenProfileMenu, navigateToProfile, scheduleRouteAfterFrame],
+    [canOpenProfileMenu, navigateToProfile, scheduleRouteAfterFrame, sessionSettled],
   );
 
   const clearSelectionState = useCallback(() => {

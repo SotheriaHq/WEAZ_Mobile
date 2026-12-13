@@ -1,6 +1,7 @@
 import React from 'react';
 import { Stack } from 'expo-router';
 
+import { authBackExitLayout } from '@/src/navigation/authBackExit';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
 /**
@@ -18,6 +19,7 @@ export default function AuthLayout() {
 
   return (
     <Stack
+      screenLayout={authBackExitLayout}
       screenOptions={{
         headerShown: false,
         animation: 'fade',
