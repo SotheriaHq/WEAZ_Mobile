@@ -2,6 +2,7 @@ import { apiClient } from '@/src/api/httpClient';
 import type {
   ConversationListResponse,
   ConversationParticipant,
+  ConversationLastMessage,
   ConversationSummary,
   ConversationThread,
   MessageAttachment,
@@ -196,6 +197,23 @@ export function normalizeMessageItem(raw: unknown, fallbackThreadId?: string | n
   };
 }
 
+export function normalizeConversationLastMessage(raw: unknown): ConversationLastMessage | null {
+  const source = asRecord(raw);
+  const id = asString(source.id);
+  if (!id) return null;
+  const isMine = asBoolean(source.isMine);
+  const status = asString(source.deliveryStatus);
+  return {
+    id,
+    senderUserId: asString(source.senderUserId),
+    isMine,
+    deliveryStatus:
+      isMine && status && DELIVERY_STATUSES.has(status)
+        ? (status as NonNullable<ConversationLastMessage['deliveryStatus']>)
+        : null,
+  };
+}
+
 export function normalizeConversationSummary(raw: unknown): ConversationSummary | null {
   const source = asRecord(raw);
   const threadId = asString(source.threadId);
@@ -217,6 +235,7 @@ export function normalizeConversationSummary(raw: unknown): ConversationSummary 
     subtitle: asString(source.subtitle),
     participant,
     lastMessageAt: asString(source.lastMessageAt),
+    lastMessage: normalizeConversationLastMessage(source.lastMessage),
     createdAt: asString(source.createdAt),
     unreadCount,
     hasUnread: asBoolean(source.hasUnread) || unreadCount > 0,
@@ -619,6 +638,7 @@ export const MessagingApi = {
       ? '/uploads/message-document'
       : '/uploads/message-image';
     const response = await apiClient.post(endpoint, formData, {
+      timeout: 120_000,
       headers: { 'Content-Type': 'multipart/form-data' },
     });
     const attachment = normalizeUploadedMessageAttachment(response.data);

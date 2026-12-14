@@ -120,6 +120,13 @@ export type MessagingCursor = {
   id: string;
 };
 
+export type ConversationLastMessage = {
+  id: string;
+  senderUserId: string | null;
+  isMine: boolean;
+  deliveryStatus: 'SENT' | 'DELIVERED' | 'READ' | null;
+};
+
 export type ConversationSummary = {
   threadId: string;
   conversationId: string;
@@ -132,6 +139,7 @@ export type ConversationSummary = {
   subtitle: string | null;
   participant: ConversationParticipant | null;
   lastMessageAt: string | null;
+  lastMessage: ConversationLastMessage | null;
   createdAt: string | null;
   unreadCount: number;
   hasUnread: boolean;

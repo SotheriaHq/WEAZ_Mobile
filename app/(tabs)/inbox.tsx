@@ -39,7 +39,18 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 import { navPerf } from '@/src/utils/navPerf';
 import { useCommitCost } from '@/src/perf/commitCost';
 import { useScreenArrival } from '@/src/perf/usePerfStages';
-import type { ConversationListResponse, ConversationSummary } from '@/src/types/messaging';
+import type {
+  ConversationListResponse,
+  ConversationSummary,
+  MessageDeliveredRealtimeEvent,
+  MessageReadRealtimeEvent,
+} from '@/src/types/messaging';
+import { MessageReceiptTicks } from '@/components/messaging/MessageReceiptTicks';
+import {
+  applyConversationDelivered,
+  applyConversationRead,
+  conversationReceiptState,
+} from '@/src/features/messaging/conversationReceipts';
 import { useScreenChrome } from '@/src/system/ScreenChrome';
 import { MuseLoader } from '@/components/ui/MuseLoader';
 
@@ -254,6 +265,7 @@ const ConversationRow = memo(function ConversationRow({
   const contextLabel = getContextLabel(item);
   const muted = isMuted(item);
   const unread = item.unreadCount > 0 || item.hasUnread;
+  const receipt = conversationReceiptState(item);
 
   const handlePress = useCallback(() => {
     onPress(item);
@@ -319,13 +331,24 @@ const ConversationRow = memo(function ConversationRow({
                 answering now, so it gets the emphatic variant rather than a
                 slightly less grey tone.
               */}
-              <AppText
-                variant={unread ? 'captionBold' : 'small'}
-                tone={unread ? 'default' : 'muted'}
-                numberOfLines={1}
-              >
-                {getConversationPreview(item)}
-              </AppText>
+              <View style={styles.previewLine}>
+                {receipt ? (
+                  <MessageReceiptTicks
+                    state={receipt}
+                    size={14}
+                    color={theme.colors.textMuted}
+                    readColor={theme.colors.success}
+                  />
+                ) : null}
+                <AppText
+                  variant={unread ? 'captionBold' : 'small'}
+                  tone={unread ? 'default' : 'muted'}
+                  numberOfLines={1}
+                  style={styles.flexText}
+                >
+                  {getConversationPreview(item)}
+                </AppText>
+              </View>
               {contextLabel ? (
                 <AppText variant="captionRegular" tone="muted" numberOfLines={1}>
                   {contextLabel}
@@ -648,13 +671,27 @@ export default function InboxScreen() {
     scheduleRealtimeRefresh();
   }, [scheduleRealtimeRefresh]);
 
+  const currentUserId = user?.id ?? null;
+  const handleRealtimeMessageDelivered = useCallback((payload: MessageDeliveredRealtimeEvent) => {
+    setConversations((current) => applyConversationDelivered(current, payload));
+  }, []);
+
+  const handleRealtimeMessageRead = useCallback(
+    (payload: MessageReadRealtimeEvent) => {
+      setConversations((current) => applyConversationRead(current, payload, currentUserId));
+      scheduleRealtimeRefresh();
+    },
+    [currentUserId, scheduleRealtimeRefresh],
+  );
+
   useMessagingRealtimeChannel({
     enabled: deferredWorkReady && status === 'authenticated' && Boolean(user?.id),
     token: token ?? null,
     userId: user?.id ?? null,
     onMessageCreated: handleRealtimeMessageEvent,
     onThreadUpdated: handleRealtimeMessageEvent,
-    onMessageRead: handleRealtimeMessageEvent,
+    onMessageRead: handleRealtimeMessageRead,
+    onMessageDelivered: handleRealtimeMessageDelivered,
   });
 
   useEffect(() => {
@@ -967,6 +1004,12 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     gap: tokens.spacing.xs,
+  },
+  previewLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spacing.xs,
+    minWidth: 0,
   },
   metaPill: {
     borderRadius: tokens.radius.sm,

@@ -1,0 +1,122 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+const ts = require('typescript');
+
+const root = path.resolve(__dirname, '..');
+const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+
+function load(relative, stubs) {
+  const mod = { exports: {} };
+  const js = ts.transpileModule(read(relative), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  vm.runInThisContext(`(function(module,exports,require){${js}\n})`)(mod, mod.exports, (id) => {
+    if (id in stubs) return stubs[id];
+    throw new Error(`Unexpected dependency ${id}`);
+  });
+  return mod.exports;
+}
+
+const tokensSource = read('src/styles/tokens.ts');
+assert.match(tokensSource, /pageBackdrop:\s*\{\s*blurPx:\s*24,\s*saturatePercent:\s*200,?\s*\}/);
+
+const underlay = load('src/features/studio/studioIslandUnderlay.ts', {
+  '@/src/styles/tokens': { tokens: { island: { pageBackdrop: { blurPx: 24, saturatePercent: 200 } } } },
+  '@/src/system/ScreenChrome': { NATIVE_ISLAND_NAV: { height: 56, radius: 28 } },
+});
+
+const layout = { sideOffset: 16, bottomOffset: 34.4, islandWidth: 360.2 };
+assert.deepEqual(underlay.resolveStudioIslandUnderlayFrame(layout, true), {
+  left: 16,
+  bottom: 34,
+  width: 360,
+  height: 56,
+  radius: 28,
+});
+assert.equal(underlay.resolveStudioIslandUnderlayFrame(layout, false), null);
+assert.equal(underlay.resolveStudioIslandUnderlayFrame({ ...layout, islandWidth: 0 }, true), null);
+assert.equal(underlay.studioIslandUnderlayFilter(), 'blur(24px) saturate(200%)');
+
+function createWindow() {
+  const listeners = {};
+  const viewportListeners = {};
+  const elements = new Map();
+  const body = {
+    children: [],
+    appendChild(el) {
+      this.children.push(el);
+      elements.set(el.id, el);
+    },
+  };
+  const document = {
+    body,
+    getElementById: (id) => elements.get(id) ?? null,
+    createElement: () => ({ id: '', style: { cssText: '' }, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } }),
+  };
+  const win = {
+    document,
+    innerWidth: 390,
+    innerHeight: 800,
+    addEventListener: (type, fn) => { listeners[type] = fn; },
+    visualViewport: {
+      height: 800,
+      addEventListener: (type, fn) => { viewportListeners[type] = fn; },
+    },
+    fire(type) {
+      if (listeners[type]) listeners[type]();
+      if (viewportListeners[type]) viewportListeners[type]();
+    },
+  };
+  win.window = win;
+  return win;
+}
+
+const win = createWindow();
+const context = vm.createContext(win);
+vm.runInContext(underlay.buildStudioIslandUnderlayInstallScript(), context);
+assert.equal(typeof win.__ARU_SET_ISLAND_UNDERLAY__, 'function');
+const installed = win.__ARU_SET_ISLAND_UNDERLAY__;
+vm.runInContext(underlay.buildStudioIslandUnderlayInstallScript(), context);
+assert.equal(win.__ARU_SET_ISLAND_UNDERLAY__, installed, 'installing twice keeps the first setter');
+
+const frame = underlay.resolveStudioIslandUnderlayFrame(layout, true);
+vm.runInContext(underlay.buildStudioIslandUnderlayUpdateScript(frame), context);
+const el = win.document.getElementById(underlay.STUDIO_ISLAND_UNDERLAY_ELEMENT_ID);
+assert.ok(el, 'underlay element is created');
+assert.equal(win.document.body.children.length, 1);
+assert.equal(el.attrs['aria-hidden'], 'true');
+assert.match(el.style.cssText, /position:fixed;left:16px;bottom:34px;width:360px;height:56px;border-radius:28px;/);
+assert.match(el.style.cssText, /pointer-events:none;/);
+assert.match(el.style.cssText, /backdrop-filter:blur\(24px\) saturate\(200%\);/);
+assert.match(el.style.cssText, /-webkit-backdrop-filter:blur\(24px\) saturate\(200%\);/);
+
+win.visualViewport.height = 480;
+win.fire('resize');
+assert.equal(el.style.cssText, 'display:none', 'keyboard open hides the underlay');
+win.visualViewport.height = 800;
+win.fire('resize');
+assert.match(el.style.cssText, /position:fixed;/, 'keyboard closed restores the underlay');
+
+win.innerWidth = 800;
+win.visualViewport.height = 390;
+win.fire('resize');
+assert.match(el.style.cssText, /position:fixed;/, 'rotation resets the baseline instead of reading as a keyboard');
+
+vm.runInContext(underlay.buildStudioIslandUnderlayUpdateScript(null), context);
+assert.equal(el.style.cssText, 'display:none', 'hidden island hides the underlay');
+assert.equal(win.document.body.children.length, 1, 'updates reuse the same element');
+
+const webview = read('app/(tabs)/studio/webview.tsx');
+assert.match(webview, /\$\{buildStudioIslandUnderlayInstallScript\(\)\}/);
+assert.match(webview, /injectJavaScript\(buildStudioIslandUnderlayUpdateScript\(islandUnderlayFrame\)\)/);
+assert.match(webview, /resolveStudioIslandUnderlayFrame\(islandLayout, !isStudioFocusedFlow\(resolvedRouteKey\)\)/);
+
+const shell = read('app/(tabs)/_layout.tsx');
+assert.match(shell, /hidden=\{!inStudioIsland \|\| hideIslandForFocusedFlow\}\s*pageBackdropBlurred=\{Platform\.OS === 'android'\}/);
+
+const island = read('components/navigation/NativeIslandBottomNav.tsx');
+assert.match(island, /pageBackdropBlurred && !lensTarget \?/);
+
+console.log('studio island underlay: ok');
