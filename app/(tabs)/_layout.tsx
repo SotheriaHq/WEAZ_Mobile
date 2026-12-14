@@ -1241,6 +1241,7 @@ export default function TabLayout() {
           items={studioIslandItems}
           onSelect={handleSelect}
           hidden={!inStudioIsland || hideIslandForFocusedFlow}
+          pageBackdropBlurred={Platform.OS === 'android'}
         />
       ) : null}
     </>

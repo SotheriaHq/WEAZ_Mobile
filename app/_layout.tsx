@@ -19,6 +19,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Image } from 'expo-image';
 import 'react-native-reanimated';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { installPrefetchAppStateBridge } from '@/src/prefetch/prefetchAppState';
 import { ThemeProvider, useTheme, type ThemeMode } from '@/src/theme/ThemeProvider';
@@ -767,6 +768,7 @@ function RootLayoutNav({
 function RootStack() {
   useCommitCost('P:RootStack');
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion();
 
   return (
     <Stack
@@ -797,7 +799,7 @@ function RootStack() {
       <Stack.Screen name="market-viewer" options={{ headerShown: false }} />
       <Stack.Screen name="collection-viewer" options={{ headerShown: false }} />
       <Stack.Screen name="collection-gallery" options={{ headerShown: false }} />
-      <Stack.Screen name="search" options={{ headerShown: false }} />
+      <Stack.Screen name="search" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_bottom', animationDuration: 220 }} />
       <Stack.Screen name="products/[productId]" options={{ headerShown: false }} />
     </Stack>
   );

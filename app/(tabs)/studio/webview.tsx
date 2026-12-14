@@ -63,6 +63,11 @@ import { useStoreSetupStatus } from '@/src/hooks/useStoreSetupStatus';
 import { queryKeys } from '@/src/query/queryKeys';
 import { tokens } from '@/src/styles/tokens';
 import { useScreenChrome } from '@/src/system/ScreenChrome';
+import {
+  buildStudioIslandUnderlayInstallScript,
+  buildStudioIslandUnderlayUpdateScript,
+  resolveStudioIslandUnderlayFrame,
+} from '@/src/features/studio/studioIslandUnderlay';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useToast } from '@/src/toast/ToastContext';
 import { getAvatarFallback, resolveProfileImageSource } from '@/src/utils/profileImage';
@@ -371,7 +376,7 @@ function StudioWebViewContent() {
   const { scheme, theme } = useTheme();
   const toast = useToast();
   const insets = useSafeAreaInsets();
-  const { standardScreenBottomPadding } = useScreenChrome();
+  const { standardScreenBottomPadding, islandLayout } = useScreenChrome();
   const webViewRef = useRef<WebView>(null);
   const deferredProfileSetupRef = useRef<{ scope: string; message: NativeMessage } | null>(null);
   const phoneVerification = useRef<{ controller: AbortController; requestId: string; parentSessionId: string } | null>(null);
@@ -933,6 +938,14 @@ function StudioWebViewContent() {
     return () => subscription.remove();
   }, [handleStudioBack]));
 
+  const islandUnderlayFrame = useMemo(
+    () =>
+      Platform.OS === 'android'
+        ? resolveStudioIslandUnderlayFrame(islandLayout, !isStudioFocusedFlow(resolvedRouteKey))
+        : null,
+    [islandLayout, resolvedRouteKey],
+  );
+
   useEffect(() => {
     if (loadState === 'ready' && webViewRef.current) {
       const targetInset = isStudioFocusedFlow(resolvedRouteKey)
@@ -941,8 +954,9 @@ function StudioWebViewContent() {
       webViewRef.current.injectJavaScript(
         `try { window.__WIEZ_SET_ISLAND_INSET__ && window.__WIEZ_SET_ISLAND_INSET__(${targetInset}); } catch(e) {} true;`
       );
+      webViewRef.current.injectJavaScript(buildStudioIslandUnderlayUpdateScript(islandUnderlayFrame));
     }
-  }, [loadState, resolvedRouteKey, standardScreenBottomPadding]);
+  }, [islandUnderlayFrame, loadState, resolvedRouteKey, standardScreenBottomPadding]);
 
   const handleNavigationStateChange = useCallback((navState: WebViewNavigation) => {
     setCanGoBack(Boolean(navState.canGoBack));
@@ -1477,6 +1491,8 @@ function StudioWebViewContent() {
                 }
                 window.__WIEZ_SET_ISLAND_INSET__ = updateIslandInset;
                 updateIslandInset(inset);
+                ${buildStudioIslandUnderlayInstallScript()}
+                ${buildStudioIslandUnderlayUpdateScript(islandUnderlayFrame)}
 
                 if (window.__WIEZ_STUDIO_KEYBOARD_BOOTSTRAPPED__) {
                   return true;

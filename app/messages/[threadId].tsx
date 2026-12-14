@@ -1,6 +1,7 @@
 import { useScopedMediaPicker } from '@/src/hooks/useScopedMediaPicker';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   AppState,
   FlatList,
@@ -32,7 +33,14 @@ import { StableImage } from '@/components/ui/StableImage';
 import { AppFloatingMenu, type FloatingMenuOption } from '@/components/ui/AppFloatingMenu';
 import EmojiPickerPanel from '@/components/messaging/EmojiPickerPanel';
 import { MessageReceiptTicks } from '@/components/messaging/MessageReceiptTicks';
+import { MessageImageViewer, type MessageViewerImage } from '@/components/messaging/MessageImageViewer';
+import {
+  attachmentsAwaitingUpload,
+  composerHasSendableContent,
+  type DraftAttachment,
+} from '@/src/features/messaging/pendingSend';
 import { MessagingApi, createMessageClientId } from '@/src/api/MessagingApi';
+import { getApiSessionScope } from '@/src/api/httpClient';
 import { brandApi } from '@/src/api/BrandApi';
 import { compressPickedImage } from '@/src/utils/imageCompression';
 import { getMobileUploadValidationMessage } from '@/src/utils/uploadValidation';
@@ -202,9 +210,10 @@ function classifyError(error: unknown, context: MessageContextParams) {
  * drop both.
  */
 type OutgoingDraft = {
+  sessionScope: ReturnType<typeof getApiSessionScope>;
   clientMessageId: string;
   bodyText: string;
-  attachmentFileIds: string[];
+  attachments: DraftAttachment[];
   replyToMessageId: string | null;
   contentFields: Record<string, string>;
   targetThreadId: string | null;
@@ -225,10 +234,9 @@ function buildOptimisticMessage(input: {
   senderRole: MessageItem['senderRole'];
   threadId: string;
   reference: MessageContentReference | null;
-  attachments: PendingAttachment[];
   quoted: QuotedMessage | null;
 }): MessageItem {
-  const { draft, currentUserId, senderRole, threadId, reference, attachments, quoted } = input;
+  const { draft, currentUserId, senderRole, threadId, reference, quoted } = input;
 
   return {
     id: draft.clientMessageId,
@@ -242,10 +250,9 @@ function buildOptimisticMessage(input: {
     createdAt: new Date().toISOString(),
     deliveryStatus: 'SENDING',
     sender: null,
-    attachments: attachments
-      .filter((entry) => entry.status === 'ready' && entry.fileId)
+    attachments: draft.attachments
       .map((entry) => ({
-        id: entry.fileId as string,
+        id: entry.fileId ?? entry.localId,
         kind: entry.mimeType?.startsWith('image/') ? 'IMAGE' : 'DOCUMENT',
         file: {
           id: entry.fileId ?? null,
@@ -465,7 +472,17 @@ function resolveParticipantFromMessages(messages: MessageItem[], currentUserId: 
   return messages.find((message) => message.senderUserId && message.senderUserId !== currentUserId)?.sender ?? null;
 }
 
-function AttachmentPreview({ attachment, mine }: { attachment: MessageAttachment; mine: boolean }) {
+function AttachmentPreview({
+  attachment,
+  mine,
+  uploading,
+  onOpen,
+}: {
+  attachment: MessageAttachment;
+  mine: boolean;
+  uploading: boolean;
+  onOpen?: (attachmentId: string, uri: string) => void;
+}) {
   const { theme } = useTheme();
   const resolvedUri = useResolvedImageUri({
     src: attachment.file.url,
@@ -474,13 +491,26 @@ function AttachmentPreview({ attachment, mine }: { attachment: MessageAttachment
 
   if (attachment.kind === 'IMAGE' && resolvedUri) {
     return (
-      <StableImage
-        uri={resolvedUri}
-        containerStyle={[styles.attachmentImage, { backgroundColor: theme.colors.surface }]}
-        imageStyle={styles.attachmentImage}
-        resizeMode="cover"
-        fallback={<View style={[styles.attachmentImageFallback, { backgroundColor: theme.colors.surfaceAlt }]} />}
-      />
+      <Pressable
+        onPress={onOpen ? () => onOpen(attachment.id, resolvedUri) : undefined}
+        disabled={!onOpen}
+        accessibilityRole="imagebutton"
+        accessibilityLabel={uploading ? 'Photo, uploading' : 'Open photo'}
+        style={styles.attachmentImage}
+      >
+        <StableImage
+          uri={resolvedUri}
+          containerStyle={[styles.attachmentImage, { backgroundColor: theme.colors.surface }]}
+          imageStyle={styles.attachmentImage}
+          resizeMode="cover"
+          fallback={<View style={[styles.attachmentImageFallback, { backgroundColor: theme.colors.surfaceAlt }]} />}
+        />
+        {uploading ? (
+          <View style={[StyleSheet.absoluteFill, styles.attachmentUploading]} pointerEvents="none">
+            <ActivityIndicator color={theme.colors.textInverse} />
+          </View>
+        ) : null}
+      </Pressable>
     );
   }
 
@@ -532,12 +562,14 @@ const MessageBubble = memo(function MessageBubble({
   onReply,
   onRetry,
   onDiscard,
+  onOpenImage,
 }: {
   item: MessageItem;
   currentUserId: string | null;
   onReply?: (msg: MessageItem) => void;
   onRetry?: (messageId: string) => void;
   onDiscard?: (messageId: string) => void;
+  onOpenImage?: (message: MessageItem, attachmentId: string, uri: string) => void;
 }) {
   const { theme } = useTheme();
   const mine = Boolean(item.senderUserId && item.senderUserId === currentUserId);
@@ -694,7 +726,13 @@ const MessageBubble = memo(function MessageBubble({
           {item.attachments.length > 0 ? (
             <View style={styles.attachmentsWrap}>
               {item.attachments.map((attachment) => (
-                <AttachmentPreview key={attachment.id} attachment={attachment} mine={mine} />
+                <AttachmentPreview
+                  key={attachment.id}
+                  attachment={attachment}
+                  mine={mine}
+                  uploading={item.deliveryStatus === 'SENDING' && !attachment.file.id}
+                  onOpen={onOpenImage ? (attachmentId, uri) => onOpenImage(item, attachmentId, uri) : undefined}
+                />
               ))}
             </View>
           ) : null}
@@ -1031,6 +1069,16 @@ export default function ChatThreadScreen() {
     );
   /** Payloads for messages that failed, keyed by `clientMessageId`. */
   const failedDraftsRef = useRef<Map<string, OutgoingDraft>>(new Map());
+  const uploadTasksRef = useRef<Map<string, Promise<string>>>(new Map());
+  const resumeRetryIdsRef = useRef<Set<string>>(new Set());
+  const sendLockRef = useRef(false);
+  const [imageViewer, setImageViewer] = useState<{ images: MessageViewerImage[]; index: number } | null>(null);
+  useEffect(() => {
+    setImageViewer(null);
+    failedDraftsRef.current.clear();
+    uploadTasksRef.current.clear();
+    resumeRetryIdsRef.current.clear();
+  }, [user?.id, status]);
 
   // Dev-only nav timing for inbox→thread. Shell (header + skeleton) renders at
   // mount; primary data is ready when the load phase settles to 'ready'.
@@ -1137,14 +1185,8 @@ export default function ChatThreadScreen() {
     phase === 'ready' &&
     Boolean(activeThreadId || validId(activeContext?.brandId)) &&
     !['READ_ONLY', 'ARCHIVED', 'BLOCKED'].includes(thread?.status ?? '');
-  const attachmentsUploading = pendingAttachments.some((entry) => entry.status === 'uploading');
-  const readyAttachmentIds = pendingAttachments
-    .filter((entry) => entry.status === 'ready' && entry.fileId)
-    .map((entry) => entry.fileId as string);
   const sendDisabled =
-    !canSend ||
-    attachmentsUploading ||
-    (composerText.trim().length === 0 && readyAttachmentIds.length === 0);
+    !canSend || !composerHasSendableContent(composerText, pendingAttachments.length);
 
   const markRead = useCallback(async (target: MessageContextParams, latestMessageId?: string | null) => {
     const threadId = validId(target.threadId) ?? validId(target.conversationId);
@@ -1351,6 +1393,7 @@ export default function ChatThreadScreen() {
     setHasNextPage(false);
     setThread(null);
     setMessages([]);
+    setImageViewer(null);
     setOrders([]);
     setResolvedRoute(null);
     setActiveContext(null);
@@ -1541,12 +1584,34 @@ export default function ChatThreadScreen() {
    * send fails it flips to `FAILED` and offers Resend / Delete rather than
    * vanishing, because a message that disappears takes the writing with it.
    */
+  const startAttachmentUpload = useCallback((entry: DraftAttachment): Promise<string> => {
+    const task = MessagingApi.uploadMessageAttachment({
+      uri: entry.uri,
+      name: entry.name,
+      type: entry.mimeType,
+    }).then((uploaded) => uploaded.id);
+    uploadTasksRef.current.set(entry.localId, task);
+    task.catch(() => {
+      if (uploadTasksRef.current.get(entry.localId) === task) {
+        uploadTasksRef.current.delete(entry.localId);
+      }
+    });
+    return task;
+  }, []);
+
+  const awaitAttachmentUpload = useCallback(
+    (entry: DraftAttachment): Promise<string> =>
+      uploadTasksRef.current.get(entry.localId) ?? startAttachmentUpload(entry),
+    [startAttachmentUpload],
+  );
+
   const dispatchSend = useCallback(
-    async (draft: OutgoingDraft) => {
+    async (initialDraft: OutgoingDraft) => {
+      if (initialDraft.sessionScope !== getApiSessionScope()) return;
+      let draft = initialDraft;
       const {
         clientMessageId,
         bodyText,
-        attachmentFileIds,
         replyToMessageId,
         contentFields,
         targetThreadId,
@@ -1563,6 +1628,14 @@ export default function ChatThreadScreen() {
       );
 
       try {
+        const attachments = await Promise.all(
+          draft.attachments.map(async (entry) =>
+            entry.fileId ? entry : { ...entry, fileId: await awaitAttachmentUpload(entry) },
+          ),
+        );
+        draft = { ...draft, attachments };
+        if (draft.sessionScope !== getApiSessionScope()) return;
+        const attachmentFileIds = attachments.map((entry) => entry.fileId as string);
         const response = targetThreadId
           ? await MessagingApi.sendMessage(
               { threadId: targetThreadId },
@@ -1583,6 +1656,8 @@ export default function ChatThreadScreen() {
             });
 
         const nextThreadId = validId(response.threadId) ?? targetThreadId ?? null;
+        if (draft.sessionScope !== getApiSessionScope()) return;
+        draft.attachments.forEach((entry) => uploadTasksRef.current.delete(entry.localId));
 
         /*
           Replace the placeholder rather than merging alongside it — they are
@@ -1641,6 +1716,7 @@ export default function ChatThreadScreen() {
           });
         }
       } catch (error) {
+        if (draft.sessionScope !== getApiSessionScope()) return;
         const message = getErrorMessage(error);
         setSendError(message);
         /*
@@ -1649,6 +1725,9 @@ export default function ChatThreadScreen() {
           from the bubble would lose both.
         */
         failedDraftsRef.current.set(clientMessageId, draft);
+        if (AppState.currentState !== 'active') {
+          resumeRetryIdsRef.current.add(clientMessageId);
+        }
         setMessages((current) =>
           current.map((entry) =>
             entry.id === clientMessageId
@@ -1658,31 +1737,31 @@ export default function ChatThreadScreen() {
         );
       }
     },
-    [loadThread],
+    [awaitAttachmentUpload],
   );
 
   const handleSend = useCallback(async () => {
     const targetThreadId = validId(activeContext?.threadId) ?? validId(activeContext?.conversationId);
     const targetBrandId = validId(activeContext?.brandId);
     const bodyText = composerText.trim();
-    const attachmentFileIds = pendingAttachments
-      .filter((entry) => entry.status === 'ready' && entry.fileId)
-      .map((entry) => entry.fileId as string);
-    // Block while any attachment is still uploading; require either text or at
-    // least one successfully-uploaded attachment.
+    if (sendLockRef.current) return;
     if (
       (!targetThreadId && !targetBrandId) ||
-      pendingAttachments.some((entry) => entry.status === 'uploading') ||
-      (!bodyText && attachmentFileIds.length === 0)
+      !composerHasSendableContent(bodyText, pendingAttachments.length)
     ) {
       return;
     }
+    sendLockRef.current = true;
+    requestAnimationFrame(() => {
+      sendLockRef.current = false;
+    });
 
     const clientMessageId = createMessageClientId();
     const draft: OutgoingDraft = {
+      sessionScope: getApiSessionScope(),
       clientMessageId,
       bodyText,
-      attachmentFileIds,
+      attachments: attachmentsAwaitingUpload(pendingAttachments),
       replyToMessageId: replyToMessage?.id ?? null,
       /*
         The content this thread was opened from rides along with the FIRST
@@ -1702,7 +1781,6 @@ export default function ChatThreadScreen() {
             senderRole: user?.type === 'BRAND' ? 'BRAND_OWNER' : 'BUYER',
             threadId: targetThreadId ?? '',
             reference: pendingContentReference,
-            attachments: pendingAttachments,
             quoted: replyToMessage,
           }),
         ],
@@ -1735,6 +1813,7 @@ export default function ChatThreadScreen() {
       const draft = failedDraftsRef.current.get(messageId);
       if (!draft) return;
       failedDraftsRef.current.delete(messageId);
+      resumeRetryIdsRef.current.delete(messageId);
       void dispatchSend(draft);
     },
     [dispatchSend],
@@ -1742,7 +1821,9 @@ export default function ChatThreadScreen() {
 
   /** Discard a failed message. Only ever reachable on a message that never sent. */
   const handleDiscardMessage = useCallback((messageId: string) => {
+    failedDraftsRef.current.get(messageId)?.attachments.forEach((entry) => uploadTasksRef.current.delete(entry.localId));
     failedDraftsRef.current.delete(messageId);
+    resumeRetryIdsRef.current.delete(messageId);
     setMessages((current) => current.filter((entry) => entry.id !== messageId));
   }, []);
 
@@ -1751,8 +1832,36 @@ export default function ChatThreadScreen() {
   }, []);
 
   const handleRemoveAttachment = useCallback((localId: string) => {
+    uploadTasksRef.current.delete(localId);
     setPendingAttachments((current) => current.filter((entry) => entry.localId !== localId));
   }, []);
+
+  const handleOpenImage = useCallback((message: MessageItem, attachmentId: string, uri: string) => {
+    const images = message.attachments
+      .filter((attachment) => attachment.kind === 'IMAGE' && (attachment.file.url || attachment.id === attachmentId))
+      .map((attachment) => ({ key: attachment.id, uri: attachment.id === attachmentId ? uri : attachment.file.url as string }));
+    const index = images.findIndex((image) => image.key === attachmentId);
+    if (index < 0) return;
+    Keyboard.dismiss();
+    setImageViewer({ images, index });
+  }, []);
+
+  const handleCloseImageViewer = useCallback(() => setImageViewer(null), []);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active' || resumeRetryIdsRef.current.size === 0) return;
+      const ids = Array.from(resumeRetryIdsRef.current);
+      resumeRetryIdsRef.current.clear();
+      ids.forEach((id) => {
+        const draft = failedDraftsRef.current.get(id);
+        if (!draft) return;
+        failedDraftsRef.current.delete(id);
+        void dispatchSend(draft);
+      });
+    });
+    return () => subscription.remove();
+  }, [dispatchSend]);
 
   const { pick: pickScoped } = useScopedMediaPicker({ actorId: user?.id, flowId: 'message-attachment', subjectId: activeThreadId });
 
@@ -1789,15 +1898,17 @@ export default function ChatThreadScreen() {
     setEmojiOpen(false);
 
     try {
-      const uploaded = await MessagingApi.uploadMessageAttachment({
+      const fileId = await startAttachmentUpload({
+        localId,
         uri: asset.uri,
         name: asset.fileName,
-        type: asset.mimeType,
+        mimeType: asset.mimeType,
+        fileId: null,
       });
       if (!result.isCurrent()) return;
       setPendingAttachments((current) =>
         current.map((entry) =>
-          entry.localId === localId ? { ...entry, status: 'ready', fileId: uploaded.id } : entry,
+          entry.localId === localId ? { ...entry, status: 'ready', fileId } : entry,
         ),
       );
     } catch (error) {
@@ -1807,7 +1918,7 @@ export default function ChatThreadScreen() {
       ));
       toast.error(getMobileUploadValidationMessage(error));
     }
-  }, [pendingAttachments.length, toast, pickScoped]);
+  }, [pendingAttachments.length, toast, pickScoped, startAttachmentUpload]);
 
   const threadRows = useMemo(() => buildThreadRows(messages), [messages]);
 
@@ -1822,9 +1933,10 @@ export default function ChatThreadScreen() {
           onReply={handleReply}
           onRetry={handleRetryMessage}
           onDiscard={handleDiscardMessage}
+          onOpenImage={handleOpenImage}
         />
       ),
-    [handleDiscardMessage, handleReply, handleRetryMessage, user?.id],
+    [handleDiscardMessage, handleOpenImage, handleReply, handleRetryMessage, user?.id],
   );
 
   const keyExtractor = useCallback((item: ThreadRow) => item.key, []);
@@ -1848,6 +1960,11 @@ export default function ChatThreadScreen() {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]} edges={['top']}>
+      <MessageImageViewer
+        images={imageViewer?.images ?? []}
+        initialIndex={status === 'authenticated' ? imageViewer?.index ?? null : null}
+        onClose={handleCloseImageViewer}
+      />
       <KeyboardAvoider
         style={styles.keyboardRoot}
         offset={Platform.OS === 'ios' ? insets.top : 0}
@@ -2370,6 +2487,12 @@ const styles = StyleSheet.create({
   },
   attachmentImageFallback: {
     flex: 1,
+  },
+  attachmentUploading: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: tokens.scrim(0.35),
+    borderRadius: tokens.radius.md,
   },
   documentAttachment: {
     borderWidth: 2,

@@ -525,6 +525,10 @@ export const tokens = {
     specularRimLight: 'transparent',
     glyphHaloDark: 'rgba(255,255,255,0.10)',
     glyphHaloLight: 'rgba(147,51,234,0.14)',
+    pageBackdrop: {
+      blurPx: 24,
+      saturatePercent: 200,
+    },
   },
 
   /**
