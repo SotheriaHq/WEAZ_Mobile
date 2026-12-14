@@ -623,7 +623,12 @@ export function routeForNotification(
   }
 
   if (type.startsWith('VERIFICATION_')) {
-    return '/catalog' as Href;
+    const verificationTarget =
+      typeof notification.targetUrl === 'string' ? notification.targetUrl.trim() : '';
+    if (verificationTarget.startsWith('/admin')) {
+      return '/notifications' as Href;
+    }
+    return { pathname: '/studio', params: { routeKey: 'verification' } } as unknown as Href;
   }
 
   if (typeof notification.targetUrl === 'string' && notification.targetUrl.trim().length > 0) {

@@ -127,6 +127,33 @@ function main() {
     'order-123',
   );
 
+  assert.deepEqual(
+    toJson(routeForNotification({
+      id: 'n-visit',
+      type: 'VERIFICATION_VISIT_PROPOSED',
+      targetUrl: '/studio/verification',
+      payload: { physicalVerificationId: 'pv-1' },
+    })),
+    { pathname: '/studio', params: { routeKey: 'verification' } },
+  );
+  assert.deepEqual(
+    toJson(routeForNotification({
+      id: 'n-approved',
+      type: 'VERIFICATION_PHYSICAL_REQUIRED',
+      payload: {},
+    })),
+    { pathname: '/studio', params: { routeKey: 'verification' } },
+  );
+  assert.equal(
+    routeForNotification({
+      id: 'n-agent',
+      type: 'VERIFICATION_VISIT_ASSIGNED',
+      targetUrl: '/admin/verification/visits/pv-1',
+      payload: {},
+    }),
+    '/notifications',
+  );
+
   assert.equal(getMessageNotificationTarget({ type: 'message' }).type, 'inbox');
   assert.equal(getMessageNotificationTarget({ type: 'message', designId: 'design-1' }).type, 'unsupported');
   assert.equal(getMessageNotificationTarget({ type: 'message', productId: 'product-1' }).type, 'unsupported');
