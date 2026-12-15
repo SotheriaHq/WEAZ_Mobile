@@ -66,6 +66,7 @@ export type MarketItem = {
   collectionTitle: string;
   collectionDescription?: string | null;
   brandId: string;
+  acceptsOrders?: boolean;
   brandName?: string | null;
   username?: string | null;
   brandLogo?: string | null;

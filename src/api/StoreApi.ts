@@ -44,6 +44,7 @@ export interface StoreProduct {
   colors: string[];
   variants: StoreProductVariant[];
   customOrderEnabled: boolean;
+  acceptsOrders?: boolean;
   categoryName?: string | null;
   categorySlug?: string | null;
   tags?: string[];
@@ -731,6 +732,7 @@ const normalizeProduct = (raw: unknown): StoreProduct | null => {
     colors: asStringList(item.colors),
     variants,
     customOrderEnabled: Boolean(item.customOrderEnabled),
+    acceptsOrders: typeof rawBrand.acceptsOrders === 'boolean' ? rawBrand.acceptsOrders : undefined,
     categoryName:
       asString(item.categoryName) ??
       asString(rawCategory.name) ??

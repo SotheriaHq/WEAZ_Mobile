@@ -476,7 +476,10 @@ const FeedBagAction = React.memo(function FeedBagAction({ item }: FeedBagActionP
 
   if (!feedViewerCanBag) return null;
 
-  const pulseStatus = isLoading
+  const ordersOff = item.acceptsOrders === false;
+  const pulseStatus = ordersOff
+    ? 'disabled'
+    : isLoading
     ? 'bagging'
     : item.viewerState?.isBagged
       ? 'currently_bagged'
@@ -486,7 +489,7 @@ const FeedBagAction = React.memo(function FeedBagAction({ item }: FeedBagActionP
 
   return (
     <View style={styles.railItem}>
-      <IconButton size={44} onPress={handlePress} disabled={isLoading} style={styles.railBagButton}>
+      <IconButton size={44} onPress={handlePress} disabled={isLoading || ordersOff} style={styles.railBagButton}>
         <BagPulseIcon
           status={pulseStatus}
           context="rail"

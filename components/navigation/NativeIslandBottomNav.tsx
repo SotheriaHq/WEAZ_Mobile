@@ -161,6 +161,7 @@ type NativeIslandBottomNavProps = {
    */
   lensTarget?: React.RefObject<View | null> | null;
   pageBackdropBlurred?: boolean;
+  pageBackdropRefracts?: boolean;
 };
 
 /*
@@ -709,6 +710,7 @@ const IslandGlass = React.memo(function IslandGlass({
   islandWidth,
   lensTarget,
   pageBackdropBlurred,
+  pageBackdropRefracts,
 }: {
   scheme: ReturnType<typeof useTheme>['scheme'];
   theme: ReturnType<typeof useTheme>['theme'];
@@ -716,6 +718,7 @@ const IslandGlass = React.memo(function IslandGlass({
   /** Backdrop behind the island; null keeps the lightweight fallback. */
   lensTarget: React.RefObject<View | null> | null;
   pageBackdropBlurred: boolean;
+  pageBackdropRefracts: boolean;
 }) {
   // iOS retains live UIBlurView glass with the approved translucent tint.
   // Android refracts the screen behind it with the Strong Lens (enhanced mode)
@@ -750,7 +753,7 @@ const IslandGlass = React.memo(function IslandGlass({
             ]}
           />
         </>
-      ) : pageBackdropBlurred && !lensTarget ? (
+      ) : pageBackdropRefracts && !lensTarget ? null : pageBackdropBlurred && !lensTarget ? (
         <View
           pointerEvents="none"
           style={[
@@ -798,7 +801,8 @@ export const NativeIslandBottomNav = React.memo(
         prev.onPressIn === next.onPressIn &&
         prev.hidden === next.hidden &&
         prev.lensTarget === next.lensTarget &&
-        prev.pageBackdropBlurred === next.pageBackdropBlurred,
+        prev.pageBackdropBlurred === next.pageBackdropBlurred &&
+        prev.pageBackdropRefracts === next.pageBackdropRefracts,
 );
 
 function NativeIslandBottomNavImpl({
@@ -808,11 +812,12 @@ function NativeIslandBottomNavImpl({
   hidden = false,
   lensTarget = null,
   pageBackdropBlurred = false,
+  pageBackdropRefracts = false,
 }: NativeIslandBottomNavProps) {
   useCommitCost('Island');
   const { scheme, theme } = useTheme();
   const activeLensTarget = !USE_LIVE_BLUR && !hidden ? lensTarget : null;
-  const lensHalo = activeLensTarget
+  const lensHalo = activeLensTarget || pageBackdropRefracts
     ? scheme === 'dark'
       ? tokens.liquidGlass.lensLegibility.dark
       : tokens.liquidGlass.lensLegibility.light
@@ -1148,6 +1153,7 @@ function NativeIslandBottomNavImpl({
           islandWidth={islandWidth}
           lensTarget={activeLensTarget}
           pageBackdropBlurred={pageBackdropBlurred}
+          pageBackdropRefracts={pageBackdropRefracts}
         />
         <IslandLensHaloContext.Provider value={lensHalo}>
           <View style={styles.navItems}>

@@ -93,7 +93,7 @@ const MarketV2PieceCard = memo(function MarketV2PieceCard({ item, position, rowK
       favoriteAccessibilityLabel={clipAccessibilityLabel(clipped)}
       actionLabel={buyable ? BAG_IT_LABEL : undefined}
       actionBusy={Boolean(busy[`bag:${item.entityType}:${item.id}`])}
-      actionDisabled={!canBag || soldOut}
+      actionDisabled={!canBag || soldOut || item.brand?.acceptsOrders === false}
       onPressIn={warm}
       onPress={open}
       onActionPress={buyable ? bag : undefined}

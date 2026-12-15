@@ -182,7 +182,7 @@ function ProductCard({
       metaLabel={wishlisted ? 'Wishlist' : metaLabel}
       actionLabel={BAG_IT_LABEL}
       actionBusy={busy}
-      actionDisabled={pulseStatus === 'disabled'}
+      actionDisabled={pulseStatus === 'disabled' || product.acceptsOrders === false}
       bagStatus={pulseStatus}
       bagMode={customBagged && !standardBagged ? 'custom' : 'standard'}
       onActionPress={onPress}

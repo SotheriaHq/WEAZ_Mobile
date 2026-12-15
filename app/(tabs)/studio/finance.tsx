@@ -84,6 +84,14 @@ const statusTone = (status: string): 'success' | 'danger' | 'warning' | 'seconda
   return 'secondary';
 };
 
+type BalanceFigure = {
+  label: string;
+  value: number;
+  tone: 'success' | 'primary' | 'default' | 'warning';
+  icon: AruIconLookupName;
+  note: string;
+};
+
 export default function StudioFinanceScreen() {
   const { theme } = useTheme();
   const { standardScreenBottomPadding } = useScreenChrome();
@@ -115,6 +123,58 @@ export default function StudioFinanceScreen() {
       ),
     [data?.heldFunds],
   );
+
+  const orderCount = overview?.totalOrders ?? 0;
+  const holdCount = overview?.activeEscrowHolds ?? 0;
+  const pendingRefunds = overview?.pendingRefundAmount ?? 0;
+  const balanceFigures: BalanceFigure[] = [
+    {
+      label: 'Released',
+      value: overview?.releasedBalance ?? 0,
+      tone: 'success',
+      icon: 'released-funds',
+      note: `${orderCount} paid ${orderCount === 1 ? 'order' : 'orders'}`,
+    },
+    {
+      label: 'Reserved',
+      value: overview?.reservedPayoutBalance ?? 0,
+      tone: 'primary',
+      icon: 'reserved-funds',
+      note: 'In payout queue',
+    },
+    {
+      label: 'Paid out',
+      value: overview?.paidOutBalance ?? 0,
+      tone: 'default',
+      icon: 'bank-payout',
+      note: 'Settled to bank',
+    },
+    {
+      label: 'Held',
+      value: heldTotal,
+      tone: 'warning',
+      icon: 'held-funds',
+      note: `${holdCount} active ${holdCount === 1 ? 'hold' : 'holds'}`,
+    },
+    {
+      label: 'Waiting orders',
+      value: overview?.queuedCustomHeldAmount ?? 0,
+      tone: 'default',
+      icon: 'orders',
+      note: `${overview?.queuedCustomOrderCount ?? 0} not started · ${overview?.queuedCustomAllocations ?? 0} payout-eligible`,
+    },
+    ...(pendingRefunds > 0
+      ? [
+          {
+            label: 'Refunds',
+            value: pendingRefunds,
+            tone: 'warning' as const,
+            icon: 'held-funds' as const,
+            note: 'Processing',
+          },
+        ]
+      : []),
+  ];
 
   const onRefresh = useCallback(() => {
     void financeQuery.refetch();
@@ -154,7 +214,6 @@ export default function StudioFinanceScreen() {
   const studioHeaderRight = (
     <StudioHeaderActions
       user={profileMenu.user}
-      onSearchPress={profileMenu.openSearch}
       onProfilePress={profileMenu.open}
     />
   );
@@ -178,7 +237,7 @@ export default function StudioFinanceScreen() {
         onClose={profileMenu.close}
         onOpenProfile={profileMenu.openProfile}
         onOpenNotifications={profileMenu.openNotifications}
-        onOpenOrders={profileMenu.openOrders}
+        onOpenSearch={profileMenu.openSearch}
         onOpenHelp={profileMenu.openHelp}
         onSignOut={profileMenu.handleSignOut}
       />
@@ -205,7 +264,7 @@ export default function StudioFinanceScreen() {
         onClose={profileMenu.close}
         onOpenProfile={profileMenu.openProfile}
         onOpenNotifications={profileMenu.openNotifications}
-        onOpenOrders={profileMenu.openOrders}
+        onOpenSearch={profileMenu.openSearch}
         onOpenHelp={profileMenu.openHelp}
         onSignOut={profileMenu.handleSignOut}
       />
@@ -354,106 +413,30 @@ export default function StudioFinanceScreen() {
                 Min. {formatMoney(MIN_PAYOUT, currency)}
               </AppText>
             </View>
-          </View>
 
-          {/* Metric strip */}
-          <View style={styles.metricsRow}>
-            {[
-              {
-                label: 'Released',
-                value: overview?.releasedBalance ?? 0,
-                tone: 'success' as const,
-                accentColor: theme.colors.success,
-                icon: 'released-funds' as AruIconLookupName,
-                sublabel: 'Ready in balance',
-              },
-              {
-                label: 'Reserved',
-                value: overview?.reservedPayoutBalance ?? 0,
-                tone: 'primary' as const,
-                accentColor: theme.colors.primary,
-                icon: 'reserved-funds' as AruIconLookupName,
-                sublabel: 'In payout queue',
-              },
-              {
-                label: 'Paid out',
-                value: overview?.paidOutBalance ?? 0,
-                tone: 'default' as const,
-                accentColor: theme.colors.textSecondary,
-                icon: 'bank-payout' as AruIconLookupName,
-                sublabel: 'Settled to bank',
-              },
-              {
-                label: 'Held',
-                value: heldTotal,
-                tone: 'warning' as const,
-                accentColor: theme.colors.warning,
-                icon: 'held-funds' as AruIconLookupName,
-                sublabel: 'Escrow protected',
-              },
-            ].map((metric) => (
-              <View
-                key={metric.label}
-                style={[
-                  styles.metricCard,
-                  {
-                    backgroundColor: theme.colors.surfaceCard,
-                    ...tokens.elevation.sm,
-                  },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.metricAccentBar,
-                    { backgroundColor: metric.accentColor },
-                  ]}
-                />
-                <View style={styles.metricHeaderRow}>
-                  <AppText variant="captionBold" tone="secondary" style={styles.metricLabelText}>
-                    {metric.label.toUpperCase()}
+            <View style={[styles.figureGrid, { borderTopColor: theme.colors.border }]}>
+              {balanceFigures.map((figure) => (
+                <View key={figure.label} style={styles.figure}>
+                  <View style={styles.inlineIconRow}>
+                    <AruIcon name={figure.icon} size={14} />
+                    <AppText variant="captionBold" tone="secondary" style={styles.figureLabel}>
+                      {figure.label}
+                    </AppText>
+                  </View>
+                  <AppText variant="money" tone={figure.tone}>
+                    {formatMoney(figure.value, currency)}
                   </AppText>
-                  <AruIcon name={metric.icon} size={16} />
+                  <AppText variant="caption" tone="muted">
+                    {figure.note}
+                  </AppText>
                 </View>
-                <AppText variant="money" tone={metric.tone}>
-                  {formatMoney(metric.value, currency)}
-                </AppText>
-                <AppText variant="caption" tone="muted">
-                  {metric.sublabel}
-                </AppText>
-              </View>
-            ))}
-          </View>
-
-          <View
-            style={[
-              styles.metaSummaryBadge,
-              styles.inlineIconRowWrap,
-              {
-                backgroundColor: theme.colors.surfaceAlt,
-              },
-            ]}
-          >
-            <View style={styles.inlineIconRow}>
-              <AruIcon name="orders" size={14} />
-              <AppText variant="caption" tone="secondary">
-                {overview?.totalOrders ?? 0} paid orders ·
-              </AppText>
+              ))}
             </View>
-            <View style={styles.inlineIconRow}>
-              <AruIcon name="held-funds" size={14} />
-              <AppText variant="caption" tone="secondary">
-                {overview?.activeEscrowHolds ?? 0} active holds · ⚡{' '}
-                {overview?.queuedCustomAllocations ?? 0} custom payout-eligible
-              </AppText>
-            </View>
-          </View>
 
-          <Card style={{ gap: tokens.spacing.sm }}>
-            <AppText variant="subtitle">Custom orders waiting to start</AppText>
-            <AppText variant="money">{formatMoney(overview?.queuedCustomHeldAmount ?? 0, currency)}</AppText>
-            <AppText variant="body" tone="muted">{overview?.queuedCustomOrderCount ?? 0} paid waiting orders. These shopper funds, including any brand jump share, cannot be withdrawn before Active. They are excluded from available earnings.</AppText>
-            {(overview?.pendingRefundAmount ?? 0) > 0 ? <AppText variant="body" tone="warning">Refunds processing: {formatMoney(overview?.pendingRefundAmount ?? 0, currency)}</AppText> : null}
-          </Card>
+            <AppText variant="caption" tone="muted">
+              Money for waiting custom orders, including queue-jump fees, cannot be withdrawn until the order is Active.
+            </AppText>
+          </View>
 
           {/* Held funds */}
           <SectionTitle title="Held funds" icon="held-funds" count={data?.heldFunds?.length ?? 0} theme={theme} />
@@ -492,7 +475,7 @@ export default function StudioFinanceScreen() {
         onClose={profileMenu.close}
         onOpenProfile={profileMenu.openProfile}
         onOpenNotifications={profileMenu.openNotifications}
-        onOpenOrders={profileMenu.openOrders}
+        onOpenSearch={profileMenu.openSearch}
         onOpenHelp={profileMenu.openHelp}
         onSignOut={profileMenu.handleSignOut}
       />
@@ -866,42 +849,23 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: tokens.spacing.sm,
   },
-  metricsRow: {
+  figureGrid: {
+    marginTop: tokens.spacing.sm,
+    paddingTop: tokens.spacing.md,
+    borderTopWidth: 2,
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: tokens.spacing.sm,
+    columnGap: tokens.spacing.sm,
+    rowGap: tokens.spacing.md,
   },
-  metricCard: {
+  figure: {
     flexGrow: 1,
     flexBasis: '45%',
-    minWidth: 140,
-        borderRadius: tokens.radius.lg,
-    padding: tokens.spacing.md,
-    gap: 4,
-    position: 'relative',
-    overflow: 'hidden',
+    minWidth: 130,
+    gap: 2,
   },
-  metricAccentBar: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 3,
-  },
-  metricHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 2,
-  },
-  metricLabelText: {
-    letterSpacing: 0.8,
-  },
-  metaSummaryBadge: {
-    borderRadius: tokens.radius.lg,
-    paddingHorizontal: tokens.spacing.md,
-    paddingVertical: tokens.spacing.sm,
-    marginBottom: tokens.spacing.xs,
+  figureLabel: {
+    flexShrink: 1,
   },
   sectionHeader: {
     marginTop: tokens.spacing.md,
@@ -944,12 +908,6 @@ const styles = StyleSheet.create({
   inlineIconRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: tokens.spacing.xs,
-  },
-  inlineIconRowWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
     gap: tokens.spacing.xs,
   },
   cardFootContainer: {

@@ -201,6 +201,7 @@ jobs:
       - name: Liquid Glass Phase 1, Phase 3 & Island layering contracts
         run: |
           npm run test:liquid-glass-phase1
+          node scripts/test-studio-visit-contract.cjs
           npm run test:liquid-glass-phase3
           npm run test:island-layering-contract
           npm run test:aru-icon-parity-contract
