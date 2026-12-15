@@ -1066,17 +1066,15 @@ async function runTests() {
     /<WiezLiquidGlassBackdrop[\s\S]*?\{tabNavigatorTree\}[\s\S]*?<\/WiezLiquidGlassBackdrop>/,
     'The tab navigator is the backdrop the island refracts',
   );
-  // Owner, 16 Nov 2026: the island is the same refracting glass on every
-  // shopper tab, Runway included; only Studio (WebView) stays lightweight.
   assert.match(
     tabsLayoutSource,
-    /const islandRefracts = Platform\.OS === 'android' && !inStudioIsland;/,
-    'Island refracts on every shopper tab including Runway; Studio (WebView) stays lightweight',
+    /const islandRefracts = Platform\.OS === 'android' && !onStudioWebView;/,
+    'Island refracts on every native screen; only the Studio WebView is never captured',
   );
   assert.match(
     tabsLayoutSource,
     /lensTarget=\{islandRefracts \? islandLensTarget : null\}/,
-    'Only the gated shopper island receives the lens target',
+    'The islands receive the lens target only behind the capture gate',
   );
   assert.doesNotMatch(
     islandSource,

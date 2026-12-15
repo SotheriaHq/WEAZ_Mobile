@@ -20,10 +20,10 @@ function load(relative, stubs) {
 }
 
 const tokensSource = read('src/styles/tokens.ts');
-assert.match(tokensSource, /pageBackdrop:\s*\{\s*blurPx:\s*24,\s*saturatePercent:\s*200,?\s*\}/);
+assert.match(tokensSource, /pageBackdrop:\s*\{\s*blurPx:\s*24,\s*saturatePercent:\s*200,\s*lensFrostPx:\s*4,?\s*\}/);
 
 const underlay = load('src/features/studio/studioIslandUnderlay.ts', {
-  '@/src/styles/tokens': { tokens: { island: { pageBackdrop: { blurPx: 24, saturatePercent: 200 } } } },
+  '@/src/styles/tokens': { tokens: { island: { pageBackdrop: { blurPx: 24, saturatePercent: 200, lensFrostPx: 4 } } } },
   '@/src/system/ScreenChrome': { NATIVE_ISLAND_NAV: { height: 56, radius: 28 } },
 });
 
@@ -53,10 +53,25 @@ function createWindow() {
   const document = {
     body,
     getElementById: (id) => elements.get(id) ?? null,
-    createElement: () => ({ id: '', style: { cssText: '' }, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } }),
+    createElement: () => ({
+      id: '',
+      className: '',
+      style: {
+        cssText: '',
+        getPropertyValue(name) {
+          const match = this.cssText.match(new RegExp(`(?:^|;)${name}:([^;]*)`));
+          return match ? match[1] : '';
+        },
+      },
+      attrs: {},
+      setAttribute(k, v) { this.attrs[k] = v; },
+      getAttribute(k) { return this.attrs[k] ?? null; },
+    }),
   };
   const win = {
     document,
+    messages: [],
+    lensObservers: [],
     innerWidth: 390,
     innerHeight: 800,
     addEventListener: (type, fn) => { listeners[type] = fn; },
@@ -70,6 +85,11 @@ function createWindow() {
     },
   };
   win.window = win;
+  win.ReactNativeWebView = { postMessage: (raw) => win.messages.push(JSON.parse(raw)) };
+  win.MutationObserver = class {
+    constructor(callback) { this.callback = callback; }
+    observe(target, options) { win.lensObservers.push({ callback: this.callback, target, options }); }
+  };
   return win;
 }
 
@@ -91,6 +111,27 @@ assert.match(el.style.cssText, /position:fixed;left:16px;bottom:34px;width:360px
 assert.match(el.style.cssText, /pointer-events:none;/);
 assert.match(el.style.cssText, /backdrop-filter:blur\(24px\) saturate\(200%\);/);
 assert.match(el.style.cssText, /-webkit-backdrop-filter:blur\(24px\) saturate\(200%\);/);
+
+assert.equal(el.className, 'wiez-lg-surface island-dock-pill', 'the page lens engine picks the underlay up');
+assert.equal(el.attrs['data-lg-frost'], '4');
+assert.equal(win.messages.at(-1).active, false, 'flat blur is reported as not refracting');
+const [lensObserver] = win.lensObservers;
+assert.deepEqual(Array.from(lensObserver.options.attributeFilter), ['data-lg-lens']);
+el.attrs['data-lg-lens'] = 'on';
+el.style.cssText += 'backdrop-filter:url(#wiez-lens-x);--wiez-lg-material:url("m");';
+el.style.cssText = el.style.cssText.replace(/(^|;)(-webkit-)?backdrop-filter:blur[^;]*/g, '');
+lensObserver.callback();
+assert.match(el.style.cssText, /;backdrop-filter:url\(#wiez-lens-x\);/, 'the lens filter survives a re-render');
+assert.match(el.style.cssText, /--wiez-lg-material:url\("m"\);/);
+assert.doesNotMatch(el.style.cssText, /blur\(|background:transparent/);
+assert.deepEqual({ ...win.messages.at(-1) }, { type: 'ISLAND_GLASS', active: true });
+const reportedCount = win.messages.length;
+lensObserver.callback();
+assert.equal(win.messages.length, reportedCount, 'an unchanged state is not reported twice');
+el.attrs['data-lg-lens'] = null;
+lensObserver.callback();
+assert.match(el.style.cssText, /backdrop-filter:blur\(24px\)/, 'losing the lens falls back to the flat blur');
+assert.equal(win.messages.at(-1).active, false);
 
 win.visualViewport.height = 480;
 win.fire('resize');
@@ -115,6 +156,9 @@ assert.match(webview, /resolveStudioIslandUnderlayFrame\(islandLayout, !isStudio
 
 const shell = read('app/(tabs)/_layout.tsx');
 assert.match(shell, /hidden=\{!inStudioIsland \|\| hideIslandForFocusedFlow\}\s*pageBackdropBlurred=\{Platform\.OS === 'android'\}/);
+assert.match(shell, /pageBackdropRefracts=\{Platform\.OS === 'android' && onStudioWebView && studioPageRefractsIsland\}/);
+assert.match(shell, /const islandRefracts = Platform\.OS === 'android' && !onStudioWebView;/);
+assert.match(webview, /setStudioPageRefractsIsland\(pageRefractsIsland\)/);
 
 const island = read('components/navigation/NativeIslandBottomNav.tsx');
 assert.match(island, /pageBackdropBlurred && !lensTarget \?/);

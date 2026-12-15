@@ -712,6 +712,7 @@ export const parseStrictMarketFeedItem = (raw: RawMarketItem): MarketItem | null
     },
     createdAt: asString(raw.createdAt) ?? undefined,
     updatedAt: asString(raw.updatedAt) ?? undefined,
+    acceptsOrders: typeof raw.acceptsOrders === 'boolean' ? raw.acceptsOrders : undefined,
     collectionTitle: asString(raw.title) ?? '',
     collectionDescription: asString(raw.description),
     brandId: brand.id,

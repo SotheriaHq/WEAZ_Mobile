@@ -65,7 +65,12 @@ export type MarketV2Item = {
   title: string;
   subtitle: string | null;
   description: string | null;
-  brand: { id: string | null; name: string | null; logoUrl: string | null } | null;
+  brand: {
+    id: string | null;
+    name: string | null;
+    logoUrl: string | null;
+    acceptsOrders?: boolean;
+  } | null;
   media: {
     url: string | null;
     thumbnailUrl: string | null;
@@ -708,7 +713,14 @@ export function parseMarketV2Item(raw: unknown): MarketV2Item | null {
     title,
     subtitle: text(item.subtitle),
     description: text(item.description),
-    brand: brand ? { id: text(brand.id), name: text(brand.name), logoUrl: text(brand.logoUrl) } : null,
+    brand: brand
+      ? {
+          id: text(brand.id),
+          name: text(brand.name),
+          logoUrl: text(brand.logoUrl),
+          ...(typeof brand.acceptsOrders === 'boolean' ? { acceptsOrders: brand.acceptsOrders } : {}),
+        }
+      : null,
     media: media
       ? {
           url: text(media.url),

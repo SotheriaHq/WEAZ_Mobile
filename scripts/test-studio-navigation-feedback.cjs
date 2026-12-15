@@ -81,7 +81,7 @@ function publishMessage(overrides = {}, message = { type: 'ACTION_COMPLETE', act
   const handler = compile(`module.exports = ${messageHandler};`, {
     actorId: user.id, activeBrandId: getActiveBrandId(user), nativeIdentity: 'actor:session:1:User', studioScope: scope,
     currentStudioScopeRef: { current: scope }, documentStudioScopeRef: { current: scope },
-    getApiSecurityIdentity: () => 'actor:session:1:User', webBackPendingRef: { current: false }, lastPageSignalRef: { current: 0 },
+    getApiSecurityIdentity: () => 'actor:session:1:User', webBackPendingRef: { current: false }, webPositionRef: { current: null }, visitBaseRef: { current: 0 }, visitMovedRef: { current: false }, lastPageSignalRef: { current: 0 },
     trackStudioWebViewEvent() {}, sanitizePathForTelemetry() {}, queryKeys,
     queryClient: { setQueryData(key, update) { writes.push({ key: Array.from(key), value: update({ isSetupComplete: false }) }); },
       invalidateQueries({ queryKey }) { invalidates.push(Array.from(queryKey)); return Promise.resolve(); } },
@@ -124,4 +124,4 @@ focus.current=true;compile('module.exports = ('+profileReplayEffect+')();',{isFo
 console.log('Actual brand-only browser admission and scoped hidden-profile focus recovery passed');
 
 assert.ok(resetScopeEffect);const abandoned={current:{scope:'workspace-A',message:{type:'PROFILE_SETUP_REQUIRED'}}};
-compile('module.exports = ('+resetScopeEffect+')();',{documentStudioScopeRef:{current:'workspace-A'},studioScope:'workspace-B',phoneVerification:{current:null},deferredProfileSetupRef:abandoned,sessionEstablishedRef:{current:true},lastInjectedRouteRef:{current:'old'},pendingRouteRef:{current:null},setWebUrl:()=>{},setCanGoBack:()=>{},setLoadState:()=>{}});assert.equal(abandoned.current,null,'A→B→A must not restore an old profile assessment');
+compile('module.exports = ('+resetScopeEffect+')();',{documentStudioScopeRef:{current:'workspace-A'},studioScope:'workspace-B',phoneVerification:{current:null},deferredProfileSetupRef:abandoned,sessionEstablishedRef:{current:true},lastInjectedRouteRef:{current:'old'},pendingRouteRef:{current:null},webPositionRef:{current:null},visitBaseRef:{current:0},visitMovedRef:{current:false},setWebUrl:()=>{},setCanGoBack:()=>{},setLoadState:()=>{}});assert.equal(abandoned.current,null,'A→B→A must not restore an old profile assessment');

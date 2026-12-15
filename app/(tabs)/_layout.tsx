@@ -61,11 +61,14 @@ import {
 } from '@/src/navigation/nativeIslandConfig';
 import { withNavigationLock, releaseNavigationLock } from '@/src/utils/mobileNavigation';
 import {
+  focusedIslandTabName,
   jumpToIslandTabRoot,
   isIslandTabAtRoot,
   registerIslandTabNavigation,
 } from '@/src/navigation/islandTabStack';
 import { requestStudioInPlaceNav } from '@/src/features/studio/studioNavController';
+import { useStudioPageRefractsIsland } from '@/src/features/studio/studioIslandGlass';
+import { noteStudioPathChange } from '@/src/features/studio/studioVisit';
 import { isStudioFocusedFlow, isStudioRouteKey } from '@/src/features/studio/studioRoutes';
 import {
   fetchShopperProfileWarmState,
@@ -343,18 +346,14 @@ export default function TabLayout() {
     FOCUSED_CATALOG_FLOW.test(pathname) ||
     (inStudioIsland && isStudioFocusedFlow(studioRouteKeyParam));
 
-  // Strong Lens island: the tab tree is the backdrop the island refracts on
-  // Android, on EVERY shopper tab, Runway included, so the island is the same
-  // glass everywhere (owner, 16 Nov 2026). Runway renders photos with
-  // expo-image in a FlatList (no video surface is mounted), which a RenderNode
-  // capture records like any other tab. Only Studio keeps the lightweight
-  // island: it hosts a Chromium WebView, which a capture cannot record.
   const {
     targetRef: islandBackdropRef,
     blurTargetRef: islandLensTarget,
     onTargetLayout: onIslandBackdropLayout,
   } = useLiquidGlassBlurTarget();
-  const islandRefracts = Platform.OS === 'android' && !inStudioIsland;
+  const onStudioWebView = pathname.endsWith('/studio/webview');
+  const islandRefracts = Platform.OS === 'android' && !onStudioWebView;
+  const studioPageRefractsIsland = useStudioPageRefractsIsland();
 
   const refreshUnreadNotificationCount = useCallback(async () => {
     const ready = await refreshSharedUnreadNotificationCount({
@@ -720,6 +719,12 @@ export default function TabLayout() {
       islandWidth,
     });
   }, [displayedActiveKey, islandItems, islandWidth, pathname, windowWidth]);
+
+  const studioVisitPathRef = useRef<string | null>(null);
+  useEffect(() => {
+    noteStudioPathChange(studioVisitPathRef.current, pathname, focusedIslandTabName());
+    studioVisitPathRef.current = pathname;
+  }, [pathname]);
 
   useEffect(() => {
     navPerf.setContext(null, null, pathname);
@@ -1242,6 +1247,8 @@ export default function TabLayout() {
           onSelect={handleSelect}
           hidden={!inStudioIsland || hideIslandForFocusedFlow}
           pageBackdropBlurred={Platform.OS === 'android'}
+          pageBackdropRefracts={Platform.OS === 'android' && onStudioWebView && studioPageRefractsIsland}
+          lensTarget={islandRefracts ? islandLensTarget : null}
         />
       ) : null}
     </>

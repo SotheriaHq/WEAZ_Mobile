@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toByteArray } from 'base64-js';
 import { AppState, BackHandler, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams, useNavigation } from 'expo-router';
 import { Image as ExpoImage } from 'expo-image';
 
 import { drillDownPush } from '@/src/utils/mobileNavigation';
@@ -18,10 +18,8 @@ import {
 } from '@/components/studio/StudioHeaderProfile';
 import { AppBackButton } from '@/components/ui/AppBackButton';
 import { AppBottomSheet } from '@/components/ui/AppBottomSheet';
-import { AppQrSheet } from '@/components/ui/AppQrSheet';
 import { Button } from '@/components/ui/Button';
 import { Header } from '@/components/ui/Header';
-import { IconButton } from '@/components/ui/IconButton';
 import { StableImage } from '@/components/ui/StableImage';
 import { StudioSetupGate } from '@/components/studio/StudioSetupGate';
 import { MuseLoader } from '@/components/ui/MuseLoader';
@@ -39,6 +37,13 @@ import {
   shouldLoadStudioSubFrame,
   STUDIO_WEBVIEW_NAVIGATION_GATE,
 } from '@/src/features/studio/studioNavigationBridge';
+import {
+  clearStudioOrigin,
+  readStudioOrigin,
+  readStudioWebPosition,
+  resolveStudioBackStep,
+  type StudioWebPosition,
+} from '@/src/features/studio/studioVisit';
 import { markStudioOpened } from '@/src/features/studio/studioWarmEntry';
 import { jumpToIslandTabRoot } from '@/src/navigation/islandTabStack';
 import {
@@ -56,13 +61,13 @@ import {
   type StudioRouteKey,
 } from '@/src/features/studio/studioRoutes';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
-import { useBrandCommerceAccess } from '@/src/hooks/useBrandCommerceAccess';
 import { useQueryClient } from '@tanstack/react-query';
 import { resolveStudioSetupAccess } from '@/src/features/studio/studioAccessPolicy';
 import { useStoreSetupStatus } from '@/src/hooks/useStoreSetupStatus';
 import { queryKeys } from '@/src/query/queryKeys';
 import { tokens } from '@/src/styles/tokens';
 import { useScreenChrome } from '@/src/system/ScreenChrome';
+import { setStudioPageRefractsIsland } from '@/src/features/studio/studioIslandGlass';
 import {
   buildStudioIslandUnderlayInstallScript,
   buildStudioIslandUnderlayUpdateScript,
@@ -118,7 +123,9 @@ const PAGE_PING_SCRIPT = `try { window.ReactNativeWebView && window.ReactNativeW
 type NativeMessage =
   | { type: 'READY' }
   | { type: 'BOOT_FAILED' }
-  | { type: 'ROUTE_CHANGED'; path?: string }
+  | { type: 'SESSION_READY' }
+  | { type: 'ISLAND_GLASS'; active?: boolean }
+  | { type: 'ROUTE_CHANGED'; path?: string; idx?: number; overlay?: boolean }
   | { type: 'AUTH_REQUIRED'; reason?: string }
   | { type: 'VERIFY_PHONE_SESSION'; requestId?: string; parentSessionId?: string }
   | { type: 'CANCEL_PHONE_SESSION_VERIFICATION'; requestId?: string; parentSessionId?: string }
@@ -244,16 +251,30 @@ const buildStudioThemeBootScript = (themeScheme: string) => `
   })();
 `;
 
+const STUDIO_POSITION_SCRIPT = `
+  (function() {
+    try {
+      window.ReactNativeWebView.postMessage(JSON.stringify({
+        type: 'ROUTE_CHANGED',
+        path: window.location.pathname + window.location.search + window.location.hash,
+        idx: history.state && history.state.idx,
+        overlay: Boolean(history.state && history.state.__wiezOverlay)
+      }));
+    } catch (e) {}
+    true;
+  })();
+`;
+
 const STUDIO_NAV_BOOT_SCRIPT = `
   (function() {
     if (window.__WIEZ_STUDIO_NAV_BOOT__) return true;
     window.__WIEZ_STUDIO_NAV_BOOT__ = true;
     window.__WIEZ_STUDIO_NAV_PENDING__ = window.__WIEZ_STUDIO_NAV_PENDING__ || null;
-    window.__WIEZ_STUDIO_NAV_GO__ = function(path) {
+    window.__WIEZ_STUDIO_NAV_GO__ = function(path, options) {
       if (typeof path !== 'string' || path.charAt(0) !== '/') return;
       if (typeof window.__WIEZ_STUDIO_NAV__ === 'function') {
         window.__WIEZ_STUDIO_NAV_PENDING__ = null;
-        window.__WIEZ_STUDIO_NAV__(path);
+        window.__WIEZ_STUDIO_NAV__(path, options);
         return;
       }
       window.__WIEZ_STUDIO_NAV_PENDING__ = path;
@@ -396,7 +417,6 @@ function StudioWebViewContent() {
     tags?: string[];
   } | null>(null);
   const [bioModalVisible, setBioModalVisible] = useState(false);
-  const [storeQrVisible, setStoreQrVisible] = useState(false);
 
   const routeKey = asString(params.routeKey);
   const productId = asString(params.productId);
@@ -408,12 +428,6 @@ function StudioWebViewContent() {
   const brandTitle = user?.brandFullName?.trim() || (user?.username ? `@${user.username.replace(/^@/, '')}` : 'Store');
   const dashboardTitleNode = (
     <View style={styles.dashboardTitleRow}>
-      {/* Name and LIVE share one row; LIVE never shrinks and never drops
-          under the name. The name is never cut off (owner, Nov 2026: "there
-          is still truncation of the brand name on the store navbar") — on
-          Store, Upgrade and the QR button leave it about half the header, so
-          it takes a second line and shrinks a little before it would ever
-          need an ellipsis. */}
       <AppText
         variant="subtitle"
         numberOfLines={2}
@@ -423,12 +437,12 @@ function StudioWebViewContent() {
       >
         {brandTitle}
       </AppText>
-      <View style={[styles.livePill, { borderColor: theme.colors.success }]}>
-        <View style={[styles.liveDot, { backgroundColor: theme.colors.success }]} />
-        <AppText variant="badgeLabel" tone="success">
-          LIVE
-        </AppText>
-      </View>
+      <View
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel="Store is live"
+        style={[styles.liveDot, { backgroundColor: theme.colors.success }]}
+      />
     </View>
   );
   const headerTitle =
@@ -446,6 +460,7 @@ function StudioWebViewContent() {
   // False while the tab shell has warmed Studio in the background.
   const isFocused = useIsFocused();
   const isFocusedRef = useRef(isFocused);
+  const [pageDrawsIslandGlass, setPageDrawsIslandGlass] = useState(false);
   isFocusedRef.current = isFocused;
   // Remember that this brand uses Studio, so later sessions warm it ahead of
   // the tap (studioWarmEntry.ts). Only when Studio is actually on screen.
@@ -456,7 +471,6 @@ function StudioWebViewContent() {
     }, [userIdForWarm]),
   );
   const queryClient = useQueryClient();
-  const commerce = useBrandCommerceAccess();
   const { isSetupComplete: storeSetupComplete } = useStoreSetupStatus();
   const setupCompleteRef = useRef(storeSetupComplete);
   setupCompleteRef.current = storeSetupComplete;
@@ -482,6 +496,7 @@ function StudioWebViewContent() {
     deferredProfileSetupRef.current = null;
     lastInjectedRouteRef.current = null;
     pendingRouteRef.current = null;
+    webPositionRef.current = null; visitBaseRef.current = 0; visitMovedRef.current = false;
     setWebUrl(null); setCanGoBack(false); setLoadState('booting');
   }, [studioScope]);
   const loadStateRef = useRef(loadState);
@@ -489,21 +504,29 @@ function StudioWebViewContent() {
   // A web Back was sent and the page has not answered yet — see the BackHandler.
   const webBackPendingRef = useRef(false);
 
-  /*
-    Leaving Studio goes to the brand's Catalogue — never `router.back()`.
-
-    Studio is a TAB. `router.back()` from a tab walks tab history, and on a
-    fresh session that history's floor is the first tab: Runway. Every 👈 and
-    hardware Back that fell through to here put a brand on the shopper feed
-    and left them to find their way back (owner report 2026-10-17).
-  */
   const closeStudio = useCallback(() => {
-    // The island's direct tab jump first; the router only if the tab
-    // navigator is not registered. `router.navigate` rebuilt the whole
-    // navigation state from the URL before the Catalogue could move.
+    const studioOrigin = readStudioOrigin();
+    clearStudioOrigin();
+    if (studioOrigin && studioOrigin !== '/catalog' && studioOrigin !== '/me') {
+      router.navigate(studioOrigin as any);
+      return;
+    }
     if (jumpToIslandTabRoot(hasBrandWorkspace ? 'catalog' : 'me')) return;
     router.navigate((hasBrandWorkspace ? '/catalog' : '/(tabs)/me') as any);
   }, [hasBrandWorkspace]);
+
+  const webPositionRef = useRef<StudioWebPosition | null>(null);
+  const visitBaseRef = useRef(0);
+  const visitMovedRef = useRef(false);
+  const tabNavigation = useNavigation().getParent();
+  const settleVisit = useCallback(() => {
+    const state = tabNavigation?.getState();
+    const leftStudio = Boolean(state) && state?.routes[state.index]?.name !== 'studio';
+    visitMovedRef.current = !leftStudio;
+    if (leftStudio) visitBaseRef.current = webPositionRef.current?.index ?? 0;
+  }, [tabNavigation]);
+  useEffect(() => tabNavigation?.addListener('blur' as never, settleVisit), [settleVisit, tabNavigation]);
+  useFocusEffect(useCallback(() => settleVisit, [settleVisit]));
 
   // The page's own location, from its ROUTE_CHANGED reports.
   const lastWebPathRef = useRef<string | null>(null);
@@ -548,6 +571,9 @@ function StudioWebViewContent() {
     sessionEstablishedRef.current = false;
     lastInjectedRouteRef.current = null;
     pendingRouteRef.current = null;
+    webPositionRef.current = null;
+    visitBaseRef.current = 0;
+    visitMovedRef.current = false;
     setWebUrl(null);
     setLoadState('booting');
     setRetryKey((current) => current + 1);
@@ -603,21 +629,27 @@ function StudioWebViewContent() {
   }, [resolvedRouteKey]);
 
   const navigateStudioInPlace = useCallback(
-    (route: StudioRouteKey, params?: { productId?: string; orderId?: string }) => {
+    (
+      route: StudioRouteKey,
+      params?: { productId?: string; orderId?: string },
+      options?: { record?: boolean },
+    ) => {
       if (!webViewRef.current || resolveStudioSetupAccess(route, setupCompleteRef.current) !== 'allow') return false;
       try {
         const path = buildStudioPath(route, params);
         const signature = getStudioRouteSignature(route, params);
         if (lastInjectedRouteRef.current === signature) return true;
         lastInjectedRouteRef.current = signature;
+        const record = options?.record ?? visitMovedRef.current;
         const script = `
           (function() {
             try {
               var path = ${JSON.stringify(path)};
+              var options = { replace: ${record ? 'false' : 'true'} };
               if (typeof window.__WIEZ_STUDIO_NAV_GO__ === 'function') {
-                window.__WIEZ_STUDIO_NAV_GO__(path);
+                window.__WIEZ_STUDIO_NAV_GO__(path, options);
               } else if (typeof window.__WIEZ_STUDIO_NAV__ === 'function') {
-                window.__WIEZ_STUDIO_NAV__(path);
+                window.__WIEZ_STUDIO_NAV__(path, options);
               } else {
                 window.__WIEZ_STUDIO_NAV_PENDING__ = path;
               }
@@ -636,7 +668,10 @@ function StudioWebViewContent() {
   );
 
   useEffect(() => {
-    registerStudioInPlaceHandler(navigateStudioInPlace);
+    registerStudioInPlaceHandler((route, params) => {
+      visitMovedRef.current = true;
+      return navigateStudioInPlace(route, params);
+    });
     return () => {
       registerStudioInPlaceHandler(null);
     };
@@ -862,19 +897,13 @@ function StudioWebViewContent() {
     }, [loadState, recoverStudio]),
   );
 
-  /*
-    One Back for Studio — the 👈 and the hardware key both land here.
-
-    Walked inside-out, the way a native workspace behaves:
-      1. On a Studio sub-page (a product editor, a collection, an order) →
-         step back inside the page. If the page has no history to step back
-         through (it was opened directly), go to the top of its section.
-      2. On a section other than Dashboard → Dashboard.
-      3. On Dashboard → leave Studio for the Catalogue.
-    A web Back the page never answered (hung renderer) falls through to 3, so
-    Back can never be swallowed.
-  */
   const handleStudioBack = useCallback(() => {
+    const ready = loadStateRef.current === 'ready' && Boolean(webViewRef.current);
+    const position = webPositionRef.current;
+    if (ready && canGoBack && position?.overlay && !webBackPendingRef.current) {
+      stepBackInPage();
+      return;
+    }
     // Opened from the Catalogue and still on that page (or never got there):
     // back to the Catalogue, not through Studio's older history.
     const catalogEntry = catalogEntryRef.current;
@@ -884,14 +913,20 @@ function StudioWebViewContent() {
       closeStudio();
       return;
     }
-    const ready = loadStateRef.current === 'ready' && Boolean(webViewRef.current);
+    if (ready && position && !webBackPendingRef.current) {
+      if (resolveStudioBackStep(position, visitBaseRef.current, canGoBack) === 'page') {
+        stepBackInPage();
+        return;
+      }
+      closeStudio();
+      return;
+    }
     const webPathname = (lastWebPathRef.current ?? '/studio').split('?')[0].replace(/\/+$/, '') || '/';
     const onStudioSubPage = webPathname.startsWith('/studio/');
 
     if (ready && onStudioSubPage && !webBackPendingRef.current) {
       if (canGoBack) {
-        webBackPendingRef.current = true;
-        webViewRef.current?.goBack();
+        stepBackInPage();
         return;
       }
       lastInjectedRouteRef.current = null;
@@ -906,6 +941,11 @@ function StudioWebViewContent() {
     }
     webBackPendingRef.current = false;
     closeStudio();
+
+    function stepBackInPage() {
+      webBackPendingRef.current = true;
+      webViewRef.current?.goBack();
+    }
   }, [canGoBack, closeStudio, navigateStudioInPlace, resolvedRouteKey]);
 
   /*
@@ -937,6 +977,12 @@ function StudioWebViewContent() {
 
     return () => subscription.remove();
   }, [handleStudioBack]));
+
+  const pageRefractsIsland = isFocused && loadState === 'ready' && pageDrawsIslandGlass;
+  useEffect(() => {
+    setStudioPageRefractsIsland(pageRefractsIsland);
+    return () => setStudioPageRefractsIsland(false);
+  }, [pageRefractsIsland]);
 
   const islandUnderlayFrame = useMemo(
     () =>
@@ -1051,6 +1097,19 @@ function StudioWebViewContent() {
     [openNavigationTarget, trustedOrigins],
   );
 
+  const flushPendingRoute = useCallback(() => {
+    const pending = pendingRouteRef.current;
+    if (!pending) return;
+    pendingRouteRef.current = null;
+    requestAnimationFrame(() => {
+      navigateStudioInPlace(
+        pending.routeKey,
+        { productId: pending.productId, orderId: pending.orderId },
+        { record: false },
+      );
+    });
+  }, [navigateStudioInPlace]);
+
   const handleMessage = useCallback(
     (event: WebViewMessageEvent) => {
       // Queued messages from an old retained document cannot affect the next
@@ -1122,6 +1181,13 @@ function StudioWebViewContent() {
           break;
         case 'PONG':
           break;
+        case 'ISLAND_GLASS':
+          setPageDrawsIslandGlass(message.active === true);
+          break;
+        case 'SESSION_READY':
+          sessionEstablishedRef.current = true;
+          flushPendingRoute();
+          break;
         case 'READY':
           trackStudioWebViewEvent('page-ready', { routeKey: resolvedRouteKey });
           // A healthy page earns back its silent reload for the next stall.
@@ -1131,18 +1197,8 @@ function StudioWebViewContent() {
           try {
             webViewRef.current?.injectJavaScript(buildStudioThemeBootScript(scheme));
           } catch {}
-          // Apply the latest island target if the user tapped another tab while
-          // the first handoff was still confirming.
-          if (pendingRouteRef.current) {
-            const pending = pendingRouteRef.current;
-            pendingRouteRef.current = null;
-            requestAnimationFrame(() => {
-              navigateStudioInPlace(pending.routeKey, {
-                productId: pending.productId,
-                orderId: pending.orderId,
-              });
-            });
-          }
+          flushPendingRoute();
+          webViewRef.current?.injectJavaScript(STUDIO_POSITION_SCRIPT);
           break;
         case 'AUTH_REQUIRED':
         case 'HANDOFF_FAILED':
@@ -1220,6 +1276,10 @@ function StudioWebViewContent() {
           }
           break;
         case 'ROUTE_CHANGED':
+          webPositionRef.current = readStudioWebPosition(message) ?? webPositionRef.current;
+          if (webPositionRef.current && webPositionRef.current.index < visitBaseRef.current) {
+            visitBaseRef.current = webPositionRef.current.index;
+          }
           /*
             Every hop is reported twice — once by the injected history shim and
             once by the web `StudioHandoffGate` — and both used to run the full
@@ -1296,7 +1356,7 @@ function StudioWebViewContent() {
           break;
       }
     },
-    [closeStudio, navigateStudioInPlace, openNavigationTarget, queryClient, resolvedRouteKey, retry, toast, trustedOrigins,
+    [closeStudio, flushPendingRoute, openNavigationTarget, queryClient, resolvedRouteKey, retry, toast, trustedOrigins,
       actorId, activeBrandId, studioScope, nativeIdentity],
   );
 
@@ -1351,11 +1411,6 @@ function StudioWebViewContent() {
     drillDownPush('/notifications' as any);
   }, []);
 
-  const handleMenuOrders = useCallback(() => {
-    setProfileMenuVisible(false);
-    drillDownPush('/orders' as any);
-  }, []);
-
   const handleStudioSignOut = useCallback(() => {
     setProfileMenuVisible(false);
     void signOut();
@@ -1397,32 +1452,8 @@ function StudioWebViewContent() {
            * having painted. There is nothing to withhold.
            */
           <View style={styles.headerRightRow}>
-            {resolvedRouteKey === 'store' && (commerce?.data?.canUpgrade ?? true) ? (
-              <Button
-                title="Upgrade"
-                size="xs"
-                variant="ghost"
-                onPress={() => drillDownPush('/settings/subscriptions' as any)}
-                accessibilityLabel="Upgrade store plan"
-                testID="studio-header-upgrade"
-                style={[styles.headerUpgrade, { backgroundColor: theme.colors.primarySoft }]}
-              />
-            ) : null}
-            {resolvedRouteKey === 'store' ? (
-              <IconButton
-                size={34}
-                onPress={() => setStoreQrVisible(true)}
-                variant="ghost"
-                testID="studio-header-qr"
-              >
-                <AppText variant="subtitle" accessibilityLabel="Storefront QR code">
-                  🪪
-                </AppText>
-              </IconButton>
-            ) : null}
             <StudioHeaderActions
               user={user}
-              onSearchPress={openSearch}
               onProfilePress={() => setProfileMenuVisible(true)}
               compact
             />
@@ -1505,20 +1536,26 @@ function StudioWebViewContent() {
                   originalPushState.call(this, state, title, url);
                   window.ReactNativeWebView.postMessage(JSON.stringify({
                     type: 'ROUTE_CHANGED',
-                    path: url || window.location.pathname + window.location.search + window.location.hash
+                    path: url || window.location.pathname + window.location.search + window.location.hash,
+                    idx: history.state && history.state.idx,
+                    overlay: Boolean(history.state && history.state.__wiezOverlay)
                   }));
                 };
                 history.replaceState = function(state, title, url) {
                   originalReplaceState.call(this, state, title, url);
                   window.ReactNativeWebView.postMessage(JSON.stringify({
                     type: 'ROUTE_CHANGED',
-                    path: url || window.location.pathname + window.location.search + window.location.hash
+                    path: url || window.location.pathname + window.location.search + window.location.hash,
+                    idx: history.state && history.state.idx,
+                    overlay: Boolean(history.state && history.state.__wiezOverlay)
                   }));
                 };
                 window.addEventListener('popstate', function(event) {
                   window.ReactNativeWebView.postMessage(JSON.stringify({
                     type: 'ROUTE_CHANGED',
-                    path: window.location.pathname + window.location.search + window.location.hash
+                    path: window.location.pathname + window.location.search + window.location.hash,
+                    idx: history.state && history.state.idx,
+                    overlay: Boolean(history.state && history.state.__wiezOverlay)
                   }));
                 });
 
@@ -1712,7 +1749,10 @@ function StudioWebViewContent() {
         onClose={() => setProfileMenuVisible(false)}
         onOpenProfile={handleMenuProfile}
         onOpenNotifications={handleMenuNotifications}
-        onOpenOrders={handleMenuOrders}
+        onOpenSearch={() => {
+          setProfileMenuVisible(false);
+          openSearch();
+        }}
         onOpenHelp={openHelp}
         onSignOut={handleStudioSignOut}
       />
@@ -1772,16 +1812,6 @@ function StudioWebViewContent() {
         </View>
       </AppBottomSheet>
 
-      <AppQrSheet
-        visible={storeQrVisible}
-        onClose={() => setStoreQrVisible(false)}
-        title={`${brandTitle} Storefront QR`}
-        subtitle="Share your store with customers anywhere"
-        qrValue={`${env.webAppUrl}/brand/${user?.username || ''}`}
-        displayUrl={`${env.webAppUrl}/brand/${user?.username || ''}`}
-        username={user?.username}
-      />
-
     </SafeAreaView>
   );
 }
@@ -1791,13 +1821,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spacing.xs,
-  },
-  headerUpgrade: {
-    alignSelf: 'center',
-    minWidth: 0,
-    borderWidth: 0,
-    borderRadius: tokens.radius.full,
-    paddingHorizontal: tokens.spacing.sm,
   },
   dashboardTitleRow: {
     flexDirection: 'row',
@@ -1810,17 +1833,8 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     minWidth: 0,
   },
-  livePill: {
-    flexShrink: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spacing.xs,
-    paddingHorizontal: tokens.spacing.sm,
-    paddingVertical: tokens.spacing.xs,
-    borderRadius: tokens.radius.full,
-    borderWidth: 2,
-  },
   liveDot: {
+    flexShrink: 0,
     width: tokens.spacing.sm,
     height: tokens.spacing.sm,
     borderRadius: tokens.radius.full,

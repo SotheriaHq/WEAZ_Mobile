@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,7 +7,7 @@ import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import type { AruIconLookupName } from '@/src/icons/aruIconRegistry';
 import { getProfileMenuWidth } from '@/components/ui/AppFloatingMenu';
-import { IconButton } from '@/components/ui/IconButton';
+import { AppQrSheet } from '@/components/ui/AppQrSheet';
 import { StableImage } from '@/components/ui/StableImage';
 import type { AuthUser } from '@/src/auth/AuthContext';
 import { useAuth } from '@/src/auth/AuthContext';
@@ -15,12 +15,15 @@ import { useAndroidOverlaySystemBars } from '@/src/system/AndroidSystemBars';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
 import { drillDownPush } from '@/src/utils/mobileNavigation';
 import { getActiveBrandId } from '@/src/auth/brandAccess';
+import { env } from '@/src/config/env';
+import { useBrandCommerceAccess } from '@/src/hooks/useBrandCommerceAccess';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { tokens } from '@/src/styles/tokens';
 import { getAvatarFallback, resolveProfileImageSource } from '@/src/utils/profileImage';
 
 /** Height of the Studio header, below the safe-area inset. */
 const STUDIO_HEADER_HEIGHT = 68;
+const MENU_EXIT_MS = 320;
 
 /**
  * The Studio's identity header — avatar, search, and the profile dropdown.
@@ -48,12 +51,10 @@ function getDisplayName(user: AuthUser | null) {
 
 export function StudioHeaderActions({
   user,
-  onSearchPress,
   onProfilePress,
   compact = false,
 }: {
   user: AuthUser | null;
-  onSearchPress: () => void;
   onProfilePress: () => void;
   /** Smaller controls, so they fit beside the title on one header row. */
   compact?: boolean;
@@ -66,9 +67,6 @@ export function StudioHeaderActions({
 
   return (
     <View style={styles.headerActions}>
-      <IconButton size={compact ? 34 : 44} onPress={onSearchPress} variant="ghost" testID="studio-header-search">
-        <AruIcon name="search" size={18} label="Open search" />
-      </IconButton>
       <Pressable
         onPress={onProfilePress}
         accessibilityRole="button"
@@ -112,7 +110,7 @@ export function StudioProfileMenu({
   onClose,
   onOpenProfile,
   onOpenNotifications,
-  onOpenOrders,
+  onOpenSearch,
   onOpenHelp,
   onSignOut,
 }: {
@@ -123,7 +121,7 @@ export function StudioProfileMenu({
   onClose: () => void;
   onOpenProfile: () => void;
   onOpenNotifications: () => void;
-  onOpenOrders: () => void;
+  onOpenSearch: () => void;
   onOpenHelp: () => void;
   onSignOut: () => void;
 }) {
@@ -146,14 +144,41 @@ export function StudioProfileMenu({
   // `getProfileMenuWidth`.
   const menuWidth = getProfileMenuWidth(width);
   const maxHeight = Math.max(260, height - topOffset - tokens.spacing.lg);
-  /*
-    Account destinations only. A link the Studio island already carries is not
-    repeated here (owner, Nov 2026: "the staff link should be removed. any link
-    already on the studio island should not have to be repeated on the
-    dropdown"), so Finance — an island chip — and Staff are gone. "My Orders"
-    stays: it is the brand's own purchases, not the Studio's Orders chip.
-  */
+  const commerce = useBrandCommerceAccess();
+  const [storeQrVisible, setStoreQrVisible] = useState(false);
+  const storeQrTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (storeQrTimerRef.current) clearTimeout(storeQrTimerRef.current);
+  }, []);
+  const openStoreQr = () => {
+    if (storeQrTimerRef.current) clearTimeout(storeQrTimerRef.current);
+    storeQrTimerRef.current = setTimeout(() => setStoreQrVisible(true), MENU_EXIT_MS);
+  };
+  const storefrontUrl = `${env.webAppUrl}/brand/${user?.username || ''}`;
   const items: StudioMenuItem[] = [
+    ...(commerce?.data?.canUpgrade
+      ? [
+          {
+            key: 'upgrade',
+            emoji: '⚡',
+            label: 'Upgrade',
+            onPress: () => drillDownPush('/settings/subscriptions' as any),
+          },
+        ]
+      : []),
+    {
+      key: 'search',
+      emoji: '🔍',
+      icon: 'search',
+      label: 'Search',
+      onPress: onOpenSearch,
+    },
+    {
+      key: 'store-qr',
+      emoji: '🪪',
+      label: 'Store QR code',
+      onPress: openStoreQr,
+    },
     {
       key: 'profile',
       emoji: '👤',
@@ -166,13 +191,6 @@ export function StudioProfileMenu({
       emoji: '🔔',
       label: 'Notifications',
       onPress: onOpenNotifications,
-    },
-    {
-      key: 'orders',
-      emoji: '📦',
-      icon: 'orders',
-      label: 'My Orders',
-      onPress: onOpenOrders,
     },
     {
       key: 'help',
@@ -190,6 +208,7 @@ export function StudioProfileMenu({
   ];
 
   return (
+    <>
     <Modal
       transparent
       visible={visible}
@@ -275,6 +294,16 @@ export function StudioProfileMenu({
         </View>
       </View>
     </Modal>
+    <AppQrSheet
+      visible={storeQrVisible}
+      onClose={() => setStoreQrVisible(false)}
+      title={`${displayName} Storefront QR`}
+      subtitle="Share your store with customers anywhere"
+      qrValue={storefrontUrl}
+      displayUrl={storefrontUrl}
+      username={user?.username}
+    />
+    </>
   );
 }
 
@@ -309,13 +338,9 @@ export function useStudioProfileMenu(overrides?: {
     drillDownPush('/notifications' as any);
   }, []);
 
-  const openOrders = useCallback(() => {
-    setVisible(false);
-    drillDownPush('/orders' as any);
-  }, []);
-
   const overrideSearch = overrides?.onOpenSearch;
   const openSearch = useCallback(() => {
+    setVisible(false);
     if (overrideSearch) {
       overrideSearch();
       return;
@@ -344,7 +369,6 @@ export function useStudioProfileMenu(overrides?: {
     openSearch,
     openProfile,
     openNotifications,
-    openOrders,
     openHelp,
     handleSignOut,
   };

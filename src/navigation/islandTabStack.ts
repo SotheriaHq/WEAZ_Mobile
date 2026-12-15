@@ -54,6 +54,12 @@ export function isIslandTabAtRoot(tabName: string): boolean {
   return nested?.routes?.[nested.index ?? 0]?.name === 'index';
 }
 
+export function focusedIslandTabName(): string | null {
+  const state = navigation?.getState();
+  if (!state || typeof state.index !== 'number') return null;
+  return state.routes[state.index]?.name ?? null;
+}
+
 export function jumpToIslandTabRoot(tabName: string): boolean {
   const current = navigation;
   const state = current?.getState();

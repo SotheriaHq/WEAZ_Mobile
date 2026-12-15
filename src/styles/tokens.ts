@@ -528,6 +528,7 @@ export const tokens = {
     pageBackdrop: {
       blurPx: 24,
       saturatePercent: 200,
+      lensFrostPx: 4,
     },
   },
 
