@@ -435,6 +435,7 @@ function advanceAuthScope() {
   flow?.blocked?.release();
 }
 function assertCurrentScope(config: RetryableConfig) {
+  if (config._sessionIndependent) return;
   // Push unregister must still finish as the account that registered it.
   if (!config._accountToken && config._authScope !== undefined && config._authScope !== authScope)
     throw new SecurityVerificationCancelled('Your sign-in session changed. Start this action again.');
@@ -470,7 +471,10 @@ type RetryableConfig = InternalAxiosRequestConfig & SecurityRequestState & {
    * out must fail rather than land under the next one.
    */
   _accountToken?: string;
+  _sessionIndependent?: boolean;
 };
+
+export type SessionIndependentRequestConfig = AxiosRequestConfig & { _sessionIndependent: true };
 
 /** Request options for a call bound to one account; see `_accountToken`. */
 export type AccountBoundRequestConfig = AxiosRequestConfig & { _accountToken?: string };

@@ -1,4 +1,8 @@
-import { apiClient, changePasswordWithSessionRotation } from '@/src/api/httpClient';
+import {
+  apiClient,
+  changePasswordWithSessionRotation,
+  type SessionIndependentRequestConfig,
+} from '@/src/api/httpClient';
 import type { LegalAcceptancePayload } from '@/src/api/LegalApi';
 
 export type AuthUserType = 'REGULAR' | 'BRAND';
@@ -157,7 +161,8 @@ export async function confirmPasswordReset(token: string, newPassword: string) {
 export async function verifyEmail(token: string) {
   const response = await apiClient.get<VerifyEmailResponse>('/auth/verify-email', {
     params: { token },
-  });
+    _sessionIndependent: true,
+  } as SessionIndependentRequestConfig);
 
   return unwrapData<VerifyEmailResponse>(response.data);
 }

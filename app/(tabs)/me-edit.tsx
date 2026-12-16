@@ -14,6 +14,7 @@ import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useToast } from '@/src/toast/ToastContext';
 import { getFriendlyErrorMessage } from '@/src/utils/errorMessage';
+import { getChangedPersonNameError, type PersonNameLabel } from '@/src/utils/personName';
 import { getAvatarFallback, resolveProfileImageSource } from '@/src/utils/profileImage';
 import { compressPickedImage } from '@/src/utils/imageCompression';
 import {
@@ -121,6 +122,10 @@ function formsEqual(a: ProfileFormState, b: ProfileFormState): boolean {
   );
 }
 
+function draftNameError(label: PersonNameLabel, draft: string, saved: string): string | null {
+  return draft.trim() ? getChangedPersonNameError(label, draft, saved) : null;
+}
+
 function statusLabel(state: SaveState, savedAt: Date | null, error: string | null): string | null {
   if (state === 'saving') return 'Saving changes';
   // Prefer the specific failure over the generic sentence — "Username already
@@ -224,6 +229,16 @@ function MeEditScreen() {
       if (!resolvedFirstName || !resolvedLastName || !username) {
         setSaveState('error');
         toast.error('First name, last name, and username are required.');
+        return false;
+      }
+
+      const nameError =
+        draftNameError('First name', draft.firstName, baseline.firstName) ??
+        draftNameError('Last name', draft.lastName, baseline.lastName);
+      if (nameError) {
+        setSaveState('error');
+        setSaveError(nameError);
+        toast.error(nameError);
         return false;
       }
 
@@ -562,6 +577,7 @@ function MeEditScreen() {
               label="First Name"
               value={form.firstName}
               onChangeText={(value) => updateField({ firstName: value })}
+              error={draftNameError('First name', form.firstName, baseline.firstName) ?? undefined}
               placeholder="First name"
               containerStyle={styles.group}
               variant="bare"
@@ -573,6 +589,7 @@ function MeEditScreen() {
               label="Last Name"
               value={form.lastName}
               onChangeText={(value) => updateField({ lastName: value })}
+              error={draftNameError('Last name', form.lastName, baseline.lastName) ?? undefined}
               placeholder="Last name"
               containerStyle={styles.group}
               variant="bare"

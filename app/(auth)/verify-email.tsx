@@ -191,7 +191,7 @@ export default function VerifyEmailScreen() {
         <View style={styles.successHandoff}>
           <MuseLoader size={20} />
           <AppText variant="caption" tone="muted">
-            Taking you to your profile…
+            {isAuthenticated ? 'Taking you to your profile…' : 'Sign in to continue. Taking you there…'}
           </AppText>
         </View>
       </View>

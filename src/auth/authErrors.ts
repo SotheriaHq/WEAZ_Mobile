@@ -117,13 +117,48 @@ export const googleSignInUnavailable = () =>
 export class AuthRequestError extends Error {
   readonly code?: string;
   readonly status?: number;
+  readonly fieldErrors: AuthFieldErrors;
 
-  constructor(message: string, options: { code?: string; status?: number } = {}) {
+  constructor(
+    message: string,
+    options: { code?: string; status?: number; fieldErrors?: AuthFieldErrors } = {},
+  ) {
     super(message);
     this.name = 'AuthRequestError';
     this.code = options.code;
     this.status = options.status;
+    this.fieldErrors = options.fieldErrors ?? {};
   }
+}
+
+export type AuthFieldErrors = Readonly<Record<string, string>>;
+
+const PASSWORD_POLICY_MESSAGE = /^password (is|must|cannot|has)\b/i;
+
+export function extractAuthFieldErrors(error: unknown): AuthFieldErrors {
+  const response = (error as {
+    response?: { status?: unknown; data?: { message?: unknown; errors?: unknown } };
+  })?.response;
+  if (Number(response?.status) !== 400) return {};
+
+  const fieldErrors: Record<string, string> = {};
+  const entries = Array.isArray(response?.data?.errors) ? response.data.errors : [];
+  for (const entry of entries as { property?: unknown; messages?: unknown }[]) {
+    const property = typeof entry?.property === 'string' ? entry.property : '';
+    const message = Array.isArray(entry?.messages) ? entry.messages[0] : undefined;
+    if (!property || typeof message !== 'string' || !message.trim()) continue;
+    fieldErrors[property] ??= message.trim();
+  }
+
+  const message = response?.data?.message;
+  if (
+    Object.keys(fieldErrors).length === 0 &&
+    typeof message === 'string' &&
+    PASSWORD_POLICY_MESSAGE.test(message.trim())
+  ) {
+    fieldErrors.password = message.trim();
+  }
+  return fieldErrors;
 }
 
 /** Reads the backend's `code` off an axios-shaped error, if it sent one. */

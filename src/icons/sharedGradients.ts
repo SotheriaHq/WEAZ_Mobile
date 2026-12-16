@@ -1,6 +1,6 @@
 import type { IconColorPrimitiveKey } from './aruIconTypes';
 
-export type AruSharedGradientKey = 'm' | 's' | 'g' | 'b' | 'r' | 'i' | 'steel';
+export type AruSharedGradientKey = 'm' | 's' | 'gState' | 'bState' | 'g' | 'b' | 'r' | 'i' | 'steel';
 
 export interface SharedGradientStopSpec {
   offset: string;
@@ -41,6 +41,30 @@ export const ARU_SHARED_GRADIENTS: Readonly<Record<AruSharedGradientKey, SharedG
     stops: [
       { offset: '0.0', color: ['slate400', 'purplePrimary', 'slate400', 'purple600'] },
       { offset: '1.0', color: ['slate700', 'purpleShadow', 'slate700', 'purpleShadow'] },
+    ],
+  },
+  gState: {
+    key: 'gState',
+    x1: '0%',
+    y1: '0%',
+    x2: '90%',
+    y2: '100%',
+    stops: [
+      { offset: '0.0', color: ['slate50', 'champagne', 'slate50', 'champagne'] },
+      { offset: '0.5', color: ['slate200', 'goldMetallic', 'slate200', 'goldMetallic'] },
+      { offset: '1.0', color: ['slate400', 'goldDeep', 'slate400', 'goldDeep'] },
+    ],
+  },
+  bState: {
+    key: 'bState',
+    x1: '0%',
+    y1: '0%',
+    x2: '90%',
+    y2: '100%',
+    stops: [
+      { offset: '0.0', color: ['slate300', 'blue200', 'slate300', 'blue200'] },
+      { offset: '0.5', color: ['slate500', 'blue500', 'slate500', 'blue500'] },
+      { offset: '1.0', color: ['slate700', 'blue800', 'slate700', 'blue800'] },
     ],
   },
   g: {
