@@ -10,8 +10,8 @@ export const verificationSealIconDef: AruIconDefinition = {
   "gradientsUsed": [
     "m",
     "s",
-    "b",
-    "g"
+    "bState",
+    "gState"
   ],
   "primitives": [
     {
@@ -48,7 +48,7 @@ export const verificationSealIconDef: AruIconDefinition = {
         },
         {
           "kind": "rect",
-          "fill": "grad:b",
+          "fill": "grad:bState",
           "x": 20,
           "y": 63,
           "width": 31,
@@ -71,17 +71,17 @@ export const verificationSealIconDef: AruIconDefinition = {
         },
         {
           "kind": "path",
-          "fill": "grad:g",
+          "fill": "grad:gState",
           "d": "M23 14h11l12 21v14h-14V35Z"
         },
         {
           "kind": "path",
-          "fill": "grad:g",
+          "fill": "grad:gState",
           "d": "M45 14h11l12 21v14h-14V35Z"
         },
         {
           "kind": "path",
-          "fill": "grad:g",
+          "fill": "grad:gState",
           "d": "M67 14h11l12 21v14h-14V35Z"
         },
         {
@@ -95,7 +95,7 @@ export const verificationSealIconDef: AruIconDefinition = {
         },
         {
           "kind": "circle",
-          "fill": "grad:g",
+          "fill": "grad:gState",
           "cx": 77,
           "cy": 82,
           "r": 2.5

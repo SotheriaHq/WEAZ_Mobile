@@ -1,0 +1,79 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+const ts = require('typescript');
+
+const root = path.resolve(__dirname, '..');
+
+function load(relativePath) {
+  const filename = path.join(root, relativePath);
+  const module = { exports: {} };
+  const source = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  vm.runInNewContext(source, { module, exports: module.exports }, { filename });
+  return module.exports;
+}
+
+const { getPersonNameError, getChangedPersonNameError } = load('src/utils/personName.ts');
+const { extractAuthFieldErrors, AuthRequestError } = load('src/auth/authErrors.ts');
+const plain = (value) => JSON.parse(JSON.stringify(value));
+const rejected = (status, data) => ({ response: { status, data } });
+
+test('a surname with digits is refused on the device with the same reason as web', () => {
+  const reason = 'Last name can only contain letters, spaces, or hyphens';
+  assert.equal(getPersonNameError('Last name', '12345'), reason);
+  assert.equal(getPersonNameError('Last name', 'Bello2'), reason);
+  assert.equal(getPersonNameError('Last name', '7'), reason);
+});
+
+test('valid names pass and empty, short and long names say why', () => {
+  assert.equal(getPersonNameError('First name', ' Mary Jane '), null);
+  assert.equal(getPersonNameError('Last name', 'Ade-Bello'), null);
+  assert.equal(getPersonNameError('First name', '  '), 'First name is required');
+  assert.equal(getPersonNameError('First name', 'A'), 'First name must be at least 2 characters');
+  assert.equal(getPersonNameError('First name', 'a'.repeat(50)), null);
+  assert.equal(getPersonNameError('First name', 'a'.repeat(51)), 'First name must be 50 characters or fewer');
+});
+
+test('a saved name the person did not touch does not block other profile edits', () => {
+  assert.equal(getChangedPersonNameError('First name', 'A ', 'A'), null);
+  assert.notEqual(getChangedPersonNameError('First name', 'A1', 'A'), null);
+});
+
+test('API validation errors stay attached to their fields', () => {
+  const fieldErrors = extractAuthFieldErrors(rejected(400, {
+    message: 'Last name can only contain letters, spaces, or hyphens.',
+    errors: [
+      { property: 'lastName', messages: ['Last name can only contain letters, spaces, or hyphens'] },
+      { property: 'brandFullName', messages: ['This name is reserved. Please choose another.'] },
+    ],
+  }));
+  assert.deepEqual(plain(fieldErrors), {
+    lastName: 'Last name can only contain letters, spaces, or hyphens',
+    brandFullName: 'This name is reserved. Please choose another.',
+  });
+  assert.deepEqual(plain(new AuthRequestError('x', { fieldErrors }).fieldErrors), plain(fieldErrors));
+});
+
+test('a password policy refusal shows its real reason under the password', () => {
+  const message = 'Password is too easy to guess. Avoid personal or account-related words';
+  assert.deepEqual(plain(extractAuthFieldErrors(rejected(400, { message }))), { password: message });
+});
+
+test('internal failures, conflicts and lost connections are never shown as field errors', () => {
+  assert.deepEqual(plain(extractAuthFieldErrors(rejected(400, { message: 'Password processing failed' }))), {});
+  assert.deepEqual(plain(extractAuthFieldErrors(rejected(409, { message: 'Email already exists.' }))), {});
+  assert.deepEqual(plain(extractAuthFieldErrors(rejected(500, { errors: [{ property: 'email', messages: ['x'] }] }))), {});
+  assert.deepEqual(plain(extractAuthFieldErrors(new Error('Network Error'))), {});
+});
+
+test('signup checks names before sending and maps API fields back to its inputs', () => {
+  const signup = fs.readFileSync(path.join(root, 'app/(auth)/signup.tsx'), 'utf8');
+  assert.match(signup, /getPersonNameError\('First name', trimmedFirstName\)/);
+  assert.match(signup, /getPersonNameError\('Last name', trimmedLastName\)/);
+  assert.match(signup, /brandFullName: 'brandName'/);
+  assert.match(signup, /\.\.\.current, \.\.\.serverErrors/);
+});

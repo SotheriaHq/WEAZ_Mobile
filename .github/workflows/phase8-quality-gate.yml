@@ -39,6 +39,8 @@ jobs:
         run: npm run test:secure-storage-ordering
       - name: Session response isolation
         run: npm run test:session-response-isolation
+      - name: Signup field errors
+        run: npm run test:signup-field-errors
       - name: Device-session modals and identity-bound actions
         run: npm run test:session-devices
       - name: Session-bound realtime recovery

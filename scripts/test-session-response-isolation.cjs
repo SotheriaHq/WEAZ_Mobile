@@ -132,6 +132,14 @@ for (const [surface, root, native] of [['web', webRoot, false], ['native', nativ
     f.set(token()); const read = f.api.apiClient.get('/private'); await sent(f, 1);
     f.set(token(undefined, 2)); f.pending[0].resolve({ valid: true }); assert.equal((await read).data.valid, true);
   });
+  if (native) run('an emailed verify link opened while signed out keeps its answer when session restore finishes first', async f => {
+    const { verifyEmail } = load(path.join(root, 'src/api/AuthApi.ts'), { '@/src/api/httpClient': f.api });
+    const verified = verifyEmail('emailed-token'); await sent(f, 1);
+    f.clear(); f.pending[0].resolve({ data: { message: 'Email verified successfully' } });
+    assert.equal((await verified).message, 'Email verified successfully');
+    const refused = assert.rejects(verifyEmail('old-token'), error => error?.response?.status === 400); await sent(f, 2);
+    f.clear(); f.pending[1].reject(400, { message: 'Invalid or expired verification link' }); await refused;
+  });
   if (native) run('password commit-before-delivery cannot race a realtime refresh into signing out this device', async f => {
     const after = token(undefined, 2, undefined, 2); f.set(token()); f.api.setApiRefreshToken('old-refresh');
     let signOuts = 0; f.api.setUnauthorizedHandler(() => { signOuts++; f.clear(); });

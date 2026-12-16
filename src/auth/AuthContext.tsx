@@ -39,6 +39,7 @@ import { isEquivalentAuthUser } from '@/src/auth/authUserEquality';
 import {
   AuthRequestError,
   extractAuthErrorCode,
+  extractAuthFieldErrors,
   GENERIC_AUTH_ERROR_MESSAGE,
 } from '@/src/auth/authErrors';
 
@@ -1021,11 +1022,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       await signIn({ email: payload.email, password: payload.password });
     } catch (error: any) {
-      throw new Error(
-        normalizeAuthErrorMessage(
-          error,
-          'Unable to create your account right now. Please try again.',
-        ),
+      const fieldErrors = extractAuthFieldErrors(error);
+      throw new AuthRequestError(
+        Object.values(fieldErrors)[0] ??
+          normalizeAuthErrorMessage(
+            error,
+            'Unable to create your account right now. Please try again.',
+          ),
+        {
+          code: extractAuthErrorCode(error),
+          status: Number(error?.response?.status) || undefined,
+          fieldErrors,
+        },
       );
     }
   }, [applyAuthResponse, signIn]);

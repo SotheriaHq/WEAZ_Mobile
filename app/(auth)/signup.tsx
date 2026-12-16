@@ -44,6 +44,7 @@ import {
   LEGAL_SIGNUP_DOCUMENT_KEYS,
 } from '@/src/api/LegalApi';
 import { isValidEmail } from '@/src/utils/emailValidation';
+import { getPersonNameError } from '@/src/utils/personName';
 
 // Enable LayoutAnimation on Android
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -53,6 +54,25 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 type UserType = 'REGULAR' | 'BRAND' | null;
 
 const PASSWORD_MIN_LENGTH = 12;
+
+const SIGNUP_FIELD_BY_API_PROPERTY: Readonly<Record<string, string>> = {
+  type: 'userType',
+  firstName: 'firstName',
+  lastName: 'lastName',
+  brandFullName: 'brandName',
+  email: 'email',
+  password: 'password',
+};
+
+function getSignupFieldErrors(error: unknown): Record<string, string> {
+  if (!(error instanceof AuthRequestError)) return {};
+  return Object.fromEntries(
+    Object.entries(error.fieldErrors).flatMap(([property, message]) => {
+      const field = SIGNUP_FIELD_BY_API_PROPERTY[property];
+      return field ? [[field, message]] : [];
+    }),
+  );
+}
 
 function clearError(
   setErrors: React.Dispatch<React.SetStateAction<Record<string, string>>>,
@@ -196,8 +216,10 @@ export default function SignupScreen() {
     if (!userType) {
       newErrors.userType = 'Choose an account type.';
     }
-    if (trimmedFirstName.length < 2) newErrors.firstName = 'First name must be at least 2 characters.';
-    if (trimmedLastName.length < 2) newErrors.lastName = 'Last name must be at least 2 characters.';
+    const firstNameError = getPersonNameError('First name', trimmedFirstName);
+    const lastNameError = getPersonNameError('Last name', trimmedLastName);
+    if (firstNameError) newErrors.firstName = firstNameError;
+    if (lastNameError) newErrors.lastName = lastNameError;
     if (userType === 'BRAND' && trimmedBrandName.length < 2) {
       newErrors.brandName = 'Brand name must be at least 2 characters.';
     }
@@ -206,6 +228,8 @@ export default function SignupScreen() {
     }
     if (trimmedPassword.length < PASSWORD_MIN_LENGTH) {
       newErrors.password = `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
+    } else if (/\s/.test(trimmedPassword)) {
+      newErrors.password = 'Password cannot contain spaces';
     }
     if (!trimmedConfirmPassword) {
       newErrors.confirmPassword = 'Please confirm your password.';
@@ -242,7 +266,10 @@ export default function SignupScreen() {
     } catch (e: any) {
       const message =
         typeof e?.message === 'string' ? e.message : 'Signup failed. Please try again.';
-      if (/email/i.test(message)) {
+      const serverErrors = getSignupFieldErrors(e);
+      if (Object.keys(serverErrors).length > 0) {
+        setErrors((current) => ({ ...current, ...serverErrors }));
+      } else if (/email/i.test(message)) {
         setErrors((current) => ({ ...current, email: message }));
       } else if (/password/i.test(message)) {
         setErrors((current) => ({ ...current, password: message }));
