@@ -2,18 +2,14 @@ import { env } from '@/src/config/env';
 
 type Result = { verified?: boolean; message?: string; accountMatches?: boolean };
 
-export async function confirmEmailFromAppLink(token: string, expectedAccountId?: string): Promise<Result> {
+export async function confirmEmailFromAppLink(token: string): Promise<Result> {
   const abort = new AbortController();
   const timeout = setTimeout(() => abort.abort(), 15_000);
   try {
     const response = await fetch(`${env.apiBaseUrl.replace(/\/+$/, '')}/auth/verify-email/confirm`, {
       method: 'POST',
       credentials: 'omit',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        ...(expectedAccountId ? { 'X-ARu-Verification-Account': expectedAccountId } : {}),
-      },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ token }),
       signal: abort.signal,
     });

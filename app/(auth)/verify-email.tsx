@@ -39,7 +39,6 @@ export default function VerifyEmailScreen() {
   activeToken.current = token;
 
   const [state, setState] = useState<VerifyEmailState>(explicitConfirm ? 'confirm' : 'verifying');
-  const [confirmedAccount, setConfirmedAccount] = useState<string | null>(null);
   const submission = useRef(false);
   const [message, setMessage] = useState('Verifying your email address...');
   /**
@@ -86,18 +85,15 @@ export default function VerifyEmailScreen() {
   const confirmByButton = async () => {
     if (!token || submission.current || status === 'loading') return;
     submission.current = true;
-    const actor = isAuthenticated ? user?.id : undefined;
     setState('verifying');
     setRetryable(false);
-    setConfirmedAccount(null);
     try {
-      const result = await confirmEmailFromAppLink(token, actor);
+      const result = await confirmEmailFromAppLink(token);
       if (activeToken.current !== token) return;
-      if (actor && result.accountMatches) {
-        const refreshed = await validateToken({ forceRefresh: true }).catch(() => false);
-        if (activeToken.current !== token) return;
-        if (refreshed) setConfirmedAccount(actor);
-      }
+      // The verified address may not belong to the current session. Re-read
+      // that session's authoritative profile; never infer or overwrite it.
+      if (isAuthenticated) await validateToken({ forceRefresh: true }).catch(() => false);
+      if (activeToken.current !== token) return;
       setMessage(result.message || 'Your email has been verified.');
       setState('success');
     } catch (error) {
@@ -117,7 +113,6 @@ export default function VerifyEmailScreen() {
     if (explicitConfirm) {
       setState(token ? 'confirm' : 'error');
       setMessage(token ? '' : 'Open the original link in your browser or request a new verification email.');
-      setConfirmedAccount(null);
     }
   }, [explicitConfirm, token]);
 
@@ -211,12 +206,12 @@ export default function VerifyEmailScreen() {
    * screen flashes and the user cannot tell whether it worked.
    */
   useEffect(() => {
-    if (state !== 'success' || (explicitConfirm && (status === 'loading' || (isAuthenticated && confirmedAccount !== user?.id)))) return;
+    if (state !== 'success' || (explicitConfirm && (status === 'loading' || isAuthenticated))) return;
     const timer = setTimeout(() => {
       router.replace(destinationAfterVerification);
     }, SUCCESS_REDIRECT_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [confirmedAccount, explicitConfirm, isAuthenticated, state, status, user?.id, destinationAfterVerification]);
+  }, [explicitConfirm, isAuthenticated, state, status, destinationAfterVerification]);
 
   const renderConfirm = () => (
     <View style={[styles.formInner, { backgroundColor: theme.colors.surface }]}>
@@ -235,10 +230,10 @@ export default function VerifyEmailScreen() {
         <AppText variant="body" tone="muted">
           {message}
         </AppText>
-        {explicitConfirm && isAuthenticated && confirmedAccount !== user?.id ? (
+        {explicitConfirm && isAuthenticated ? (
           <>
-            <AppText variant="caption" tone="muted">Your current sign-in was not changed.</AppText>
-            <Button title="Back to ARu" onPress={goToLogin} fullWidth />
+            <AppText variant="caption" tone="muted">Your current sign-in was not changed. If you verified a different address, sign in with that address separately.</AppText>
+            <Button title="Continue in ARu" onPress={() => router.replace(destinationAfterVerification)} fullWidth />
           </>
         ) : <View style={styles.successHandoff}>
           <MuseLoader size={20} />
