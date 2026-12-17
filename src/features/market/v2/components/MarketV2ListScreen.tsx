@@ -434,10 +434,12 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
             onPress={openSheet}
             style={({ pressed }) => [styles.roundButton, pressed && styles.pressed]}
             accessibilityRole="button"
+            accessibilityState={{ selected: applied.length > 0 }}
             accessibilityLabel={`Sort and filter ${title}`}
           >
-            <LiquidGlassFill glassRole="secondaryControl" borderRadius={tokens.radius.md} />
-            <AruIcon name="sort-filter" size={18} active={applied.length > 0} />
+            <LiquidGlassFill glassRole="solidBrandAction" borderRadius={tokens.radius.md} />
+            <AruIcon theme="dark" onBrand name="sort-filter" size={18} active={applied.length > 0} />
+            {applied.length > 0 ? <View pointerEvents="none" style={styles.appliedFilterMark} /> : null}
           </QuickPressable>
         ) : null}
       </View>
@@ -589,6 +591,7 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
 });
 
 const styles = StyleSheet.create({
+  appliedFilterMark: { position: 'absolute', right: 6, top: 6, width: 5, height: 5, borderRadius: 3, backgroundColor: 'white' },
   root: {
     flex: 1,
   },

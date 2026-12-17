@@ -17,10 +17,11 @@ import { MuseLoader } from '@/components/ui/MuseLoader';
 
 /**
  * Canonical ARU Button Variants
- * - primary   : High-contrast neutral action on Web; on Native preserved as brand/primary for backward compatibility.
+ * - primary   : Solid brand action.
  * - brand     : ARU interactive accent (violet). Brand-owned CTAs (follow, add to bag, subscribe).
  * - secondary : Theme-colored supporting action alongside primary.
  * - outline   : Bordered low/medium emphasis action.
+ * - neutralOutline : Opt-in neutral outline for actions like profile Share.
  * - ghost     : Borderless, minimal action in dense UI.
  * - danger    : Destructive action.
  * - link      : Textual navigation action.
@@ -31,6 +32,7 @@ export type ButtonVariant =
   | 'brand'
   | 'secondary'
   | 'outline'
+  | 'neutralOutline'
   | 'ghost'
   | 'danger'
   | 'link'
@@ -214,16 +216,11 @@ export function Button({
   }, [scale, translateY]);
 
   const isInert = Boolean(disabled) && !isBusy;
-  const effectiveVariant = variant === 'neumorphic' ? 'secondary' : variant;
+  const effectiveVariant = variant === 'neumorphic' ? 'secondary' : variant === 'neutralOutline' ? 'outline' : variant;
   const isTextOnly = effectiveVariant === 'link';
 
-  /*
-    Strong Lens glass for every button (owner decision, 15 Nov 2026): primary
-    and danger are system-coloured glass at high tint so white labels keep their
-    contrast; secondary/outline use the themed control fill; ghost is barely-there glass;
-    link stays text. The 2px border is kept (transparent) so no button changes
-    size, and the glass bleeds under it.
-  */
+  // Keep brand, danger, ghost and disabled glass; default primary and
+  // supporting actions use the same solid brand paint. Neutral Share opts out.
   const glassRole: GlassRole | null = isTextOnly
     ? null
     : isInert
@@ -232,13 +229,13 @@ export function Button({
         : 'disabled'
       : effectiveVariant === 'brand'
         ? 'brand'
-        : effectiveVariant === 'primary'
-          ? 'ink'
-          : effectiveVariant === 'danger'
-            ? 'danger'
-            : effectiveVariant === 'ghost'
-              ? 'ghost'
-              : 'secondaryControl';
+        : effectiveVariant === 'danger'
+          ? 'danger'
+          : effectiveVariant === 'ghost'
+            ? 'ghost'
+            : variant === 'neutralOutline'
+              ? 'control'
+              : 'solidBrandAction';
   const borderWidth = effectiveVariant === 'ghost' || isTextOnly ? 0 : 2;
   const variantBorderColor = (() => {
     if (effectiveVariant === 'ghost' || isTextOnly) return 'transparent';
@@ -262,10 +259,7 @@ export function Button({
   const variantTone = (() => {
     if (isInert) return 'disabled' as const;
     switch (variant) {
-      case 'secondary':
-      case 'neumorphic':
-      case 'outline':
-        return 'default' as const;
+      case 'neutralOutline':
       case 'ghost':
         return 'secondary' as const;
       case 'link':
@@ -324,9 +318,6 @@ export function Button({
               numberOfLines={sizesToLabel ? 1 : undefined}
               style={[
                 styles.text,
-                !isInert && effectiveVariant === 'primary'
-                  ? { color: theme.colors.semantic.action.primaryText }
-                  : null,
                 {
                   opacity: isBusy ? 0 : 1,
                 },

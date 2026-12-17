@@ -57,6 +57,11 @@ function load(file) {
   return module.exports;
 }
 const { tokens } = load(path.join(root, 'src/styles/tokens.ts'));
+const { toOnBrandPaint } = load(path.join(root, 'src/icons/monochromePaint.ts'));
+assert.equal(toOnBrandPaint('#000000'), '#cccccc');
+assert.equal(toOnBrandPaint('#ff000080'), '#ffcccc80');
+assert.equal(toOnBrandPaint('url(#gradient)'), 'url(#gradient)');
+assert.equal(toOnBrandPaint('none'), 'none');
 const { Button } = load(process.env.WIEZ_BUTTON_SOURCE || path.join(root, 'components/ui/Button.tsx'));
 
 async function main() {
@@ -99,28 +104,36 @@ async function main() {
     }
     return node;
   }
-  for (const [mode, expected] of [['light', '#E4D2FA'], ['dark', '#3B2164']]) {
+  for (const [mode, expected] of [['light', '#9333EA'], ['dark', '#9333EA']]) {
     scheme = mode;
     for (const [variant, disabled, exactFill] of [
       ['secondary', false, true], ['outline', false, true], ['neumorphic', false, true],
-      ['secondary', true, false], ['primary', false, false], ['brand', false, false],
+      ['secondary', true, false], ['primary', false, true], [undefined, false, true], ['brand', false, false],
+      ['neutralOutline', false, false],
       ['danger', false, false], ['ghost', false, false], ['link', false, false],
     ]) {
       let tree;
       await renderer.act(() => {
-        tree = renderer.create(React.createElement(Button, { title: 'Edit Profile', variant, disabled, onPress: () => undefined }));
+        tree = renderer.create(React.createElement(Button, { title: variant === undefined ? 'Sign in' : variant === 'neutralOutline' ? 'Share' : 'Edit Profile', variant, disabled, onPress: () => undefined }));
       });
       const button = tree.root.findByType('Pressable');
       assert.equal(button.props.accessibilityState.disabled, disabled, `${mode}/${variant}: disabled state`);
       const fill = button.findAllByType('View').find(view => flatten(view.props.style).backgroundColor === expected);
-      assert.equal(Boolean(fill), exactFill, `${mode}/${variant}: actual supporting action paint`);
+      assert.equal(Boolean(fill), exactFill, `${mode}/${variant}: actual shared brand action paint`);
       if (exactFill) {
-        assert.equal(button.findByType('Text').props.tone, 'default');
+        assert.equal(button.findByType('Text').props.tone, 'inverse');
         assert.equal(fill.props.pointerEvents, 'none');
         await renderer.act(() => button.props.onPressIn());
-        assert.equal(flatten(fill.props.style).opacity, 0.82);
+        assert.equal(flatten(fill.children[0].props.style).backgroundColor, tokens.scrim(0.12));
         await renderer.act(() => button.props.onPressOut());
-        assert.equal(flatten(fill.props.style).opacity, 1);
+        assert.equal(fill.children.length, 0);
+      }
+      if (variant === 'neutralOutline') {
+        const glass = button.findAllByType('View').find(view => view.props.testID === 'optical-glass');
+        assert.equal(button.findByType('Text').props.tone, 'secondary');
+        assert.equal(flatten(button.props.style).borderColor, tokens.themes[mode].colors.border);
+        assert.equal(glass.props.tintColor, mode === 'light' ? tokens.themes.light.colors.text : undefined);
+        assert.equal(glass.props.fallbackTintAlpha, mode === 'light' ? tokens.liquidGlass.fallbackTint.controlLightInk : tokens.liquidGlass.fallbackTint.controlDark);
       }
       await renderer.act(() => tree.unmount());
     }

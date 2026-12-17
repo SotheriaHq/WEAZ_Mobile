@@ -283,7 +283,7 @@ function ProfileAction({
 }) {
   const { theme } = useTheme();
   const accentColor =
-    accent === 'secondary' ? theme.colors.secondaryControlFill : theme.colors[accent];
+    accent === 'secondary' ? theme.colors.primary : theme.colors[accent];
   return (
     <Pressable
       onPress={onPress}
@@ -297,7 +297,7 @@ function ProfileAction({
     >
       <View style={[styles.actionIcon, { backgroundColor: accentColor }]}>
         {icon ? (
-          <AruIcon name={icon} size={17} theme={accent === 'secondary' ? undefined : 'dark'} />
+          <AruIcon name={icon} size={17} theme="dark" onBrand={accent === 'secondary'} />
         ) : (
           <AppText variant="captionBold">{emoji}</AppText>
         )}
@@ -1288,7 +1288,7 @@ function BuyerProfileContent() {
                   <View style={styles.identityMetaRow}>
                     <AruIcon name="location" size={14} />
                     <AppText
-                      variant="smallBold"
+                      variant="bodyStrong"
                       tone="default"
                       numberOfLines={1}
                       adjustsFontSizeToFit
@@ -1303,8 +1303,8 @@ function BuyerProfileContent() {
                   <View style={styles.identityMetaRow}>
                     <AruIcon name="inbox" size={14} />
                     <AppText
-                      variant="small"
-                      tone="muted"
+                      variant="bodyStrong"
+                      tone="default"
                       numberOfLines={1}
                       adjustsFontSizeToFit
                       minimumFontScale={0.8}
@@ -1365,7 +1365,7 @@ function BuyerProfileContent() {
                 <AppText variant="h2" numberOfLines={1}>
                   {profileCounts[tab.toLowerCase() as keyof typeof profileCounts]}
                 </AppText>
-                <AppText variant={tab === 'Patches' ? 'smallBold' : 'statLabel'} tone={tab === 'Patches' ? 'default' : 'muted'} numberOfLines={1}>
+                <AppText variant={tab === 'Patches' ? 'bodyStrong' : 'statLabel'} tone={tab === 'Patches' ? 'default' : 'muted'} numberOfLines={1}>
                   {getProfileStatLabel(tab).toUpperCase()}
                 </AppText>
               </Pressable>

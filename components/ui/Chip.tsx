@@ -98,7 +98,7 @@ function OptionChip({
     shadowOpacity: progress.value * 0.28,
     transform: [{ scale: 1 - press.value * 0.05 }],
   }));
-  const glassRole: GlassRole = disabled ? 'disabled' : selected ? 'brand' : isInteractive ? 'secondaryControl' : 'control';
+  const glassRole: GlassRole = disabled ? 'disabled' : selected ? 'brand' : isInteractive ? 'solidBrandAction' : 'control';
   const borderColor = disabled
     ? theme.colors.disabledBorder
     : selected
@@ -128,7 +128,7 @@ function OptionChip({
       />
       <AppText
         variant="smallBold"
-        tone={selected ? 'inverse' : disabled ? 'disabled' : 'default'}
+        tone={selected || isInteractive ? 'inverse' : disabled ? 'disabled' : 'default'}
         style={styles.optionLabel}
       >
         {label}
@@ -200,10 +200,10 @@ function LegacyChip({
       : isSwatch
         ? selected
           ? 'brandSoft'
-          : isInteractive ? 'secondaryControl' : 'control'
+          : isInteractive ? 'solidBrandAction' : 'control'
         : selected
           ? 'brand'
-          : isInteractive ? 'secondaryControl' : 'control';
+          : isInteractive ? 'solidBrandAction' : 'control';
 
   const legacyBorderColor = disabled
     ? theme.colors.disabledBorder
@@ -217,7 +217,9 @@ function LegacyChip({
       ? ('inverse' as const)
       : disabled
         ? ('disabled' as const)
-        : ('default' as const);
+        : isInteractive && !isSwatch
+          ? ('inverse' as const)
+          : ('default' as const);
 
   const animatePress = React.useCallback(
     (toValue: number, duration: number) => {

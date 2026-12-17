@@ -706,13 +706,13 @@ export default function SearchScreen() {
                         },
                       ]}
                     >
-                      <LiquidGlassFill glassRole="secondaryControl" inset={2} borderRadius={tokens.radius.full} />
+                      <LiquidGlassFill glassRole="solidBrandAction" inset={2} borderRadius={tokens.radius.full} />
                       <Pressable
                         onPress={() => runSubmittedSearch(entry.query)}
                         style={styles.recentChipContent}
                       >
-                        <AppText variant="caption" tone="muted">🕘</AppText>
-                        <AppText variant="body" numberOfLines={1}>
+                        <AppText variant="caption" tone="inverse">🕘</AppText>
+                        <AppText variant="body" tone="inverse" numberOfLines={1}>
                           {entry.query}
                         </AppText>
                       </Pressable>
@@ -721,7 +721,7 @@ export default function SearchScreen() {
                         style={styles.recentChipClose}
                         accessibilityLabel={`Remove ${entry.query}`}
                       >
-                        <AppText variant="captionBold" tone="muted">×</AppText>
+                        <AppText variant="captionBold" tone="inverse">×</AppText>
                       </Pressable>
                     </View>
                   ))}
@@ -769,9 +769,9 @@ export default function SearchScreen() {
                         pressed ? styles.pressed : null,
                       ]}
                     >
-                      <LiquidGlassFill glassRole="secondaryControl" inset={2} borderRadius={tokens.radius.full} />
+                      <LiquidGlassFill glassRole="solidBrandAction" inset={2} borderRadius={tokens.radius.full} />
                       <AppText variant="caption">🔥</AppText>
-                      <AppText variant="captionBold">
+                      <AppText variant="captionBold" tone="inverse">
                         {trend.query}
                       </AppText>
                     </Pressable>
@@ -835,8 +835,8 @@ export default function SearchScreen() {
                           pressed ? styles.pressed : null,
                         ]}
                       >
-                        <LiquidGlassFill glassRole="secondaryControl" inset={2} borderRadius={tokens.radius.full} />
-                        <AppText variant="captionBold">
+                        <LiquidGlassFill glassRole="solidBrandAction" inset={2} borderRadius={tokens.radius.full} />
+                        <AppText variant="captionBold" tone="inverse">
                           #{tag}
                         </AppText>
                       </Pressable>

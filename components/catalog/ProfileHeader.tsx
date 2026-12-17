@@ -334,7 +334,7 @@ function ProfileIdentityRow({
             <AppText variant="captionBold" tone="muted">
               Pin
             </AppText>
-            <AppText variant="smallBold" tone="default" numberOfLines={2} style={styles.locationText}>
+            <AppText variant="bodyStrong" tone="default" numberOfLines={2} style={styles.locationText}>
               {location}
             </AppText>
           </View>
@@ -368,7 +368,7 @@ function ProfileActionRow({
         ownerActions.push({ key: 'edit', title: 'Edit Profile', variant: 'secondary', onPress: onEditProfile });
       }
       if (onShare) {
-        ownerActions.push({ key: 'share', title: 'Share', variant: 'outline', onPress: onShare });
+        ownerActions.push({ key: 'share', title: 'Share', variant: 'neutralOutline', onPress: onShare });
       }
       return ownerActions;
     }
@@ -387,7 +387,7 @@ function ProfileActionRow({
       visitorActions.push({ key: 'message', title: 'Message', variant: 'secondary', onPress: onMessage });
     }
     if (onShare) {
-      visitorActions.push({ key: 'share', title: 'Share', variant: 'outline', onPress: onShare });
+      visitorActions.push({ key: 'share', title: 'Share', variant: 'neutralOutline', onPress: onShare });
     }
     return visitorActions;
   }, [isOwner, isPatched, onEditProfile, onMessage, onPatch, onShare, patchLoading]);
@@ -447,7 +447,7 @@ function ProfileAbout({
   if (description) {
     return (
       <View style={styles.descriptionWrap}>
-        <AppText variant="bodyRegular" numberOfLines={!descriptionExpanded && canToggle ? 3 : undefined}>
+        <AppText variant="bodyStrong" numberOfLines={!descriptionExpanded && canToggle ? 3 : undefined}>
           {description}
         </AppText>
         {canToggle ? (

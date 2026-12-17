@@ -77,8 +77,8 @@ export default function ReviewCard({ review, currentUserId, onEdit, onDelete }: 
                 onPress={() => onEdit?.(review)}
                 style={({ pressed }) => [styles.actionButton, pressed ? styles.pressed : null]}
               >
-                <LiquidGlassFill glassRole="secondaryControl" borderRadius={tokens.radius.full} />
-                <AppText variant="captionBold">Edit</AppText>
+                <LiquidGlassFill glassRole="solidBrandAction" borderRadius={tokens.radius.full} />
+                <AppText variant="captionBold" tone="inverse">Edit</AppText>
               </Pressable>
             ) : null}
             {canDelete ? (

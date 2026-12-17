@@ -11,7 +11,7 @@ import { useTheme } from '@/src/theme/ThemeProvider';
  * through here, so the whole app changes together.
  *
  * - control     neutral glass for read-only chips, tags and control containers
- * - secondaryControl  solid theme fill for enabled supporting actions
+ * - solidBrandAction  solid brand fill for enabled actions
  * - ghost       barely-there glass for dense, minimal controls
  * - brand       system purple glass at high tint (primary CTAs; white text)
  * - brandSoft   system purple glass at low tint (selected/active states)
@@ -22,7 +22,7 @@ import { useTheme } from '@/src/theme/ThemeProvider';
  * - disabled    inert controls
  */
 export type GlassRole =
-  | 'secondaryControl'
+  | 'solidBrandAction'
   | 'control'
   | 'ghost'
   | 'ink'
@@ -107,14 +107,18 @@ export const LiquidGlassFill = React.memo(function LiquidGlassFill({
 }: LiquidGlassFillProps) {
   const { theme, scheme } = useTheme();
   const fillStyle = [styles.fill, inset ? { top: -inset, left: -inset, right: -inset, bottom: -inset } : null, style];
-  if (glassRole === 'secondaryControl') {
+  if (glassRole === 'solidBrandAction') {
     return (
       <View
         pointerEvents="none"
         accessible={false}
         importantForAccessibility="no-hide-descendants"
-        style={[fillStyle, { backgroundColor: theme.colors.secondaryControlFill, borderRadius: rest.borderRadius, opacity: pressed ? 0.82 : 1 }]}
-      />
+        style={[fillStyle, { backgroundColor: theme.colors.primary, borderRadius: rest.borderRadius }]}
+      >
+        {pressed ? (
+          <View style={[styles.fill, { backgroundColor: tokens.scrim(0.12), borderRadius: rest.borderRadius }]} />
+        ) : null}
+      </View>
     );
   }
   const roleProps = glassRoleProps(glassRole, theme.colors, scheme);
