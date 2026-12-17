@@ -114,7 +114,7 @@ async function main() {
     ]) {
       let tree;
       await renderer.act(() => {
-        tree = renderer.create(React.createElement(Button, { title: variant === undefined ? 'Sign in' : variant === 'neutralOutline' ? 'Share' : 'Edit Profile', variant, disabled, onPress: () => undefined }));
+        tree = renderer.create(React.createElement(Button, { title: variant === undefined ? 'Sign in' : variant === 'neutralOutline' ? 'Share' : 'Edit Profile', variant, raised: variant === 'secondary', disabled, onPress: () => undefined }));
       });
       const button = tree.root.findByType('Pressable');
       assert.equal(button.props.accessibilityState.disabled, disabled, `${mode}/${variant}: disabled state`);
@@ -123,10 +123,17 @@ async function main() {
       if (exactFill) {
         assert.equal(button.findByType('Text').props.tone, 'inverse');
         assert.equal(fill.props.pointerEvents, 'none');
+        const optical = () => fill.findAllByType('View').find(view => view.props.testID === 'optical-glass');
+        assert.equal(Boolean(optical()), variant === 'secondary');
+        if (optical()) {
+          assert.equal(optical().props.mode, 'lightweight');
+          assert.equal(optical().props.tintColor, expected);
+          assert.equal(optical().props.fallbackTintAlpha, 0);
+        }
         await renderer.act(() => button.props.onPressIn());
-        assert.equal(flatten(fill.children[0].props.style).backgroundColor, tokens.scrim(0.12));
+        assert.equal(flatten(fill.children.at(-1).props.style).backgroundColor, tokens.scrim(0.12));
         await renderer.act(() => button.props.onPressOut());
-        assert.equal(fill.children.length, 0);
+        assert.equal(fill.children.length, variant === 'secondary' ? 1 : 0);
       }
       if (variant === 'neutralOutline') {
         const glass = button.findAllByType('View').find(view => view.props.testID === 'optical-glass');

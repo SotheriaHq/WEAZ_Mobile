@@ -88,6 +88,7 @@ export type LiquidGlassFillProps = Omit<
    * whole rounded box while the host keeps its exact layout size.
    */
   inset?: number;
+  raised?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -100,6 +101,7 @@ export type LiquidGlassFillProps = Omit<
 export const LiquidGlassFill = React.memo(function LiquidGlassFill({
   glassRole,
   inset = 0,
+  raised = false,
   style,
   mode = 'lightweight',
   pressed,
@@ -115,6 +117,19 @@ export const LiquidGlassFill = React.memo(function LiquidGlassFill({
         importantForAccessibility="no-hide-descendants"
         style={[fillStyle, { backgroundColor: theme.colors.primary, borderRadius: rest.borderRadius }]}
       >
+        {raised ? (
+          <WiezLiquidGlass
+            mode="lightweight"
+            pointerEvents="none"
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            tintColor={theme.colors.primary}
+            fallbackTintAlpha={0}
+            highlightIntensity={0.35}
+            borderRadius={rest.borderRadius}
+            style={styles.fill}
+          />
+        ) : null}
         {pressed ? (
           <View style={[styles.fill, { backgroundColor: tokens.scrim(0.12), borderRadius: rest.borderRadius }]} />
         ) : null}
