@@ -30,6 +30,7 @@ interface InlineNavLinkProps {
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
   disabled?: boolean;
+  wrap?: boolean;
 }
 
 export function InlineNavLink({
@@ -39,6 +40,7 @@ export function InlineNavLink({
   accessibilityLabel,
   style,
   disabled = false,
+  wrap = false,
 }: InlineNavLinkProps) {
   const glyph = direction === 'back' ? POINTER_BACK : direction === 'forward' ? POINTER_FORWARD : null;
   const text = direction === 'back' && glyph ? `${glyph} ${label}` : glyph ? `${label} ${glyph}` : label;
@@ -56,7 +58,7 @@ export function InlineNavLink({
       <AppText
         variant="captionBold"
         tone={disabled ? 'disabled' : 'primary'}
-        numberOfLines={1}
+        numberOfLines={wrap ? undefined : 1}
         style={styles.label}
       >
         {text}
