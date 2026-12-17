@@ -28,7 +28,11 @@ function fixture(root, native) {
   }));
   const wrappedAxios = { ...axios, create: config => axios.create({ ...config, adapter }) };
   const security = load(path.join(root, 'src/auth/securityChallenge.ts'), {});
-  const retry = load(path.join(root, 'src/auth/securityRequestRetry.ts'), { './securityChallenge': security });
+  const retryDependencies = { './securityChallenge': security };
+  if (!native) {
+    retryDependencies['./mfaEnrollmentDeferral'] = load(path.join(root, 'src/auth/mfaEnrollmentDeferral.ts'), {});
+  }
+  const retry = load(path.join(root, 'src/auth/securityRequestRetry.ts'), retryDependencies);
   const passwordRotation = load(path.join(root, 'src/auth/passwordSessionRotation.ts'), { './securityChallenge': security });
   const dependencies = {
     axios: { ...wrappedAxios, __esModule: true, default: wrappedAxios },
@@ -135,10 +139,20 @@ for (const [surface, root, native] of [['web', webRoot, false], ['native', nativ
   if (native) run('an emailed verify link opened while signed out keeps its answer when session restore finishes first', async f => {
     const { verifyEmail } = load(path.join(root, 'src/api/AuthApi.ts'), { '@/src/api/httpClient': f.api });
     const verified = verifyEmail('emailed-token'); await sent(f, 1);
-    f.clear(); f.pending[0].resolve({ data: { message: 'Email verified successfully' } });
+    assert.equal(f.pending[0].config.method, 'post');
+    assert.equal(f.pending[0].config.url, '/auth/verify-email/confirm');
+    assert.deepEqual(JSON.parse(f.pending[0].config.data), { token: 'emailed-token' });
+    assert.equal(f.pending[0].config.withCredentials, false);
+    assert.equal(f.pending[0].config.headers.get('Authorization'), false);
+    f.set(token()); f.pending[0].resolve({ data: { verified: true, message: 'Email verified successfully' } });
     assert.equal((await verified).message, 'Email verified successfully');
+
     const refused = assert.rejects(verifyEmail('old-token'), error => error?.response?.status === 400); await sent(f, 2);
+    assert.equal(f.pending[1].config.headers.get('Authorization'), false);
     f.clear(); f.pending[1].reject(400, { message: 'Invalid or expired verification link' }); await refused;
+
+    const unconfirmed = assert.rejects(verifyEmail('fixture-token'), /Unable to confirm email verification/); await sent(f, 3);
+    f.pending[2].resolve({ data: { message: 'Unknown result' } }); await unconfirmed;
   });
   if (native) run('password commit-before-delivery cannot race a realtime refresh into signing out this device', async f => {
     const after = token(undefined, 2, undefined, 2); f.set(token()); f.api.setApiRefreshToken('old-refresh');

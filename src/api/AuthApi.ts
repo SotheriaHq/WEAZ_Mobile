@@ -159,12 +159,19 @@ export async function confirmPasswordReset(token: string, newPassword: string) {
 }
 
 export async function verifyEmail(token: string) {
-  const response = await apiClient.get<VerifyEmailResponse>('/auth/verify-email', {
-    params: { token },
-    _sessionIndependent: true,
-  } as SessionIndependentRequestConfig);
+  const response = await apiClient.post<VerifyEmailResponse & { verified?: boolean }>(
+    '/auth/verify-email/confirm',
+    { token },
+    {
+      _sessionIndependent: true,
+      withCredentials: false,
+      headers: { Authorization: false },
+    } as SessionIndependentRequestConfig,
+  );
 
-  return unwrapData<VerifyEmailResponse>(response.data);
+  const result = unwrapData<VerifyEmailResponse & { verified?: boolean }>(response.data);
+  if (result?.verified !== true) throw new Error('Unable to confirm email verification.');
+  return result;
 }
 
 export async function resendVerificationEmail() {
