@@ -410,6 +410,8 @@ async function main() {
   assert.match(brandHeaderSource, /avatarEditGlyph:[\s\S]*?textShadowColor/);
   // An owner with no location gets an actionable hint, not a silently absent row.
   assert.match(brandHeaderSource, /📍 Add your location/);
+  assert.match(brandHeaderSource, /title="Edit Profile"\s+size="md"\s+variant="secondary"/);
+  assert.match(brandHeaderSource, /variant="smallBold" tone="default" numberOfLines=\{1\} style=\{styles\.locationText\}/);
   // Contact rows (email, website, socials, QR code) read in the body colour.
   assert.doesNotMatch(brandHeaderSource, /QR code[\s\S]{0,80}tone="primary"/);
   // The invariant is "a marker, then a body-toned label" — NOT which library

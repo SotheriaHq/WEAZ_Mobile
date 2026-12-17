@@ -98,7 +98,7 @@ function OptionChip({
     shadowOpacity: progress.value * 0.28,
     transform: [{ scale: 1 - press.value * 0.05 }],
   }));
-  const glassRole: GlassRole = disabled ? 'disabled' : selected ? 'brand' : 'control';
+  const glassRole: GlassRole = disabled ? 'disabled' : selected ? 'brand' : isInteractive ? 'secondaryControl' : 'control';
   const borderColor = disabled
     ? theme.colors.disabledBorder
     : selected
@@ -200,10 +200,10 @@ function LegacyChip({
       : isSwatch
         ? selected
           ? 'brandSoft'
-          : 'control'
+          : isInteractive ? 'secondaryControl' : 'control'
         : selected
           ? 'brand'
-          : 'control';
+          : isInteractive ? 'secondaryControl' : 'control';
 
   const legacyBorderColor = disabled
     ? theme.colors.disabledBorder

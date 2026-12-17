@@ -278,19 +278,12 @@ function ProfileAction({
   emoji: string;
   icon?: AruIconLookupName;
   label: string;
-  /**
-   * `neutral` exists because Settings used `textSecondary`, and
-   * `theme.colors.textSecondary` in the dark theme is a near-white plate — the
-   * grey gear glyph sat on it at almost no contrast and read as disabled. Text
-   * tokens are not surface tokens; `controlSurfaceActive` is the subtle
-   * overlay meant for exactly this, and it works in both schemes.
-   */
-  accent: 'primary' | 'success' | 'warning' | 'neutral';
+  accent: 'primary' | 'success' | 'warning' | 'secondary';
   onPress: () => void;
 }) {
   const { theme } = useTheme();
   const accentColor =
-    accent === 'neutral' ? theme.colors.controlSurfaceActive : theme.colors[accent];
+    accent === 'secondary' ? theme.colors.secondaryControlFill : theme.colors[accent];
   return (
     <Pressable
       onPress={onPress}
@@ -304,7 +297,7 @@ function ProfileAction({
     >
       <View style={[styles.actionIcon, { backgroundColor: accentColor }]}>
         {icon ? (
-          <AruIcon name={icon} size={17} theme={accent === 'neutral' ? undefined : 'dark'} />
+          <AruIcon name={icon} size={17} theme={accent === 'secondary' ? undefined : 'dark'} />
         ) : (
           <AppText variant="captionBold">{emoji}</AppText>
         )}
@@ -1276,7 +1269,7 @@ function BuyerProfileContent() {
           </View>
 
           <View style={styles.identityBlock}>
-            <AppText variant="title" numberOfLines={2}>{profileIdentity.displayName}</AppText>
+            <AppText variant="title" numberOfLines={2} style={styles.identityName}>{profileIdentity.displayName}</AppText>
             {profileIdentity.handle ? (
               <AppText variant="body" tone="primary" numberOfLines={1} style={styles.profileHandle}>
                 {profileIdentity.handle}
@@ -1295,8 +1288,8 @@ function BuyerProfileContent() {
                   <View style={styles.identityMetaRow}>
                     <AruIcon name="location" size={14} />
                     <AppText
-                      variant="small"
-                      tone="secondary"
+                      variant="smallBold"
+                      tone="default"
                       numberOfLines={1}
                       adjustsFontSizeToFit
                       minimumFontScale={0.8}
@@ -1372,7 +1365,7 @@ function BuyerProfileContent() {
                 <AppText variant="h2" numberOfLines={1}>
                   {profileCounts[tab.toLowerCase() as keyof typeof profileCounts]}
                 </AppText>
-                <AppText variant="statLabel" tone="muted" numberOfLines={1}>
+                <AppText variant={tab === 'Patches' ? 'smallBold' : 'statLabel'} tone={tab === 'Patches' ? 'default' : 'muted'} numberOfLines={1}>
                   {getProfileStatLabel(tab).toUpperCase()}
                 </AppText>
               </Pressable>
@@ -1398,11 +1391,11 @@ function BuyerProfileContent() {
           lines rather than truncating on the narrowest handsets.
         */}
         <View style={styles.actionRow}>
-          <ProfileAction emoji="✏️" label="Edit info" accent="primary" onPress={() => drillDownPush('/(tabs)/me-edit' as any)} />
+          <ProfileAction emoji="✏️" label="Edit info" accent="secondary" onPress={() => drillDownPush('/(tabs)/me-edit' as any)} />
           <ProfileAction emoji="📏" icon="charts" label="My fittings" accent="success" onPress={handleOpenFittings} />
           <ProfileAction emoji="📦" icon="orders" label="Orders" accent="primary" onPress={() => setActiveTab('Orders')} />
           <ProfileAction emoji="⭐" icon="reviews" label="Reviews" accent="warning" onPress={() => drillDownPush('/reviews' as any)} />
-          <ProfileAction emoji="⚙️" icon="settings" label="Settings" accent="neutral" onPress={handleOpenSettings} />
+          <ProfileAction emoji="⚙️" icon="settings" label="Settings" accent="secondary" onPress={handleOpenSettings} />
         </View>
 
         {/*
@@ -1667,6 +1660,7 @@ const styles = StyleSheet.create({
     gap: tokens.spacing.xs,
     marginTop: tokens.spacing.xs,
   },
+  identityName: { fontSize: 28, lineHeight: 33 },
   identityMetaLine: {
     // Full column width is what `adjustsFontSizeToFit` measures against.
     alignSelf: 'stretch',

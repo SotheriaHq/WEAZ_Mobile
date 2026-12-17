@@ -679,7 +679,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
             accessibilityRole="button"
             accessibilityLabel="Search the Market"
           >
-            <LiquidGlassFill glassRole="control" borderRadius={tokens.radius.md} />
+            <LiquidGlassFill glassRole="secondaryControl" borderRadius={tokens.radius.md} />
             <AruIcon name="search" size={18} />
           </QuickPressable>
           <QuickPressable
@@ -688,7 +688,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
             accessibilityRole="button"
             accessibilityLabel="Sort and filter the Market"
           >
-            <LiquidGlassFill glassRole="control" borderRadius={tokens.radius.md} />
+            <LiquidGlassFill glassRole="secondaryControl" borderRadius={tokens.radius.md} />
             <AruIcon name="sort-filter" size={18} active={applied.length > 0} />
           </QuickPressable>
         </View>

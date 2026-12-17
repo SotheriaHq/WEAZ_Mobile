@@ -11,6 +11,7 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 const flatten = value => Array.isArray(value)
   ? Object.assign({}, ...value.filter(Boolean).map(flatten)) : (value || {});
 const modules = new Map();
+let scheme = 'dark';
 const native = {
   View: 'View', Pressable: 'Pressable',
   StyleSheet: { create: value => value, flatten, absoluteFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } },
@@ -37,17 +38,14 @@ function load(file) {
     if (name === '@/components/ui/AppText') return {
       AppText: props => React.createElement('Text', props, props.children),
     };
-    // The glass fill is absolutely positioned behind the label, so it never
-    // takes part in layout (nodeFor skips absolute children). Stub it rather
-    // than pull the native glass module graph into a pure layout test.
-    if (name === '@/components/ui/LiquidGlassFill') return {
-      LiquidGlassFill: () => React.createElement('View', { style: { position: 'absolute' } }),
+    if (name === '@/components/ui/WiezLiquidGlass') return {
+      WiezLiquidGlass: props => React.createElement('View', {...props, testID: 'optical-glass'}),
     };
     if (name === '@/components/ui/MuseLoader') return {
       MuseLoader: ({ size }) => React.createElement('View', { style: { width: size, height: size } }),
     };
     if (name === '@/src/theme/ThemeProvider') return {
-      useTheme: () => ({ theme: tokens.themes.dark }),
+      useTheme: () => ({ theme: tokens.themes[scheme], scheme }),
     };
     const base = name.startsWith('@/') ? path.join(root, name.slice(2)) : path.resolve(path.dirname(file), name);
     for (const suffix of ['.ts', '.tsx', '/index.ts']) {
@@ -101,6 +99,33 @@ async function main() {
     }
     return node;
   }
+  for (const [mode, expected] of [['light', '#E4D2FA'], ['dark', '#3B2164']]) {
+    scheme = mode;
+    for (const [variant, disabled, exactFill] of [
+      ['secondary', false, true], ['outline', false, true], ['neumorphic', false, true],
+      ['secondary', true, false], ['primary', false, false], ['brand', false, false],
+      ['danger', false, false], ['ghost', false, false], ['link', false, false],
+    ]) {
+      let tree;
+      await renderer.act(() => {
+        tree = renderer.create(React.createElement(Button, { title: 'Edit Profile', variant, disabled, onPress: () => undefined }));
+      });
+      const button = tree.root.findByType('Pressable');
+      assert.equal(button.props.accessibilityState.disabled, disabled, `${mode}/${variant}: disabled state`);
+      const fill = button.findAllByType('View').find(view => flatten(view.props.style).backgroundColor === expected);
+      assert.equal(Boolean(fill), exactFill, `${mode}/${variant}: actual supporting action paint`);
+      if (exactFill) {
+        assert.equal(button.findByType('Text').props.tone, 'default');
+        assert.equal(fill.props.pointerEvents, 'none');
+        await renderer.act(() => button.props.onPressIn());
+        assert.equal(flatten(fill.props.style).opacity, 0.82);
+        await renderer.act(() => button.props.onPressOut());
+        assert.equal(flatten(fill.props.style).opacity, 1);
+      }
+      await renderer.act(() => tree.unmount());
+    }
+  }
+  scheme = 'dark';
   let cases = 0;
   for (const width of [200, 320, 390, 768]) for (const loading of [false, true]) for (const fullWidth of [false, true]) {
     let tree;

@@ -537,8 +537,8 @@ function BrandStatsRow({ stats }: { stats: BrandHeaderStat[] }) {
               {stat.value}
             </AppText>
             <AppText
-              variant="statLabel"
-              tone="muted"
+              variant={/^patch(?:es)?$/i.test(stat.label) ? 'smallBold' : 'statLabel'}
+              tone={/^patch(?:es)?$/i.test(stat.label) ? 'default' : 'muted'}
               numberOfLines={1}
               adjustsFontSizeToFit
               minimumFontScale={0.58}
@@ -632,7 +632,7 @@ function SideBrandMetaBlock({
         </AppText>
       ) : null}
       {locationLabel ? (
-        <AppText variant="smallBold" tone="secondary" numberOfLines={1} style={styles.locationText}>
+        <AppText variant="smallBold" tone="default" numberOfLines={1} style={styles.locationText}>
           📍 {locationLabel}
         </AppText>
       ) : isOwner && onEditProfile ? (
@@ -921,7 +921,7 @@ function BrandProfileActions({
           <Button
             title="Edit Profile"
             size="md"
-            variant="primary"
+            variant="secondary"
             onPress={onEditProfile}
             disabled={!onEditProfile}
             fullWidth
@@ -1293,6 +1293,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   bannerNameText: {
+    fontSize: 28,
+    lineHeight: 33,
     minWidth: 0,
     flexShrink: 1,
     textShadowColor: tokens.scrim(0.85),

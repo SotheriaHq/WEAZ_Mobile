@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { WiezLiquidGlass, type WiezLiquidGlassProps } from '@/components/ui/WiezLiquidGlass';
 import { tokens, type ThemeScheme } from '@/src/styles/tokens';
@@ -10,7 +10,8 @@ import { useTheme } from '@/src/theme/ThemeProvider';
  * Lens glass is tinted. Every button, chip, tab and tag resolves its glass
  * through here, so the whole app changes together.
  *
- * - control     neutral glass for secondary/outline buttons, chips, tabs, tags
+ * - control     neutral glass for read-only chips, tags and control containers
+ * - secondaryControl  solid theme fill for enabled supporting actions
  * - ghost       barely-there glass for dense, minimal controls
  * - brand       system purple glass at high tint (primary CTAs; white text)
  * - brandSoft   system purple glass at low tint (selected/active states)
@@ -21,6 +22,7 @@ import { useTheme } from '@/src/theme/ThemeProvider';
  * - disabled    inert controls
  */
 export type GlassRole =
+  | 'secondaryControl'
   | 'control'
   | 'ghost'
   | 'ink'
@@ -100,9 +102,21 @@ export const LiquidGlassFill = React.memo(function LiquidGlassFill({
   inset = 0,
   style,
   mode = 'lightweight',
+  pressed,
   ...rest
 }: LiquidGlassFillProps) {
   const { theme, scheme } = useTheme();
+  const fillStyle = [styles.fill, inset ? { top: -inset, left: -inset, right: -inset, bottom: -inset } : null, style];
+  if (glassRole === 'secondaryControl') {
+    return (
+      <View
+        pointerEvents="none"
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+        style={[fillStyle, { backgroundColor: theme.colors.secondaryControlFill, borderRadius: rest.borderRadius, opacity: pressed ? 0.82 : 1 }]}
+      />
+    );
+  }
   const roleProps = glassRoleProps(glassRole, theme.colors, scheme);
   return (
     <WiezLiquidGlass
@@ -110,9 +124,10 @@ export const LiquidGlassFill = React.memo(function LiquidGlassFill({
       pointerEvents="none"
       accessible={false}
       importantForAccessibility="no-hide-descendants"
+      pressed={pressed}
       {...roleProps}
       {...rest}
-      style={[styles.fill, inset ? { top: -inset, left: -inset, right: -inset, bottom: -inset } : null, style]}
+      style={fillStyle}
     />
   );
 });
