@@ -306,7 +306,14 @@ async function main() {
   assert.match(http, /!originalRequest\._accountToken &&\s*!isAuthEndpoint/, 'an account-bound 401 is never refreshed as someone else');
 
   assert.match(read('src/auth/sessionCleanup.ts'), /deactivateRegisteredPushTokenForLogout\(\{ asAccount: pushAccountToken \}\)/);
-  assert.match(read('src/auth/AuthContext.tsx'), /clearMobilePrivateSessionState\(\{ client: queryClient, pushAccountToken: token \}\)/);
+  const auth = read('src/auth/AuthContext.tsx');
+  const signOut = auth.slice(auth.indexOf('const signOutImpl ='), auth.indexOf('const signOutImplRef ='));
+  assert.match(signOut, /const outgoingToken = getApiAccessToken\(\);[\s\S]*beginAuthTransition\(\);[\s\S]*setApiAuthToken\(null\);[\s\S]*clearMobilePrivateSessionState\(\{ client: queryClient, pushAccountToken: outgoingToken \}\)/,
+    'push cleanup uses only the credential captured before auth transition and local token removal');
+  assert.match(signOut, /const outgoingRefresh = getApiRefreshToken\(\);[\s\S]*_accountToken: outgoingToken/,
+    'legacy logout binds both credentials to the outgoing session');
+  assert.doesNotMatch(signOut, /\bawait\b(?![^\n]*\*\/)|getRefreshToken\(\)/,
+    'sign-out does not block guest cleanup or read later accounts from the credential store');
 
   // google-services.json reaches the build when present.
   const config = read('app.config.js');
