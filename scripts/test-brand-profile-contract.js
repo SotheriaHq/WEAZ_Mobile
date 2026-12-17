@@ -419,7 +419,8 @@ async function main() {
   assert.match(brandHeaderSource, /title="Share" size="md" variant="neutralOutline"/);
   assert.match(brandHeaderSource, /title="Edit Profile"\s+size="md"\s+variant="secondary"/);
   assert.match(brandHeaderSource, /variant="body" tone="default" numberOfLines=\{1\} style=\{styles\.locationText\}/);
-  // Contact rows (email, website, socials, QR code) read in the body colour.
+  // Contact rows share the same semibold face as the bio, with their own body size.
+  assert.equal((brandHeaderSource.match(/variant="body"\s+tone="default"\s+numberOfLines=\{1\}\s+style=\{styles\.contactLine\}/g) || []).length, 2);
   assert.doesNotMatch(brandHeaderSource, /QR code[\s\S]{0,80}tone="primary"/);
   // The invariant is "a marker, then a body-toned label" — NOT which library
   // draws the marker. This used to pin `<FontAwesome5 name="qrcode">`, so it

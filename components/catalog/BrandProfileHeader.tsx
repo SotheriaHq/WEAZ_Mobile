@@ -783,7 +783,7 @@ function BrandContactItems({
               fought with the coloured platform icon next to it. The icon
               already carries the affordance. */}
           <AppText
-            variant="bodyStrong"
+            variant="body"
             tone="default"
             numberOfLines={1}
             style={styles.contactLine}
@@ -802,7 +802,7 @@ function BrandContactItems({
           <AppText variant="bodyReadable" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             🔳
           </AppText>
-          <AppText variant="bodyStrong" tone="default" numberOfLines={1} style={styles.contactLine}>
+          <AppText variant="body" tone="default" numberOfLines={1} style={styles.contactLine}>
             QR code
           </AppText>
         </Pressable>
