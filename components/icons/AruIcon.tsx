@@ -23,6 +23,7 @@ import {
 } from '@/src/icons/aruIconTypes';
 import { getAruIconDefinition, type AruIconLookupName } from '@/src/icons/aruIconRegistry';
 import { ARU_SHARED_GRADIENTS } from '@/src/icons/sharedGradients';
+import { toMonochromePaint } from '@/src/icons/monochromePaint';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
 export interface AruIconBaseProps {
@@ -30,6 +31,8 @@ export interface AruIconBaseProps {
   size?: number;
   /** Selected / active visual state. */
   active?: boolean;
+  /** Opt-in neutral paint for an inactive store-status seal. */
+  monochrome?: boolean;
   /** Optional explicit theme override; otherwise tracks ThemeProvider scheme. */
   theme?: IconThemeMode;
   /** Accessibility label; omit when wrapper control supplies it. */
@@ -50,6 +53,7 @@ function renderMobilePrimitive(
   idx: number,
   mode: IconThemeMode,
   active: boolean,
+  monochrome: boolean,
   gradientIdMap: Readonly<Record<string, string>> | undefined,
   clipIdMap: Readonly<Record<string, string>> | undefined,
 ): React.ReactNode {
@@ -58,15 +62,17 @@ function renderMobilePrimitive(
     return (
       <G key={idx} transform={p.transform} clipPath={clipUrl} opacity={p.opacity}>
         {p.children.map((child, childIdx) =>
-          renderMobilePrimitive(child, childIdx, mode, active, gradientIdMap, clipIdMap),
+          renderMobilePrimitive(child, childIdx, mode, active, monochrome, gradientIdMap, clipIdMap),
         )}
       </G>
     );
   }
 
-  const fill = resolveIconColor(p.fill, mode, active, gradientIdMap) ?? 'none';
+  const resolvedFill = resolveIconColor(p.fill, mode, active, gradientIdMap) ?? 'none';
+  const fill = monochrome ? toMonochromePaint(resolvedFill) : resolvedFill;
   const fillOpacity = resolveIconOpacity(p.fillOpacity, mode, active);
-  const stroke = resolveIconColor(p.stroke, mode, active, gradientIdMap);
+  const resolvedStroke = resolveIconColor(p.stroke, mode, active, gradientIdMap);
+  const stroke = monochrome ? toMonochromePaint(resolvedStroke) : resolvedStroke;
   const common = {
     fill,
     fillOpacity,
@@ -115,6 +121,7 @@ export const AruIconGlyph = React.memo(function AruIconGlyph({
   def,
   size = 22,
   active = false,
+  monochrome = false,
   theme,
   label,
   style,
@@ -166,7 +173,7 @@ export const AruIconGlyph = React.memo(function AruIconGlyph({
                     <Stop
                       key={`${gradKey}-${idx}`}
                       offset={stop.offset}
-                      stopColor={resolveIconColor(stop.color, resolvedMode, active) ?? activeTheme.colors.text}
+                      stopColor={monochrome ? toMonochromePaint(resolveIconColor(stop.color, resolvedMode, active) ?? activeTheme.colors.text) : resolveIconColor(stop.color, resolvedMode, active) ?? activeTheme.colors.text}
                       stopOpacity={1}
                     />
                   ))}
@@ -179,7 +186,7 @@ export const AruIconGlyph = React.memo(function AruIconGlyph({
               return (
                 <ClipPath key={cp.key} id={id}>
                   {cp.primitives.map((child, childIdx) =>
-                    renderMobilePrimitive(child, childIdx, resolvedMode, active, gradientIdMap, clipIdMap),
+                    renderMobilePrimitive(child, childIdx, resolvedMode, active, monochrome, gradientIdMap, clipIdMap),
                   )}
                 </ClipPath>
               );
@@ -188,7 +195,7 @@ export const AruIconGlyph = React.memo(function AruIconGlyph({
         ) : null}
 
         {def.primitives.map((p, idx) =>
-          renderMobilePrimitive(p, idx, resolvedMode, active, gradientIdMap, clipIdMap),
+          renderMobilePrimitive(p, idx, resolvedMode, active, monochrome, gradientIdMap, clipIdMap),
         )}
       </Svg>
     </View>

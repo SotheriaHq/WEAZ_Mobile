@@ -126,8 +126,7 @@ function getStoreStatusBadge(badges: ProfileBadgeModel[]) {
   ) ?? null;
 }
 
-function StoreStatusBadge({ badge }: { badge: ProfileBadgeModel | null }) {
-  const { theme } = useTheme();
+function StoreStatusBadge({ badge, verified }: { badge: ProfileBadgeModel | null; verified: boolean }) {
   const toast = useToast();
 
   if (!badge) return null;
@@ -153,7 +152,7 @@ function StoreStatusBadge({ badge }: { badge: ProfileBadgeModel | null }) {
         { opacity: pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.94 : 1 }] },
       ]}
     >
-      <StoreStatusSeal status={sealStatus} size={SEAL_HEADER_SIZE} label={`Store ${accessibilityStatus}`} />
+      <StoreStatusSeal status={sealStatus} size={SEAL_HEADER_SIZE} label={`Store ${accessibilityStatus}`} active={verified} />
     </Pressable>
   );
 }
@@ -297,6 +296,7 @@ function BannerHeader({
     allowSignedFallback: isOwner,
   });
   const storeStatusBadge = getStoreStatusBadge(badges ?? []);
+  const storeVerified = (badges ?? []).some(({ variant }) => variant === 'brand_verified' || variant === 'store_verified');
 
   return (
     <View style={[styles.bannerWrap, { backgroundColor: theme.colors.surfaceAlt }]}>
@@ -382,7 +382,7 @@ function BannerHeader({
           <AppText variant="title" tone="inverse" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={styles.bannerNameText}>
             {brandName}
           </AppText>
-          <StoreStatusBadge badge={storeStatusBadge} />
+          <StoreStatusBadge badge={storeStatusBadge} verified={storeVerified} />
         </View>
       </View>
 

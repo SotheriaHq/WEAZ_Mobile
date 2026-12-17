@@ -75,7 +75,7 @@ export function StoreStatusSeal({
       accessibilityLabel={label ?? `Store ${status}`}
       testID={`store-status-seal-${status}`}
     >
-      <AruIcon name={iconName} size={rendered} active={active} />
+      <AruIcon name={iconName} size={rendered} active={active} monochrome={!active} />
     </View>
   );
 }

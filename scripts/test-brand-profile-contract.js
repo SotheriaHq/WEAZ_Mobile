@@ -339,6 +339,55 @@ async function main() {
   // Store status is drawn on the same scalloped seal as verification (a wavy
   // edge, not a round dot with a 🛍️ emoji), with the state carried by colour.
   assert.match(brandHeaderSource, /<StoreStatusSeal status=\{sealStatus\}/);
+
+  assert.match(brandHeaderSource, /variant === 'brand_verified' \|\| variant === 'store_verified'/);
+  assert.match(brandHeaderSource, /<StoreStatusBadge badge=\{storeStatusBadge\} verified=\{storeVerified\}/);
+  assert.match(brandHeaderSource, /<StoreStatusSeal [^\n]*active=\{verified\}/);
+
+  let badgeTheme = 'light';
+  const renderReact = {
+    createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
+    memo: (component) => component,
+    useId: () => ':badge-contract:',
+    useMemo: (create) => create(),
+  };
+  const svgMock = { __esModule: true, default: 'svg' };
+  for (const tag of ['Circle', 'ClipPath', 'Defs', 'Ellipse', 'G', 'Line', 'LinearGradient', 'Path', 'Polygon', 'Rect', 'Stop']) {
+    svgMock[tag] = tag;
+  }
+  const requireSeal = createScriptRequire({
+    repoRoot,
+    mocks: {
+      react: { __esModule: true, default: renderReact, ...renderReact },
+      'react-native': { View: 'View' },
+      'react-native-svg': svgMock,
+      '@/src/theme/ThemeProvider': { useTheme: () => ({ scheme: badgeTheme, theme: { colors: { text: '#222222' } } }) },
+    },
+  });
+  const { StoreStatusSeal } = requireSeal('@/components/ui/VerifiedSeal');
+  const collectSealPaint = (node) => {
+    if (Array.isArray(node)) return node.flatMap(collectSealPaint);
+    if (!node || typeof node !== 'object') return [];
+    if (typeof node.type === 'function') return collectSealPaint(node.type(node.props));
+    return [node.props.fill, node.props.stroke, node.props.stopColor, ...collectSealPaint(node.props.children)]
+      .filter((value) => typeof value === 'string' && /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(value));
+  };
+  for (const scheme of ['light', 'dark']) {
+    badgeTheme = scheme;
+    for (const status of ['open', 'closed', 'limited']) {
+      const inactive = StoreStatusSeal({ status, active: false });
+      const active = StoreStatusSeal({ status, active: true });
+      assert.equal(inactive.props.testID, 'store-status-seal-' + status);
+      assert.equal(inactive.props.accessibilityLabel, 'Store ' + status);
+      const neutralPaint = collectSealPaint(inactive);
+      assert.ok(neutralPaint.length >= 10, 'expected gradient stops plus SVG fills/strokes for ' + status);
+      for (const hex of neutralPaint) {
+        assert.equal(hex.slice(1, 3), hex.slice(3, 5), 'expected neutral red/green: ' + hex);
+        assert.equal(hex.slice(3, 5), hex.slice(5, 7), 'expected neutral green/blue: ' + hex);
+      }
+      assert.ok(collectSealPaint(active).includes('#b5952f'), 'verified handle retains its gold');
+    }
+  }
   assert.match(brandHeaderSource, /toast\.info\(/);
   assert.doesNotMatch(
     brandHeaderSource,
