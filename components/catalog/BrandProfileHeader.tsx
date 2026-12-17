@@ -537,7 +537,7 @@ function BrandStatsRow({ stats }: { stats: BrandHeaderStat[] }) {
               {stat.value}
             </AppText>
             <AppText
-              variant={/^patch(?:es)?$/i.test(stat.label) ? 'smallBold' : 'statLabel'}
+              variant={/^patch(?:es)?$/i.test(stat.label) ? 'bodyStrong' : 'statLabel'}
               tone={/^patch(?:es)?$/i.test(stat.label) ? 'default' : 'muted'}
               numberOfLines={1}
               adjustsFontSizeToFit
@@ -632,7 +632,7 @@ function SideBrandMetaBlock({
         </AppText>
       ) : null}
       {locationLabel ? (
-        <AppText variant="smallBold" tone="default" numberOfLines={1} style={styles.locationText}>
+        <AppText variant="bodyStrong" tone="default" numberOfLines={1} style={styles.locationText}>
           📍 {locationLabel}
         </AppText>
       ) : isOwner && onEditProfile ? (
@@ -675,14 +675,14 @@ function BrandDescription({ description }: { description?: string | null }) {
   return (
     <View style={styles.descriptionWrap}>
       <AppText
-        variant="bodyReadable"
+        variant="bodyStrong"
         tone="default"
         numberOfLines={expanded ? undefined : BRAND_DESCRIPTION_PREVIEW_LINES}
       >
         {copy}
       </AppText>
       <AppText
-        variant="bodyReadable"
+        variant="bodyStrong"
         tone="default"
         style={styles.descriptionMeasureText}
         onTextLayout={handleMeasuredTextLayout}
@@ -783,7 +783,7 @@ function BrandContactItems({
               fought with the coloured platform icon next to it. The icon
               already carries the affordance. */}
           <AppText
-            variant="smallBold"
+            variant="bodyStrong"
             tone="default"
             numberOfLines={1}
             style={styles.contactLine}
@@ -802,7 +802,7 @@ function BrandContactItems({
           <AppText variant="bodyReadable" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             🔳
           </AppText>
-          <AppText variant="smallBold" tone="default" numberOfLines={1} style={styles.contactLine}>
+          <AppText variant="bodyStrong" tone="default" numberOfLines={1} style={styles.contactLine}>
             QR code
           </AppText>
         </Pressable>
@@ -929,7 +929,7 @@ function BrandProfileActions({
           />
         </View>
         <View style={styles.secondaryActionSlot}>
-          <Button title="Share" size="md" variant="outline" onPress={onShare} disabled={!onShare} fullWidth style={styles.actionButton} />
+          <Button title="Share" size="md" variant="neutralOutline" onPress={onShare} disabled={!onShare} fullWidth style={styles.actionButton} />
         </View>
         {onCreate ? (
           <View ref={createAnchorRef} onLayout={onCreateAnchorLayout} collapsable={false}>

@@ -149,7 +149,6 @@ type Theme = {
     bottomSheetHandle: string;
     mutedSurface: string;
     controlSurface: string;
-    secondaryControlFill: string;
     controlSurfaceActive: string;
     // Phase 12: semantic glassmorphism tokens (replaces GLASS export)
     glassSurfaceSoft: string;
@@ -160,8 +159,6 @@ type Theme = {
     lightRayGradient: readonly [string, string, string];
   };
 };
-
-const lightSecondaryControlFill = '#E4D2FA';
 
 export const tokens = {
   motion: motionPrimitives,
@@ -218,8 +215,7 @@ export const tokens = {
         primarySoft: '#F3E8FF',
         // One shade deeper than `primarySoft` (#F3E8FF), which disappeared into
         // the island's frosted white. Same family, enough weight to register.
-        navActiveSurface: lightSecondaryControlFill,
-        secondaryControlFill: lightSecondaryControlFill,
+        navActiveSurface: '#E4D2FA',
         // `navActiveSurface` at 0.9: the island behind it is frosted WHITE, so
         // the chip needs most of its weight to separate, and the remaining
         // tenth is what lets the blur through and keeps it glass.
@@ -302,7 +298,6 @@ export const tokens = {
         // Same one-step-deeper treatment applied to the dark tint (#2B1742),
         // which had the same "is that selected?" problem on dark chrome.
         navActiveSurface: '#3B2260',
-        secondaryControlFill: '#3B2164',
         // Far lower alpha than light, and deliberately a brighter violet than
         // `navActiveSurface`: on dark glass a lit chip has to read as light
         // coming through, not as a darker patch. 0.34 registers at a glance

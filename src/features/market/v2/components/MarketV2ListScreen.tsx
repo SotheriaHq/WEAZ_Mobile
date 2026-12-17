@@ -436,8 +436,8 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
             accessibilityRole="button"
             accessibilityLabel={`Sort and filter ${title}`}
           >
-            <LiquidGlassFill glassRole="secondaryControl" borderRadius={tokens.radius.md} />
-            <AruIcon name="sort-filter" size={18} active={applied.length > 0} />
+            <LiquidGlassFill glassRole="solidBrandAction" borderRadius={tokens.radius.md} />
+            <AruIcon theme="dark" name="sort-filter" size={18} active={applied.length > 0} />
           </QuickPressable>
         ) : null}
       </View>
