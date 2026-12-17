@@ -29,24 +29,6 @@ const WIND_DURATION_MS = 420;
 const ACTIVE_TIMING = { duration: 200, easing: Easing.out(Easing.cubic) };
 
 /**
- * "30" over "threads" — one phrase, stacked so it fits.
- *
- * The label arrives pre-formatted ("30", "30 threads", "1.2k threads"), and a
- * single line of it was squeezed into a 56pt column at `numberOfLines={1}`, so
- * anything past a single digit clipped to "30 thre...". Splitting the number
- * from its noun fits the column at any count and never ellipsises, and the two
- * lines still read as the one thing they are.
- */
-function splitThreadCountLabel(count: string): { value: string; caption: string } {
-  // Callers may pass "30", "30 threads" or "1.2k threads" - take the leading token.
-  const leading = count.trim().split(/\s+/)[0] || '0';
-  return {
-    value: leading,
-    caption: leading === '1' ? 'thread' : 'threads',
-  };
-}
-
-/**
  * The spool answers the tap itself, and the count is live.
  *
  * It used to spin for as long as the request took and lock the button
@@ -56,7 +38,7 @@ function splitThreadCountLabel(count: string): { value: string; caption: string 
  * and the count on the tap (see `handleThreadPress` in RunwayFeedScreen) and
  * sends the final state once the taps stop, so this component has no busy
  * state at all: threading winds the spool one whole turn with a small pop,
- * unthreading pops without the turn. Reduce Motion gets the pop only.
+ * unthreading winds in reverse. Reduce Motion skips winding.
  *
  * The state itself is shown by glass, not by motion: a smaller spool sits on a
  * faint dark disc (`stageGhost`), and when threaded the same light brand glass
@@ -116,9 +98,9 @@ export default function ThreadRailAction({
     previousThreadedRef.current = threaded;
     if (wasThreaded === threaded) return;
     popScale();
-    if (!threaded || reduceMotion) return;
+    if (reduceMotion) return;
     cancelAnimation(turns);
-    turns.value = withTiming(Math.round(turns.value) + 1, {
+    turns.value = withTiming(Math.round(turns.value) + (threaded ? 1 : -1), {
       duration: WIND_DURATION_MS,
       easing: Easing.out(Easing.cubic),
     });
@@ -142,7 +124,7 @@ export default function ThreadRailAction({
     pressScale.value = withTiming(1, { duration: 90, easing: Easing.out(Easing.quad) });
   }, [pressScale]);
 
-  const countLabel = splitThreadCountLabel(count);
+  const countLabel = count;
 
   // The disc gives under the finger; the spool alone pops and winds, so the
   // glass highlight never spins with it.
@@ -171,6 +153,7 @@ export default function ThreadRailAction({
         accessibilityRole="button"
         accessibilityLabel={threaded ? 'Remove thread' : 'Thread this design'}
         accessibilityState={{ selected: threaded }}
+        accessibilityValue={{ text: countLabel }}
       >
         <Animated.View style={[styles.disc, discStyle]}>
           <LiquidGlassFill glassRole="stageGhost" borderRadius={tokens.radius.full} />
@@ -185,33 +168,9 @@ export default function ThreadRailAction({
           </Animated.View>
         </Animated.View>
       </Pressable>
-      {/*
-        Straight from props. There is no local mirror of the count and no timer
-        gating it, so it changes the instant the parent's optimistic update or
-        the server response lands — which is what "real time" has to mean here.
-      */}
-      {/*
-        White text and a shadow, not a plate and not a tint.
-
-        The plate this replaces was a rounded scrim behind the count. It made
-        the number legible, but it also drew a small grey tile onto the artwork
-        that never belonged there, and it read as a chip on bright stages. The
-        threaded state additionally switched the text to brand purple, which is
-        the least reliable colour available for this job: it pops on a dark
-        jacket and vanishes on a lilac dress, and it changed the count colour
-        for a state the emoji above already reports.
-
-        The rail sits over arbitrary photography, so the count now carries its
-        own contrast the way rail glyphs do everywhere else — white, with a
-        shadow dark and wide enough to hold an edge against a white background.
-        One colour in both states, nothing painted onto the image.
-      */}
-      <View style={styles.countBlock}>
-        <AppText variant="bodyBold" tone="inverse" style={styles.count}>
-          {countLabel.value}
-        </AppText>
-        <AppText variant="navLabel" tone="inverse" style={styles.count}>
-          {countLabel.caption}
+      <View style={styles.countBlock} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <AppText variant="navLabel" tone="inverse" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={styles.count}>
+          {countLabel}
         </AppText>
       </View>
     </View>
@@ -230,7 +189,7 @@ const styles = StyleSheet.create({
   item: {
     width: 56,
     alignItems: 'center',
-    gap: 2,
+    position: 'relative',
   },
   button: {
     width: 52,
@@ -262,27 +221,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   countBlock: {
-    alignItems: 'center',
-    width: 56,
+    position: 'absolute',
+    right: 54,
+    top: 0,
+    bottom: 0,
+    width: 86,
+    justifyContent: 'center',
   },
   count: {
-    width: 56,
-    textAlign: 'center',
-    /*
-     * Opaque and wide, because this shadow is the only thing between white
-     * text and a white photograph. The old value (0.55 alpha, 3pt radius) was
-     * tuned to sit on top of the scrim plate that used to be behind it; with
-     * the plate gone it has to do the whole job on its own.
-     */
+    textAlign: 'right',
+    fontVariant: ['tabular-nums'],
     textShadowColor: tokens.scrim(0.92),
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 6,
   },
-  /*
-   * `countActive` is gone. It set `color` on an AppText, which is stripped, so
-   * the threaded state never actually tinted the count — threaded and
-   * unthreaded rendered identically and the only cue left was the emoji's
-   * glow. The state now comes through `tone`, which is where colour is allowed
-   * to come from.
-   */
 });
