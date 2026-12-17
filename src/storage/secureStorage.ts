@@ -203,6 +203,20 @@ export const setRefreshToken = (token: string): Promise<void> => enqueueWrite(as
   await Promise.allSettled([LEGACY_CREDENTIALS_KEY, ...HISTORICAL_CREDENTIALS_KEYS].map((k) => removeRaw(k)));
 });
 
+// Enqueue synchronously so a later sign-in's credential write stays behind logout.
+export function queueLogoutProofBeforeCredentialRemoval(proofWrite: Promise<unknown>) {
+  void enqueueWrite(async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([proofWrite, new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, 1_500);
+      })]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }).catch(() => undefined);
+}
+
 export const clearCredentials = (): Promise<{ success: boolean; errors: string[] }> => enqueueWrite(async () => {
   const purgeTargets = [
     PRIMARY_CREDENTIALS_KEY,
