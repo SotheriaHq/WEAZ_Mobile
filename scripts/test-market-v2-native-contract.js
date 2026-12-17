@@ -30,6 +30,21 @@ const ROOT = path.join(MOBILE, '..');
 const BACKEND = path.join(ROOT, 'bthreadly');
 const WEB = path.join(ROOT, 'fthreadly');
 
+// The Android drawer contract is local and must run without sibling repos.
+{
+  const sheetSource = fs.readFileSync(path.join(MOBILE, 'src/features/market/v2/components/MarketV2FilterSheet.tsx'), 'utf8');
+  const sheetShell = fs.readFileSync(path.join(MOBILE, 'components/ui/AppBottomSheet.tsx'), 'utf8');
+  assert.match(sheetSource, /placement=\{Platform\.OS === 'android' \? 'right' : 'bottom'\}/);
+  assert.match(sheetShell, /placement = 'bottom'/, 'unrelated sheets keep their default placement');
+  assert.match(sheetShell, /rightDrawer \? \[\{ translateX:/, 'right drawer moves on the horizontal axis');
+  assert.match(sheetShell, /rightDrawer \? gestureState\.dx : gestureState\.dy/, 'dismiss gesture follows the same axis');
+  assert.match(sheetShell, /rightDrawer \? getExitTranslateRef\.current\(\) : 28/, 'drawer starts fully beyond the right edge');
+  assert.match(sheetShell, /rightDrawer \? drawerWidth : Math\.max/, 'drawer exits by its measured responsive width');
+  assert.match(sheetSource, /onPress=\{clearDraft\}/);
+  assert.match(sheetSource, /onPress=\{apply\}/);
+  console.log('Android Market right drawer contract passed');
+}
+
 function readSibling(repo, relativePath) {
   try {
     return execFileSync('git', ['-C', repo, 'show', `origin/SIT:${relativePath}`], {

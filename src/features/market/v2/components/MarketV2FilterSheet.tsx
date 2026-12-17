@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { AppBottomSheet } from '@/components/ui/AppBottomSheet';
 import { AppText } from '@/components/ui/AppText';
@@ -206,6 +206,7 @@ export function MarketV2FilterSheet({
     <AppBottomSheet
       visible={visible}
       title="Sort and filter"
+      placement={Platform.OS === 'android' ? 'right' : 'bottom'}
       onClose={onClose}
       showCloseButton
       footer={

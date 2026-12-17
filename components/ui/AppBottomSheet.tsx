@@ -43,6 +43,7 @@ type Props = {
   scrollable?: boolean;
   footer?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
+  placement?: 'bottom' | 'right';
   keyboardBehavior?: 'auto' | 'none';
   keyboardActive?: boolean;
   headerMeta?: string;
@@ -63,6 +64,7 @@ export function AppBottomSheet({
   scrollable = true,
   footer,
   style,
+  placement = 'bottom',
   keyboardBehavior = 'auto',
   keyboardActive,
   headerMeta,
@@ -70,6 +72,7 @@ export function AppBottomSheet({
 }: Props) {
   const { theme, scheme } = useTheme();
   const insets = useSafeAreaInsets();
+  const rightDrawer = placement === 'right';
   const translateY = useSharedValue(28);
   /** The backdrop's opacity (and drag feedback). */
   const opacity = useSharedValue(0);
@@ -84,7 +87,8 @@ export function AppBottomSheet({
   const keyboardInset = useSharedValue(0);
   const [keyboardEventHeight, setKeyboardEventHeight] = useState(0);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
-  const { height: windowHeight } = useWindowDimensions();
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
+  const drawerWidth = Math.min(440, Math.round(windowWidth * 0.9));
   const baseWindowHeightRef = useRef(windowHeight);
   const isDark = scheme === 'dark';
   /**
@@ -186,16 +190,16 @@ export function AppBottomSheet({
     setBodyContentHeight(0);
   }, [mounted]);
 
-  /** Distance that puts the sheet fully below the screen edge. */
+  /** Distance that puts the sheet beyond the active screen edge. */
   const getExitTranslate = React.useCallback(
-    () => Math.max(EXIT_TRAVEL_FALLBACK, sheetHeightRef.current + insets.bottom),
-    [insets.bottom],
+    () => rightDrawer ? drawerWidth : Math.max(EXIT_TRAVEL_FALLBACK, sheetHeightRef.current + insets.bottom),
+    [drawerWidth, insets.bottom, rightDrawer],
   );
 
   const dragHandlers = React.useMemo(
     () => ({
-      onPanResponderMove: (_: unknown, gestureState: { dy: number }) => {
-        const nextY = Math.max(0, gestureState.dy);
+      onPanResponderMove: (_: unknown, gestureState: { dx: number; dy: number }) => {
+        const nextY = Math.max(0, rightDrawer ? gestureState.dx : gestureState.dy);
         translateY.value = nextY;
         // Only the backdrop lightens as the sheet is pulled; the sheet itself
         // stays solid under the finger.
@@ -203,7 +207,7 @@ export function AppBottomSheet({
       },
       onPanResponderRelease: (
         _: unknown,
-        gestureState: { dy: number; vy: number },
+        gestureState: { dx: number; dy: number; vx: number; vy: number },
       ) => {
         if (Date.now() < suppressDismissUntilRef.current) {
           translateY.value = withTiming(0, {
@@ -216,7 +220,7 @@ export function AppBottomSheet({
           });
           return;
         }
-        if (gestureState.dy > 48 || gestureState.vy > 0.8) {
+        if ((rightDrawer ? gestureState.dx : gestureState.dy) > 48 || (rightDrawer ? gestureState.vx : gestureState.vy) > 0.8) {
           Keyboard.dismiss();
           /*
             Carry the throw through, then tell the parent.
@@ -234,7 +238,7 @@ export function AppBottomSheet({
             snap.
           */
           const exitTranslate = getExitTranslate();
-          const remaining = Math.max(0, exitTranslate - Math.max(0, gestureState.dy));
+          const remaining = Math.max(0, exitTranslate - Math.max(0, rightDrawer ? gestureState.dx : gestureState.dy));
           const flickSpeed = Math.max(0.9, Math.min(gestureState.vy, 3));
           const duration = Math.round(
             Math.max(130, Math.min(260, remaining / flickSpeed)),
@@ -281,7 +285,7 @@ export function AppBottomSheet({
         });
       },
     }),
-    [finishDismiss, getExitTranslate, onClose, opacity, translateY],
+    [finishDismiss, getExitTranslate, onClose, opacity, rightDrawer, translateY],
   );
 
   /** Handle + header. Always draggable, whatever the body is doing. */
@@ -289,11 +293,12 @@ export function AppBottomSheet({
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_, gestureState) =>
-          gestureState.dy > 8 &&
-          Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
+          rightDrawer
+            ? gestureState.dx > 8 && gestureState.dx > Math.abs(gestureState.dy)
+            : gestureState.dy > 8 && Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
         ...dragHandlers,
       }),
-    [dragHandlers],
+    [dragHandlers, rightDrawer],
   );
 
   /**
@@ -330,15 +335,17 @@ export function AppBottomSheet({
           // for a body resting at the top after a keyboard or layout change,
           // and a strict zero check read those as "scrolled" and refused the
           // drag for the rest of the sheet's life.
-          bodyScrollYRef.current <= 1 &&
-          gestureState.dy > 3 &&
-          gestureState.dy > Math.abs(gestureState.dx),
+          rightDrawer
+            ? gestureState.dx > 8 && gestureState.dx > Math.abs(gestureState.dy)
+            : bodyScrollYRef.current <= 1 &&
+              gestureState.dy > 3 &&
+              gestureState.dy > Math.abs(gestureState.dx),
         // Once a clear downward pull is ours, a nested input or chip scroller
         // asking for it back must not snap the sheet up mid-drag.
         onPanResponderTerminationRequest: () => false,
         ...dragHandlers,
       }),
-    [dragHandlers],
+    [dragHandlers, rightDrawer],
   );
 
   /**
@@ -360,11 +367,13 @@ export function AppBottomSheet({
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponderCapture: (_, gestureState) =>
-          gestureState.dy > 4 && gestureState.dy > Math.abs(gestureState.dx),
+          rightDrawer
+            ? gestureState.dx > 8 && gestureState.dx > Math.abs(gestureState.dy)
+            : gestureState.dy > 4 && gestureState.dy > Math.abs(gestureState.dx),
         onPanResponderTerminationRequest: () => false,
         ...dragHandlers,
       }),
-    [dragHandlers],
+    [dragHandlers, rightDrawer],
   );
 
   useEffect(() => {
@@ -474,7 +483,7 @@ export function AppBottomSheet({
       dismissCompletedRef.current = false;
       dragExitRef.current = false;
       suppressDismissUntilRef.current = Date.now() + HANDOFF_DISMISS_SUPPRESS_MS;
-      translateY.value = 28;
+      translateY.value = rightDrawer ? getExitTranslateRef.current() : 28;
       opacity.value = 0;
       sheetOpacity.value = 0;
       translateY.value = withTiming(0, { duration: SHEET_OPEN_MS, easing: Easing.out(Easing.cubic) });
@@ -508,11 +517,11 @@ export function AppBottomSheet({
       finishDismiss();
     }, SHEET_CLOSE_FALLBACK_MS);
     return () => clearTimeout(forceUnmount);
-  }, [finishDismiss, mounted, opacity, sheetOpacity, translateY, visible]);
+  }, [finishDismiss, mounted, opacity, rightDrawer, sheetOpacity, translateY, visible]);
 
   const sheetStyle = useAnimatedStyle(() => ({
     opacity: sheetOpacity.value,
-    transform: [{ translateY: translateY.value }],
+    transform: rightDrawer ? [{ translateX: translateY.value }] : [{ translateY: translateY.value }],
   }));
 
   const backdropStyle = useAnimatedStyle(() => ({
@@ -659,6 +668,7 @@ export function AppBottomSheet({
         >
           <Animated.View
             {...sheetDragResponder.panHandlers}
+            accessibilityViewIsModal={rightDrawer || undefined}
             onLayout={(event) => {
               const height = event.nativeEvent.layout.height;
               if (height > 0) sheetHeightRef.current = height;
@@ -671,12 +681,19 @@ export function AppBottomSheet({
                 borderWidth: 0,
                 paddingBottom: sheetPaddingBottom,
               },
+              rightDrawer && styles.rightDrawer,
+              rightDrawer && {
+                width: drawerWidth,
+                paddingTop: insets.top + tokens.spacing.md,
+                paddingLeft: insets.left + tokens.spacing.lg,
+                paddingRight: insets.right + tokens.spacing.lg,
+              },
               sheetStyle,
               style,
             ]}
           >
             <View {...dragCloseResponder.panHandlers} style={styles.dragArea}>
-              <View style={[styles.handle, { backgroundColor: theme.colors.bottomSheetHandle }]} />
+              {!rightDrawer && <View style={[styles.handle, { backgroundColor: theme.colors.bottomSheetHandle }]} />}
 
               {(title || subtitle || headerMeta || onDone) ? (
                 <View style={styles.header}>
@@ -730,9 +747,10 @@ export function AppBottomSheet({
                       loading={loading}
                       style={styles.doneButton}
                     />
-                  ) : showCloseButton && !footer ? (
+                  ) : showCloseButton && (!footer || rightDrawer) ? (
                     <Button
-                      title={doneLabel}
+                      title={rightDrawer ? 'Close' : doneLabel}
+                      variant={rightDrawer ? 'ghost' : undefined}
                       size="sm"
                       onPress={onClose}
                       style={styles.doneButton}
@@ -807,6 +825,13 @@ const styles = StyleSheet.create({
     paddingTop: tokens.spacing.sm,
     paddingHorizontal: tokens.spacing.lg,
     gap: tokens.spacing.md,
+  },
+  rightDrawer: {
+    alignSelf: 'flex-end',
+    height: '100%',
+    maxHeight: '100%',
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: tokens.radius.xl,
   },
   sheetKeyboardOpen: {
     // Lifted by KeyboardAvoidingView padding; allow it to fill the remaining space above the keyboard
