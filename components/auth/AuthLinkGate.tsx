@@ -50,7 +50,7 @@ const VERIFY_EMAIL_ROUTE = '/(auth)/verify-email';
  * has finished starting.
  */
 export function AuthLinkGate() {
-  const { localSessionReady, status, updateUser, validateToken } = useAuth();
+  const { localSessionReady, status, validateToken } = useAuth();
   const toast = useToast();
   const navigationReady = Boolean(useRootNavigationState()?.key);
   const [pendingRoute, setPendingRoute] = useState<MobileAuthRoute | null>(null);
@@ -101,9 +101,21 @@ export function AuthLinkGate() {
 
   useEffect(() => {
     if (!pendingRoute || !localSessionReady || !navigationReady) return;
+    if (pendingRoute.pathname === '/(auth)/login') {
+      if (status === 'loading') return;
+      setPendingRoute(null);
+      if (status === 'authenticated') {
+        // Opening the verification completion CTA must not switch accounts.
+        // Refresh only the existing session from the server.
+        void validateToken({ forceRefresh: true }).catch(() => false);
+      } else {
+        router.replace('/(auth)/login');
+      }
+      return;
+    }
     setPendingRoute(null);
     router.push(pendingRoute as never);
-  }, [localSessionReady, navigationReady, pendingRoute]);
+  }, [localSessionReady, navigationReady, pendingRoute, status, validateToken]);
 
   /**
    * Finish a link an earlier run of the app could not.
@@ -139,10 +151,9 @@ export function AuthLinkGate() {
     setVerified(null);
     void (async () => {
       await validateToken({ forceRefresh: true }).catch(() => false);
-      updateUser({ isEmailVerified: true }, 'auth/AuthLinkGate');
-      if (announce) toast.success('Email verified.');
+      if (announce) toast.success('Email address confirmed.');
     })();
-  }, [status, toast, updateUser, validateToken, verified]);
+  }, [status, toast, validateToken, verified]);
 
   return null;
 }

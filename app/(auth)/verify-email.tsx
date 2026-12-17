@@ -29,7 +29,7 @@ export default function VerifyEmailScreen() {
   const isDark = scheme === 'dark';
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ token?: string | string[] }>();
-  const { isAuthenticated, updateUser, user, validateToken } = useAuth();
+  const { isAuthenticated, user, validateToken } = useAuth();
   const verificationStartedRef = useRef<number | null>(null);
 
   const token = useMemo(() => firstParamValue(params.token).trim(), [params.token]);
@@ -102,7 +102,6 @@ export default function VerifyEmailScreen() {
       if (outcome?.status === 'verified') {
         if (isAuthenticated) {
           await validateToken({ forceRefresh: true }).catch(() => false);
-          updateUser({ isEmailVerified: true }, 'auth/verify-email');
         }
         setState('success');
         setMessage(outcome.message);
@@ -112,23 +111,15 @@ export default function VerifyEmailScreen() {
       setState('error');
       setRetryable(outcome?.status === 'failed' && outcome.retryable);
       setMessage(outcome?.message ?? 'Unable to verify email right now.');
-      // An older link (superseded by a resend) fails even when the account is
-      // already verified. Ask the server; the effect below turns that into
-      // success instead of a false "verification unavailable".
+      // A current session may be for a different account. Refresh it from the
+      // server, but never use its status to infer the result of this link.
       if (isAuthenticated) {
         await validateToken({ forceRefresh: true }).catch(() => false);
       }
     };
 
     void verifyToken();
-  }, [isAuthenticated, retryNonce, token, updateUser, validateToken]);
-
-  useEffect(() => {
-    if (state === 'error' && isAuthenticated && user?.isEmailVerified === true) {
-      setState('success');
-      setMessage('Your email is verified.');
-    }
-  }, [isAuthenticated, state, user?.isEmailVerified]);
+  }, [isAuthenticated, retryNonce, token, validateToken]);
 
   const renderMissingToken = () => (
     <View style={[styles.formInner, { backgroundColor: theme.colors.surface }]}>

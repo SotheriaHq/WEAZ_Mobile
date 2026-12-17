@@ -31,6 +31,13 @@ const routing = load('src/navigation/webLinkRouting.ts', {
   '@/src/features/studio/studioRoutes': studioRoutes,
 });
 
+const authRouting = load('src/utils/authLinkRouting.ts', {});
+assert.deepEqual(authRouting.resolveMobileAuthRoute('arumobile://login'), { pathname: '/(auth)/login' });
+assert.equal(authRouting.resolveMobileAuthRoute('arumobile://login?token=synthetic'), null);
+assert.equal(authRouting.resolveMobileAuthRoute('https://weaz.me/email/verify#token=synthetic'), null);
+assert.deepEqual(authRouting.resolveMobileAuthRoute('https://weaz.me/verify-email?token=synthetic'), {
+  pathname: '/(auth)/verify-email', params: { token: 'synthetic' },
+});
 const open = (url) => routing.nativePathForWebLink(url);
 const web = (p) => open(`https://weaz.me${p}`);
 
@@ -80,9 +87,9 @@ assert.equal(open('https://www.weaz.me/orders/ord-1'), '/orders/ord-1?kind=STAND
 
 // Paths the app does not claim stay on the web: admin, bag, account email
 // changes and staff invites have no native screen.
-for (const unclaimed of ['/', '/admin/finance', '/admin/custom-orders/co-1', '/bag', '/change-email/confirm?token=t', '/brand/staff/invite?token=t', '/market', '/designs/d-1']) {
+for (const unclaimed of ['/', '/admin/finance', '/admin/custom-orders/co-1', '/bag', '/change-email/confirm?token=t', '/email/verify#token=t', '/verify-email?token=t', '/brand/staff/invite?token=t', '/market', '/designs/d-1']) {
   assert.equal(web(unclaimed), null, `${unclaimed} must stay on the web`);
-  assert.equal(routing.isClaimedAppLinkPath(unclaimed.split('?')[0]), false, `${unclaimed} must not be claimed`);
+  assert.equal(routing.isClaimedAppLinkPath(unclaimed.split(/[?#]/)[0]), false, `${unclaimed} must not be claimed`);
 }
 
 // Recovery and creation have web checkout screens, not native order details.

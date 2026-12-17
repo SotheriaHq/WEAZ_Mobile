@@ -1,6 +1,5 @@
 {
   "pathPrefixes": [
-    "/verify-email",
     "/reset-password",
     "/orders",
     "/profile",
