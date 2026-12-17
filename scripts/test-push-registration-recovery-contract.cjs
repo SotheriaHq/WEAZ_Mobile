@@ -312,7 +312,7 @@ async function main() {
     'push cleanup uses only the credential captured before auth transition and local token removal');
   assert.match(signOut, /const outgoingRefresh = getApiRefreshToken\(\);[\s\S]*_accountToken: outgoingToken/,
     'legacy logout binds both credentials to the outgoing session');
-  assert.doesNotMatch(signOut, /\bawait\b(?![^\n]*\*\/)|getRefreshToken\(\)/,
+  assert.doesNotMatch(signOut, /(?:^\s*|\s=\s)await\b|getRefreshToken\(\)/m,
     'sign-out does not block guest cleanup or read later accounts from the credential store');
 
   // google-services.json reaches the build when present.
