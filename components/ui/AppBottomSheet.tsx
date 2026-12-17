@@ -87,8 +87,8 @@ export function AppBottomSheet({
   const keyboardInset = useSharedValue(0);
   const [keyboardEventHeight, setKeyboardEventHeight] = useState(0);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
-  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
-  const drawerWidth = Math.min(440, Math.round(windowWidth * 0.9));
+  const { height: windowHeight, width: windowWidth, fontScale } = useWindowDimensions();
+  const drawerWidth = Math.round(windowWidth * (windowWidth < 400 || fontScale > 1.2 ? 0.6 : 0.5));
   const baseWindowHeightRef = useRef(windowHeight);
   const isDark = scheme === 'dark';
   /**
@@ -685,8 +685,8 @@ export function AppBottomSheet({
               rightDrawer && {
                 width: drawerWidth,
                 paddingTop: insets.top + tokens.spacing.md,
-                paddingLeft: insets.left + tokens.spacing.lg,
-                paddingRight: insets.right + tokens.spacing.lg,
+                paddingLeft: tokens.spacing.sm,
+                paddingRight: insets.right + tokens.spacing.sm,
               },
               sheetStyle,
               style,

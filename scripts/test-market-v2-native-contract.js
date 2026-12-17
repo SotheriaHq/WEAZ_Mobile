@@ -42,7 +42,15 @@ const WEB = path.join(ROOT, 'fthreadly');
   assert.match(sheetShell, /rightDrawer \? drawerWidth : Math\.max/, 'drawer exits by its measured responsive width');
   assert.match(sheetSource, /onPress=\{clearDraft\}/);
   assert.match(sheetSource, /onPress=\{apply\}/);
-  console.log('Android Market right drawer contract passed');
+  assert.match(sheetShell, /windowWidth < 400 \|\| fontScale > 1\.2 \? 0\.6 : 0\.5/);
+  const home = fs.readFileSync(path.join(MOBILE, 'src/features/market/v2/components/MarketV2HomeScreen.tsx'), 'utf8');
+  const list = fs.readFileSync(path.join(MOBILE, 'src/features/market/v2/components/MarketV2ListScreen.tsx'), 'utf8');
+  assert.match(home, /applied\.filter\(\(entry\) => !AUDIENCES\.some/);
+  assert.match(home, /\{displayedApplied\.map\(/);
+  assert.match(home, /selected=\{selectedAudience\.includes\(audience\)\}/);
+  assert.match(home, /\{applied\.length \? \(/, 'Clear all remains available for quick filters alone');
+  assert.match(list, /\{applied\.map\(/, 'list has no quick row and retains its applied chips');
+  console.log('Android Market drawer and quick-chip contract passed');
 }
 
 function readSibling(repo, relativePath) {
