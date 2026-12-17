@@ -161,6 +161,31 @@ expectIncludes(threadAction, 'accessibilityValue={{ text: countLabel }}', 'Scree
 expectNotMatches(threadAction, /<Animated\.View style=\{styles\.countBlock/, 'Thread count must not animate');
 expectIncludes(threadAction, 'Math.round(turns.value) + (threaded ? 1 : -1)', 'Only the spool winds in either direction');
 
+const ts = require('typescript');
+const helper = 'src/features/feed/utils/runwayRefreshPolicy.ts';
+const compiled = ts.transpileModule(read(helper), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+const policy = { exports: {} };
+new Function('exports', 'module', compiled)(policy.exports, policy);
+const { deepStrictEqual, strictEqual } = require('node:assert');
+const { feedSkeletonPhase, reconcileFeedItems, mergeRunwayRefreshIntent } = policy.exports;
+strictEqual(feedSkeletonPhase(false, false), 'hidden', 'warm mount never paints a skeleton');
+strictEqual(feedSkeletonPhase(false, true), 'block', 'cold mount shows one skeleton');
+strictEqual(feedSkeletonPhase(true, false), 'fade', 'only a genuine blocking skeleton can fade out');
+const previous = ['a', 'b', 'c'].map(id => ({ id }));
+const incoming = ['d', 'b', 'a'].map(id => ({ id }));
+deepStrictEqual(reconcileFeedItems(previous, incoming, 1, 'dirty').map(item => item.id), ['a', 'b', 'd']);
+strictEqual(reconcileFeedItems(previous, incoming, 1, 'dirty')[1], previous[1], 'preserve the active row object');
+strictEqual(reconcileFeedItems(previous, incoming, 1, 'pull'), incoming, 'deliberate pull may reorder');
+strictEqual(reconcileFeedItems([], incoming, 0, 'initial'), incoming, 'cold feed uses network ordering');
+strictEqual(mergeRunwayRefreshIntent('initial', 'dirty'), 'dirty');
+strictEqual(mergeRunwayRefreshIntent('dirty', 'pull'), 'pull');
+strictEqual(mergeRunwayRefreshIntent('pull', 'dirty'), 'pull');
+expectIncludes(feedScreen, "void loadFirstPage('dirty');", 'dirty focus uses the silent refresh branch');
+expectIncludes(feedScreen, "() => loadFirstPage('pull')", 'pull keeps its deliberate refresh branch');
+expectIncludes(feedScreen, 'existing?.scope === requestScope', 'same-scope requests join one flight');
+expectIncludes(feedScreen, 'generation !== cursorGeneration.current', 'pagination cannot attach results to a replaced first page');
+expectIncludes(feedScreen, '<RunwayFeedSession key={viewerKey}', 'viewer transitions cannot retain previous feed state');
+
 if (failures.length) {
   console.error('Runway responsiveness contract failed:');
   failures.forEach((failure) => console.error(`- ${failure}`));
