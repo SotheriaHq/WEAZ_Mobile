@@ -1,61 +1,61 @@
-/**
- * Social field normalization, shared by every screen that writes brand socials.
- *
- * The API validates `socialInstagram` / `socialFacebook` / `socialTwitter` /
- * `socialWebsite` with class-validator's `@IsUrl()`. A bare handle — which is
- * exactly what our own placeholders invite ("@brand or URL", "@handle") — is
- * not a URL, so sending it raw returns 400 and the whole profile save fails.
- *
- * Web already funnels these through the same conversion before PATCHing
- * (`normalizeSocialLink` in `fthreadly/src/components/profile/EditProfileModal.tsx`);
- * mobile did not, which is why the identical form saved on web and 400'd here.
- * Keep the two in step.
- */
+export type BrandLinkPlatform = 'instagram' | 'facebook' | 'twitter' | 'tiktok' | 'website';
 
-const URL_REGEX = /^https?:\/\//i;
-const SOCIAL_HANDLE_REGEX = /^@?[A-Za-z0-9._-]{2,50}$/;
+export type BrandOutboundLink = { href: string; hostname: string };
 
-export type SocialPlatform = 'instagram' | 'facebook' | 'twitter' | 'website';
-
-const PLATFORM_BASE: Record<SocialPlatform, string> = {
-  instagram: 'https://instagram.com',
-  facebook: 'https://facebook.com',
-  twitter: 'https://x.com',
-  website: '',
+const PLATFORM_HOSTS: Record<Exclude<BrandLinkPlatform, 'website'>, readonly string[]> = {
+  instagram: ['instagram.com', 'www.instagram.com'],
+  facebook: ['facebook.com', 'www.facebook.com', 'm.facebook.com'],
+  twitter: ['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com'],
+  tiktok: ['tiktok.com', 'www.tiktok.com'],
 };
 
-/** `wiez.com` → `https://wiez.com`. Leaves an already-absolute URL alone. */
+const HANDLE = /^@?[a-z0-9._-]{1,60}$/i;
+const HOSTNAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
+// eslint-disable-next-line no-control-regex
+const DISALLOWED_CHARACTERS = /[\s\x00-\x1f\x7f<>"'\x60\\]/;
+
+export function parseBrandOutboundLink(
+  platform: BrandLinkPlatform,
+  input: unknown,
+): BrandOutboundLink | null {
+  if (typeof input !== 'string') return null;
+  const value = input.trim();
+  if (!value || value.length > 2048 || DISALLOWED_CHARACTERS.test(value) || value.startsWith('/')) return null;
+
+  const hosts = platform === 'website' ? null : PLATFORM_HOSTS[platform];
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(value);
+  if (hasScheme && !/^https:\/\//i.test(value)) return null;
+  if (!hasScheme && hosts && HANDLE.test(value) && !hosts.includes(value.toLowerCase())) {
+    const handle = value.replace(/^@/, '');
+    if (handle === '.' || handle === '..') return null;
+    const path = platform === 'tiktok' ? '@' + handle : handle;
+    return { href: 'https://' + hosts[0] + '/' + path, hostname: hosts[0] };
+  }
+  if (!hasScheme && value.startsWith('@')) return null;
+
+  try {
+    const url = new URL(hasScheme ? value : 'https://' + value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port ||
+        !HOSTNAME.test(url.hostname) || (hosts && !hosts.includes(url.hostname))) return null;
+    return { href: url.pathname === '/' && !url.search && !url.hash ? url.origin : url.href, hostname: url.hostname };
+  } catch {
+    return null;
+  }
+}
+
+export type SocialPlatform = Exclude<BrandLinkPlatform, 'tiktok'>;
+
 export function ensureHttps(value?: string | null): string | undefined {
-  const trimmed = value?.trim() ?? '';
-  if (!trimmed) return undefined;
-  if (URL_REGEX.test(trimmed)) return trimmed;
-  return `https://${trimmed.replace(/^https?:\/\//i, '')}`;
+  return parseBrandOutboundLink('website', value)?.href;
 }
 
-/** True for input the API's `@IsUrl()` would reject outright. */
-export function isSupportedSocialValue(value?: string | null): boolean {
-  const trimmed = value?.trim() ?? '';
-  if (!trimmed) return true;
-  return URL_REGEX.test(trimmed) || SOCIAL_HANDLE_REGEX.test(trimmed) || trimmed.includes('.');
+export function isSupportedSocialValue(value?: string | null, platform: SocialPlatform = 'website'): boolean {
+  return !value?.trim() || parseBrandOutboundLink(platform, value) !== null;
 }
 
-/**
- * Turns whatever the user typed into something `@IsUrl()` accepts, or
- * `undefined` when the field is empty (the DTO field is optional, and an empty
- * string would itself fail validation).
- */
-export function normalizeSocialLink(
-  platform: SocialPlatform,
-  value?: string | null,
-): string | undefined {
-  const trimmed = value?.trim() ?? '';
+export function normalizeSocialLink(platform: SocialPlatform, value?: string | null): string | undefined {
+  const trimmed = value?.trim();
   if (!trimmed) return undefined;
-
-  if (URL_REGEX.test(trimmed)) return trimmed;
-
-  const handle = SOCIAL_HANDLE_REGEX.test(trimmed) ? trimmed.replace(/^@/, '') : trimmed;
-  if (!handle) return undefined;
-
-  const base = PLATFORM_BASE[platform];
-  return base ? `${base}/${handle}` : ensureHttps(trimmed);
+  // Preserve invalid nonempty input for the server to reject rather than silently dropping it.
+  return parseBrandOutboundLink(platform, trimmed)?.href ?? trimmed;
 }
