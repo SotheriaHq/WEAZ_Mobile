@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useEffect, useMemo, useState } from 'react';
 import { Appearance, ColorSchemeName } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
+import { createThemeSession } from '@/src/theme/themeSession';
 
 import {
   normalizeThemePreference,
@@ -14,6 +14,7 @@ export type ThemeMode = ThemePreference;
 
 export type ThemeContextValue = {
   ready: boolean;
+  themeSession: ReturnType<typeof createThemeSession>;
   /**
    * Compatibility alias for the saved preference. Prefer `themePreference`
    * in new code so it is not confused with the resolved rendered scheme.
@@ -34,10 +35,6 @@ export type ThemeContextValue = {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-export const ARU_THEME_MODE_KEY = 'aru.theme.mode';
-export const WIEZ_THEME_MODE_KEY = 'wiez.theme.mode';
-const THEME_MODE_KEY = ARU_THEME_MODE_KEY;
-
 function computeScheme(mode: ThemeMode, systemScheme: ColorSchemeName): ResolvedTheme {
   if (mode === 'light') return 'light';
   if (mode === 'dark') return 'dark';
@@ -47,16 +44,12 @@ function computeScheme(mode: ThemeMode, systemScheme: ColorSchemeName): Resolved
 
 export function ThemeProvider({
   children,
-  initialMode = 'system',
-  bootstrapped = false,
 }: {
   children: React.ReactNode;
-  initialMode?: ThemeMode;
-  bootstrapped?: boolean;
 }) {
   useCommitCost('P:Theme');
-  const [mode, setModeState] = useState<ThemeMode>(initialMode);
-  const [ready, setReady] = useState(bootstrapped);
+  const [mode, setModeState] = useState<ThemeMode>('light');
+  const [themeSession] = useState(createThemeSession);
   const [systemScheme, setSystemScheme] = useState<ColorSchemeName>(
     Appearance.getColorScheme() ?? 'light',
   );
@@ -74,50 +67,11 @@ export function ThemeProvider({
       lands at once.
     */
     setModeState(normalized);
-    SecureStore.setItemAsync(ARU_THEME_MODE_KEY, normalized).catch(() => undefined);
-    SecureStore.deleteItemAsync(WIEZ_THEME_MODE_KEY).catch(() => undefined);
   }, []);
 
   const syncThemePreferenceFromBackend = useCallback((next: unknown) => {
     setThemePreference(normalizeThemePreference(next));
   }, [setThemePreference]);
-
-  useEffect(() => {
-    setModeState(initialMode);
-    setReady(bootstrapped);
-  }, [bootstrapped, initialMode]);
-
-  useEffect(() => {
-    if (bootstrapped) {
-      return;
-    }
-
-    let isMounted = true;
-
-    SecureStore.getItemAsync(ARU_THEME_MODE_KEY)
-      .then(async (value) => {
-        if (value) return value;
-        const legacy = await SecureStore.getItemAsync(WIEZ_THEME_MODE_KEY).catch(() => null);
-        if (legacy) {
-          SecureStore.setItemAsync(ARU_THEME_MODE_KEY, legacy).catch(() => undefined);
-          SecureStore.deleteItemAsync(WIEZ_THEME_MODE_KEY).catch(() => undefined);
-          return legacy;
-        }
-        return null;
-      })
-      .then((value) => {
-        if (!isMounted) return;
-        setModeState(normalizeThemePreference(value));
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (isMounted) setReady(true);
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [bootstrapped]);
 
   useEffect(() => {
     const sub = Appearance.addChangeListener(({ colorScheme }) => {
@@ -134,7 +88,8 @@ export function ThemeProvider({
 
   const value = useMemo<ThemeContextValue>(
     () => ({
-      ready,
+      ready: true,
+      themeSession,
       mode,
       themePreference: mode,
       resolvedTheme: scheme,
@@ -145,7 +100,7 @@ export function ThemeProvider({
       systemScheme: resolvedSystemScheme,
       theme,
     }),
-    [ready, mode, setThemePreference, syncThemePreferenceFromBackend, scheme, resolvedSystemScheme, theme],
+    [themeSession, mode, setThemePreference, syncThemePreferenceFromBackend, scheme, resolvedSystemScheme, theme],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

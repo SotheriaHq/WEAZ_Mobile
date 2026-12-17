@@ -317,3 +317,76 @@ for (const [surface, root, native] of [['web', webRoot, false], ['native', nativ
     assert.equal(f.expired(), 0); assert.equal(f.get(), null);
   });
 }
+
+if (fs.existsSync(path.join(nativeRoot, 'src/theme/themeSession.ts'))) {
+  const { createThemeSession } = load(path.join(nativeRoot, 'src/theme/themeSession.ts'), {});
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+
+  test('native theme keeps Light on a new guest and preserves an explicit account theme', () => {
+    const next = createThemeSession();
+    let shown;
+    const paint = theme => { shown = theme; };
+    next.adopt('A:1', 'dark', paint);
+    assert.equal(shown, 'dark');
+    next.adopt(null, 'light', paint);
+    assert.equal(shown, 'light');
+    next.adopt('B:2', 'system', paint);
+    assert.equal(shown, 'system');
+
+    const provider = fs.readFileSync(path.join(nativeRoot, 'src/theme/ThemeProvider.tsx'), 'utf8');
+    const root = fs.readFileSync(path.join(nativeRoot, 'app/_layout.tsx'), 'utf8');
+    assert.match(provider, /useState<ThemeMode>\('light'\)/);
+    assert.doesNotMatch(provider + root, /wiez\.theme\.mode|aru\.theme\.mode|themeBootstrapReady/);
+    const settings = fs.readFileSync(path.join(nativeRoot, 'app/settings/theme.tsx'), 'utf8');
+    assert.match(settings, /themePreference === option\.value/);
+    assert.doesNotMatch(settings, /pendingPreference|setPendingPreference/);
+    assert.match(settings, /React\.memo\(function ThemePreview/);
+    assert.match(settings, /React\.memo\(function SystemPreview/);
+    assert.match(settings, /useCommitCost\('Theme:Settings'\)/);
+  });
+
+  test('native rapid theme changes serialize and stale server replies cannot repaint', async () => {
+    const next = createThemeSession();
+    let shown = 'light';
+    const paint = theme => { shown = theme; };
+    const calls = [];
+    let resolveFirst;
+    const alive = () => true;
+    next.adopt('A:1', 'light', paint);
+    const first = next.save('A:1', 'dark', alive, () => {
+      calls.push('dark');
+      return new Promise(resolve => { resolveFirst = resolve; });
+    }, paint, assert.fail);
+    await tick();
+    shown = 'system';
+    const middle = next.save('A:1', 'system', alive, async () => { calls.push('system'); return 'system'; }, paint, assert.fail);
+    shown = 'light';
+    const last = next.save('A:1', 'light', alive, async () => { calls.push('light'); return 'light'; }, paint, assert.fail);
+    assert.deepEqual(calls, ['dark']);
+    resolveFirst('dark');
+    await Promise.all([first, middle, last]);
+    assert.deepEqual(calls, ['dark', 'light']);
+    assert.equal(shown, 'light');
+  });
+
+  test('native theme ignores outbound account refresh and keeps local choice if save fails', async () => {
+    const next = createThemeSession();
+    let shown;
+    const paint = theme => { shown = theme; };
+    next.adopt('A:1', 'dark', paint);
+    let resolveRefresh;
+    const read = next.refresh('A:1', () => true, () => new Promise(resolve => { resolveRefresh = resolve; }), paint);
+    await tick();
+    next.adopt('B:2', 'light', paint);
+    resolveRefresh('dark');
+    await read;
+    assert.equal(shown, 'light');
+    shown = 'dark';
+    let failures = 0;
+    await next.save('B:2', 'dark', () => true, async () => { throw new Error('offline'); }, paint, () => { failures++; });
+    assert.equal(failures, 1);
+    assert.equal(shown, 'dark');
+    await next.refresh('B:2', () => true, async () => 'light', paint);
+    assert.equal(shown, 'light');
+  });
+}
