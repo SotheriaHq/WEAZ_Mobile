@@ -37,6 +37,7 @@ import { useScreenChrome } from '@/src/system/ScreenChrome';
 import { WIEZ_QUERY_STALE_TIME_MS } from '@/src/query/queryClient';
 import { queryKeys } from '@/src/query/queryKeys';
 import { isSessionReadDenied, warmReadDisposition } from '@/src/query/warmReadPolicy';
+import { brandShopDevLog } from '@/src/features/feed/utils/feedDiagnostics';
 import { DEFAULT_CURRENCY, formatMoneyOr } from '@/src/utils/money';
 
 type SortKey = 'newest' | 'price_low_high' | 'price_high_low';
@@ -335,7 +336,11 @@ export function BrandShopTab({
     : 'No active brand ID is available for this store view. Switch to a brand workspace or sign in again.';
   const productsQuery = useQuery({
     queryKey: queryKeys.store.brandProducts(normalizedBrandId, { limit: 80, viewerId: user?.id ?? null, owner: isOwner, workspaceId: user?.activeBrandId ?? null }),
-    queryFn: () => normalizedBrandId ? MobileStoreApi.getBrandProducts(normalizedBrandId, 80) : Promise.resolve(EMPTY_PRODUCTS),
+    queryFn: () => {
+      if (!normalizedBrandId) return Promise.resolve(EMPTY_PRODUCTS);
+      brandShopDevLog('load-products', { brandId: normalizedBrandId, isOwner });
+      return MobileStoreApi.getBrandProducts(normalizedBrandId, 80);
+    },
     enabled: enabled && Boolean(normalizedBrandId),
     staleTime: WIEZ_QUERY_STALE_TIME_MS,
     retry: (count, error) => !isSessionReadDenied(error) && count < 1,
