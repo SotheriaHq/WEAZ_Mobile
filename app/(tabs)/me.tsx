@@ -297,7 +297,7 @@ function ProfileAction({
     >
       <View style={[styles.actionIcon, { backgroundColor: accentColor }]}>
         {icon ? (
-          <AruIcon name={icon} size={17} theme="dark" />
+          <AruIcon name={icon} size={17} theme="dark" onBrand={accent === 'secondary'} />
         ) : (
           <AppText variant="captionBold">{emoji}</AppText>
         )}

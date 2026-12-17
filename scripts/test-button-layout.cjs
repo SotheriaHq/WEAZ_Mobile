@@ -57,6 +57,11 @@ function load(file) {
   return module.exports;
 }
 const { tokens } = load(path.join(root, 'src/styles/tokens.ts'));
+const { toOnBrandPaint } = load(path.join(root, 'src/icons/monochromePaint.ts'));
+assert.equal(toOnBrandPaint('#000000'), '#cccccc');
+assert.equal(toOnBrandPaint('#ff000080'), '#ffcccc80');
+assert.equal(toOnBrandPaint('url(#gradient)'), 'url(#gradient)');
+assert.equal(toOnBrandPaint('none'), 'none');
 const { Button } = load(process.env.WIEZ_BUTTON_SOURCE || path.join(root, 'components/ui/Button.tsx'));
 
 async function main() {

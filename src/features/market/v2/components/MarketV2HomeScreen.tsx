@@ -680,16 +680,18 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
             accessibilityLabel="Search the Market"
           >
             <LiquidGlassFill glassRole="solidBrandAction" borderRadius={tokens.radius.md} />
-            <AruIcon theme="dark" name="search" size={18} />
+            <AruIcon theme="dark" onBrand name="search" size={18} />
           </QuickPressable>
           <QuickPressable
             onPress={() => setSheetOpen(true)}
             style={({ pressed }) => [styles.roundButton, pressed && styles.pressed]}
             accessibilityRole="button"
+            accessibilityState={{ selected: applied.length > 0 }}
             accessibilityLabel="Sort and filter the Market"
           >
             <LiquidGlassFill glassRole="solidBrandAction" borderRadius={tokens.radius.md} />
-            <AruIcon theme="dark" name="sort-filter" size={18} active={applied.length > 0} />
+            <AruIcon theme="dark" onBrand name="sort-filter" size={18} active={applied.length > 0} />
+            {applied.length > 0 ? <View pointerEvents="none" style={styles.appliedFilterMark} /> : null}
           </QuickPressable>
         </View>
       </View>
@@ -808,6 +810,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
 });
 
 const styles = StyleSheet.create({
+  appliedFilterMark: { position: 'absolute', right: 6, top: 6, width: 5, height: 5, borderRadius: 3, backgroundColor: 'white' },
   root: {
     flex: 1,
   },
