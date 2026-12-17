@@ -152,6 +152,15 @@ expectIncludes(tabs, 'subscribeRunwayFirstMediaVisible', 'tab preload must key o
 expectIncludes(tabs, "schedulePreloads('first-media-visible'", 'preload must start when first Runway media is visible');
 expectIncludes(tabs, "schedulePreloads('early-warm')", 'preload must still warm when Runway media is slow or empty');
 
+const threadAction = 'components/catalog/ThreadRailAction.tsx';
+expectIncludes(threadAction, 'numberOfLines={1} adjustsFontSizeToFit', 'Thread count and noun must fit on one scalable line');
+expectIncludes(threadAction, '{countLabel}', 'Thread count must render as the full label supplied by the feed');
+expectNotMatches(threadAction, /countLabel\.(value|caption)/, 'Thread count must never stack in separate text nodes');
+expectIncludes(threadAction, "fontVariant: ['tabular-nums']", 'Thread digits should be stable');
+expectIncludes(threadAction, 'accessibilityValue={{ text: countLabel }}', 'Screen readers must get the live Thread count from the existing button');
+expectNotMatches(threadAction, /<Animated\.View style=\{styles\.countBlock/, 'Thread count must not animate');
+expectIncludes(threadAction, 'Math.round(turns.value) + (threaded ? 1 : -1)', 'Only the spool winds in either direction');
+
 if (failures.length) {
   console.error('Runway responsiveness contract failed:');
   failures.forEach((failure) => console.error(`- ${failure}`));
