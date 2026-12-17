@@ -1,6 +1,6 @@
 import { env } from '@/src/config/env';
 
-type Result = { verified?: boolean; message?: string; accountMatches?: boolean };
+type Result = { verified?: boolean; message?: string };
 
 export async function confirmEmailFromAppLink(token: string): Promise<Result> {
   const abort = new AbortController();
