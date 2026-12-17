@@ -1,5 +1,5 @@
 import { SettingsSectionHeading } from '@/components/settings/SettingsSectionHeading';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,6 +8,7 @@ import { AppText } from '@/components/ui/AppText';
 import { LiquidGlassFill } from '@/components/ui/LiquidGlassFill';
 import { QuickPressable } from '@/components/ui/QuickPressable';
 import { useSyncedThemePreference } from '@/src/hooks/useSyncedThemePreference';
+import { useCommitCost } from '@/src/perf/commitCost';
 import { tokens } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import type { ThemePreference } from '@/src/types/theme';
@@ -36,7 +37,7 @@ const DARK = tokens.themes.dark.colors;
  * painted from the SAME `tokens.themes` palettes the app runs on, so they can
  * never drift from what selecting them produces.
  */
-function ThemePreview({ palette }: { palette: typeof LIGHT }) {
+const ThemePreview = React.memo(function ThemePreview({ palette }: { palette: typeof LIGHT }) {
   return (
     <View style={[styles.preview, { backgroundColor: palette.bg }]}>
       <View style={[styles.previewBar, { backgroundColor: palette.surfaceAlt }]}>
@@ -51,10 +52,10 @@ function ThemePreview({ palette }: { palette: typeof LIGHT }) {
       <View style={[styles.previewPill, { backgroundColor: palette.primary }]} />
     </View>
   );
-}
+});
 
 /** System shows both palettes, split, because that is literally what it does. */
-function SystemPreview() {
+const SystemPreview = React.memo(function SystemPreview() {
   return (
     <View style={styles.systemPreview}>
       <View style={styles.systemHalf}>
@@ -65,33 +66,15 @@ function SystemPreview() {
       </View>
     </View>
   );
-}
+});
 
 export default function ThemeSettingsScreen() {
+  useCommitCost('Theme:Settings');
   const { theme, systemScheme: deviceScheme } = useTheme();
   const insets = useSafeAreaInsets();
   const { themePreference, setThemePreference } = useSyncedThemePreference();
-  /*
-    The tapped option lights at once; the app catches up behind it.
-
-    Applying a theme repaints every mounted screen as a transition, which on
-    the A17 takes a moment. Waiting for it to show which option is selected
-    made the tap itself feel ignored. The choice is shown immediately and
-    dropped once the applied theme agrees.
-  */
-  const [pendingPreference, setPendingPreference] = useState<ThemePreference | null>(null);
-  const shownPreference = pendingPreference ?? themePreference;
-  useEffect(() => {
-    if (pendingPreference !== null && themePreference === pendingPreference) {
-      setPendingPreference(null);
-    }
-  }, [pendingPreference, themePreference]);
-
   const handleSelect = useCallback(
-    (value: ThemePreference) => {
-      setPendingPreference(value);
-      void setThemePreference(value);
-    },
+    (value: ThemePreference) => { void setThemePreference(value); },
     [setThemePreference],
   );
 
@@ -112,7 +95,7 @@ export default function ThemeSettingsScreen() {
         <SettingsSectionHeading title="Colour theme" />
         <View style={styles.optionRow}>
           {THEME_OPTIONS.map((option) => {
-            const selected = shownPreference === option.value;
+            const selected = themePreference === option.value;
             return (
               <QuickPressable
                 key={option.value}
