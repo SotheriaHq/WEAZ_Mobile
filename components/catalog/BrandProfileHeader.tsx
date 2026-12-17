@@ -379,7 +379,7 @@ function BannerHeader({
         ]}
       >
         <View style={styles.bannerNameRow}>
-          <AppText variant="title" tone="inverse" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={styles.bannerNameText}>
+          <AppText variant="brandProfileTitle" tone="inverse" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={styles.bannerNameText}>
             {brandName}
           </AppText>
           <StoreStatusBadge badge={storeStatusBadge} verified={storeVerified} />
@@ -537,8 +537,8 @@ function BrandStatsRow({ stats }: { stats: BrandHeaderStat[] }) {
               {stat.value}
             </AppText>
             <AppText
-              variant={/^patch(?:es)?$/i.test(stat.label) ? 'bodyStrong' : 'statLabel'}
-              tone={/^patch(?:es)?$/i.test(stat.label) ? 'default' : 'muted'}
+              variant="brandProfileStatLabel"
+              tone="default"
               numberOfLines={1}
               adjustsFontSizeToFit
               minimumFontScale={0.58}
@@ -632,7 +632,7 @@ function SideBrandMetaBlock({
         </AppText>
       ) : null}
       {locationLabel ? (
-        <AppText variant="bodyStrong" tone="default" numberOfLines={1} style={styles.locationText}>
+        <AppText variant="body" tone="default" numberOfLines={1} style={styles.locationText}>
           📍 {locationLabel}
         </AppText>
       ) : isOwner && onEditProfile ? (
@@ -675,14 +675,14 @@ function BrandDescription({ description }: { description?: string | null }) {
   return (
     <View style={styles.descriptionWrap}>
       <AppText
-        variant="bodyStrong"
+        variant="bodyReadable"
         tone="default"
         numberOfLines={expanded ? undefined : BRAND_DESCRIPTION_PREVIEW_LINES}
       >
         {copy}
       </AppText>
       <AppText
-        variant="bodyStrong"
+        variant="bodyReadable"
         tone="default"
         style={styles.descriptionMeasureText}
         onTextLayout={handleMeasuredTextLayout}

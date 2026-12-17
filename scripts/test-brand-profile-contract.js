@@ -399,6 +399,12 @@ async function main() {
   assert.match(brandHeaderSource, /descriptionMeasureText/);
   assert.match(brandHeaderSource, /See more/);
   assert.match(brandHeaderSource, /See less/);
+  const description = brandHeaderSource.slice(brandHeaderSource.indexOf('function BrandDescription'), brandHeaderSource.indexOf('function ContactIcon'));
+  assert.equal((description.match(/variant="bodyReadable"/g) || []).length, 2, 'visible bio and hidden line measurement use the original tier');
+  assert.match(brandHeaderSource, /variant="brandProfileTitle" tone="inverse"/);
+  assert.match(brandHeaderSource, /variant="brandProfileStatLabel"\s+tone="default"[\s\S]{0,250}\{stat.label\}/);
+  for (const label of ['Patches', 'Designs', 'Threads', 'Reviews']) assert.ok(catalogSource.includes(`'${label}'`));
+  assert.match(brandHeaderSource, /variant="statValue"[\s\S]{0,250}\{stat.value\}/, 'count treatment is unaffected');
 
   // The avatar edit affordance is a bare glyph, not a filled purple disc, and it
   // sits in the bottom-RIGHT corner.
@@ -412,7 +418,7 @@ async function main() {
   assert.match(brandHeaderSource, /📍 Add your location/);
   assert.match(brandHeaderSource, /title="Share" size="md" variant="neutralOutline"/);
   assert.match(brandHeaderSource, /title="Edit Profile"\s+size="md"\s+variant="secondary"/);
-  assert.match(brandHeaderSource, /variant="bodyStrong" tone="default" numberOfLines=\{1\} style=\{styles\.locationText\}/);
+  assert.match(brandHeaderSource, /variant="body" tone="default" numberOfLines=\{1\} style=\{styles\.locationText\}/);
   // Contact rows (email, website, socials, QR code) read in the body colour.
   assert.doesNotMatch(brandHeaderSource, /QR code[\s\S]{0,80}tone="primary"/);
   // The invariant is "a marker, then a body-toned label" — NOT which library

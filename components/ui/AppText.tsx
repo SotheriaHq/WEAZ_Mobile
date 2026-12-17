@@ -66,7 +66,9 @@ type Variant =
    * notifications — the heavier ladder stays everywhere else.
    */
   | 'notification'
-  | 'notificationStrong';
+  | 'notificationStrong'
+  | 'brandProfileTitle'
+  | 'brandProfileStatLabel';
 
 type Tone ='default' | 'secondary' | 'muted' | 'inverse' | 'primary' | 'danger' | 'success' | 'warning' | 'disabled';
 type TypographyTokenKey =
@@ -172,6 +174,8 @@ const VARIANT_MAP: Record<Variant, TypographyTokenKey> = {
   moneySmall: 'moneySmall',
   notification: 'bodyReadable',
   notificationStrong: 'bodyReadable',
+  brandProfileTitle: 'title',
+  brandProfileStatLabel: 'statLabel',
 };
 
 /**
@@ -361,8 +365,8 @@ export function AppText({
             ? tokens.fontFamily.bold
             : variant === 'notification'
               ? tokens.fontFamily.regular
-              : variant === 'notificationStrong'
-                ? tokens.fontFamily.semiBold
+              : variant === 'notificationStrong' || variant === 'brandProfileTitle' || variant === 'brandProfileStatLabel'
+                ? FONT_FAMILY_MAP.bodyReadable
                 : FONT_FAMILY_MAP[tokenKey];
   const italicFamily = italic ? ITALIC_FAMILY[intendedFamily] : undefined;
   const fontFamily = fontFallbackMode ? undefined : italicFamily ?? intendedFamily;
@@ -374,7 +378,7 @@ export function AppText({
   let defaultMaxFontSizeMultiplier: number | undefined = undefined;
   if (['navLabel', 'badgeLabel', 'actionLabel', 'meta', 'caption', 'small', 'smallBold'].includes(variant)) {
     defaultMaxFontSizeMultiplier = 1.2;
-  } else if (['screenTitle', 'profileName', 'brandName', 'display', 'title', 'h1'].includes(variant)) {
+  } else if (['screenTitle', 'profileName', 'brandName', 'display', 'title', 'h1', 'brandProfileTitle'].includes(variant)) {
     defaultMaxFontSizeMultiplier = 1.4;
   } else {
     // default for body, bodyReadable, etc.
