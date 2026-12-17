@@ -49,8 +49,18 @@ interface CollectionsGridProps {
   initialRenderCount?: number;
   batchRenderCount?: number;
   renderKey?: string;
+  islandEndInset?: number;
   /** The card a notification pointed at: ringed, and scrolled into view. */
   highlightedId?: string | null;
+}
+
+export function catalogCollectionsForGrid(collections: CollectionDto[]) {
+  const seen = new Set<string>();
+  return collections.filter((item) => {
+    if (!item?.id || seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
 }
 
 const GRID_LAYOUT = {
@@ -89,6 +99,7 @@ export const CollectionsGrid = React.memo(function CollectionsGrid({
   initialRenderCount = 6,
   batchRenderCount = 6,
   renderKey,
+  islandEndInset,
   highlightedId = null,
 }: CollectionsGridProps) {
   const { width: screenWidth } = useWindowDimensions();
@@ -118,14 +129,7 @@ export const CollectionsGrid = React.memo(function CollectionsGrid({
    * at their own source too; this is the invariant the grid itself owns, so a
    * new caller cannot reintroduce it.
    */
-  const uniqueCollections = useMemo(() => {
-    const seen = new Set<string>();
-    return collections.filter((item) => {
-      if (!item?.id || seen.has(item.id)) return false;
-      seen.add(item.id);
-      return true;
-    });
-  }, [collections]);
+  const uniqueCollections = useMemo(() => catalogCollectionsForGrid(collections), [collections]);
   const visibleCollections = useFrameBatchedItems(uniqueCollections, {
     initialCount: initialRenderCount,
     batchCount: batchRenderCount,
@@ -209,6 +213,7 @@ export const CollectionsGrid = React.memo(function CollectionsGrid({
       columnGap={columnGap}
       rowGap={rowGap}
       paddingVertical={GRID_LAYOUT.verticalPadding}
+      islandEndInset={islandEndInset}
       accessibilityLabel={`${uniqueCollections.length} designs, scroll for more`}
       scrollToKey={highlightedId}
     />

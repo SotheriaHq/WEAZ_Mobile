@@ -47,7 +47,8 @@ import { OwnerCatalogMediaHeader } from '@/components/catalog/OwnerCatalogMediaH
 import { BrandProfileHeader, BrandProfileHeaderSkeleton, type BrandHeaderContactItem, type BrandHeaderStat } from '@/components/catalog/BrandProfileHeader';
 import MobileProfileImageModal from '@/components/profile/ProfileImageModal';
 import { Tabs } from '@/components/catalog/Tabs';
-import { CollectionsGrid } from '@/components/catalog/CollectionsGrid';
+import { catalogCollectionsForGrid, CollectionsGrid } from '@/components/catalog/CollectionsGrid';
+import { shouldCapGridHeight } from '@/components/catalog/InlineCardGrid';
 import { VisibilityFilter } from '@/components/catalog/VisibilityFilter';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/src/toast/ToastContext';
@@ -2199,6 +2200,11 @@ function CatalogScreenContent() {
       (profileInitialLoading || listInitialLoading),
     );
   const overlayScrollPadding = standardScreenBottomPadding;
+  const catalogEndInset = overlayScrollPadding + tokens.spacing.xl;
+  const contentIsCapped = useMemo(
+    () => shouldCapGridHeight(catalogCollectionsForGrid(currentCollectionsWithBackgroundTasks).length),
+    [currentCollectionsWithBackgroundTasks],
+  );
   const shouldMountShopTab = mountedTabs.has('Shop') || Boolean(routeProductId);
   const shouldMountReviewsTab = mountedTabs.has('Reviews');
 
@@ -2532,7 +2538,7 @@ function CatalogScreenContent() {
         scrollIndicatorInsets={{ bottom: overlayScrollPadding }}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: overlayScrollPadding + tokens.spacing.xl },
+          { paddingBottom: visualActiveTab === 'Collections' && contentIsCapped ? 0 : catalogEndInset },
         ]}
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
@@ -2723,6 +2729,7 @@ function CatalogScreenContent() {
 
               <CollectionsGrid
                 collections={currentCollectionsWithBackgroundTasks}
+                islandEndInset={catalogEndInset}
                 /*
                   Hardcoded `false` here is what made a loading tab render "No
                   Content Yet" and then jolt as the first card arrived. The grid
