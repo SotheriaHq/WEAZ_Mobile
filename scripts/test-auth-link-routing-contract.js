@@ -160,7 +160,8 @@ function main() {
     'Pull-to-refresh on the profile must retry an unspent link, not only re-read the account.',
   );
   assert.match(authLinkGateSource, /useRootNavigationState\(\)/, 'AuthLinkGate must wait for the root navigator before navigating.');
-  assert.match(authLinkGateSource, /updateUser\(\{ isEmailVerified: true \},\s*['"]auth\/AuthLinkGate['"]\)/, 'AuthLinkGate must clear the unverified flag and identify the identity update source.');
+  assert.match(authLinkGateSource, /validateToken\(\{ forceRefresh: true \}\)/, 'AuthLinkGate must load authoritative verification status.');
+  assert.doesNotMatch(authLinkGateSource + noticeSource, /isEmailVerified:\s*true/, 'A legacy link may belong to another account and must not set current-account status.');
 
   const forgotPasswordSource = fs.readFileSync(forgotPasswordPath, 'utf8');
   assert.match(forgotPasswordSource, /browser/i, 'Forgot-password success copy must mention browser fallback.');
@@ -475,8 +476,13 @@ function main() {
   );
   assert.match(
     profileTabSource,
-    /outcome\?\.status === 'verified'[\s\S]{0,180}updateUser\(\{ isEmailVerified: true \},\s*['"]tabs\/me['"]\)/,
-    'A profile refresh that spends the link must clear the banner even if the profile read is stale.',
+    /drainPendingEmailVerification\(\)[\s\S]{0,180}validateToken\(\{ forceRefresh: true \}\)/,
+    'A profile refresh must read the current account after processing a legacy email link.',
+  );
+  assert.doesNotMatch(
+    profileTabSource,
+    /updateUser\(\{ isEmailVerified: true \}/,
+    'A verification link result cannot alter the current profile unless the server says so.',
   );
   assert.equal(resolveMobileAuthRoute('threadlymobile://settings?tab=account-security&emailChangeToken=abc123'), null);
   assert.equal(resolveMobileAuthRoute('threadlymobile://change-email/confirm?token=abc123'), null);

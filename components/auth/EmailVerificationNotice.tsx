@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
@@ -106,8 +106,8 @@ function subscribeToVerificationWatch(
       void (async () => {
         const outcome = await drainPendingEmailVerification().catch(() => null);
         await validateToken({ forceRefresh: true }).catch(() => false);
-        // After the re-read, so a profile that left the server before the
-        // link was spent cannot put the banner back.
+        // The profile is the authority for the current account's banner. A
+        // legacy token may have confirmed another account, so only resync notices.
         if (outcome?.status === 'verified') watcherOnVerified?.();
       })();
     };
@@ -159,10 +159,8 @@ export function EmailVerificationNotice({
 }: EmailVerificationNoticeProps) {
   const { theme } = useTheme();
   const toast = useToast();
-  const { validateToken, updateUser } = useAuth();
+  const { validateToken } = useAuth();
   const [sending, setSending] = useState(false);
-  const markVerifiedRef = useRef(updateUser);
-  markVerifiedRef.current = updateUser;
 
   /**
    * The banner checks its own premise.
@@ -186,7 +184,6 @@ export function EmailVerificationNotice({
   useEffect(() => {
     if (!shouldWatch) return;
     return subscribeToVerificationWatch(validateToken, () => {
-      markVerifiedRef.current({ isEmailVerified: true });
       // Verifying writes an "email verified" notification server-side while
       // the socket is still reconnecting from the trip to the mail app.
       resyncNotifications();
