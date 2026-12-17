@@ -52,7 +52,9 @@ export function resolveMobileAuthRoute(url: string | null | undefined): MobileAu
   try {
     const parsed = new URL(url);
     const path = getRoutePath(parsed);
-    if (parsed.protocol === 'arumobile:' && path === '/login' && !parsed.search && !parsed.hash &&
+    const isNativeLoginLink = parsed.protocol === 'arumobile:' && path === '/login';
+    const isVerifiedLoginLink = parsed.origin === 'https://weaz.me' && path === '/email/sign-in';
+    if ((isNativeLoginLink || isVerifiedLoginLink) && !parsed.search && !parsed.hash &&
       !parsed.username && !parsed.password && !parsed.port) {
       return { pathname: '/(auth)/login' };
     }

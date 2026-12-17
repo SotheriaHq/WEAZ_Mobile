@@ -34,6 +34,10 @@ const routing = load('src/navigation/webLinkRouting.ts', {
 const authRouting = load('src/utils/authLinkRouting.ts', {});
 assert.deepEqual(authRouting.resolveMobileAuthRoute('arumobile://login'), { pathname: '/(auth)/login' });
 assert.equal(authRouting.resolveMobileAuthRoute('arumobile://login?token=synthetic'), null);
+assert.deepEqual(authRouting.resolveMobileAuthRoute('https://weaz.me/email/sign-in'), { pathname: '/(auth)/login' });
+assert.equal(authRouting.resolveMobileAuthRoute('https://weaz.me/email/sign-in#token=synthetic'), null);
+assert.equal(authRouting.resolveMobileAuthRoute('https://example.invalid/email/sign-in'), null);
+assert.equal(routing.isClaimedAppLinkPath('/email/sign-in'), true);
 assert.deepEqual(authRouting.resolveMobileAuthRoute('https://weaz.me/email/verify#token=synthetic'), {
   pathname: '/(auth)/verify-email', params: { token: 'synthetic', explicitConfirm: '1' },
 });
@@ -211,3 +215,37 @@ assert.ok(
 );
 
 console.log(`app link routing contract: ${expectations.length} link shapes, all checks passed`);
+
+
+// Use the real POST helper with a synthetic server response, no external network.
+async function verificationPostContract() {
+  const original = global.fetch;
+  let attempts = 0;
+  let respond;
+  global.fetch = (url, init) => {
+    attempts += 1;
+    assert.equal(url, 'https://api.weaz.me/auth/verify-email/confirm');
+    assert.equal(init.method, 'POST');
+    assert.equal(init.credentials, 'omit');
+    assert.deepEqual(JSON.parse(init.body), { token: 'synthetic' });
+    return new Promise((resolve) => { respond = resolve; });
+  };
+  try {
+    const { confirmEmailFromAppLink } = load('src/auth/confirmEmailFromAppLink.ts', { '@/src/config/env': envMock });
+    const request = confirmEmailFromAppLink('synthetic');
+    assert.equal(confirmEmailFromAppLink('synthetic'), request);
+    respond({ ok: true, json: async () => ({ data: { verified: true } }) });
+    assert.equal((await request).verified, true);
+    assert.equal(attempts, 1);
+    const invalid = confirmEmailFromAppLink('synthetic');
+    respond({ ok: false, status: 400 });
+    await assert.rejects(invalid, /invalid/);
+  } finally {
+    global.fetch = original;
+  }
+}
+
+void verificationPostContract().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
