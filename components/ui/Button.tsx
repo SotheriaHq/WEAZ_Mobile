@@ -45,6 +45,7 @@ type Props = {
   disabled?: boolean;
   loading?: boolean;
   fullWidth?: boolean;
+  raised?: boolean;
   variant?: ButtonVariant;
   size?: ButtonSize;
   left?: React.ReactNode;
@@ -110,6 +111,7 @@ export function Button({
   loading,
   fullWidth,
   variant = 'primary',
+  raised = false,
   size = 'md',
   left,
   right,
@@ -304,6 +306,7 @@ export function Button({
         {glassRole ? (
           <LiquidGlassFill
             glassRole={glassRole}
+            raised={raised}
             inset={borderWidth}
             borderRadius={tokens.radius.lg}
             pressed={isPressed && !isInert}

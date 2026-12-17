@@ -922,6 +922,7 @@ function BrandProfileActions({
             title="Edit Profile"
             size="md"
             variant="secondary"
+            raised
             onPress={onEditProfile}
             disabled={!onEditProfile}
             fullWidth
