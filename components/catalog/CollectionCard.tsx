@@ -462,10 +462,10 @@ export const CollectionCard = React.memo(function CollectionCard({
               */}
               {!isMinimalCard ? (
                 <View style={styles.cardMetaRow}>
-                  <AppText variant="captionBold" tone="inverse" numberOfLines={1}>
+                  <AppText variant="captionBold" tone="inverse" style={styles.priceText}>
                     {priceLabel}
                   </AppText>
-                  <AppText variant="captionBold" tone="inverse" numberOfLines={1} style={styles.priceText}>
+                  <AppText variant="captionBold" tone="inverse" style={styles.angleCountText}>
                     {pieceCount} {countLabel}
                   </AppText>
                 </View>
@@ -718,12 +718,18 @@ const styles = StyleSheet.create({
   },
   cardMetaRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: tokens.spacing.sm,
+    columnGap: tokens.spacing.sm,
+    rowGap: 0,
   },
   priceText: {
-    flexShrink: 1,
+    maxWidth: '100%',
+  },
+  angleCountText: {
+    maxWidth: '100%',
+    marginLeft: 'auto',
     textAlign: 'right',
   },
   socialStatsRow: {

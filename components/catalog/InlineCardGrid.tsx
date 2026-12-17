@@ -40,6 +40,8 @@ export type InlineCardGridProps<T> = {
   /** Card height before the first card has been measured. */
   estimatedCardHeight?: number;
   paddingVertical?: number;
+  /** Let the capped list draw through the floating Island; protect its last row inside the list. */
+  islandEndInset?: number;
   accessibilityLabel?: string;
   /**
    * Scroll the capped area so this card is in view — the card a notification
@@ -100,6 +102,7 @@ export function InlineCardGrid<T>({
   visibleRows = 2.5,
   estimatedCardHeight,
   paddingVertical = 0,
+  islandEndInset = 0,
   accessibilityLabel,
   scrollToKey = null,
 }: InlineCardGridProps<T>) {
@@ -163,7 +166,7 @@ export function InlineCardGrid<T>({
     }),
     windowHeight,
     topInset: insets.top,
-    bottomClearance: standardScreenBottomPadding,
+    bottomClearance: islandEndInset > 0 ? 0 : standardScreenBottomPadding,
     margin: tokens.spacing.lg,
   });
 
@@ -186,7 +189,7 @@ export function InlineCardGrid<T>({
         maxToRenderPerBatch={6}
         windowSize={5}
         columnWrapperStyle={{ gap: columnGap }}
-        contentContainerStyle={{ paddingHorizontal: sidePadding, paddingTop: paddingVertical / 2, paddingBottom: paddingVertical / 2, gap: rowGap }}
+        contentContainerStyle={{ paddingHorizontal: sidePadding, paddingTop: paddingVertical / 2, paddingBottom: paddingVertical / 2 + islandEndInset, gap: rowGap }}
       />
     </View>
   );

@@ -31,15 +31,25 @@ const output = ts.transpileModule(read('components/catalog/InlineCardGrid.tsx'),
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.React, esModuleInterop: true },
 }).outputText;
 const sandboxModule = { exports: {} };
+let metrics = { windowHeight: 900, insets: { top: 24 }, standardScreenBottomPadding: 110 };
 vm.runInNewContext(output, {
   module: sandboxModule,
   exports: sandboxModule.exports,
   require: (request) => {
-    if (request === 'react') return { useCallback: (fn) => fn, useMemo: (fn) => fn(), Fragment: 'Fragment', createElement: () => null };
+    if (request === 'react') {
+      return {
+        useCallback: (fn) => fn,
+        useEffect: () => {},
+        useRef: (current) => ({current}),
+        useState: (value) => [value, () => {}],
+        Fragment: 'Fragment',
+        createElement: (type, props, ...children) => ({type, props, children}),
+      };
+    }
     if (request === 'react-native') return { FlatList: 'FlatList', StyleSheet: { create: (s) => s }, View: 'View' };
     if (request === '@/src/styles/tokens') return { tokens: { spacing: { lg: 16 } } };
     if (request === '@/src/system/ScreenChrome') {
-      return { useScreenChrome: () => ({ windowHeight: 900, insets: { top: 24 }, standardScreenBottomPadding: 110 }) };
+      return { useScreenChrome: () => metrics };
     }
     return require(request);
   },
@@ -63,7 +73,44 @@ assert.equal(
   500,
   'an unmeasured window never collapses the grid',
 );
-assert.match(read('components/catalog/InlineCardGrid.tsx'), /bottomClearance: standardScreenBottomPadding/, 'the island clearance is the floor');
+// Render the real grid function. The Catalog path can draw through the Island,
+// but only its list owns the end inset. Shop keeps the original viewport cap.
+const props = {
+  keyOf: (item) => String(item), renderCard: (item) => item,
+  gridCardWidth: 140, sidePadding: 12, columnGap: 12, rowGap: 12,
+  estimatedCardHeight: 350, paddingVertical: 16,
+};
+for (const windowHeight of [640, 900]) {
+  metrics = {...metrics, windowHeight};
+  const inset = metrics.standardScreenBottomPadding + 24;
+  const render = (count, islandEndInset) => grid.InlineCardGrid({
+    ...props, islandEndInset, items: Array.from({length: count}, (_, i) => i),
+  });
+  assert.equal(render(4, inset).children[0].length, 4, 'four cards are not nested in a scroll list');
+  const legacy = render(6);
+  assert.equal(legacy.props.style.height, windowHeight - metrics.insets.top - 110 - 16);
+  assert.equal(legacy.children[0].props.contentContainerStyle.paddingBottom, 8);
+  for (const count of [5, 6, 50]) {
+    const rendered = render(count, inset);
+    const list = rendered.children[0];
+    assert.equal(rendered.props.style.height, windowHeight - metrics.insets.top - 16);
+    assert.equal(list.type, 'FlatList');
+    assert.equal(list.props.numColumns, 2);
+    assert.equal(list.props.data.at(-1), count - 1, 'final row remains in the list, including odd counts');
+    assert.equal(list.props.contentContainerStyle.paddingBottom, 8 + inset, 'the inner scroll end clears the Island');
+    // At the capped list's end with its frame at the screen bottom, the
+    // trailing inset fits below the last card, not outside the list.
+    const finalCardBottom = windowHeight - list.props.contentContainerStyle.paddingBottom;
+    assert.ok(finalCardBottom < windowHeight - 110);
+  }
+}
+const catalog = read('app/(tabs)/catalog/index.tsx');
+assert.match(catalog, /paddingBottom: visualActiveTab === 'Collections' && contentIsCapped \? 0 : catalogEndInset/);
+assert.match(catalog, /islandEndInset=\{catalogEndInset\}/);
+const collectionCard = read('components/catalog/CollectionCard.tsx');
+assert.match(collectionCard, /cardMetaRow: \{[\s\S]*?flexWrap: 'wrap'/);
+assert.match(collectionCard, /<AppText variant="captionBold" tone="inverse" style=\{styles\.priceText\}>\s*\{priceLabel\}/);
+assert.match(collectionCard, /<AppText variant="captionBold" tone="inverse" style=\{styles\.angleCountText\}>\s*\{pieceCount\} \{countLabel\}/);
 
 const source = read('components/catalog/InlineCardGrid.tsx');
 assert.match(source, /numColumns=\{2\}/, 'two cards per row, always (owner: no three across)');
