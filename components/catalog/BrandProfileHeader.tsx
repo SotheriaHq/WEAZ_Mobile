@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions, Linking, type NativeSyntheticEvent, type TextLayoutEventData } from 'react-native';
+import { Alert, Pressable, StyleSheet, View, useWindowDimensions, Linking, type NativeSyntheticEvent, type TextLayoutEventData } from 'react-native';
 import { QuickPressable } from '@/components/ui/QuickPressable';
 import {
   WiezLiquidGlass,
@@ -19,6 +19,7 @@ import { BrandBadgeRail, type ProfileBadgeModel } from '@/components/catalog/Pro
 import { SEAL_HEADER_SIZE, StoreStatusSeal, type StoreSealStatus } from '@/components/ui/VerifiedSeal';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
 import { tokens } from '@/src/styles/tokens';
+import { parseBrandOutboundLink } from '@/src/utils/socialLinks';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useToast } from '@/src/toast/ToastContext';
 import type { ProfilePhotoViewState } from '@/src/types/profilePhoto';
@@ -721,17 +722,18 @@ function ContactIcon({ label, color }: { label: string; color: string }) {
   return <ContactMarker label={label} color={color} />;
 }
 
-function getContactUrl(label: string, value: string): string | null {
+function getContactLink(label: string, value: string): { href: string; hostname: string | null } | null {
   const normalized = label.trim().toLowerCase();
   const cleanValue = value.trim();
   switch (normalized) {
-    case 'instagram': return `https://instagram.com/${cleanValue.replace('@', '')}`;
-    case 'facebook': return `https://facebook.com/${cleanValue}`;
+    case 'instagram':
+    case 'facebook':
+    case 'tiktok':
+    case 'website': return parseBrandOutboundLink(normalized, cleanValue);
     case 'x':
-    case 'twitter': return `https://twitter.com/${cleanValue.replace('@', '')}`;
-    case 'email': return `mailto:${cleanValue}`;
-    case 'phone': return `tel:${cleanValue.replace(/[^0-9+]/g, '')}`;
-    case 'website': return cleanValue.startsWith('http') ? cleanValue : `https://${cleanValue}`;
+    case 'twitter': return parseBrandOutboundLink('twitter', cleanValue);
+    case 'email': return { href: 'mailto:' + cleanValue, hostname: null };
+    case 'phone': return { href: 'tel:' + cleanValue.replace(/[^0-9+]/g, ''), hostname: null };
     default: return null;
   }
 }
@@ -745,7 +747,11 @@ function BrandContactItems({
   qrTargetUrl?: string | null;
   onOpenQr?: () => void;
 }) {
-  const visibleItems = items.filter((item) => item.value.trim().length > 0);
+  const visibleItems = items.flatMap((item) => {
+    if (!item.value.trim()) return [];
+    const link = getContactLink(item.label, item.value);
+    return link ? [{ ...item, ...link, isWebsite: item.label.trim().toLowerCase() === 'website' }] : [];
+  });
   const hasQr = Boolean(qrTargetUrl || onOpenQr);
   const { theme } = useTheme();
 
@@ -758,14 +764,18 @@ function BrandContactItems({
           key={`${item.label}-${item.value}`} 
           style={styles.contactActionRow}
           onPress={() => {
-            const url = getContactUrl(item.label, item.value);
-            if (url) {
-              void Linking.openURL(url).catch(() => undefined);
-            }
+            const open = () => { void Linking.openURL(item.href).catch(() => undefined); };
+            if (!item.isWebsite) { open(); return; }
+            Alert.alert('Leaving ARu', 'Open external website ' + item.hostname + '?', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Open website', onPress: open },
+            ], { cancelable: true });
           }}
           hitSlop={8}
           accessibilityRole="link"
-          accessibilityLabel={`Open ${item.label} ${item.value}`}
+          accessibilityLabel={item.hostname
+            ? 'Open ' + item.label + ': ' + item.hostname + ' (leaves ARu)'
+            : 'Open ' + item.label + ' ' + item.value}
         >
           <ContactIcon label={item.label} color={theme.colors.text} />
           {/* Deep near-black, not brand purple. Every contact row was purple,
@@ -778,7 +788,7 @@ function BrandContactItems({
             numberOfLines={1}
             style={styles.contactLine}
           >
-            {item.value}
+            {item.isWebsite ? item.hostname + ' · External site' : item.value}
           </AppText>
         </Pressable>
       ))}

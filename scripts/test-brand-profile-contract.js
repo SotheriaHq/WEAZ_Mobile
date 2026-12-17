@@ -70,6 +70,7 @@ function loadSocialLinks() {
   const sandbox = {
     module,
     exports: module.exports,
+    URL,
     require: createScriptRequire({ repoRoot }),
   };
 
@@ -374,7 +375,7 @@ async function main() {
   //
   // Both halves of this were 400s in the field: `@IsUrl()` rejects a bare
   // handle, and `@ArrayMaxSize(BRAND_PROFILE_TAG_LIMIT)` rejects the 8th tag.
-  const { normalizeSocialLink, ensureHttps } = loadSocialLinks();
+  const { normalizeSocialLink, ensureHttps, parseBrandOutboundLink } = loadSocialLinks();
 
   assert.equal(normalizeSocialLink('instagram', '@maisonvant'), 'https://instagram.com/maisonvant');
   assert.equal(normalizeSocialLink('instagram', 'maisonvant'), 'https://instagram.com/maisonvant');
@@ -390,7 +391,12 @@ async function main() {
   assert.equal(normalizeSocialLink('website', '   '), undefined);
   assert.equal(normalizeSocialLink('website', null), undefined);
   assert.equal(ensureHttps('wiez.com'), 'https://wiez.com');
-  for (const platform of ['instagram', 'facebook', 'twitter', 'website']) {
+  assert.equal(parseBrandOutboundLink('instagram', 'https://example.org/maker'), null);
+  assert.equal(parseBrandOutboundLink('facebook', 'http://facebook.com/maker'), null);
+  assert.equal(parseBrandOutboundLink('website', 'example.org/maker').hostname, 'example.org');
+  assert.match(brandHeaderSource, /Alert\.alert\('Leaving ARu'/);
+  assert.match(brandHeaderSource, /item\.hostname \+ ' · External site'/);
+  for (const platform of ['instagram', 'facebook', 'twitter']) {
     const value = normalizeSocialLink(platform, '@handle');
     assert.ok(/^https?:\/\//i.test(value), `${platform} must normalize to an absolute URL`);
   }
