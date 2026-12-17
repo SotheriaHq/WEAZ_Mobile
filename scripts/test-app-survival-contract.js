@@ -208,7 +208,9 @@ function loadNativeIntent(storage, secureStore = createSecureStore()) {
   const authLinkRouting = load('src/utils/authLinkRouting.ts', {});
   const ledger = load('src/navigation/launchLinkLedger.ts', { '@react-native-async-storage/async-storage': { __esModule: true, default: storage } });
   const { pending } = loadPendingVerification(secureStore, async () => ({ message: 'Email verified successfully' }));
+  const explicitInbox = load('src/auth/explicitVerificationLaunch.ts', {});
   return {
+    explicitInbox,
     ledger,
     pending,
     secureStore,
@@ -216,8 +218,9 @@ function loadNativeIntent(storage, secureStore = createSecureStore()) {
       '@/src/utils/authLinkRouting': authLinkRouting,
       '@/src/navigation/launchLinkLedger': ledger,
       '@/src/auth/pendingEmailVerification': pending,
+      '@/src/auth/explicitVerificationLaunch': explicitInbox,
       '@/src/utils/navigationInput': load('src/utils/navigationInput.ts', {}),
-      // Only custom-scheme links here; web-link mapping has its own contract.
+      // Ordinary web-link mapping has its own contract.
       '@/src/navigation/webLinkRouting': { nativePathForWebLink: () => null },
     }),
   };
@@ -290,6 +293,25 @@ check('Expo Router writes a verify link down even though it does not route it', 
   const outcome = await pending.drainPendingEmailVerification();
   assert.equal(outcome.status, 'verified');
   assert.equal(await pending.drainPendingEmailVerification(), null, 'a spent link is not retried');
+});
+
+check('HTTPS confirmation survives cold startup in memory without legacy verification', async () => {
+  const storage = createStorage();
+  const { intent, explicitInbox, pending, secureStore } = loadNativeIntent(storage);
+  const link = 'https://weaz.me/email/verify#token=cold-fixture';
+  assert.equal(await intent.redirectSystemPath({ path: link, initial: true }), '/');
+
+  const routed = [];
+  const stop = explicitInbox.subscribeExplicitVerificationLaunch((url) => routed.push(url));
+  assert.deepEqual(routed, [link], 'the gate can receive the link even when it mounts later');
+  stop();
+  const stopAgain = explicitInbox.subscribeExplicitVerificationLaunch((url) => routed.push(url));
+  assert.equal(await intent.redirectSystemPath({ path: link, initial: false }), '');
+  assert.deepEqual(routed, [link], 'the initial inbox drains once; warm opens belong to the separate Linking listener');
+  stopAgain();
+  assert.equal(secureStore.map.size, 0, 'explicit confirmation secrets must not enter the legacy retry store');
+  assert.equal(await pending.drainPendingEmailVerification(), null, 'opening the app did not enqueue a verification request');
+  assert.equal(storage.map.size, 0, 'the native intent handler did not persist the pending link');
 });
 
 check('a link whose request never reached the server is kept and retried', async () => {
