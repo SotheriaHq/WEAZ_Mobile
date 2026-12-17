@@ -12,7 +12,6 @@ import { Roboto_400Regular_Italic } from '@expo-google-fonts/roboto/400Regular_I
 import { Roboto_600SemiBold_Italic } from '@expo-google-fonts/roboto/600SemiBold_Italic';
 import { useFonts } from 'expo-font';
 import { router, Stack, usePathname } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
 import * as SplashScreen from 'expo-splash-screen';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
@@ -22,9 +21,8 @@ import 'react-native-reanimated';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { installPrefetchAppStateBridge } from '@/src/prefetch/prefetchAppState';
-import { ThemeProvider, useTheme, type ThemeMode } from '@/src/theme/ThemeProvider';
+import { ThemeProvider, useTheme } from '@/src/theme/ThemeProvider';
 import { ThemeBackendSync } from '@/src/theme/ThemeBackendSync';
-import { normalizeThemePreference } from '@/src/types/theme';
 import { AuthProvider } from '@/src/auth/AuthContext';
 import { GenderPromptSheet } from '@/components/profile/GenderPromptSheet';
 import { setNetworkTraceScreen } from '@/src/api/networkTrace';
@@ -72,7 +70,6 @@ import {
 import type { MessageCreatedRealtimeEvent } from '@/src/types/messaging';
 import {
   applyAndroidSystemBarsPolicy,
-  getInitialAndroidSystemScheme,
   useAndroidSystemBars,
 } from '@/src/system/AndroidSystemBars';
 import { ScreenChromeProvider } from '@/src/system/ScreenChrome';
@@ -98,7 +95,6 @@ export const unstable_settings = {
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 void SplashScreen.preventAutoHideAsync();
 
-const THEME_MODE_KEY = 'wiez.theme.mode';
 // Must stay in lock-step with the native splash (expo-splash-screen plugin in
 // app.json): same asset, same backgroundColor, same logo size. This makes the JS
 // fallback a pixel-identical continuation of the native splash, so the native→JS
@@ -119,7 +115,7 @@ function StartupFallback() {
   );
 }
 
-void applyAndroidSystemBarsPolicy(getInitialAndroidSystemScheme(), 'module-load');
+void applyAndroidSystemBarsPolicy('light', 'module-load');
 
 let rootLayoutMountCount = 0;
 let rootBootstrapMountCount = 0;
@@ -608,8 +604,6 @@ export default function RootLayout() {
     // (No icon-library font is preloaded: every marker in the app is an emoji
     //  per Rule 5, so there are no glyphs left for it to serve.)
   });
-  const [themeBootstrapReady, setThemeBootstrapReady] = useState(false);
-  const [initialThemeMode, setInitialThemeMode] = useState<ThemeMode>('system');
   const [fontsTimeout, setFontsTimeout] = useState(false);
 
   useEffect(() => {
@@ -638,7 +632,7 @@ export default function RootLayout() {
   useEffect(() => {
     rootLayoutMountCount += 1;
     devBootLog('root-layout-mounted', { rootLayoutMountCount });
-    void applyAndroidSystemBarsPolicy(getInitialAndroidSystemScheme(), 'root-layout-first-render');
+    void applyAndroidSystemBarsPolicy('light', 'root-layout-first-render');
   }, []);
 
   // Phase 5: pause predictive prefetching whenever the app is backgrounded.
@@ -664,31 +658,6 @@ export default function RootLayout() {
    * src/perf/jsThreadMonitor.ts.
    */
   useEffect(() => startJsThreadMonitor(), []);
-
-  useEffect(() => {
-    let isMounted = true;
-    let resolvedMode: ThemeMode = 'system';
-
-    SecureStore.getItemAsync(THEME_MODE_KEY)
-      .then((value) => {
-        if (!isMounted) return;
-        resolvedMode = normalizeThemePreference(value);
-        setInitialThemeMode(resolvedMode);
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (isMounted) {
-          setThemeBootstrapReady(true);
-          devBootLog('theme-bootstrap-complete', {
-            mode: resolvedMode,
-          });
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
 
   const fontsReady = loaded || fontsTimeout || !!error;
   const usingFontFallback = fontsReady && !loaded;
@@ -721,25 +690,23 @@ export default function RootLayout() {
     }
   }, [error, fontsReady, fontsTimeout, loaded, usingFontFallback]);
 
-  if (!fontsReady || !themeBootstrapReady) {
+  if (!fontsReady) {
     return <StartupFallback />;
   }
 
-  return <RootLayoutNav fontsReady={fontsReady} initialThemeMode={initialThemeMode} />;
+  return <RootLayoutNav fontsReady={fontsReady} />;
 }
 
 function RootLayoutNav({
   fontsReady,
-  initialThemeMode,
 }: {
   fontsReady: boolean;
-  initialThemeMode: ThemeMode;
 }) {
   // Native gestures need this root: the island's chips recognise touch-down
   // on the UI thread (see `FixedDockButton`), not through the JS responder.
   return (
     <GestureHandlerRootView style={styles.appRoot}>
-      <ThemeProvider initialMode={initialThemeMode} bootstrapped>
+      <ThemeProvider>
         <QueryProvider>
           <ToastProvider>
             <AuthProvider>
