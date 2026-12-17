@@ -128,6 +128,7 @@ export default function LoginScreen() {
   const [passwordError, setPasswordError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [loginStep, setLoginStep] = useState<LoginStep>('email');
+  const [signInHelpExpanded, setSignInHelpExpanded] = useState(false);
   const [loginOptions, setLoginOptions] = useState<LoginOptionsResponse | null>(null);
   const [optionsLoading, setOptionsLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -232,6 +233,7 @@ export default function LoginScreen() {
   };
 
   const resetProgressiveFlow = () => {
+    setSignInHelpExpanded(false);
     setLoginStep('email');
     setLoginOptions(null);
     setPassword('');
@@ -308,6 +310,7 @@ export default function LoginScreen() {
     setFlowError('');
     setPasswordError('');
     if (await sendDirectLoginCode(normalizedEmail, loginOptions?.requestId)) {
+      setSignInHelpExpanded(false);
       setLoginStep('code-login');
     }
   };
@@ -808,6 +811,7 @@ export default function LoginScreen() {
               */
               <InlineNavLink
                 label="Forgot password?"
+                wrap
                 onPress={authFlow.guard(() =>
                   drillDownPush({
                     pathname: '/forgot-password',
@@ -842,12 +846,25 @@ export default function LoginScreen() {
             ) : null}
 
             {loginStep === 'password' ? (
-              <InlineNavLink
-                label="Email me a sign-in code instead"
-                onPress={() => authFlow.run('login-code-send', startCodeLogin)}
-                disabled={authFlow.busy || directLoginSendLoading}
-                style={styles.forgotBtn}
-              />
+              <View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: signInHelpExpanded }}
+                  onPress={() => setSignInHelpExpanded((expanded) => !expanded)}
+                  style={styles.forgotBtn}
+                >
+                  <AppText variant="captionBold" tone="primary">Trouble signing in?</AppText>
+                </Pressable>
+                {signInHelpExpanded ? (
+                  <InlineNavLink
+                    label="Email me a code"
+                    wrap
+                    onPress={() => authFlow.run('login-code-send', startCodeLogin)}
+                    disabled={authFlow.busy || directLoginSendLoading}
+                    style={styles.forgotBtn}
+                  />
+                ) : null}
+              </View>
             ) : null}
 
             {showGoogleAction ? (
@@ -1050,6 +1067,7 @@ const styles = StyleSheet.create({
   },
   forgotBtn: {
     alignSelf: 'flex-end',
+    maxWidth: '100%',
     marginTop: tokens.spacing.xs,
     paddingVertical: tokens.spacing.xs,
     paddingHorizontal: tokens.spacing.xs,

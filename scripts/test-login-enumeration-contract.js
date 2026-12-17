@@ -4,7 +4,7 @@
  * The server now gives every address the same sign-in options and the same
  * failed-sign-in body (no remaining-attempt count). The login screen must still
  * reach every sign-in method from that uniform answer:
- *   - the password step offers "Email me a sign-in code instead", which asks
+ *   - the generic sign-in help reveals "Email me a code", which asks
  *     for a DIRECT_LOGIN code (Google accounts used to be routed there
  *     automatically, from the per-account answer the server no longer gives);
  *   - password setup is offered from the code sign-in step;
@@ -28,11 +28,19 @@ assert.match(
 );
 assert.match(source, /purpose: 'DIRECT_LOGIN'/, 'the code requested is a DIRECT_LOGIN code');
 
-const passwordLink =
-  /\{loginStep === 'password' \? \(\s*<InlineNavLink\s+label="Email me a sign-in code instead"\s+onPress=\{\(\) => authFlow\.run\('login-code-send', startCodeLogin\)\}/.exec(
-    source,
-  );
-assert.ok(passwordLink, 'the password step offers code sign-in through the auth flow lock');
+const help = /\{loginStep === 'password' \? \(\s*<View>\s*<Pressable([\s\S]*?)<\/Pressable>([\s\S]*?)<\/View>/.exec(source);
+assert.ok(help, 'the help disclosure is on the password screen');
+assert.match(help[1], /accessibilityRole="button"/);
+assert.match(help[1], /accessibilityState=\{\{ expanded: signInHelpExpanded \}\}/);
+assert.match(help[1], /onPress=\{\(\) => setSignInHelpExpanded\(\(expanded\) => !expanded\)\}/);
+assert.match(help[1], /Trouble signing in\?/);
+assert.match(help[2], /signInHelpExpanded \? \(\s*<InlineNavLink\s+label="Email me a code"\s+wrap\s+onPress=\{\(\) => authFlow\.run\('login-code-send', startCodeLogin\)\}/);
+assert.equal((source.match(/label="Email me a code"/g) ?? []).length, 1);
+assert.match(source, /label="Forgot password\?"\s+wrap[\s\S]{0,180}pathname: '\/forgot-password'/);
+assert.match(source, /forgotBtn: \{[\s\S]{0,100}maxWidth: '100%'/);
+const inlineNavLink = fs.readFileSync(path.resolve(__dirname, '..', 'components', 'ui', 'InlineNavLink.tsx'), 'utf8');
+assert.match(inlineNavLink, /wrap = false/);
+assert.match(inlineNavLink, /numberOfLines=\{wrap \? undefined : 1\}/);
 
 assert.match(
   source,
@@ -42,7 +50,7 @@ assert.match(
 
 assert.doesNotMatch(source, /A sign-in code has been sent/, 'the code step does not claim a code was sent');
 assert.doesNotMatch(source, /'Sign-in code has been sent to your email\.'/, 'the toast does not claim a code was sent');
-assert.match(source, /If this email can use a sign-in code, we(&apos;|')ve sent one\./);
+assert.equal((source.match(/If there’s an account for this email, we’ll send a sign-in code\./g) ?? []).length, 2, 'the screen and toast both use generic copy');
 
 assert.match(
   source,
@@ -50,4 +58,4 @@ assert.match(
   'the attempts warning renders only when the server sends a count',
 );
 
-console.log('login enumeration contract: 9 checks passed');
+console.log('login enumeration and help disclosure contracts passed');
