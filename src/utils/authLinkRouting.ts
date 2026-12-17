@@ -1,4 +1,5 @@
 export type MobileAuthRoute =
+  | { pathname: '/(auth)/login'; params?: never }
   | {
       pathname: '/(auth)/reset-password';
       params?: {
@@ -9,6 +10,7 @@ export type MobileAuthRoute =
       pathname: '/(auth)/verify-email';
       params?: {
         token?: string;
+        explicitConfirm?: '1';
       };
     };
 
@@ -49,7 +51,20 @@ export function resolveMobileAuthRoute(url: string | null | undefined): MobileAu
 
   try {
     const parsed = new URL(url);
-    const match = getRoutePath(parsed).match(AUTH_ROUTE_PATTERN);
+    const path = getRoutePath(parsed);
+    if (parsed.protocol === 'arumobile:' && path === '/login' && !parsed.search && !parsed.hash &&
+      !parsed.username && !parsed.password && !parsed.port) {
+      return { pathname: '/(auth)/login' };
+    }
+    if (parsed.protocol === 'https:' && parsed.origin === 'https://weaz.me' &&
+      path === '/email/verify' && !parsed.username && !parsed.password) {
+      const fragment = new URLSearchParams(parsed.hash.slice(1));
+      return {
+        pathname: GROUPED_VERIFY_EMAIL_ROUTE,
+        params: { token: getQueryValue(fragment, 'token'), explicitConfirm: '1' },
+      };
+    }
+    const match = path.match(AUTH_ROUTE_PATTERN);
     if (!match) return null;
 
     const pathToken = match[2] ? decodeURIComponent(match[2]) : '';

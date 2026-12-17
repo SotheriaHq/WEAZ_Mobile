@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { subscribeExplicitVerificationLaunch } from '@/src/auth/explicitVerificationLaunch';
+import { useEffect, useRef, useState } from 'react';
 import * as Linking from 'expo-linking';
 import { router, useRootNavigationState } from 'expo-router';
 
@@ -50,9 +51,10 @@ const VERIFY_EMAIL_ROUTE = '/(auth)/verify-email';
  * has finished starting.
  */
 export function AuthLinkGate() {
-  const { localSessionReady, status, updateUser, validateToken } = useAuth();
+  const { localSessionReady, status, validateToken } = useAuth();
   const toast = useToast();
   const navigationReady = Boolean(useRootNavigationState()?.key);
+  const lastExplicit = useRef<{ token: string; time: number } | null>(null);
   const [pendingRoute, setPendingRoute] = useState<MobileAuthRoute | null>(null);
   const [verified, setVerified] = useState<{ announce: boolean } | null>(null);
 
@@ -61,7 +63,14 @@ export function AuthLinkGate() {
 
     const accept = (route: MobileAuthRoute, { navigate }: { navigate: boolean }) => {
       const token = route.params?.token;
-      if (route.pathname === VERIFY_EMAIL_ROUTE && token) {
+      if (route.pathname === VERIFY_EMAIL_ROUTE && route.params?.explicitConfirm) {
+        const key = token ?? '';
+        if (!navigate || (lastExplicit.current?.token === key && Date.now() - lastExplicit.current.time < 2_000)) return;
+        lastExplicit.current = { token: key, time: Date.now() };
+        setPendingRoute(route);
+        return;
+      }
+      if (route.pathname === VERIFY_EMAIL_ROUTE && token && !route.params?.explicitConfirm) {
         void spendEmailVerificationToken(token).then((outcome) => {
           // The API is idempotent ("Email already verified"), so a replay also
           // succeeds — it refreshes the account but must not announce anything.
@@ -76,34 +85,44 @@ export function AuthLinkGate() {
       if (route) accept(route, { navigate: true });
     });
 
-    void (async () => {
-      const url = await Linking.getInitialURL();
+    const acceptInitial = async (url: string | null) => {
       const route = resolveMobileAuthRoute(url);
       if (!mounted || !route) return;
 
-      /*
-        A replay (Android reviving a killed app with the Intent that first
-        started it) must not drag the person back to a verify screen they left.
-        A verify token is still sent: if the first attempt never reached the
-        server this finishes it, and an already-verified token just succeeds
-        again (the API is idempotent) without announcing anything.
-      */
+      // Android replays some old launch intents when restoring the app.
       const replayed = await isReplayedLaunchUrl(url);
       if (!replayed) void markLaunchUrlHandled(url);
       if (mounted) accept(route, { navigate: !replayed });
-    })();
+    };
+    const unsubscribeExplicit = subscribeExplicitVerificationLaunch((url) => {
+      void acceptInitial(url);
+    });
+    void (async () => acceptInitial(await Linking.getInitialURL()))();
 
     return () => {
       mounted = false;
       subscription.remove();
+      unsubscribeExplicit();
     };
   }, []);
 
   useEffect(() => {
     if (!pendingRoute || !localSessionReady || !navigationReady) return;
+    if (pendingRoute.pathname === '/(auth)/login') {
+      if (status === 'loading') return;
+      setPendingRoute(null);
+      if (status === 'authenticated') {
+        // Opening the verification completion CTA must not switch accounts.
+        // Refresh only the existing session from the server.
+        void validateToken({ forceRefresh: true }).catch(() => false);
+      } else {
+        router.replace('/(auth)/login');
+      }
+      return;
+    }
     setPendingRoute(null);
     router.push(pendingRoute as never);
-  }, [localSessionReady, navigationReady, pendingRoute]);
+  }, [localSessionReady, navigationReady, pendingRoute, status, validateToken]);
 
   /**
    * Finish a link an earlier run of the app could not.
@@ -139,10 +158,9 @@ export function AuthLinkGate() {
     setVerified(null);
     void (async () => {
       await validateToken({ forceRefresh: true }).catch(() => false);
-      updateUser({ isEmailVerified: true }, 'auth/AuthLinkGate');
-      if (announce) toast.success('Email verified.');
+      if (announce) toast.success('Email address confirmed.');
     })();
-  }, [status, toast, updateUser, validateToken, verified]);
+  }, [status, toast, validateToken, verified]);
 
   return null;
 }

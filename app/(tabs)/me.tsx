@@ -1043,14 +1043,13 @@ function BuyerProfileContent() {
           : null;
         await validateToken({ forceRefresh: true });
         if (outcome?.status === 'verified') {
-          updateUser({ isEmailVerified: true }, 'tabs/me');
-          toast.success('Email verified.');
+          toast.success('Email address confirmed.');
         }
       })(),
       load({ silent: true, force: true }),
       refreshUnreadNotificationCount({ authenticated: true, forceRefresh: true }),
     ]);
-  }, [emailUnverified, load, toast, updateUser, validateToken]);
+  }, [emailUnverified, load, toast, validateToken]);
 
   const { pick: pickScoped } = useScopedMediaPicker({ actorId: user?.id, flowId: 'me-avatar', subjectId: user?.id });
 

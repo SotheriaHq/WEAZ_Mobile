@@ -29,10 +29,14 @@ async function main() {
   for (const value of invalid) assert.equal(input.isSafeMobileNavigationPath(value), false);
   let routed = 0;
   let webRouted = 0;
+  const explicitInbox = load(path.join(root, 'src/auth/explicitVerificationLaunch.ts'));
+  const explicitLaunches = [];
+  const stopWatching = explicitInbox.subscribeExplicitVerificationLaunch(url => explicitLaunches.push(url));
   const intent = load(path.join(root, 'app/+native-intent.tsx'), {
     '@/src/utils/navigationInput': input,
     '@/src/utils/authLinkRouting': { resolveMobileAuthRoute: () => { routed++; return null; } },
     '@/src/navigation/launchLinkLedger': { claimFreshLaunchUrl: async value => value },
+    '@/src/auth/explicitVerificationLaunch': explicitInbox,
     '@/src/auth/pendingEmailVerification': { rememberPendingEmailVerification: async () => undefined },
     '@/src/navigation/webLinkRouting': { nativePathForWebLink: () => { webRouted++; return null; } },
   });
@@ -42,6 +46,8 @@ async function main() {
   }
   assert.equal(routed, 0, 'Malformed system input must not reach URI routing');
   assert.equal(webRouted, 0, 'Malformed system input must not reach web-link routing');
+  assert.deepEqual(explicitLaunches, [], 'Malformed system input must not enter the explicit cold-start inbox');
+  stopWatching();
   assert.equal(await intent.redirectSystemPath({ path: '/orders/order-1', initial: true }), '/orders/order-1');
 
   const renderer = require.resolve('react-native-markdown-display/package.json');

@@ -30,10 +30,10 @@ assert.match(
   'profile settings action must route to the Settings screen',
 );
 
-assert.match(
+assert.doesNotMatch(
   verifyEmail,
   /updateUser\(\{\s*isEmailVerified:\s*true\s*\}/,
-  'email verification success must update local auth state immediately',
+  'email verification must not use a link result to set the active account status',
 );
 assert.match(
   verifyEmail,

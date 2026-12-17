@@ -1,3 +1,4 @@
+import { recordExplicitVerificationLaunch } from '@/src/auth/explicitVerificationLaunch';
 import { resolveMobileAuthRoute } from '@/src/utils/authLinkRouting';
 import { claimFreshLaunchUrl } from '@/src/navigation/launchLinkLedger';
 import { rememberPendingEmailVerification } from '@/src/auth/pendingEmailVerification';
@@ -35,7 +36,11 @@ export async function redirectSystemPath({ path, initial }: { path: string; init
   try {
     const authRoute = resolveMobileAuthRoute(path);
     if (authRoute) {
-      if (authRoute.pathname === '/(auth)/verify-email' && authRoute.params?.token) {
+      if (authRoute.pathname === '/(auth)/verify-email' && authRoute.params?.explicitConfirm) {
+        if (initial) recordExplicitVerificationLaunch(path);
+        return initial ? '/' : '';
+      }
+      if (authRoute.pathname === '/(auth)/verify-email' && authRoute.params?.token && !authRoute.params.explicitConfirm) {
         await rememberPendingEmailVerification(authRoute.params.token);
       }
       return initial ? '/' : '';
