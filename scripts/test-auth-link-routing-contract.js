@@ -108,7 +108,8 @@ function main() {
 
   const authApiSource = fs.readFileSync(authApiPath, 'utf8');
   assert.match(authApiSource, /export async function verifyEmail/, 'Mobile AuthApi must expose verifyEmail.');
-  assert.match(authApiSource, /apiClient\.get<VerifyEmailResponse>\('\/auth\/verify-email'/, 'Mobile verifyEmail must use the backend verify-email endpoint.');
+  assert.match(authApiSource, /apiClient\.post<VerifyEmailResponse[^\n]*>[\s\S]{0,64}'\/auth\/verify-email\/confirm'/, 'Mobile verifyEmail must use the backend confirmation POST.');
+  assert.doesNotMatch(authApiSource, /apiClient\.get<VerifyEmailResponse>/, 'Mobile must not depend on verification over GET.');
   assert.match(authApiSource, /export async function googleAuth/, 'Mobile AuthApi must expose Google auth.');
   assert.match(authApiSource, /'\/auth\/google'/, 'Mobile Google auth must call the backend Google endpoint.');
   assert.match(authApiSource, /export async function getLoginOptions/, 'Mobile AuthApi must expose login-options.');
