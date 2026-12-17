@@ -19,7 +19,7 @@ import { MuseLoader } from '@/components/ui/MuseLoader';
  * Canonical ARU Button Variants
  * - primary   : High-contrast neutral action on Web; on Native preserved as brand/primary for backward compatibility.
  * - brand     : ARU interactive accent (violet). Brand-owned CTAs (follow, add to bag, subscribe).
- * - secondary : Tactile paper / neutral supporting action alongside primary (sunken Material & Surface Lab stone).
+ * - secondary : Theme-colored supporting action alongside primary.
  * - outline   : Bordered low/medium emphasis action.
  * - ghost     : Borderless, minimal action in dense UI.
  * - danger    : Destructive action.
@@ -220,7 +220,7 @@ export function Button({
   /*
     Strong Lens glass for every button (owner decision, 15 Nov 2026): primary
     and danger are system-coloured glass at high tint so white labels keep their
-    contrast; secondary/outline are neutral glass; ghost is barely-there glass;
+    contrast; secondary/outline use the themed control fill; ghost is barely-there glass;
     link stays text. The 2px border is kept (transparent) so no button changes
     size, and the glass bleeds under it.
   */
@@ -238,7 +238,7 @@ export function Button({
             ? 'danger'
             : effectiveVariant === 'ghost'
               ? 'ghost'
-              : 'control';
+              : 'secondaryControl';
   const borderWidth = effectiveVariant === 'ghost' || isTextOnly ? 0 : 2;
   const variantBorderColor = (() => {
     if (effectiveVariant === 'ghost' || isTextOnly) return 'transparent';
@@ -265,6 +265,7 @@ export function Button({
       case 'secondary':
       case 'neumorphic':
       case 'outline':
+        return 'default' as const;
       case 'ghost':
         return 'secondary' as const;
       case 'link':

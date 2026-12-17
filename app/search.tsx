@@ -706,7 +706,7 @@ export default function SearchScreen() {
                         },
                       ]}
                     >
-                      <LiquidGlassFill glassRole="control" inset={2} borderRadius={tokens.radius.full} />
+                      <LiquidGlassFill glassRole="secondaryControl" inset={2} borderRadius={tokens.radius.full} />
                       <Pressable
                         onPress={() => runSubmittedSearch(entry.query)}
                         style={styles.recentChipContent}
@@ -769,9 +769,9 @@ export default function SearchScreen() {
                         pressed ? styles.pressed : null,
                       ]}
                     >
-                      <LiquidGlassFill glassRole="control" inset={2} borderRadius={tokens.radius.full} />
+                      <LiquidGlassFill glassRole="secondaryControl" inset={2} borderRadius={tokens.radius.full} />
                       <AppText variant="caption">🔥</AppText>
-                      <AppText variant="captionBold" tone="primary">
+                      <AppText variant="captionBold">
                         {trend.query}
                       </AppText>
                     </Pressable>
@@ -835,8 +835,8 @@ export default function SearchScreen() {
                           pressed ? styles.pressed : null,
                         ]}
                       >
-                        <LiquidGlassFill glassRole="control" inset={2} borderRadius={tokens.radius.full} />
-                        <AppText variant="captionBold" tone="primary">
+                        <LiquidGlassFill glassRole="secondaryControl" inset={2} borderRadius={tokens.radius.full} />
+                        <AppText variant="captionBold">
                           #{tag}
                         </AppText>
                       </Pressable>

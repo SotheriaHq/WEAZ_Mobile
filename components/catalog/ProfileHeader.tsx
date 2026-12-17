@@ -321,7 +321,7 @@ function ProfileIdentityRow({
     <View style={styles.identityRow}>
       {children}
       <View style={styles.identityCopy}>
-        <AppText variant="title" numberOfLines={2}>
+        <AppText variant="title" numberOfLines={2} style={styles.identityName}>
           {displayName}
         </AppText>
         {username ? (
@@ -334,7 +334,7 @@ function ProfileIdentityRow({
             <AppText variant="captionBold" tone="muted">
               Pin
             </AppText>
-            <AppText variant="captionRegular" tone="muted" numberOfLines={2} style={styles.locationText}>
+            <AppText variant="smallBold" tone="default" numberOfLines={2} style={styles.locationText}>
               {location}
             </AppText>
           </View>
@@ -365,7 +365,7 @@ function ProfileActionRow({
     if (isOwner) {
       const ownerActions: ProfileActionItem[] = [];
       if (onEditProfile) {
-        ownerActions.push({ key: 'edit', title: 'Edit Profile', variant: 'primary', onPress: onEditProfile });
+        ownerActions.push({ key: 'edit', title: 'Edit Profile', variant: 'secondary', onPress: onEditProfile });
       }
       if (onShare) {
         ownerActions.push({ key: 'share', title: 'Share', variant: 'outline', onPress: onShare });
@@ -709,6 +709,7 @@ const styles = StyleSheet.create({
     gap: tokens.spacing.xs,
     paddingBottom: tokens.spacing.xs,
   },
+  identityName: { fontSize: 28, lineHeight: 33 },
   locationRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
