@@ -215,6 +215,9 @@ export default function ResetPasswordScreen() {
           <AppText variant="caption" tone="danger">
             {submitError}
           </AppText>
+          {/expired|invalid|used|no longer/i.test(submitError) ? (
+            <Button title="Request new link" variant="ghost" size="sm" onPress={goToForgotPassword} />
+          ) : null}
         </View>
       ) : null}
 

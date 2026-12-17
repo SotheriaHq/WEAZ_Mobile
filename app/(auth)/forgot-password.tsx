@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { KeyboardAwareFormScroll } from '@/components/ui/KeyboardAwareFormScroll';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -13,6 +13,8 @@ import AruMark from '@/src/brand/AruMark';
 import { FloatingLabelInput } from '@/components/auth/FloatingLabelInput';
 import { Button } from '@/components/ui/Button';
 import { AppText } from '@/components/ui/AppText';
+
+import { env } from '@/src/config/env';
 
 const INVISIBLE_AUTH_SPACING_REGEX =
   /[\u00A0\u1680\u180E\u2000-\u200D\u202F\u205F\u2060\u3000\uFEFF]/g;
@@ -188,6 +190,20 @@ export default function ForgotPasswordScreen() {
                 />
               </View>
             )}
+            <Button
+              title="Need help with account access? Opens website"
+              variant="ghost"
+              size="sm"
+              disabled={submitting}
+              onPress={async () => {
+                try {
+                  await Linking.openURL(new URL('/account-reactivation', env.webAppUrl).href);
+                } catch {
+                  toast.error('Unable to open the account help page. Please try again.');
+                }
+              }}
+              fullWidth
+            />
           </View>
         </View>
       </KeyboardAwareFormScroll>

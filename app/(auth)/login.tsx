@@ -358,45 +358,10 @@ export default function LoginScreen() {
     try {
       await signIn({ email: normalizedEmail, password: normalizedPassword });
       toast.success('Welcome back!');
-    } catch (error) {
-      const responseData = (error as any)?.response?.data;
-      const structuredErrors =
-        responseData &&
-        typeof responseData.errors === 'object' &&
-        responseData.errors !== null &&
-        !Array.isArray(responseData.errors)
-          ? (responseData.errors as Record<string, unknown>)
-          : undefined;
-      const structuredCode =
-        typeof structuredErrors?.code === 'string' ? structuredErrors.code : undefined;
-
-      if (
-        structuredCode === 'LOGIN_TEMPORARILY_LOCKED' ||
-        structuredCode === 'ACCOUNT_SUSPENDED_LOGIN_LOCKOUT'
-      ) {
-        // Progressive lockout: surface the backend wait/suspension guidance.
-        const message =
-          (typeof responseData?.message === 'string' && responseData.message) ||
-          'Too many failed sign-in attempts. Try again later.';
-        setFlowError(message);
-        toast.error(message);
-      } else {
-        recordCredentialFailure();
-        const attemptsRemaining =
-          typeof structuredErrors?.attemptsRemaining === 'number'
-            ? structuredErrors.attemptsRemaining
-            : null;
-        if (attemptsRemaining !== null && attemptsRemaining <= 5) {
-          const warning =
-            attemptsRemaining <= 1
-              ? 'Invalid credentials — one more failed attempt will suspend this account.'
-              : `Invalid credentials — ${attemptsRemaining} attempts remaining before this account is suspended.`;
-          setFlowError(warning);
-          toast.error(warning);
-        } else {
-          toast.error('Invalid credentials');
-        }
-      }
+    } catch {
+      recordCredentialFailure();
+      setFlowError('Invalid credentials');
+      toast.error('Invalid credentials');
     } finally {
       setSubmitting(false);
     }
@@ -798,17 +763,6 @@ export default function LoginScreen() {
               </View>
             ) : null}
 
-            {loginStep === 'password' ? (
-              /*
-                A link, drawn as one: the shared single-line link primitive.
-
-                This was a ghost Button aligned to the right with no width of
-                its own. On Android its wrapping label measured against nothing
-                and the button grew taller than the screen — invisible, because
-                its label was centred far below the fold — pushing SIGN IN, the
-                Google button and "Create an account" out of reach, and turning
-                every tap on the apparently empty card into "Forgot password".
-              */
               <InlineNavLink
                 label="Forgot password?"
                 wrap
@@ -821,7 +775,6 @@ export default function LoginScreen() {
                 disabled={authFlow.busy}
                 style={styles.forgotBtn}
               />
-            ) : null}
 
             {loginStep === 'email' ? (
               <View style={styles.primaryAction}>

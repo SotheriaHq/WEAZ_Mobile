@@ -10,7 +10,7 @@
  *   - password setup is offered from the code sign-in step;
  *   - the code step and its toast do not claim a code was sent, since the
  *     server sends one only to an eligible account;
- *   - the attempts warning still renders only when the server sends a number.
+ *   - account-state hints stay out of public sign-in.
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -52,10 +52,10 @@ assert.doesNotMatch(source, /A sign-in code has been sent/, 'the code step does 
 assert.doesNotMatch(source, /'Sign-in code has been sent to your email\.'/, 'the toast does not claim a code was sent');
 assert.equal((source.match(/If there’s an account for this email, we’ll send a sign-in code\./g) ?? []).length, 2, 'the screen and toast both use generic copy');
 
-assert.match(
-  source,
-  /typeof structuredErrors\?\.attemptsRemaining === 'number'/,
-  'the attempts warning renders only when the server sends a count',
-);
+assert.doesNotMatch(source, /LOGIN_TEMPORARILY_LOCKED|ACCOUNT_SUSPENDED_LOGIN_LOCKOUT|attemptsRemaining/);
+const forgot = fs.readFileSync(path.resolve(__dirname, '..', 'app', '(auth)', 'forgot-password.tsx'), 'utf8');
+const reset = fs.readFileSync(path.resolve(__dirname, '..', 'app', '(auth)', 'reset-password.tsx'), 'utf8');
+assert.match(forgot, /Need help with account access/);
+assert.match(reset, /expired\|invalid[\s\S]*?title="Request new link"[\s\S]*?onPress=\{goToForgotPassword\}/);
 
 console.log('login enumeration and help disclosure contracts passed');
