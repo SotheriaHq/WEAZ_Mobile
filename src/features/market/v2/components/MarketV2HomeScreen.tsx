@@ -2,6 +2,7 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState, useSync
 import {
   AppState,
   FlatList,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -483,6 +484,10 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
     [listState.filters, stableFacets],
   );
 
+  const displayedApplied = Platform.OS === 'android'
+    ? applied.filter((entry) => !AUDIENCES.some((audience) => entry.id === `audience:${audience}`))
+    : applied;
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await load(filtersRef.current, sortRef.current);
@@ -710,7 +715,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
 
       {applied.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          {applied.map((entry) => (
+          {displayedApplied.map((entry) => (
             <FilterChip key={entry.id} kind="remove" label={entry.label} onPress={() => applyFilters(entry.without, sortRef.current)} />
           ))}
           <FilterChip kind="link" label="Clear all" onPress={() => applyFilters({}, sortRef.current)} />

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { AppBottomSheet } from '@/components/ui/AppBottomSheet';
 import { AppText } from '@/components/ui/AppText';
@@ -206,24 +206,25 @@ export function MarketV2FilterSheet({
     <AppBottomSheet
       visible={visible}
       title="Sort and filter"
+      placement={Platform.OS === 'android' ? 'right' : 'bottom'}
       onClose={onClose}
       showCloseButton
       footer={
-        <View style={styles.footer}>
+        <View style={[styles.footer, Platform.OS === 'android' && styles.drawerStack]}>
           <Button
             title="Clear all"
             variant="secondary"
             size="md"
             disabled={!canClearDraft}
             onPress={clearDraft}
-            style={styles.footerButton}
+            style={Platform.OS === 'android' ? undefined : styles.footerButton}
           />
-          <Button title="Show pieces" size="md" disabled={Boolean(priceError)} onPress={apply} style={styles.footerButton} />
+          <Button title="Show pieces" size="md" disabled={Boolean(priceError)} onPress={apply} style={Platform.OS === 'android' ? undefined : styles.footerButton} />
         </View>
       }
     >
       {hasDraftChanges ? (
-        <View style={styles.draftActionsRow}>
+        <View style={[styles.draftActionsRow, Platform.OS === 'android' && styles.drawerDraftActions]}>
           <AppText variant="caption" tone="muted">
             Changes apply when you tap Show pieces
           </AppText>
@@ -397,7 +398,7 @@ export function MarketV2FilterSheet({
             })}
           </View>
         ) : null}
-        <View style={styles.priceRow}>
+        <View style={[styles.priceRow, Platform.OS === 'android' && styles.drawerStack]}>
           <Input
             label="Minimum price"
             hideLabel
@@ -405,7 +406,7 @@ export function MarketV2FilterSheet({
             value={minText}
             onChangeText={setMinText}
             placeholder={facets?.price ? `From ${formatPrice(facets.price.min)}` : 'Min'}
-            containerStyle={styles.priceInput}
+            containerStyle={Platform.OS === 'android' ? undefined : styles.priceInput}
           />
           <Input
             label="Maximum price"
@@ -414,7 +415,7 @@ export function MarketV2FilterSheet({
             value={maxText}
             onChangeText={setMaxText}
             placeholder={facets?.price ? `Up to ${formatPrice(facets.price.max)}` : 'Max'}
-            containerStyle={styles.priceInput}
+            containerStyle={Platform.OS === 'android' ? undefined : styles.priceInput}
           />
         </View>
         {priceError ? (
@@ -458,6 +459,13 @@ const styles = StyleSheet.create({
   footer: {
     flexDirection: 'row',
     gap: tokens.spacing.sm,
+  },
+  drawerStack: {
+    flexDirection: 'column',
+  },
+  drawerDraftActions: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
   },
   footerButton: {
     flex: 1,
