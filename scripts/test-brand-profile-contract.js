@@ -243,9 +243,9 @@ async function main() {
   // had already moved on, and the queries then followed that stale `profile.id`.
   // The old shape is asserted absent rather than merely replaced, because it is
   // the bug and not a style preference.
-  assert.match(catalogSource, /const queriedProfile = profileQuery\.data !== undefined \? profileQuery\.data : null/);
-  assert.match(catalogSource, /const heldProfile = profileIsForTarget\(profile, targetBrandId, user\) \? profile : null/);
-  assert.match(catalogSource, /const effectiveProfile = queriedProfile \?\? heldProfile/);
+  assert.match(catalogSource, /const queriedProfile = profileDenied \? null : profileQuery\.data \?\? null/);
+  assert.match(catalogSource, /const heldProfile = heldProfileScope\.current === profileViewerScope && profileIsForTarget\(profile, targetBrandId, user\)/);
+  assert.match(catalogSource, /const effectiveProfile = profileDenied \? null : queriedProfile \?\? heldProfile/);
   assert.doesNotMatch(catalogSource, /profileQuery\.data !== undefined \? profileQuery\.data : profile\b/);
   assert.match(catalogSource, /effectiveProfile\?\.designsCount/);
   assert.match(catalogSource, /effectiveProfile\?\.collectionsCount/);
@@ -430,6 +430,37 @@ async function main() {
   // Rule 5 applies to this file as a whole: no icon-library glyphs at all.
   assert.doesNotMatch(brandHeaderSource, /<(FontAwesome5?|MaterialIcons)\b/);
 
+  const loadPolicyModule = (rel) => {
+    const file = path.join(repoRoot, rel);
+    const sandbox = { module: { exports: {} }, require: createScriptRequire({ repoRoot }) };
+    sandbox.exports = sandbox.module.exports;
+    vm.runInNewContext(compile(file), sandbox, { filename: file });
+    return sandbox.module.exports;
+  };
+  const { warmReadDisposition } = loadPolicyModule('src/query/warmReadPolicy.ts');
+  const { refreshCatalogQueries } = loadPolicyModule('src/query/catalogFreshness.ts');
+  for (const hasData of [true, false]) {
+    assert.equal(warmReadDisposition({ hasData, pending: true, error: null }), hasData ? 'content' : 'loading');
+    assert.equal(warmReadDisposition({ hasData, pending: false, error: new Error('offline') }), hasData ? 'content' : 'error');
+    for (const status of [401, 403]) {
+      assert.equal(warmReadDisposition({ hasData, pending: false, error: { response: { status } } }), 'error');
+    }
+  }
+  const calls = [];
+  const client = {
+    refetchQueries: (...params) => calls.push(['read', ...params]),
+    invalidateQueries: (...params) => calls.push(['invalidate', ...params]),
+  };
+  await refreshCatalogQueries(client, 'owner', 'route', true);
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every(([kind, filter, options]) => kind === 'read' && filter.stale && filter.type === 'active' && !options.cancelRefetch));
+  calls.length = 0;
+  await refreshCatalogQueries(client, 'owner', 'route');
+  assert.ok(calls.length === 2 && calls.every(([kind]) => kind === 'invalidate'));
+  assert.match(catalogSource, /const canonicalStoreBrandId = effectiveProfile\?\.id/);
+  assert.match(catalogSource, /<BrandReviewsTab key=\{profileViewerScope\} brandId=\{canonicalStoreBrandId\}/);
+  assert.match(catalogSource, /<BrandShopTab\s+key=\{[^\n]+\}\s+brandId=\{canonicalStoreBrandId\}/);
+
   // --- Brand profile save: the payload the API will actually accept ---------
   //
   // Both halves of this were 400s in the field: `@IsUrl()` rejects a bare
@@ -555,7 +586,7 @@ async function main() {
   );
   assert.match(
     catalogSource,
-    /const heldProfile = profileIsForTarget\(profile, targetBrandId, user\) \? profile : null/,
+    /const heldProfile = heldProfileScope\.current === profileViewerScope && profileIsForTarget\(profile, targetBrandId, user\)/,
     'the held profile must still be gated, or another brand leaks across a param change',
   );
 

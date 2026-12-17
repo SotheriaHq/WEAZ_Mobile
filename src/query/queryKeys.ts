@@ -70,7 +70,8 @@ export const queryKeys = {
     profile: () => ['auth', 'profile'] as const,
   },
   brand: {
-    profile: (brandId?: string | null) => ['brand', 'profile', normalizeId(brandId)] as const,
+    profile: (brandId?: string | null, viewerScope?: string) =>
+      ['brand', 'profile', normalizeId(brandId), ...(viewerScope ? [viewerScope] : [])] as const,
     collections: (
       ownerId?: string | null,
       filters?: {

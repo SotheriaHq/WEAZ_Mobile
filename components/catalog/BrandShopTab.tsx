@@ -3,7 +3,7 @@ import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } fro
 import { router } from 'expo-router';
 
 import { drillDownPush } from '@/src/utils/mobileNavigation';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { tokens } from '@/src/styles/tokens';
@@ -36,7 +36,7 @@ import { useAndroidOverlaySystemBars } from '@/src/system/AndroidSystemBars';
 import { useScreenChrome } from '@/src/system/ScreenChrome';
 import { WIEZ_QUERY_STALE_TIME_MS } from '@/src/query/queryClient';
 import { queryKeys } from '@/src/query/queryKeys';
-import { brandShopDevLog, brandShopDevWarn } from '@/src/features/feed/utils/feedDiagnostics';
+import { isSessionReadDenied, warmReadDisposition } from '@/src/query/warmReadPolicy';
 import { DEFAULT_CURRENCY, formatMoneyOr } from '@/src/utils/money';
 
 type SortKey = 'newest' | 'price_low_high' | 'price_high_low';
@@ -295,12 +295,8 @@ export function BrandShopTab({
   const { standardScreenBottomPadding } = useScreenChrome();
   const requireAuth = useAuthAction();
   const toast = useToast();
-  const queryClient = useQueryClient();
 
-  const [products, setProducts] = useState<StoreProduct[]>([]);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const [query, setQuery] = useState('');
   const [selectedSort, setSelectedSort] = useState<SortKey>('newest');
@@ -337,15 +333,24 @@ export function BrandShopTab({
   const brandIdIssue = normalizedBrandId
     ? null
     : 'No active brand ID is available for this store view. Switch to a brand workspace or sign in again.';
-  const brandProductsQueryKey = useMemo(
-    () => queryKeys.store.brandProducts(normalizedBrandId, { limit: 80 }),
-    [normalizedBrandId],
-  );
-  const cachedBrandProducts = normalizedBrandId
-    ? queryClient.getQueryData<StoreProduct[]>(brandProductsQueryKey)
-    : undefined;
-  const hasCachedBrandProducts = cachedBrandProducts !== undefined;
-  const displayProducts = products.length > 0 ? products : cachedBrandProducts ?? EMPTY_PRODUCTS;
+  const productsQuery = useQuery({
+    queryKey: queryKeys.store.brandProducts(normalizedBrandId, { limit: 80, viewerId: user?.id ?? null, owner: isOwner, workspaceId: user?.activeBrandId ?? null }),
+    queryFn: () => normalizedBrandId ? MobileStoreApi.getBrandProducts(normalizedBrandId, 80) : Promise.resolve(EMPTY_PRODUCTS),
+    enabled: enabled && Boolean(normalizedBrandId),
+    staleTime: WIEZ_QUERY_STALE_TIME_MS,
+    retry: (count, error) => !isSessionReadDenied(error) && count < 1,
+  });
+  const productsDenied = isSessionReadDenied(productsQuery.error);
+  const displayProducts = productsDenied ? EMPTY_PRODUCTS : productsQuery.data ?? EMPTY_PRODUCTS;
+  const disposition = warmReadDisposition({
+    hasData: productsQuery.data !== undefined,
+    pending: productsQuery.isPending && enabled,
+    error: productsQuery.error,
+  });
+  const loading = disposition === 'loading';
+  const error = disposition === 'error'
+    ? toApiErrorMessage(productsQuery.error, 'Could not load products right now.')
+    : null;
 
   const CARD_GAP = 10;
   const SIDE_PADDING = 16;
@@ -406,73 +411,6 @@ export function BrandShopTab({
       setCustomBagByProductId(next);
     }
   }, [isOwner, status]);
-
-  const fetchProducts = useCallback(async (options?: { forceRefresh?: boolean }) => {
-    if (!enabled) {
-      setLoading(false);
-      setRefreshing(false);
-      return;
-    }
-
-    if (!normalizedBrandId) {
-      brandShopDevWarn('missing-brand-id', {
-        isOwner,
-        userId: user?.id ?? null,
-        activeBrandId: user?.activeBrandId ?? null,
-        storeId: user?.storeId ?? null,
-        activeMembershipCount: user?.brandMemberships?.filter((membership) => membership.status === 'ACTIVE').length ?? 0,
-      });
-      setProducts([]);
-      setLoading(false);
-      setRefreshing(false);
-      setError(null);
-      return;
-    }
-
-    const forceRefresh = options?.forceRefresh === true;
-    if (forceRefresh) {
-      queryClient.removeQueries({ queryKey: brandProductsQueryKey, exact: true });
-    } else {
-      const cached = queryClient.getQueryData<StoreProduct[]>(brandProductsQueryKey);
-      if (cached) {
-        setProducts(cached);
-        setLoading(false);
-      }
-    }
-
-    setError(null);
-    try {
-      brandShopDevLog('load-products', {
-        brandId: normalizedBrandId,
-        isOwner,
-      });
-      const items = await queryClient.fetchQuery({
-        queryKey: brandProductsQueryKey,
-        queryFn: () => MobileStoreApi.getBrandProducts(normalizedBrandId, 80),
-        staleTime: WIEZ_QUERY_STALE_TIME_MS,
-      });
-      setProducts(items);
-    } catch (err) {
-      setError(toApiErrorMessage(err, 'Could not load products right now.'));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [brandProductsQueryKey, enabled, isOwner, normalizedBrandId, queryClient, user?.activeBrandId, user?.brandMemberships, user?.id, user?.storeId]);
-
-  useEffect(() => {
-    const cached = normalizedBrandId ? queryClient.getQueryData<StoreProduct[]>(brandProductsQueryKey) : undefined;
-    if (!enabled) {
-      if (cached !== undefined) {
-        setProducts(cached);
-      }
-      setLoading(false);
-      setRefreshing(false);
-      return;
-    }
-    setLoading(cached === undefined);
-    void fetchProducts();
-  }, [brandProductsQueryKey, enabled, fetchProducts, normalizedBrandId, queryClient]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -825,9 +763,9 @@ export function BrandShopTab({
   const handleRefresh = useCallback(async () => {
     if (!enabled) return;
     setRefreshing(true);
-    await Promise.all([fetchProducts({ forceRefresh: true }), refreshCommerceState()]);
+    await Promise.all([productsQuery.refetch(), refreshCommerceState()]);
     setRefreshing(false);
-  }, [enabled, fetchProducts, refreshCommerceState]);
+  }, [enabled, productsQuery.refetch, refreshCommerceState]);
 
   const activeFilterCount =
     (selectedFilter !== 'all' ? 1 : 0) +
@@ -886,7 +824,7 @@ export function BrandShopTab({
     });
   }
 
-  if (loading && !hasCachedBrandProducts) {
+  if (loading) {
     return (
       <View style={[styles.shopSkeleton, { paddingBottom: gridBottomPadding }]}>
         <View style={styles.skeletonGrid}>
@@ -905,8 +843,7 @@ export function BrandShopTab({
       body: error,
       actionLabel: 'Retry',
       onAction: () => {
-        setLoading(true);
-        void fetchProducts({ forceRefresh: true });
+        void productsQuery.refetch();
       },
     });
   }

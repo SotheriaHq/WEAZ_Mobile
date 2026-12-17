@@ -5,10 +5,11 @@ export async function refreshCatalogQueries(
   queryClient: QueryClient,
   ownerId: string | null | undefined,
   profileId: string | null | undefined,
+  staleOnly = false,
 ) {
   if (!ownerId || !profileId) return;
-  await Promise.all([
-    queryClient.invalidateQueries({ queryKey: ['brand', 'collections', ownerId] }),
-    queryClient.invalidateQueries({ queryKey: ['brand', 'profile', profileId] }),
-  ]);
+  const keys = [['brand', 'collections', ownerId], ['brand', 'profile', profileId]];
+  await Promise.all(keys.map(queryKey => staleOnly
+    ? queryClient.refetchQueries({ queryKey, type: 'active', stale: true }, { cancelRefetch: false })
+    : queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false })));
 }
