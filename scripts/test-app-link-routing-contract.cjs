@@ -34,10 +34,30 @@ const routing = load('src/navigation/webLinkRouting.ts', {
 const authRouting = load('src/utils/authLinkRouting.ts', {});
 assert.deepEqual(authRouting.resolveMobileAuthRoute('arumobile://login'), { pathname: '/(auth)/login' });
 assert.equal(authRouting.resolveMobileAuthRoute('arumobile://login?token=synthetic'), null);
-assert.equal(authRouting.resolveMobileAuthRoute('https://weaz.me/email/verify#token=synthetic'), null);
+assert.deepEqual(authRouting.resolveMobileAuthRoute('https://weaz.me/email/verify#token=synthetic'), {
+  pathname: '/(auth)/verify-email', params: { token: 'synthetic', explicitConfirm: '1' },
+});
+assert.deepEqual(authRouting.resolveMobileAuthRoute('https://weaz.me/email/verify?token=ignored'), {
+  pathname: '/(auth)/verify-email', params: { token: '', explicitConfirm: '1' },
+});
+assert.equal(authRouting.resolveMobileAuthRoute('https://elsewhere.invalid/email/verify#token=synthetic'), null);
+assert.equal(authRouting.resolveMobileAuthRoute('arumobile://email/verify#token=synthetic'), null);
+assert.equal(routing.isClaimedAppLinkPath('/email/verify'), true);
+assert.equal(routing.isClaimedAppLinkPath('/email/verify/other'), false);
 assert.deepEqual(authRouting.resolveMobileAuthRoute('https://weaz.me/verify-email?token=synthetic'), {
   pathname: '/(auth)/verify-email', params: { token: 'synthetic' },
 });
+const pendingExplicit = load('src/auth/explicitVerificationLaunch.ts', {});
+const coldLink = 'https://weaz.me/email/verify#token=synthetic';
+const observedCold = [];
+pendingExplicit.recordExplicitVerificationLaunch(coldLink);
+const stop = pendingExplicit.subscribeExplicitVerificationLaunch((url) => observedCold.push(url));
+assert.deepEqual(observedCold, [coldLink]);
+stop();
+const stopAgain = pendingExplicit.subscribeExplicitVerificationLaunch((url) => observedCold.push(url));
+assert.deepEqual(observedCold, [coldLink], 'cold-start inbox drains once');
+stopAgain();
+
 const open = (url) => routing.nativePathForWebLink(url);
 const web = (p) => open(`https://weaz.me${p}`);
 
@@ -87,7 +107,7 @@ assert.equal(open('https://www.weaz.me/orders/ord-1'), '/orders/ord-1?kind=STAND
 
 // Paths the app does not claim stay on the web: admin, bag, account email
 // changes and staff invites have no native screen.
-for (const unclaimed of ['/', '/admin/finance', '/admin/custom-orders/co-1', '/bag', '/change-email/confirm?token=t', '/email/verify#token=t', '/verify-email?token=t', '/brand/staff/invite?token=t', '/market', '/designs/d-1']) {
+for (const unclaimed of ['/', '/admin/finance', '/admin/custom-orders/co-1', '/bag', '/change-email/confirm?token=t', '/verify-email?token=t', '/brand/staff/invite?token=t', '/market', '/designs/d-1']) {
   assert.equal(web(unclaimed), null, `${unclaimed} must stay on the web`);
   assert.equal(routing.isClaimedAppLinkPath(unclaimed.split(/[?#]/)[0]), false, `${unclaimed} must not be claimed`);
 }
