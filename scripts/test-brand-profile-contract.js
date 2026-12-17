@@ -439,6 +439,18 @@ async function main() {
   };
   const { warmReadDisposition } = loadPolicyModule('src/query/warmReadPolicy.ts');
   const { refreshCatalogQueries } = loadPolicyModule('src/query/catalogFreshness.ts');
+  const { stripCatalogSnapshotCapabilities } = loadPolicyModule('src/query/catalogSnapshotPolicy.ts');
+  const synthetic = { clientState: { queries: [{
+    queryKey: ['brand', 'collections', 'a'], state: { data: [{ coverFileId: 'file', coverImage: 'https://example.invalid/item?sig=fake' }] },
+  }] } };
+  const scrubbed = stripCatalogSnapshotCapabilities(synthetic, (url) => url.includes('?sig='));
+  assert.equal(scrubbed.clientState.queries[0].state.data[0].coverImage, null);
+  assert.equal(scrubbed.clientState.queries[0].state.data[0].coverFileId, 'file');
+  assert.match(synthetic.clientState.queries[0].state.data[0].coverImage, /sig=/, 'in-memory data is unaffected');
+  const { queryKeys, isPersistableWiezQueryKey } = loadPolicyModule('src/query/queryKeys.ts');
+  assert.equal(isPersistableWiezQueryKey(queryKeys.brand.profile('same', 'viewer')), false);
+  assert.equal(isPersistableWiezQueryKey(queryKeys.store.brandProducts('same', { owner: true })), false);
+  assert.equal(isPersistableWiezQueryKey(queryKeys.brand.collections('same')), true);
   for (const hasData of [true, false]) {
     assert.equal(warmReadDisposition({ hasData, pending: true, error: null }), hasData ? 'content' : 'loading');
     assert.equal(warmReadDisposition({ hasData, pending: false, error: new Error('offline') }), hasData ? 'content' : 'error');
@@ -446,17 +458,17 @@ async function main() {
       assert.equal(warmReadDisposition({ hasData, pending: false, error: { response: { status } } }), 'error');
     }
   }
-  const calls = [];
+  const focusCalls = [];
   const client = {
-    refetchQueries: (...params) => calls.push(['read', ...params]),
-    invalidateQueries: (...params) => calls.push(['invalidate', ...params]),
+    refetchQueries: (...params) => focusCalls.push(['read', ...params]),
+    invalidateQueries: (...params) => focusCalls.push(['invalidate', ...params]),
   };
   await refreshCatalogQueries(client, 'owner', 'route', true);
-  assert.equal(calls.length, 2);
-  assert.ok(calls.every(([kind, filter, options]) => kind === 'read' && filter.stale && filter.type === 'active' && !options.cancelRefetch));
-  calls.length = 0;
+  assert.equal(focusCalls.length, 2);
+  assert.ok(focusCalls.every(([kind, filter, options]) => kind === 'read' && filter.stale && filter.type === 'active' && !options.cancelRefetch));
+  focusCalls.length = 0;
   await refreshCatalogQueries(client, 'owner', 'route');
-  assert.ok(calls.length === 2 && calls.every(([kind]) => kind === 'invalidate'));
+  assert.ok(focusCalls.length === 2 && focusCalls.every(([kind]) => kind === 'invalidate'));
   assert.match(catalogSource, /const canonicalStoreBrandId = effectiveProfile\?\.id/);
   assert.match(catalogSource, /<BrandReviewsTab key=\{profileViewerScope\} brandId=\{canonicalStoreBrandId\}/);
   assert.match(catalogSource, /<BrandShopTab\s+key=\{[^\n]+\}\s+brandId=\{canonicalStoreBrandId\}/);
