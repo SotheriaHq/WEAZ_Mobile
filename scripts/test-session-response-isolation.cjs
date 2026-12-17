@@ -337,6 +337,12 @@ if (fs.existsSync(path.join(nativeRoot, 'src/theme/themeSession.ts'))) {
     const root = fs.readFileSync(path.join(nativeRoot, 'app/_layout.tsx'), 'utf8');
     assert.match(provider, /useState<ThemeMode>\('light'\)/);
     assert.doesNotMatch(provider + root, /wiez\.theme\.mode|aru\.theme\.mode|themeBootstrapReady/);
+    const settings = fs.readFileSync(path.join(nativeRoot, 'app/settings/theme.tsx'), 'utf8');
+    assert.match(settings, /themePreference === option\.value/);
+    assert.doesNotMatch(settings, /pendingPreference|setPendingPreference/);
+    assert.match(settings, /React\.memo\(function ThemePreview/);
+    assert.match(settings, /React\.memo\(function SystemPreview/);
+    assert.match(settings, /useCommitCost\('Theme:Settings'\)/);
   });
 
   test('native rapid theme changes serialize and stale server replies cannot repaint', async () => {
