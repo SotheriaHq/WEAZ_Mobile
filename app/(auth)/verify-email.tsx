@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { KeyboardAwareFormScroll } from '@/components/ui/KeyboardAwareFormScroll';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
@@ -16,9 +16,7 @@ import { Button } from '@/components/ui/Button';
 import AruMark from '@/src/brand/AruMark';
 import { MuseLoader } from '@/components/ui/MuseLoader';
 
-type VerifyEmailState = 'confirm' | 'verifying' | 'success' | 'error';
-
-const SUCCESS_REDIRECT_DELAY_MS = 1_200;
+type VerifyEmailState = 'verifying' | 'success' | 'error';
 
 const firstParamValue = (value: string | string[] | undefined): string => {
   if (Array.isArray(value)) return value[0] ?? '';
@@ -35,11 +33,8 @@ export default function VerifyEmailScreen() {
   const verificationStartedRef = useRef<number | null>(null);
 
   const token = useMemo(() => firstParamValue(params.token).trim(), [params.token]);
-  const activeToken = useRef(token);
-  activeToken.current = token;
-
-  const [state, setState] = useState<VerifyEmailState>(explicitConfirm ? 'confirm' : 'verifying');
-  const submission = useRef(false);
+  const [state, setState] = useState<VerifyEmailState>('verifying');
+  const confirmedToken = useRef<string | null>(null);
   const [message, setMessage] = useState('Verifying your email address...');
   /**
    * A request that never reached the server is a different failure from a link
@@ -82,39 +77,47 @@ export default function VerifyEmailScreen() {
     [isAuthenticated, user],
   );
 
-  const confirmByButton = async () => {
-    if (!token || submission.current || status === 'loading') return;
-    submission.current = true;
-    setState('verifying');
-    setRetryable(false);
-    try {
-      const result = await confirmEmailFromAppLink(token);
-      if (activeToken.current !== token) return;
-      // The verified address may not belong to the current session. Re-read
-      // that session's authoritative profile; never infer or overwrite it.
-      if (isAuthenticated) await validateToken({ forceRefresh: true }).catch(() => false);
-      if (activeToken.current !== token) return;
-      setMessage(result.message || 'Your email has been verified.');
-      setState('success');
-    } catch (error) {
-      if (activeToken.current !== token) return;
-      setRetryable(!(error instanceof Error) || error.message !== 'invalid');
-      setMessage(error instanceof Error && error.message === 'invalid'
-        ? 'This link is invalid or expired. Request a new verification email to continue.'
-        : 'Verification did not finish. Please try again.');
-      setState('error');
-    } finally {
-      submission.current = false;
-    }
-  };
-
-  // New HTTPS links must never enter the legacy eager verification path.
   useEffect(() => {
-    if (explicitConfirm) {
-      setState(token ? 'confirm' : 'error');
-      setMessage(token ? '' : 'Open the original link in your browser or request a new verification email.');
-    }
-  }, [explicitConfirm, token]);
+    if (!explicitConfirm || !token) return;
+    let started = false;
+    let mounted = true;
+    const confirmInForeground = () => {
+      if (!mounted || started || AppState.currentState !== 'active') return;
+      started = true;
+      setState('verifying');
+      setRetryable(false);
+      void confirmEmailFromAppLink(token).then((result) => {
+        if (!mounted) return;
+        confirmedToken.current = token;
+        setMessage(result.message || 'Your email has been verified.');
+        setState('success');
+      }).catch((error: unknown) => {
+        if (!mounted) return;
+        const invalid = error instanceof Error && error.message === 'invalid';
+        setRetryable(!invalid);
+        setMessage(invalid
+          ? 'This link is invalid or expired. Sign in to the account you signed up with, then choose Resend email on your profile.'
+          : 'Verification did not finish. Please try again.');
+        setState('error');
+      });
+    };
+    const subscription = AppState.addEventListener('change', confirmInForeground);
+    confirmInForeground();
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, [explicitConfirm, retryNonce, token]);
+
+  // The link response never sets a flag or creates a session. A fresh profile
+  // read can update only the actual signed-in account, even after a cold launch.
+  const refreshed = useRef<{ token: string; userId: string } | null>(null);
+  useEffect(() => {
+    if (!explicitConfirm || state !== 'success' || confirmedToken.current !== token || status !== 'authenticated' || !user?.id) return;
+    if (refreshed.current?.token === token && refreshed.current.userId === user.id) return;
+    refreshed.current = { token, userId: user.id };
+    void validateToken({ forceRefresh: true }).catch(() => false);
+  }, [explicitConfirm, state, status, token, user?.id, validateToken]);
 
   useEffect(() => {
     if (explicitConfirm) return;
@@ -170,8 +173,8 @@ export default function VerifyEmailScreen() {
           Open the original email link in your browser, or request a fresh verification email before continuing.
         </AppText>
         <Button
-          title="Back to login"
-          onPress={goToLogin}
+          title={isAuthenticated ? 'Open profile to resend' : 'Sign in to request a new link'}
+          onPress={() => router.replace(destinationAfterVerification)}
           size="lg"
           fullWidth
           style={styles.primaryButton}
@@ -194,35 +197,6 @@ export default function VerifyEmailScreen() {
     </View>
   );
 
-  /**
-   * Verification is the last step, not a checkpoint.
-   *
-   * The screen used to end on a "Go to profile" button, which asks the person
-   * to confirm something they already confirmed by tapping the link in their
-   * email. There is no decision to make here and no other destination, so the
-   * app takes them there itself.
-   *
-   * The short pause is deliberate: the confirmation has to be readable, or the
-   * screen flashes and the user cannot tell whether it worked.
-   */
-  useEffect(() => {
-    if (state !== 'success' || (explicitConfirm && (status === 'loading' || isAuthenticated))) return;
-    const timer = setTimeout(() => {
-      router.replace(destinationAfterVerification);
-    }, SUCCESS_REDIRECT_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [explicitConfirm, isAuthenticated, state, status, destinationAfterVerification]);
-
-  const renderConfirm = () => (
-    <View style={[styles.formInner, { backgroundColor: theme.colors.surface }]}>
-      <View style={styles.stateBlock}>
-        <AppText variant="title">Verify your email</AppText>
-        <AppText variant="body" tone="muted">Confirm the email address on this link.</AppText>
-        <Button title="Verify email" disabled={status === 'loading'} onPress={() => void confirmByButton()} fullWidth />
-      </View>
-    </View>
-  );
-
   const renderSuccess = () => (
     <View style={[styles.formInner, { backgroundColor: theme.colors.surface }]}>
       <View style={styles.stateBlock}>
@@ -230,17 +204,16 @@ export default function VerifyEmailScreen() {
         <AppText variant="body" tone="muted">
           {message}
         </AppText>
-        {explicitConfirm && isAuthenticated ? (
-          <>
-            <AppText variant="caption" tone="muted">Your current sign-in was not changed. If you verified a different address, sign in with that address separately.</AppText>
-            <Button title="Continue in ARu" onPress={() => router.replace(destinationAfterVerification)} fullWidth />
-          </>
-        ) : <View style={styles.successHandoff}>
-          <MuseLoader size={20} />
-          <AppText variant="caption" tone="muted">
-            {isAuthenticated ? 'Taking you to your profile…' : 'Sign in to continue. Taking you there…'}
-          </AppText>
-        </View>}
+        {isAuthenticated ? (
+          <AppText variant="caption" tone="muted">Your current sign-in was not changed. If you verified a different address, sign in with that address separately.</AppText>
+        ) : null}
+        <Button
+          title={isAuthenticated ? 'Continue in ARu' : 'Sign in'}
+          disabled={status === 'loading'}
+          onPress={() => router.replace(destinationAfterVerification)}
+          fullWidth
+          testID="verify-email-continue"
+        />
       </View>
     </View>
   );
@@ -262,7 +235,7 @@ export default function VerifyEmailScreen() {
         {retryable ? (
           <Button
             title="Try again"
-            onPress={() => explicitConfirm ? void confirmByButton() : setRetryNonce((nonce) => nonce + 1)}
+            onPress={() => setRetryNonce((nonce) => nonce + 1)}
             size="lg"
             fullWidth
             style={styles.primaryButton}
@@ -335,9 +308,7 @@ export default function VerifyEmailScreen() {
           <View style={styles.gradientAccentLine} />
           {!token
             ? renderMissingToken()
-            : state === 'confirm'
-              ? renderConfirm()
-              : state === 'success'
+            : state === 'success'
               ? renderSuccess()
               : state === 'error'
                 ? renderError()
@@ -349,11 +320,6 @@ export default function VerifyEmailScreen() {
 }
 
 const styles = StyleSheet.create({
-  successHandoff: {
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 4,
-  },
   root: {
     flex: 1,
   },

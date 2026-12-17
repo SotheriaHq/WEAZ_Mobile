@@ -2,7 +2,7 @@ import { env } from '@/src/config/env';
 
 type Result = { verified?: boolean; message?: string };
 
-export async function confirmEmailFromAppLink(token: string): Promise<Result> {
+async function submitEmailConfirmation(token: string): Promise<Result> {
   const abort = new AbortController();
   const timeout = setTimeout(() => abort.abort(), 15_000);
   try {
@@ -21,4 +21,14 @@ export async function confirmEmailFromAppLink(token: string): Promise<Result> {
   } finally {
     clearTimeout(timeout);
   }
+}
+
+const inFlight = new Map<string, Promise<Result>>();
+
+export function confirmEmailFromAppLink(token: string): Promise<Result> {
+  const current = inFlight.get(token);
+  if (current) return current;
+  const request = submitEmailConfirmation(token).finally(() => inFlight.delete(token));
+  inFlight.set(token, request);
+  return request;
 }

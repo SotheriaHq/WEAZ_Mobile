@@ -36,7 +36,8 @@ export async function redirectSystemPath({ path, initial }: { path: string; init
   try {
     const authRoute = resolveMobileAuthRoute(path);
     if (authRoute) {
-      if (authRoute.pathname === '/(auth)/verify-email' && authRoute.params?.explicitConfirm) {
+      if (authRoute.pathname === '/(auth)/login' ||
+        (authRoute.pathname === '/(auth)/verify-email' && authRoute.params?.explicitConfirm)) {
         if (initial) recordExplicitVerificationLaunch(path);
         return initial ? '/' : '';
       }

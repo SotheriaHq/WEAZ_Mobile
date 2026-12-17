@@ -85,6 +85,9 @@ function main() {
   assert.match(verifyEmailRouteSource, /useLocalSearchParams/, 'Verify route must read query params.');
   assert.match(verifyEmailRouteSource, /firstParamValue\(params\.token\)\.trim\(\)/, 'Verify route must trim route tokens.');
   assert.match(verifyEmailRouteSource, /spendEmailVerificationToken\(token\)/, 'Verify route must spend the route token through the shared single-spend helper.');
+  assert.match(verifyEmailRouteSource, /AppState\.currentState !== 'active'[\s\S]+confirmEmailFromAppLink\(token\)/, 'New links must auto-confirm from the foreground screen.');
+  assert.doesNotMatch(verifyEmailRouteSource, /title="Verify email"/, 'A new link must not require a second confirmation button.');
+  assert.match(verifyEmailRouteSource, /testID="verify-email-continue"/, 'A successful verification has one explicit continuation action.');
   assert.match(verifyEmailRouteSource, /setRetryNonce/, 'Verify route must offer a retry: a request that never reached the server is not a rejected link.');
   assert.doesNotMatch(verifyEmailRouteSource, /[^.\w]verifyEmail\(token\)/, 'Verify route must not call the API directly: a second spend of a single-use token reads as "invalid or expired".');
   assert.match(
