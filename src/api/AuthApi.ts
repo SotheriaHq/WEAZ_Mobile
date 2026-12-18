@@ -143,10 +143,16 @@ export async function setupPassword(params: SetupPasswordParams) {
   return unwrapData<{ message?: string }>(response.data);
 }
 
+const resetRequestOptions: SessionIndependentRequestConfig = {
+  _sessionIndependent: true,
+  withCredentials: false,
+  headers: { Authorization: false },
+};
+
 export async function requestPasswordReset(email: string) {
   const response = await apiClient.post<RequestPasswordResetResponse>('/auth/password-reset/request', {
     email,
-  });
+  }, resetRequestOptions);
 
   return unwrapData<RequestPasswordResetResponse>(response.data);
 }
@@ -155,7 +161,7 @@ export async function confirmPasswordReset(token: string, newPassword: string) {
   const response = await apiClient.post<ConfirmPasswordResetResponse>('/auth/password-reset/confirm', {
     token,
     newPassword,
-  });
+  }, resetRequestOptions);
 
   return unwrapData<ConfirmPasswordResetResponse>(response.data);
 }
