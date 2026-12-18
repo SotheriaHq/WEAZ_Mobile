@@ -27,3 +27,13 @@ export function getChangedPersonNameError(
 ): string | null {
   return value.trim() === savedValue.trim() ? null : getPersonNameError(label, value);
 }
+
+const SIGNUP_NAME = /^\p{L}[\p{L}\p{M}'’\p{Pd} ]*$/u;
+
+export function getSignupPersonNameError(label: PersonNameLabel, value: string): string | null {
+  const name = value.trim().normalize('NFC');
+  if (!name) return `${label} is required`;
+  if (Array.from(name).length > 100) return `${label} must be at most 100 characters`;
+  if (!SIGNUP_NAME.test(name)) return `${label} can only contain letters, spaces, apostrophes, or hyphens`;
+  return null;
+}
