@@ -10,7 +10,7 @@
  *   - password setup is offered from the code sign-in step;
  *   - the code step and its toast do not claim a code was sent, since the
  *     server sends one only to an eligible account;
- *   - the attempts warning still renders only when the server sends a number.
+ *   - account-state hints stay out of public sign-in.
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -52,10 +52,29 @@ assert.doesNotMatch(source, /A sign-in code has been sent/, 'the code step does 
 assert.doesNotMatch(source, /'Sign-in code has been sent to your email\.'/, 'the toast does not claim a code was sent');
 assert.equal((source.match(/If there’s an account for this email, we’ll send a sign-in code\./g) ?? []).length, 2, 'the screen and toast both use generic copy');
 
-assert.match(
-  source,
-  /typeof structuredErrors\?\.attemptsRemaining === 'number'/,
-  'the attempts warning renders only when the server sends a count',
-);
+assert.doesNotMatch(source, /LOGIN_TEMPORARILY_LOCKED|ACCOUNT_SUSPENDED_LOGIN_LOCKOUT|attemptsRemaining/);
+const forgot = fs.readFileSync(path.resolve(__dirname, '..', 'app', '(auth)', 'forgot-password.tsx'), 'utf8');
+const reset = fs.readFileSync(path.resolve(__dirname, '..', 'app', '(auth)', 'reset-password.tsx'), 'utf8');
+assert.match(forgot, /Need help with account access/);
+assert.match(reset, /expired\|invalid[\s\S]*?title="Request new link"[\s\S]*?onPress=\{goToForgotPassword\}/);
 
 console.log('login enumeration and help disclosure contracts passed');
+
+const authContext = fs.readFileSync(path.resolve(__dirname, '..', 'src', 'auth', 'AuthContext.tsx'), 'utf8');
+const client = fs.readFileSync(path.resolve(__dirname, '..', 'src', 'api', 'httpClient.ts'), 'utf8');
+const signIn = authContext.slice(authContext.indexOf('const signIn ='), authContext.indexOf('const signUp ='));
+assert.equal((signIn.match(/post\('\/auth\/login'/g) ?? []).length, 1, 'one password request per submission');
+assert.doesNotMatch(signIn, /trimmed-password-retry|identifier-fallback/);
+assert.match(signIn, /applyAuthResponse\(tokenPayload, true\)/, 'email code sign-in requires a usable session');
+assert.match(signIn, /applyAuthResponse\(response.data, true\)/, 'password sign-in requires a usable session');
+assert.match(authContext, /requireUsableSession && !validated[\s\S]{0,160}throw new AuthRequestError/);
+assert.match(source, /emailRevision.current === revision && navigation.isFocused\(\)/);
+assert.match(source, /const options = await getLoginOptions[\s\S]{0,100}!isCurrentEmailRequest\(revision\)/);
+assert.match(source, /const result = await confirmDirectLoginCode[\s\S]{0,100}!isCurrentEmailRequest\(revision\)/);
+assert.match(source, /if \(rejected\) recordCredentialFailure\(\)/);
+assert.match(authContext, /if \(!nextAccess\) \{\s*if \(wasRefreshTokenRejected\(\)\) await signOut[\s\S]{0,240}return;/);
+assert.match(client, /if \(stillCurrent\(\) && \(refreshStatus === 401 \|\| refreshStatus === 403\)\)/);
+
+const googleLogin = source.slice(source.indexOf('const handleGoogleSignIn'), source.indexOf('const requestPasswordSetupCode'));
+assert.match(googleLogin, /GOOGLE_LINK_REQUIRED[\s\S]*setFlowError\(error.message\)/);
+assert.doesNotMatch(googleLogin, /router.replace\(/, 'Google link guidance must not force signup');

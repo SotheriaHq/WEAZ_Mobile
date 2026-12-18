@@ -23,6 +23,7 @@ interface FloatingLabelInputProps {
   keyboardType?: 'default' | 'email-address' | 'numeric' | 'phone-pad';
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   autoCorrect?: boolean;
+  editable?: TextInputProps['editable'];
   placeholder?: string;
   hideLabel?: boolean;
   testID?: string;

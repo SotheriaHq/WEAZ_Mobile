@@ -211,6 +211,9 @@ export default function LoginScreen() {
   }, [params.next]);
 
   const normalizedEmail = stripInvisibleAuthSpacing(email).trim().toLowerCase();
+  const emailRevision = useRef(0);
+  const isCurrentEmailRequest = (revision: number) =>
+    emailRevision.current === revision && navigation.isFocused();
   const showAuthRequired = params.reason === 'auth_required';
   // The server gives every address the same sign-in options (it used to reveal
   // whether an account existed), so password setup is offered from the code
@@ -255,8 +258,10 @@ export default function LoginScreen() {
     setPasswordError('');
     setFlowError('');
     setOptionsLoading(true);
+    const revision = emailRevision.current;
     try {
       const options = await getLoginOptions(normalizedEmail);
+      if (!isCurrentEmailRequest(revision)) return;
       setLoginOptions(options);
       if (options.methods.password) {
         setLoginStep('password');
@@ -270,6 +275,7 @@ export default function LoginScreen() {
         setLoginStep('email');
       }
     } catch (error) {
+      if (!isCurrentEmailRequest(revision)) return;
       if (isCredentialFailure(error)) {
         recordCredentialFailure();
         toast.error('Invalid credentials');
@@ -282,6 +288,7 @@ export default function LoginScreen() {
   };
 
   const sendDirectLoginCode = async (emailToUse: string, requestId?: string): Promise<boolean> => {
+    const revision = emailRevision.current;
     setDirectLoginSendLoading(true);
     try {
       await requestEmailLoginCode({
@@ -289,12 +296,12 @@ export default function LoginScreen() {
         purpose: 'DIRECT_LOGIN',
         requestId,
       });
-      if (!navigation.isFocused()) return false;
+      if (!isCurrentEmailRequest(revision)) return false;
       setEmailCode('');
       toast.success("If there’s an account for this email, we’ll send a sign-in code.");
       return true;
     } catch (error) {
-      if (!navigation.isFocused()) return false;
+      if (!isCurrentEmailRequest(revision)) return false;
       const message = getErrorMessage(error, 'We could not send a sign-in code. Try again.');
       setFlowError(message);
       toast.error(message);
@@ -322,20 +329,22 @@ export default function LoginScreen() {
       return;
     }
     setFlowError('');
+    const revision = emailRevision.current;
     setDirectLoginConfirmLoading(true);
     try {
       const result = await confirmDirectLoginCode(normalizedEmail, code);
+      if (!isCurrentEmailRequest(revision)) return;
       await signIn({ email: normalizedEmail, tokenPayload: result });
       toast.success('Welcome back!');
     } catch (error) {
-      setFlowError(getErrorMessage(error, 'Invalid or expired code.'));
+      if (isCurrentEmailRequest(revision)) setFlowError(getErrorMessage(error, 'Invalid or expired code.'));
     } finally {
       setDirectLoginConfirmLoading(false);
     }
   };
 
   const submitPasswordLogin = async () => {
-    const normalizedPassword = stripInvisibleAuthSpacing(password);
+    const normalizedPassword = password;
     let hasError = false;
 
     if (!isValidEmail(normalizedEmail)) {
@@ -359,44 +368,12 @@ export default function LoginScreen() {
       await signIn({ email: normalizedEmail, password: normalizedPassword });
       toast.success('Welcome back!');
     } catch (error) {
-      const responseData = (error as any)?.response?.data;
-      const structuredErrors =
-        responseData &&
-        typeof responseData.errors === 'object' &&
-        responseData.errors !== null &&
-        !Array.isArray(responseData.errors)
-          ? (responseData.errors as Record<string, unknown>)
-          : undefined;
-      const structuredCode =
-        typeof structuredErrors?.code === 'string' ? structuredErrors.code : undefined;
-
-      if (
-        structuredCode === 'LOGIN_TEMPORARILY_LOCKED' ||
-        structuredCode === 'ACCOUNT_SUSPENDED_LOGIN_LOCKOUT'
-      ) {
-        // Progressive lockout: surface the backend wait/suspension guidance.
-        const message =
-          (typeof responseData?.message === 'string' && responseData.message) ||
-          'Too many failed sign-in attempts. Try again later.';
-        setFlowError(message);
-        toast.error(message);
-      } else {
-        recordCredentialFailure();
-        const attemptsRemaining =
-          typeof structuredErrors?.attemptsRemaining === 'number'
-            ? structuredErrors.attemptsRemaining
-            : null;
-        if (attemptsRemaining !== null && attemptsRemaining <= 5) {
-          const warning =
-            attemptsRemaining <= 1
-              ? 'Invalid credentials — one more failed attempt will suspend this account.'
-              : `Invalid credentials — ${attemptsRemaining} attempts remaining before this account is suspended.`;
-          setFlowError(warning);
-          toast.error(warning);
-        } else {
-          toast.error('Invalid credentials');
-        }
-      }
+      const status = error instanceof AuthRequestError ? error.status : undefined;
+      const rejected = status === 401 || status === 403 || status === 423;
+      if (rejected) recordCredentialFailure();
+      const message = rejected ? 'Invalid credentials' : getErrorMessage(error, 'Unable to sign in. Please try again.');
+      setFlowError(message);
+      toast.error(message);
     } finally {
       setSubmitting(false);
     }
@@ -416,13 +393,9 @@ export default function LoginScreen() {
         return;
       }
 
-      // No ARU account for this Google email. The API refuses to create one
-      // from the login screen on purpose — an account needs a type and current
-      // legal acceptances — so hand the user to signup instead of showing them
-      // a dead end they cannot resolve from here.
-      if (error instanceof AuthRequestError && error.code === 'GOOGLE_NO_ACCOUNT') {
-        toast.info("No ARU account for that Google email yet — let's get you signed up.");
-        router.replace('/(auth)/signup');
+      if (error instanceof AuthRequestError &&
+        (error.code === 'GOOGLE_LINK_REQUIRED' || error.code === 'GOOGLE_NO_ACCOUNT')) {
+        setFlowError(error.message);
         return;
       }
 
@@ -608,7 +581,9 @@ export default function LoginScreen() {
                 hideLabel
                 icon="@"
                 value={email}
+                editable={!authFlow.busy}
                 onChangeText={(value) => {
+                  emailRevision.current++;
                   setEmail(stripInvisibleAuthSpacing(value));
                   setEmailError('');
                   if (loginStep !== 'email') {
@@ -630,7 +605,7 @@ export default function LoginScreen() {
                   icon="*"
                   value={password}
                   onChangeText={(value) => {
-                    setPassword(stripInvisibleAuthSpacing(value));
+                    setPassword(value);
                     setPasswordError('');
                   }}
                   isPassword
@@ -798,17 +773,6 @@ export default function LoginScreen() {
               </View>
             ) : null}
 
-            {loginStep === 'password' ? (
-              /*
-                A link, drawn as one: the shared single-line link primitive.
-
-                This was a ghost Button aligned to the right with no width of
-                its own. On Android its wrapping label measured against nothing
-                and the button grew taller than the screen — invisible, because
-                its label was centred far below the fold — pushing SIGN IN, the
-                Google button and "Create an account" out of reach, and turning
-                every tap on the apparently empty card into "Forgot password".
-              */
               <InlineNavLink
                 label="Forgot password?"
                 wrap
@@ -821,7 +785,6 @@ export default function LoginScreen() {
                 disabled={authFlow.busy}
                 style={styles.forgotBtn}
               />
-            ) : null}
 
             {loginStep === 'email' ? (
               <View style={styles.primaryAction}>

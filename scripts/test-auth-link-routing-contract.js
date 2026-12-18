@@ -220,14 +220,15 @@ function main() {
     /signInWithGoogle\(\{\s*idToken,\s*intent:\s*'LOGIN'\s*\}\)/,
     'Mobile login must send the ID token with an explicit LOGIN intent (and no other credentials).',
   );
-  // The backend refuses to provision an account from the login screen and
-  // answers GOOGLE_NO_ACCOUNT. Without this branch the user hits a dead end on
-  // the one screen that cannot resolve it.
-  assert.match(
-    loginSource,
-    /GOOGLE_NO_ACCOUNT[\s\S]{0,240}\(auth\)\/signup/,
-    'Mobile login must route an unknown Google account to signup.',
+  // The API does not provision accounts from sign-in. Offer its trusted linking
+  // guidance in place so returning and new users can choose their own next step.
+  const googleLoginHandler = loginSource.slice(
+    loginSource.indexOf('const handleGoogleSignIn'),
+    loginSource.indexOf('const requestPasswordSetupCode'),
   );
+  assert.match(googleLoginHandler, /GOOGLE_LINK_REQUIRED[\s\S]{0,120}setFlowError\(error.message\)/);
+  assert.doesNotMatch(googleLoginHandler, /router.replace\(/);
+  assert.match(loginSource, /accessibilityLabel="Create an account"/);
   assert.doesNotMatch(loginSource, /onChangeText=\{(?:(?!\n\s*\})[\s\S])*getLoginOptions/, 'Mobile login must not call login-options while typing.');
   assert.doesNotMatch(loginSource, /console\.(log|warn|error).*token/, 'Mobile login must not log raw Google/password setup tokens.');
 
@@ -235,7 +236,7 @@ function main() {
   assert.match(signupSource, /signup-google-button/, 'Mobile signup must render a Google signup action.');
   assert.match(signupSource, /signInWithGoogle\(\{\s*idToken,/s, 'Mobile signup must send Google ID token to backend auth.');
   assert.match(signupSource, /brandFullName: trimmedBrandName/, 'Mobile Google brand signup must send brand full name.');
-  // The mirror of login's GOOGLE_NO_ACCOUNT branch.
+  // Signup still directs already-registered users to login.
   assert.match(
     signupSource,
     /EMAIL_ALREADY_EXISTS[\s\S]{0,240}\(auth\)\/login/,
