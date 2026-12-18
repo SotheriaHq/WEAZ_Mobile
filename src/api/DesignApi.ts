@@ -252,6 +252,7 @@ export type DesignCustomOrderConfiguration = {
 type PresignedUpload = {
   fileId: string;
   expectedKey: string;
+  orderIndex?: number;
   uploadUrl: string;
   uploadFields?: Record<string, string> | null;
   uploadHeaders?: Record<string, string> | null;
@@ -957,6 +958,7 @@ export async function finalizeExistingDesign(
   designId: string,
   payload: Omit<DesignSavePayload, 'designId'>,
   completions: UploadCompletion[],
+  cover: { coverMediaId?: string; coverIndex?: number } = {},
 ) {
   const idempotencyKey = createIdempotencyKey();
   const response = await retryUploadCompletion(() => apiClient.post(
@@ -966,8 +968,7 @@ export async function finalizeExistingDesign(
       shouldPublish: payload.action === 'publish',
       action: payload.action,
       designMetadata: buildMetadata(payload),
-      coverMediaId: undefined,
-      coverIndex: 0,
+      ...cover,
       draftSessionToken: payload.draftSessionToken,
       draftVersion: payload.draftVersion,
     },
@@ -976,7 +977,7 @@ export async function finalizeExistingDesign(
     },
   ));
 
-  return unwrapData<unknown>(response.data);
+  return normalizeDetail(response.data);
 }
 
 export async function acknowledgeContentPolicy() {
@@ -1042,6 +1043,13 @@ async function uploadDesignAssetsConcurrently(
     Array.from({ length: Math.min(DESIGN_UPLOAD_CONCURRENCY, pairs.length) }, runLane),
   );
   return completions;
+}
+
+function selectDesignCover(assets: MobileDesignAsset[], uploads: PresignedUpload[], selectedId?: string) {
+  const asset = assets.find((entry) => entry.id === selectedId);
+  if (asset?.existingMediaId) return { coverMediaId: asset.existingMediaId };
+  const upload = uploads[assets.filter((entry) => !entry.existingMediaId).findIndex((entry) => entry.id === selectedId)];
+  return typeof upload?.orderIndex === 'number' ? { coverIndex: upload.orderIndex } : {};
 }
 
 export async function saveDesignEditor(
@@ -1154,7 +1162,7 @@ export async function saveDesignEditor(
     }
 
     onProgress?.(0.82, payload.action === 'publish' ? 'Publishing design...' : 'Saving draft...');
-    await finalizeExistingDesign(
+    const detail = await finalizeExistingDesign(
       designId,
       {
         ...payload,
@@ -1162,9 +1170,8 @@ export async function saveDesignEditor(
         assets: processedFilteredAssets,
       },
       completions,
+      selectDesignCover(processedFilteredAssets, uploads, payload.coverMediaId),
     );
-
-    const detail = await getDesignDetail(designId, { forceRefresh: true });
     onProgress?.(1, payload.action === 'publish' ? 'Design published.' : 'Draft saved.');
     return { id: designId, detail };
   }
@@ -1234,7 +1241,7 @@ export async function saveDesignEditor(
    * another editor from this one. The version number cannot: it does not
    * record WHO moved it.
    */
-  await finalizeExistingDesign(
+  const detail = await finalizeExistingDesign(
     payload.designId,
     {
       ...payload,
@@ -1242,9 +1249,8 @@ export async function saveDesignEditor(
       draftVersion: undefined,
     },
     completions,
+    selectDesignCover(processedFilteredAssets, uploads, payload.coverMediaId),
   );
-
-  const detail = await getDesignDetail(payload.designId, { forceRefresh: true });
   const finalMediaIds = detail.medias.map((media) => media.id);
   const orderedExistingMediaIds = processedFilteredAssets
     .map((asset) => asset.existingMediaId)
@@ -1255,10 +1261,10 @@ export async function saveDesignEditor(
   if (nextOrder.length > 0 && nextOrder.length === finalMediaIds.length) {
     const hasSameOrder = nextOrder.every((mediaId, index) => mediaId === finalMediaIds[index]);
     if (!hasSameOrder) {
-      await reorderDesignMedia(payload.designId, nextOrder);
+      await reorderDesignMedia(payload.designId, nextOrder).catch(() => undefined);
     }
   }
 
   onProgress?.(1, payload.action === 'publish' ? 'Design published.' : 'Draft saved.');
-  return { id: payload.designId, detail: await getDesignDetail(payload.designId, { forceRefresh: true }) };
+  return { id: payload.designId, detail };
 }
