@@ -637,7 +637,7 @@ export async function refreshAccessToken(): Promise<string | null> {
         if (!(await setSessionTokens(accessToken, rotatedRefreshToken, stillCurrent)) || !stillCurrent()) return null;
         setApiAuthToken(accessToken);
         setApiRefreshToken(rotatedRefreshToken);
-        rotationHandler?.(accessToken, rotatedRefreshToken);
+        rotationHandler?.(accessToken, rotatedRefreshToken, data);
 
         return accessToken;
       } catch (error) {
@@ -727,7 +727,7 @@ async function waitForAuthHydration(url?: string): Promise<void> {
 }
 
 let authEpoch = 0;
-let rotationHandler: ((access: string, refresh: string) => void) | null = null;
+let rotationHandler: ((access: string, refresh: string, proofPayload?: unknown) => void) | null = null;
 export const beginAuthTransition = () => { authEpoch++; advanceAuthScope(); };
 export const setSessionRotationHandler = (handler: typeof rotationHandler) => { rotationHandler = handler; };
 export const getApiRefreshToken = () => currentRefreshToken;

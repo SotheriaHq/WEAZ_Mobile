@@ -7,6 +7,8 @@ import {
   beginAuthTransition,
   refreshAccessToken,
   getApiRefreshToken,
+  getApiAccessToken,
+  getApiSecurityIdentity,
   setSessionRotationHandler,
   markApiAuthHydrated,
   setApiAuthToken,
@@ -15,6 +17,7 @@ import {
 } from '@/src/api/httpClient';
 import {
   getAccessToken,
+  queueLogoutProofBeforeCredentialRemoval,
   getCachedAuthUser,
   getRefreshToken,
   setAccessToken,
@@ -36,6 +39,7 @@ import {
 import { useCommitCost, useRenderCause } from '@/src/perf/commitCost';
 import { perfRecordUserMutation } from '@/src/perf/wiezPerf';
 import { isEquivalentAuthUser } from '@/src/auth/authUserEquality';
+import { rememberActiveLogoutProof, stageDeferredLogout, watchDeferredLogouts } from '@/src/auth/deferredLogout';
 import {
   AuthRequestError,
   extractAuthErrorCode,
@@ -512,26 +516,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signOutImpl = useCallback(async (options?: { notifyServer?: boolean }) => {
+    const outgoingToken = getApiAccessToken();
+    const outgoingRefresh = getApiRefreshToken();
+    const outgoingIdentity = getApiSecurityIdentity();
     beginAuthTransition();
-    const notifyServer = options?.notifyServer ?? true;
-    const revokeOnServer = (refreshToken: string | null) => {
-      // Local sign-out must never be held hostage by a slow or offline API.
-      // The request is created while this account's credentials are still
-      // present; local tokens and private data are cleared immediately after.
-      if (!token) return;
-      void apiClient
-        .post('/auth/logout', { refreshToken: refreshToken ?? undefined }, { _accountToken: token } as AccountBoundRequestConfig)
-        .catch(() => undefined);
-    };
-
-    if (notifyServer) {
-      if (refreshTokenState) {
-        revokeOnServer(refreshTokenState);
-      } else {
-        // A missing in-memory refresh token is unusual but recoverable. Do not
-        // await SecureStore before clearing the account from the visible app.
-        void getRefreshToken().then(revokeOnServer).catch(() => undefined);
-      }
+    if (options?.notifyServer ?? true) {
+      const staged = stageDeferredLogout(outgoingIdentity).catch(() => false);
+      // Queue the short local write before durable credential removal; never
+      // delay the guest UI or put standard credentials in the deferred queue.
+      queueLogoutProofBeforeCredentialRemoval(staged);
+      void staged.then((queued) => {
+        if (queued || !outgoingToken) return;
+        void apiClient.post('/auth/logout', { refreshToken: outgoingRefresh ?? undefined },
+          { _accountToken: outgoingToken } as AccountBoundRequestConfig).catch(() => undefined);
+      });
     }
 
     setApiAuthToken(null);
@@ -549,8 +547,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // storage and push cleanup continue safely after the guest UI is visible.
     // The outgoing account's token: push deactivation runs after the session
     // above is cleared and must still be sent as that account.
-    void clearMobilePrivateSessionState({ client: queryClient, pushAccountToken: token });
-  }, [refreshTokenState, token]);
+    void clearMobilePrivateSessionState({ client: queryClient, pushAccountToken: outgoingToken });
+  }, []);
 
   /**
    * Stable `signOut`, for the same reason as `validateToken` below.
@@ -840,6 +838,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     await setSessionTokens(accessToken, refreshToken);
     setApiAuthToken(accessToken);
+    void rememberActiveLogoutProof(getApiSecurityIdentity(), data).catch(() => undefined);
     setToken(accessToken);
 
     setApiRefreshToken(refreshToken);
@@ -1176,8 +1175,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [applyActiveBrandSelection, signOut, validateToken]);
 
+  useEffect(watchDeferredLogouts, []);
+
   useEffect(() => {
-    setSessionRotationHandler((access, refresh) => {
+    setSessionRotationHandler((access, refresh, proofPayload) => {
+      void rememberActiveLogoutProof(getApiSecurityIdentity(), proofPayload).catch(() => undefined);
       setToken(access);
       setRefreshTokenState(refresh);
     });
