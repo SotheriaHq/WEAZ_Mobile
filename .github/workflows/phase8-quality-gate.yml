@@ -158,7 +158,7 @@ jobs:
         run: npm run test:catalog-task-status
 
       - name: Design editor contract
-        run: npm run test:design-editor-contract
+        run: npm run test:design-editor-contract && npm run test:product-collection-management-contract
 
       - name: Independent category and garment proposals
         run: npm run test:category-proposals
