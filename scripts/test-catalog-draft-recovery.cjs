@@ -143,9 +143,13 @@ async function catalogueRegression() {
   const otherKey = queryKeys.brand.collections('other', { status: 'DRAFT' });
   client.setQueryData(otherKey, ['untouched']);
   revision = 2;
+  await renderer.act(async () => { await refreshCatalogQueries(client, 'owner', 'owner', true); });
+  await settle();
+  assert.equal(values.drafts.data[0].id, 'DRAFT-1', 'Rapid focus return does not refetch fresh catalogue');
+  assert.equal(values.review.data[0].id, 'IN_REVIEW-1');
   await renderer.act(async () => { await refreshCatalogQueries(client, 'owner', 'owner'); });
   await settle();
-  assert.equal(values.drafts.data[0].id, 'DRAFT-2', 'Route re-entry refreshes even within staleTime');
+  assert.equal(values.drafts.data[0].id, 'DRAFT-2', 'Explicit refresh bypasses staleTime');
   assert.equal(values.review.data[0].id, 'IN_REVIEW-2', 'Unselected tab data and counts refresh together');
   offline = true;
   const originalError = console.error;

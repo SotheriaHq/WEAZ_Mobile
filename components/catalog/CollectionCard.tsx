@@ -203,8 +203,14 @@ export const CollectionCard = React.memo(function CollectionCard({
     really failed.
   */
   const hasCoverSource = Boolean(collection.coverImage || collection.coverFileId);
-  const [paintedCoverUri, setPaintedCoverUri] = useState<string | null>(null);
-  const coverPainted = Boolean(coverUri) && paintedCoverUri === coverUri;
+  // Only public covers can use a disk identity independent of their URL.
+  const coverCacheKey = collection.visibility === 'PUBLIC' && (collection.publicationStatus ?? collection.status) === 'PUBLISHED' &&
+    !isDraft && !collection.clientStatus &&
+    collection.coverFileId && collection.updatedAt
+    ? `catalog-cover:${collection.coverFileId}:${collection.updatedAt}` : null;
+  const coverPaintIdentity = coverCacheKey ?? coverUri;
+  const [paintedCoverIdentity, setPaintedCoverIdentity] = useState<string | null>(null);
+  const coverPainted = Boolean(coverUri) && paintedCoverIdentity === coverPaintIdentity;
   const showCoverSkeleton = hasCoverSource && !imageFailed && !coverPainted;
   const showUnavailable = !hasCoverSource || imageFailed;
 
@@ -251,13 +257,14 @@ export const CollectionCard = React.memo(function CollectionCard({
               small grid cards (see AspectAwareMedia README "When Not To Use"). */}
               <StableImage
                 uri={coverUri}
+                cacheKey={coverCacheKey}
                 resizeMode="cover"
                 containerStyle={[styles.coverImage, { width, height: imageHeight }]}
                 imageStyle={[styles.coverImage, { width, height: imageHeight }]}
                 // No fade: the skeleton already covers the wait, and a fade made
                 // even memory-cached covers flash on every tab switch.
                 fadeDuration={0}
-                onLoad={() => setPaintedCoverUri(coverUri)}
+                onLoad={() => setPaintedCoverIdentity(coverPaintIdentity)}
                 onError={() => setImageFailed(true)}
               />
             </>
