@@ -6,6 +6,7 @@ import {
   type AccountBoundRequestConfig,
   beginAuthTransition,
   refreshAccessToken,
+  wasRefreshTokenRejected,
   getApiRefreshToken,
   getApiAccessToken,
   getApiSecurityIdentity,
@@ -174,7 +175,6 @@ const AuthSessionContext = createContext<AuthSessionContextValue | null>(null);
 const INVISIBLE_AUTH_SPACING_REGEX =
   /[\u00A0\u1680\u180E\u2000-\u200D\u202F\u205F\u2060\u3000\uFEFF]/g;
 
-const CONTROL_CHAR_REGEX = /[\u0000-\u001F\u007F]/;
 
 let authBootstrapCompletionCount = 0;
 
@@ -183,48 +183,11 @@ function devAuthLog(event: string, details?: Record<string, unknown>) {
   console.log('[auth-bootstrap]', details ? { event, ...details } : { event });
 }
 
-function containsInvisibleSpacing(value: string): boolean {
-  INVISIBLE_AUTH_SPACING_REGEX.lastIndex = 0;
-  return INVISIBLE_AUTH_SPACING_REGEX.test(value);
-}
-
-function summarizeSecret(value: string) {
-  return {
-    length: value.length,
-    leadingWhitespace: /^\s/.test(value),
-    trailingWhitespace: /\s$/.test(value),
-    hasInvisibleSpacing: containsInvisibleSpacing(value),
-    hasControlChars: CONTROL_CHAR_REGEX.test(value),
-  };
-}
-
-function maskSecret(value: string): string {
-  if (!value) return '(empty)';
-  return '*'.repeat(value.length);
-}
-
-function summarizeIdentifier(value: string) {
-  return {
-    length: value.length,
-    hasAtSign: value.includes('@'),
-    leadingWhitespace: /^\s/.test(value),
-    trailingWhitespace: /\s$/.test(value),
-    hasInvisibleSpacing: containsInvisibleSpacing(value),
-    hasControlChars: CONTROL_CHAR_REGEX.test(value),
-  };
-}
-
 function sanitizeLoginIdentifier(value: string): string {
   return String(value ?? '')
     .normalize('NFKC')
     .replace(INVISIBLE_AUTH_SPACING_REGEX, '')
     .trim();
-}
-
-function sanitizeLoginPassword(value: string): string {
-  return String(value ?? '')
-    .normalize('NFKC')
-    .replace(INVISIBLE_AUTH_SPACING_REGEX, '');
 }
 
 function unwrapData<T>(payload: unknown): T {
@@ -826,7 +789,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const applyAuthResponse = useCallback(async (rawData: unknown) => {
+  const applyAuthResponse = useCallback(async (rawData: unknown, requireUsableSession = false) => {
     beginAuthTransition();
     const data = unwrapData<any>(rawData);
     const accessToken: string | null = (data as any)?.accessToken ?? (data as any)?.token ?? null;
@@ -857,9 +820,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       cacheAuthenticatedUser(accessToken, selectedUser);
     } else {
       setStatus('loading');
-      await validateToken();
+      const validated = await validateToken();
+      if (requireUsableSession && !validated) {
+        await signOut({ notifyServer: false });
+        throw new AuthRequestError('Could not finish signing in. Please try again.');
+      }
     }
-  }, [applyActiveBrandSelection, cacheAuthenticatedUser, validateToken]);
+  }, [applyActiveBrandSelection, cacheAuthenticatedUser, validateToken, signOut]);
 
   const signIn = useCallback(async ({ email, password, tokenPayload }: SignInParams) => {
     try {
@@ -877,123 +844,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (tokenPayload) {
-        await applyAuthResponse(tokenPayload);
+        await applyAuthResponse(tokenPayload, true);
         return;
       }
 
-      const rawIdentifier = String(email ?? '');
-      const rawPassword = String(password ?? '');
-      const normalizedIdentifier = sanitizeLoginIdentifier(email);
-      const sanitizedPassword = sanitizeLoginPassword(password ?? '');
-      const looksLikeEmail = normalizedIdentifier.includes('@');
+      const identifier = sanitizeLoginIdentifier(email);
+      if (!identifier || !password) throw new AuthRequestError('Email and password are required.');
 
-      if (isWiezDebugEnabled('auth')) {
-        console.log('[auth] login submit diagnostics', {
-          rawIdentifierMeta: summarizeIdentifier(rawIdentifier),
-          normalizedIdentifierMeta: summarizeIdentifier(normalizedIdentifier),
-          identifierChanged: rawIdentifier !== normalizedIdentifier,
-          looksLikeEmail,
-          rawPasswordMeta: summarizeSecret(rawPassword),
-          sanitizedPasswordMeta: summarizeSecret(sanitizedPassword),
-        });
-      }
-
-      if (!normalizedIdentifier || !sanitizedPassword) {
-        throw new Error('Login failed: missing identifier or password');
-      }
-
-      const loginWithPayload = (
-        candidatePayload: { email: string; password: string } | { identifier: string; password: string },
-        label: string,
-      ) => {
-        if (isWiezDebugEnabled('auth')) {
-          console.log('[auth] /auth/login payload', {
-            attempt: label,
-            payload: {
-              field: 'email' in candidatePayload ? 'email' : 'identifier',
-              identifierMeta: summarizeIdentifier(
-                'email' in candidatePayload ? candidatePayload.email : candidatePayload.identifier,
-              ),
-              password: maskSecret(candidatePayload.password),
-            },
-            passwordMeta: summarizeSecret(candidatePayload.password),
-          });
-        }
-
-        return apiClient.post('/auth/login', candidatePayload).catch((error) => {
-          if (isWiezDebugEnabled('auth')) {
-            console.log('[auth] login attempt failed', {
-              attempt: label,
-              status: (error as any)?.response?.status,
-              data: (error as any)?.response?.data,
-            });
-          }
-          throw error;
-        });
-      };
-
-      const loginWithPassword = (candidatePassword: string, label: string) =>
-        apiClient.post(
-          '/auth/login',
-          looksLikeEmail
-            ? {
-                email: normalizedIdentifier,
-                password: candidatePassword,
-              }
-            : {
-                identifier: normalizedIdentifier,
-                password: candidatePassword,
-              },
-        ).catch((error) => {
-          if (isWiezDebugEnabled('auth')) {
-            console.log('[auth] login attempt failed', {
-              attempt: label,
-              status: (error as any)?.response?.status,
-              data: (error as any)?.response?.data,
-            });
-          }
-          throw error;
-        });
-
-      let response;
-      try {
-        try {
-          response = await loginWithPassword(sanitizedPassword, 'primary');
-        } catch (error: any) {
-          const trimmedPassword = sanitizedPassword.trim();
-          const canRetryWithTrimmedPassword =
-            error?.response?.status === 401 && trimmedPassword !== sanitizedPassword;
-
-          if (canRetryWithTrimmedPassword) {
-            response = await loginWithPassword(trimmedPassword, 'trimmed-password-retry');
-          } else if (error?.response?.status === 401 && looksLikeEmail) {
-            response = await loginWithPayload(
-              {
-                identifier: normalizedIdentifier,
-                password: sanitizedPassword,
-              },
-              'identifier-fallback',
-            );
-          } else {
-            throw error;
-          }
-        }
-      } catch (error: any) {
-        throw new Error(
-          normalizeAuthErrorMessage(
-            error,
-            'Unable to sign in right now. Check your connection and try again.',
-          ),
-        );
-      }
-
-      await applyAuthResponse(response.data);
-    } catch (error: any) {
-      throw new Error(
-        normalizeAuthErrorMessage(
-          error,
-          'Unable to sign in right now. Check your connection and try again.',
-        ),
+      const response = await apiClient.post('/auth/login',
+        identifier.includes('@') ? { email: identifier, password } : { identifier, password },
+      );
+      await applyAuthResponse(response.data, true);
+    } catch (error: unknown) {
+      if (error instanceof AuthRequestError) throw error;
+      const status = Number((error as { response?: { status?: number } })?.response?.status) || undefined;
+      const code = extractAuthErrorCode(error);
+      throw new AuthRequestError(
+        status === 401 || status === 403 || status === 423
+          ? 'Invalid credentials'
+          : status === 429
+            ? 'Too many requests. Please wait and try again.'
+            : 'Unable to sign in right now. Check your connection and try again.',
+        { status, code },
       );
     }
   }, [applyAuthResponse]);
@@ -1122,6 +994,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!stored && storedRefresh) {
           try {
             const nextAccess = await refreshAccessToken();
+            if (!nextAccess) {
+              if (wasRefreshTokenRejected()) await signOut({ notifyServer: false });
+              // No access token means profile validation cannot help. Keep the
+              // refresh credential for the next restore if the server did not reject it.
+              return;
+            }
             const nextRefresh = getApiRefreshToken();
 
             if (nextAccess) {
@@ -1135,7 +1013,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               setRefreshTokenState(nextRefresh);
             }
           } catch {
-            await signOut({ notifyServer: false });
+            if (wasRefreshTokenRejected()) await signOut({ notifyServer: false });
             return;
           }
         }
