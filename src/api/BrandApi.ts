@@ -97,6 +97,8 @@ export interface BrandProfileDto {
   lastName?: string | null;
 }
 
+type CollectionDraftInput = { title: string; description?: string; visibility?: 'PUBLIC' | 'PRIVATE'; categoryId?: string };
+
 export interface CollectionDto {
   id: string;
   entityType?: CatalogEntityType;
@@ -1588,46 +1590,28 @@ export const brandApi = {
   /**
    * Create a new collection
    */
-  async createCollection(payload: {
-    title: string;
-    description?: string;
-    visibility?: 'PUBLIC' | 'PRIVATE';
-    categoryId?: string;
-  }): Promise<CollectionDto | null> {
-    try {
-      const visibility = payload.visibility ?? 'PUBLIC';
-      const initializeResponse = await apiClient.post('/store-collections/initialize', {
-        mode: 'existing',
-        title: payload.title,
-        description: payload.description,
-        visibility,
-        categoryId: payload.categoryId,
-        isAvailableInStore: true,
-      });
-      const initialized = unwrapData<Record<string, any>>(initializeResponse.data);
-      const collectionId =
-        asString(initialized.sessionId) ??
-        asString(initialized.collectionId) ??
-        asString(initialized.id);
-      if (!collectionId) {
-        throw new Error('Collection draft could not be initialized.');
-      }
+  async initializeCollectionDraft(payload: CollectionDraftInput): Promise<string> {
+    const response = await apiClient.post('/store-collections/initialize', {
+      mode: 'existing',
+      ...payload,
+      isAvailableInStore: true,
+    });
+    const initialized = unwrapData<Record<string, unknown>>(response.data);
+    const id = asString(initialized.sessionId) ?? asString(initialized.collectionId) ?? asString(initialized.id);
+    if (!id) throw new Error('Collection draft could not be initialized.');
+    return id;
+  },
 
-      const finalized = await apiClient.post(`/store-collections/${collectionId}/finalize`, {
-        action: 'draft',
-        collectionMetadata: {
-          title: payload.title,
-          description: payload.description,
-          visibility,
-          categoryId: payload.categoryId,
-          isAvailableInStore: true,
-        },
-      });
-      return unwrapData<CollectionDto>(finalized.data);
-    } catch (error) {
-      console.error('Error creating collection:', error);
-      throw error;
-    }
+  async finalizeCollectionDraft(collectionId: string, payload: CollectionDraftInput): Promise<CollectionDto> {
+    const finalized = await apiClient.post(`/store-collections/${collectionId}/finalize`, {
+      action: 'draft',
+      collectionMetadata: { ...payload, isAvailableInStore: true },
+    });
+    return unwrapData<CollectionDto>(finalized.data);
+  },
+
+  async createCollection(payload: CollectionDraftInput): Promise<CollectionDto> {
+    return this.finalizeCollectionDraft(await this.initializeCollectionDraft(payload), payload);
   },
 
   /**
