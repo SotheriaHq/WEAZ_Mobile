@@ -691,7 +691,6 @@ export function DesignEditorProvider({
       Array.isArray(snapshot.originalMediaIds) ? snapshot.originalMediaIds : [],
     );
     setSelectedCustomOrderConfigurationId(snapshot.selectedCustomOrderConfigurationId ?? '');
-    setDraftSessionToken(snapshot.draftSessionToken);
     setDraftVersion(snapshot.draftVersion);
     return recoveredForm;
   }, []);
@@ -1314,7 +1313,6 @@ export function DesignEditorProvider({
             customMeasurementKeys: [...customMeasurementKeys],
             originalMediaIds: [...originalMediaIds],
             selectedCustomOrderConfigurationId,
-            draftSessionToken,
             draftVersion,
             capturedAt: Date.now(),
           },
