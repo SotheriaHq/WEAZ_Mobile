@@ -1045,7 +1045,7 @@ async function uploadDesignAssetsConcurrently(
   return completions;
 }
 
-function selectDesignCover(assets: MobileDesignAsset[], uploads: PresignedUpload[], selectedId?: string) {
+function selectDesignCover(assets: DesignEditorAsset[], uploads: PresignedUpload[], selectedId?: string) {
   const asset = assets.find((entry) => entry.id === selectedId);
   if (asset?.existingMediaId) return { coverMediaId: asset.existingMediaId };
   const upload = uploads[assets.filter((entry) => !entry.existingMediaId).findIndex((entry) => entry.id === selectedId)];
