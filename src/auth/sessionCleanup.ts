@@ -13,7 +13,7 @@ import {
   clearDesignEditorBackgroundTasks,
   DESIGN_EDITOR_BACKGROUND_TASKS_STORAGE_KEY,
 } from '@/src/features/design-editor/designEditorBackgroundTasks';
-import { DESIGN_DRAFT_SESSION_STORAGE_PREFIX } from '@/src/features/design-editor/designDraftSessionStore';
+import { clearDesignDraftSessionTokens, DESIGN_DRAFT_SESSION_STORAGE_PREFIX } from '@/src/features/design-editor/designDraftSessionStore';
 import { PERSISTED_FEED_CACHE_PREFIX } from '@/src/features/feed/utils/feedKeys';
 import { PATCH_STORE_STORAGE_PREFIX, resetPatchStore } from '@/src/features/patches/patchStore';
 import { clearResolvedImageUriCache } from '@/src/hooks/useResolvedImageUri';
@@ -108,6 +108,7 @@ export async function clearMobilePrivateSessionState({
   resetPatchStore();
   clearResolvedImageUriCache();
   clearDesignEditorBackgroundTasks();
+  clearDesignDraftSessionTokens();
   // "This account type has no custom orders" is a per-account verdict, so it
   // must not survive into the next sign-in (brand → buyer would stay suppressed).
   resetCustomOrdersAvailability();

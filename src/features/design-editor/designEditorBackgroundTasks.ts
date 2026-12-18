@@ -18,7 +18,6 @@ export type DesignEditorRecoverySnapshot = {
   customMeasurementKeys: string[];
   originalMediaIds: string[];
   selectedCustomOrderConfigurationId: string;
-  draftSessionToken?: string;
   draftVersion?: number;
   capturedAt: number;
 };
@@ -95,7 +94,15 @@ async function hydrateTasks() {
         ...tasks,
         ...parsed
           .filter((task): task is DesignEditorBackgroundTask => Boolean(task?.id && task.ownerUserId) && !currentIds.has(task.id))
-          .map((task) => recoverInterruptedCatalogTask(task, Date.now(), DESIGN_EDITOR_FAILED_TASK_TTL_MS)),
+          .map((task) => {
+            if (task.recoverySnapshot) {
+              // Older installations saved the editing token inside the snapshot.
+              const { draftSessionToken: _legacy, ...safeSnapshot } = task.recoverySnapshot as
+                DesignEditorRecoverySnapshot & { draftSessionToken?: string };
+              task = { ...task, recoverySnapshot: safeSnapshot };
+            }
+            return recoverInterruptedCatalogTask(task, Date.now(), DESIGN_EDITOR_FAILED_TASK_TTL_MS);
+          }),
       ]).slice(0, 8);
       emit();
       schedulePersistTasks();
