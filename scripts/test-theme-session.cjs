@@ -54,3 +54,13 @@ test('pending old-account write cannot repaint the next session', async () => {
   await previous;
   assert.deepEqual(painted, ['dark', 'light']);
 });
+
+test('only the first validated profile replaces a cached startup theme', () => {
+  const session = createThemeSession();
+  const painted = [];
+  const paint = value => painted.push(value);
+  session.adopt('A:1', 'light', paint, false);
+  session.adopt('A:1', 'dark', paint, true);
+  session.adopt('A:1', 'light', paint, true);
+  assert.deepEqual(painted, ['light', 'dark']);
+});

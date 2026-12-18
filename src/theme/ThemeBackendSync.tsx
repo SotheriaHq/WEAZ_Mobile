@@ -7,7 +7,7 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 import { normalizeThemePreference } from '@/src/types/theme';
 
 export function ThemeBackendSync() {
-  const { status, user } = useAuth();
+  const { status, user, sessionSettled } = useAuth();
   const { syncThemePreferenceFromBackend, themeSession } = useTheme();
   const userId = status === 'authenticated' ? user?.id : undefined;
   const session = getApiSessionScope();
@@ -15,8 +15,8 @@ export function ThemeBackendSync() {
   const theme = userId ? normalizeThemePreference(user?.themePreference) : 'light';
 
   useLayoutEffect(() => {
-    themeSession.adopt(scope, theme, syncThemePreferenceFromBackend);
-  }, [scope, syncThemePreferenceFromBackend, theme, themeSession]);
+    themeSession.adopt(scope, theme, syncThemePreferenceFromBackend, sessionSettled);
+  }, [scope, sessionSettled, syncThemePreferenceFromBackend, theme, themeSession]);
 
   useEffect(() => {
     if (!scope || !userId) return;

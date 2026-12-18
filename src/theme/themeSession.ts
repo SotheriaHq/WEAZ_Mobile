@@ -5,20 +5,25 @@ export function createThemeSession() {
   let sequence = 0;
   let version = 0;
   let pending = false;
+  let sourceSettled = false;
   let unconfirmedTheme: ThemePreference | null = null;
   let readVersion = 0;
   let queue = Promise.resolve();
 
   return {
-    adopt(nextScope: string | null, theme: ThemePreference, paint: (theme: ThemePreference) => void) {
+    adopt(nextScope: string | null, theme: ThemePreference, paint: (theme: ThemePreference) => void, settled = true) {
       if (scope !== nextScope) {
         scope = nextScope;
         sequence += 1;
         version = 0;
         pending = false;
         unconfirmedTheme = null;
+        sourceSettled = settled;
         queue = Promise.resolve();
         paint(theme);
+      } else if (!sourceSettled && settled) {
+        sourceSettled = true;
+        if (version === 0) paint(theme);
       }
     },
 
@@ -71,6 +76,7 @@ export function createThemeSession() {
           // A lost or failed write must not cause the current session to repaint stale data.
           if (unconfirmedTheme !== null && saved !== unconfirmedTheme) return;
           unconfirmedTheme = null;
+          sourceSettled = true;
           paint(saved);
         }
       } catch {
