@@ -61,6 +61,7 @@ import { BrandShopTab } from '@/components/catalog/BrandShopTab';
 import { BrandReviewsTab } from '@/components/catalog/BrandReviewsTab';
 import EmailVerificationNotice from '@/components/auth/EmailVerificationNotice';
 import { getBrandBadges } from '@/components/catalog/ProfileBadge';
+import { resolveCatalogVerificationBadges } from '@/src/utils/catalogVerificationBadge';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -2138,8 +2139,7 @@ function CatalogScreenContent() {
   const headerBadges = useMemo(
     () =>
       getBrandBadges({
-        brandVerified: Boolean(effectiveProfile?.verified || effectiveProfile?.verificationBadgeVisible),
-        storeVerified: effectiveProfile?.verificationStatus === 'APPROVED',
+        ...resolveCatalogVerificationBadges(effectiveProfile),
         isStoreOpen: effectiveProfile?.isStoreOpen,
         storeStatus: effectiveProfile?.storeStatus,
         verificationStatus: effectiveProfile?.verificationStatus,
