@@ -254,7 +254,7 @@ export default function SignupScreen() {
       const legalAcceptances = await getRequiredLegalAcceptances(
         LEGAL_SIGNUP_DOCUMENT_KEYS,
       );
-      await signUp({
+      const outcome = await signUp({
         firstName: trimmedFirstName,
         lastName: trimmedLastName,
         email: trimmedEmail,
@@ -264,6 +264,12 @@ export default function SignupScreen() {
         legalAcceptances,
       });
       if (!signupMounted.current) return;
+      showSignupDelivery(outcome.deliveryStatus);
+      if (outcome.signInRequired) {
+        toast.success('Account created. Please sign in to continue.');
+        router.replace('/(auth)/login');
+        return;
+      }
       navigateAfterAuth(submittedType);
       toast.success('Welcome to ARU! 🎉');
     } catch (e: any) {
@@ -280,6 +286,14 @@ export default function SignupScreen() {
       toast.error(message);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const showSignupDelivery = (deliveryStatus?: string) => {
+    if (deliveryStatus === 'QUEUED') {
+      toast.info('Verification email queued. Check your inbox in a moment.');
+    } else if (deliveryStatus === 'FAILED' || deliveryStatus === 'SUPPRESSED' || deliveryStatus === 'SKIPPED') {
+      toast.info('Verification email was not sent. You can request another link after signing in.');
     }
   };
 
@@ -314,7 +328,7 @@ export default function SignupScreen() {
       const legalAcceptances = await getRequiredLegalAcceptances(
         LEGAL_SIGNUP_DOCUMENT_KEYS,
       );
-      await signInWithGoogle({
+      const outcome = await signInWithGoogle({
         idToken,
         intent: 'SIGNUP',
         type: submittedType,
@@ -322,6 +336,12 @@ export default function SignupScreen() {
         legalAcceptances,
       });
       if (!signupMounted.current) return;
+      showSignupDelivery(outcome.deliveryStatus);
+      if (outcome.signInRequired) {
+        toast.success('Account created. Please sign in to continue.');
+        router.replace('/(auth)/login');
+        return;
+      }
       navigateAfterAuth(submittedType);
       toast.success('Welcome to ARU!');
     } catch (error) {
