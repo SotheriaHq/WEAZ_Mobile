@@ -1024,7 +1024,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         legalAcceptances: params.legalAcceptances,
       };
 
-      const response = await apiClient.post('/auth/signup', payload);
+      const response = await apiClient.post('/auth/signup', payload, {
+        headers: { Accept: 'application/json, application/vnd.aru.signup-outcome-v1+json;q=0.9' },
+      });
       const data = unwrapData<any>(response.data);
       const accessToken: string | null = (data as any)?.accessToken ?? (data as any)?.token ?? null;
 
