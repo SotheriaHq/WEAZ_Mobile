@@ -22,21 +22,11 @@ const firstParamValue = (value: string | string[] | undefined): string => {
 };
 
 const getPasswordResetErrorMessage = (error: unknown): string => {
-  const responseData = (error as any)?.response?.data;
-  const candidates = [
-    responseData?.message,
-    responseData?.data?.message,
-    responseData?.error,
-    (error as any)?.message,
-  ];
-
-  for (const candidate of candidates) {
-    if (typeof candidate === 'string' && candidate.trim().length > 0) {
-      return candidate.trim();
-    }
+  const status = (error as { response?: { status?: number } } | null)?.response?.status;
+  if (!status || status === 429 || status >= 500) {
+    return 'Could not reset your password right now. Please try again shortly.';
   }
-
-  return 'Unable to reset password. The link may be invalid or expired.';
+  return 'Could not reset your password. Check your new password or request a new link.';
 };
 
 export default function ResetPasswordScreen() {
@@ -215,9 +205,7 @@ export default function ResetPasswordScreen() {
           <AppText variant="caption" tone="danger">
             {submitError}
           </AppText>
-          {/expired|invalid|used|no longer/i.test(submitError) ? (
-            <Button title="Request new link" variant="ghost" size="sm" onPress={goToForgotPassword} />
-          ) : null}
+          <Button title="Request new link" variant="ghost" size="sm" onPress={goToForgotPassword} />
         </View>
       ) : null}
 
