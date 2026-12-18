@@ -1,4 +1,4 @@
-import { apiClient } from '@/src/api/httpClient';
+import { apiClient, getApiSessionScope, type SessionRequestConfig } from '@/src/api/httpClient';
 import { normalizeCategoryProposal, type CategoryProposal } from './CategorySuggestionsApi';
 import { retryUploadCompletion } from '../utils/uploadFinalizeRetry';
 import { Platform } from 'react-native';
@@ -614,7 +614,9 @@ async function uploadDesignAsset(
   };
 }
 
-async function initializeNewDesignUploads(payload: DesignSavePayload): Promise<InitializeDesignResponse> {
+type DesignOperationScope = () => SessionRequestConfig;
+
+async function initializeNewDesignUploads(payload: DesignSavePayload, scope?: DesignOperationScope): Promise<InitializeDesignResponse> {
   const response = await apiClient.post('/designs/initialize', {
     ...buildMetadata(payload),
     minPrice: payload.minPrice,
@@ -631,7 +633,7 @@ async function initializeNewDesignUploads(payload: DesignSavePayload): Promise<I
     // "property isAvailableInStore should not exist". A design is always made
     // to order, so the server sets its sizing itself.
     draftOnly: payload.action === 'draft',
-  });
+  }, scope?.());
 
   return unwrapData<InitializeDesignResponse>(response.data);
 }
@@ -742,9 +744,10 @@ export async function getVisibleCustomOrderConfigurations(
 
 export async function getCustomOrderConfigurationById(
   configurationId: string,
+  scope?: DesignOperationScope,
 ): Promise<DesignCustomOrderConfiguration | null> {
   try {
-    const response = await apiClient.get(`/custom-order-configurations/${configurationId}`);
+    const response = await apiClient.get(`/custom-order-configurations/${configurationId}`, scope?.());
     return normalizeCustomOrderConfiguration(response.data);
   } catch (error: any) {
     if (Number(error?.response?.status) === 404) return null;
@@ -754,9 +757,10 @@ export async function getCustomOrderConfigurationById(
 
 export async function getActiveDesignCustomConfiguration(
   designId: string,
+  scope?: DesignOperationScope,
 ): Promise<DesignCustomOrderConfiguration | null> {
   try {
-    const response = await apiClient.get(`/designs/${designId}/custom-order-configuration`);
+    const response = await apiClient.get(`/designs/${designId}/custom-order-configuration`, scope?.());
     return normalizeCustomOrderConfiguration(response.data);
   } catch (error: any) {
     if (Number(error?.response?.status) === 404) return null;
@@ -808,8 +812,8 @@ async function createDesignCustomOrderConfigurationFromTemplate(args: {
   requiredMeasurementKeys: string[];
   productionLeadDays?: number;
   buyerInstructionText?: string;
-}): Promise<DesignCustomOrderConfiguration> {
-  const template = await getCustomOrderConfigurationById(args.templateId);
+}, scope?: DesignOperationScope): Promise<DesignCustomOrderConfiguration> {
+  const template = await getCustomOrderConfigurationById(args.templateId, scope);
   if (!template) {
     throw new Error('Selected custom-order configuration could not be found.');
   }
@@ -823,6 +827,7 @@ async function createDesignCustomOrderConfigurationFromTemplate(args: {
       productionLeadDays: args.productionLeadDays,
       buyerInstructionText: args.buyerInstructionText,
     }),
+    scope?.(),
   );
   const configuration = normalizeCustomOrderConfiguration(response.data);
   if (!configuration) {
@@ -834,8 +839,9 @@ async function createDesignCustomOrderConfigurationFromTemplate(args: {
 async function updateDesignCustomOrderConfiguration(
   configurationId: string,
   updates: Partial<DesignCustomOrderConfigurationInput>,
+  scope?: DesignOperationScope,
 ): Promise<DesignCustomOrderConfiguration> {
-  const response = await apiClient.patch(`/custom-order-configurations/${configurationId}`, updates);
+  const response = await apiClient.patch(`/custom-order-configurations/${configurationId}`, updates, scope?.());
   const configuration = normalizeCustomOrderConfiguration(response.data);
   if (!configuration) {
     throw new Error('Custom-order configuration could not be updated.');
@@ -846,15 +852,16 @@ async function updateDesignCustomOrderConfiguration(
 async function ensureDesignCustomOrderConfiguration(
   designId: string,
   payload: DesignSavePayload,
+  scope: DesignOperationScope,
 ): Promise<DesignCustomOrderConfiguration | null> {
-  const active = await getActiveDesignCustomConfiguration(designId);
+  const active = await getActiveDesignCustomConfiguration(designId, scope);
   const keys = payload.customMeasurementKeys ?? [];
   if (active) {
     if (payload.customOrderConfiguration) {
       return updateDesignCustomOrderConfiguration(active.id, {
         ...payload.customOrderConfiguration,
         requiredMeasurementKeys: keys,
-      });
+      }, scope());
     }
     return active;
   }
@@ -865,7 +872,7 @@ async function ensureDesignCustomOrderConfiguration(
       sourceId: designId,
       ...payload.customOrderConfiguration,
       requiredMeasurementKeys: keys,
-    });
+    }, scope());
     const configuration = normalizeCustomOrderConfiguration(response.data);
     if (!configuration) {
       throw new Error('Custom-order configuration could not be created for this design.');
@@ -883,7 +890,7 @@ async function ensureDesignCustomOrderConfiguration(
     requiredMeasurementKeys: keys,
     productionLeadDays: payload.productionLeadDays,
     buyerInstructionText: payload.buyerInstructionText,
-  });
+  }, scope);
 }
 
 export async function getDesignDetail(
@@ -924,6 +931,7 @@ export async function startDesignDraftSession(
 export async function updateDesign(
   designId: string,
   payload: Omit<DesignSavePayload, 'assets' | 'action' | 'designId'>,
+  scope?: DesignOperationScope,
 ) {
   const response = await apiClient.patch(`/designs/${designId}`, {
     ...buildMetadata({
@@ -935,13 +943,14 @@ export async function updateDesign(
     maxPrice: payload.maxPrice,
     draftSessionToken: payload.draftSessionToken,
     draftVersion: payload.draftVersion,
-  });
+  }, scope?.());
   return unwrapData<unknown>(response.data);
 }
 
 export async function initializeExistingDesignMediaUploads(
   designId: string,
   assets: MobileDesignAsset[],
+  scope?: DesignOperationScope,
 ): Promise<InitializeDesignResponse> {
   const response = await apiClient.post(`/designs/${designId}/media/initialize`, {
     files: assets.map((asset) => ({
@@ -950,7 +959,7 @@ export async function initializeExistingDesignMediaUploads(
       size: asset.fileSize,
       viewSlot: toBackendMediaViewSlot(asset.viewSlot),
     })),
-  });
+  }, scope?.());
   return unwrapData<InitializeDesignResponse>(response.data);
 }
 
@@ -959,6 +968,7 @@ export async function finalizeExistingDesign(
   payload: Omit<DesignSavePayload, 'designId'>,
   completions: UploadCompletion[],
   cover: { coverMediaId?: string; coverIndex?: number } = {},
+  scope?: DesignOperationScope,
 ) {
   const idempotencyKey = createIdempotencyKey();
   const response = await retryUploadCompletion(() => apiClient.post(
@@ -973,6 +983,7 @@ export async function finalizeExistingDesign(
       draftVersion: payload.draftVersion,
     },
     {
+      ...scope?.(),
       headers: { 'Idempotency-Key': idempotencyKey },
     },
   ));
@@ -980,27 +991,27 @@ export async function finalizeExistingDesign(
   return normalizeDetail(response.data);
 }
 
-export async function acknowledgeContentPolicy() {
+export async function acknowledgeContentPolicy(scope?: DesignOperationScope) {
   const legalAcceptances = await getRequiredLegalAcceptances(
     LEGAL_CONTENT_PUBLISH_DOCUMENT_KEYS,
   );
   await apiClient.post('/store/content-policy/acknowledge', {
     legalAcceptances,
-  });
+  }, scope?.());
 }
 
-export async function reorderDesignMedia(designId: string, mediaIds: string[]) {
+export async function reorderDesignMedia(designId: string, mediaIds: string[], scope?: DesignOperationScope) {
   const response = await apiClient.patch(`/designs/${designId}/reorder-media`, {
     items: mediaIds.map((mediaId, orderIndex) => ({
       mediaId,
       orderIndex,
     })),
-  });
+  }, scope?.());
   return unwrapData<unknown>(response.data);
 }
 
-export async function deleteDesignMedia(designId: string, mediaId: string) {
-  await apiClient.delete(`/designs/${designId}/media/${mediaId}`);
+export async function deleteDesignMedia(designId: string, mediaId: string, scope?: DesignOperationScope) {
+  await apiClient.delete(`/designs/${designId}/media/${mediaId}`, scope?.());
 }
 
 export async function deleteDesign(designId: string) {
@@ -1020,6 +1031,7 @@ async function uploadDesignAssetsConcurrently(
   uploads: PresignedUpload[],
   assets: MobileDesignAsset[],
   onAssetDone: (doneCount: number, total: number) => void,
+  scope: DesignOperationScope,
 ): Promise<UploadCompletion[]> {
   // Same pairing and skip rule as the old sequential loop: upload i carries
   // asset i, and an upload with no asset is dropped. Completions keep upload
@@ -1034,7 +1046,9 @@ async function uploadDesignAssetsConcurrently(
     while (nextIndex < pairs.length) {
       const index = nextIndex;
       nextIndex += 1;
+      scope();
       completions[index] = await uploadDesignAsset(pairs[index].upload, pairs[index].asset);
+      scope();
       doneCount += 1;
       onAssetDone(doneCount, pairs.length);
     }
@@ -1056,6 +1070,7 @@ export async function saveDesignEditor(
   payload: DesignSavePayload,
   onProgress?: (value: number, message: string) => void,
   onDesignCreated?: (designId: string) => void,
+  initiatingScope = getApiSessionScope(),
 ): Promise<{ id: string; detail: DesignDetail }> {
   /**
    * No silent "Untitled design" fallback.
@@ -1066,6 +1081,12 @@ export async function saveDesignEditor(
    * apart. The title is now required before Save draft is pressable; this is
    * the boundary guard that keeps any other caller from reintroducing it.
    */
+  const scope = (): SessionRequestConfig => {
+    if (getApiSessionScope() !== initiatingScope) {
+      throw new Error('Your sign-in changed. Open this design again before saving.');
+    }
+    return { _authScope: initiatingScope };
+  };
   const trimmedTitle = payload.title.trim();
   if (!trimmedTitle) {
     throw new Error('Give this design a title before saving it.');
@@ -1075,7 +1096,7 @@ export async function saveDesignEditor(
   // and overlap image compression instead of following it. The no-op catch
   // only keeps an early failure from surfacing as an unhandled rejection
   // before it is awaited; the await below still throws it.
-  const policyAcknowledged = payload.action === 'publish' ? acknowledgeContentPolicy() : null;
+  const policyAcknowledged = payload.action === 'publish' ? acknowledgeContentPolicy(scope) : null;
   policyAcknowledged?.catch(() => undefined);
 
   onProgress?.(0.05, 'Preparing media...');
@@ -1126,7 +1147,8 @@ export async function saveDesignEditor(
       title: trimmedTitle,
       assets: processedFilteredAssets,
       action: 'draft', // FORCE draft on initialize, only finalize can publish
-    });
+    }, scope);
+    scope();
     const designId = resolveDesignIdFromInitializeResponse(initialized);
 
     if (!designId) {
@@ -1140,7 +1162,7 @@ export async function saveDesignEditor(
     // uploads rather than after them. It still completes before finalize.
     const customOrderReady =
       payload.action === 'publish'
-        ? ensureDesignCustomOrderConfiguration(designId, payload)
+        ? ensureDesignCustomOrderConfiguration(designId, payload, scope)
         : null;
     customOrderReady?.catch(() => undefined);
 
@@ -1154,6 +1176,7 @@ export async function saveDesignEditor(
           total > 1 ? `Uploaded ${done} of ${total}...` : 'Uploading media...',
         );
       },
+      scope,
     );
 
     if (customOrderReady) {
@@ -1171,7 +1194,9 @@ export async function saveDesignEditor(
       },
       completions,
       selectDesignCover(processedFilteredAssets, uploads, payload.coverMediaId),
+      scope,
     );
+    scope();
     onProgress?.(1, payload.action === 'publish' ? 'Design published.' : 'Draft saved.');
     return { id: designId, detail };
   }
@@ -1180,7 +1205,7 @@ export async function saveDesignEditor(
   await updateDesign(payload.designId, {
     ...payload,
     title: trimmedTitle,
-  });
+  }, scope);
 
   const removedExistingMediaIds = (payload.originalMediaIds ?? []).filter(
     (mediaId) => !existingMediaIds.includes(mediaId),
@@ -1188,13 +1213,13 @@ export async function saveDesignEditor(
   if (removedExistingMediaIds.length > 0) {
     onProgress?.(0.2, 'Removing deleted media...');
     await Promise.all(
-      removedExistingMediaIds.map((mediaId) => deleteDesignMedia(payload.designId!, mediaId)),
+      removedExistingMediaIds.map((mediaId) => deleteDesignMedia(payload.designId!, mediaId, scope)),
     );
   }
 
   const initialized =
     localAssets.length > 0
-      ? await initializeExistingDesignMediaUploads(payload.designId, localAssets)
+      ? await initializeExistingDesignMediaUploads(payload.designId, localAssets, scope)
       : { designId: payload.designId, id: payload.designId, uploads: [] };
 
   const uploads = Array.isArray(initialized.uploads) ? initialized.uploads : [];
@@ -1202,7 +1227,7 @@ export async function saveDesignEditor(
   // As in the new-design path: custom-order setup overlaps the uploads.
   const customOrderReady =
     payload.action === 'publish'
-      ? ensureDesignCustomOrderConfiguration(payload.designId, payload)
+      ? ensureDesignCustomOrderConfiguration(payload.designId, payload, scope)
       : null;
   customOrderReady?.catch(() => undefined);
 
@@ -1214,7 +1239,7 @@ export async function saveDesignEditor(
       0.24 + (done / Math.max(total, 1)) * 0.36,
       total > 1 ? `Uploaded ${done} of ${total}...` : 'Uploading media...',
     );
-  });
+  }, scope);
 
   if (customOrderReady) {
     onProgress?.(0.66, 'Preparing custom orders...');
@@ -1250,6 +1275,7 @@ export async function saveDesignEditor(
     },
     completions,
     selectDesignCover(processedFilteredAssets, uploads, payload.coverMediaId),
+    scope,
   );
   const finalMediaIds = detail.medias.map((media) => media.id);
   const orderedExistingMediaIds = processedFilteredAssets
@@ -1261,10 +1287,11 @@ export async function saveDesignEditor(
   if (nextOrder.length > 0 && nextOrder.length === finalMediaIds.length) {
     const hasSameOrder = nextOrder.every((mediaId, index) => mediaId === finalMediaIds[index]);
     if (!hasSameOrder) {
-      await reorderDesignMedia(payload.designId, nextOrder).catch(() => undefined);
+      await reorderDesignMedia(payload.designId, nextOrder, scope).catch(() => undefined);
     }
   }
 
+  scope();
   onProgress?.(1, payload.action === 'publish' ? 'Design published.' : 'Draft saved.');
   return { id: payload.designId, detail };
 }
