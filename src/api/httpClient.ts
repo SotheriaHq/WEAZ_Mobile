@@ -168,7 +168,16 @@ function isPhysicalDevice(): boolean {
 
 function getDefaultBaseUrl() {
   const envUrl = process.env.EXPO_PUBLIC_API_URL || process.env.EXPO_PUBLIC_API_BASE_URL;
-  if (envUrl) return normalizeApiBaseUrl(envUrl);
+  if (envUrl) {
+    if (!__DEV__) {
+      const url = new URL(envUrl);
+      if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) {
+        throw new Error('Release builds require an HTTPS API URL without embedded credentials.');
+      }
+      return url.toString().replace(/\/$/, '');
+    }
+    return normalizeApiBaseUrl(envUrl);
+  }
 
   if (!__DEV__) {
     throw new Error(
@@ -212,6 +221,8 @@ function getDefaultBaseUrl() {
 
 function getBaseUrlCandidates(): string[] {
   const configuredUrl = getDefaultBaseUrl();
+  // Release traffic never participates in local development host failover.
+  if (!__DEV__) return [configuredUrl];
   const candidates: string[] = [];
   pushUniqueCandidate(candidates, configuredUrl);
 
