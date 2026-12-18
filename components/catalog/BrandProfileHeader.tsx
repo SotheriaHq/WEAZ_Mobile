@@ -783,9 +783,10 @@ function BrandContactItems({
               fought with the coloured platform icon next to it. The icon
               already carries the affordance. */}
           <AppText
-            variant="body"
+            variant={item.isWebsite || item.label.trim().toLowerCase() === 'email' ? 'small' : 'body'}
             tone="default"
             numberOfLines={1}
+            maxFontSizeMultiplier={1.6}
             style={styles.contactLine}
           >
             {item.isWebsite ? item.hostname + ' · External site' : item.value}
@@ -802,7 +803,7 @@ function BrandContactItems({
           <AppText variant="bodyReadable" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             🔳
           </AppText>
-          <AppText variant="body" tone="default" numberOfLines={1} style={styles.contactLine}>
+          <AppText variant="small" tone="default" numberOfLines={1} maxFontSizeMultiplier={1.6} style={styles.contactLine}>
             QR code
           </AppText>
         </Pressable>
@@ -1494,6 +1495,7 @@ const styles = StyleSheet.create({
     marginTop: tokens.spacing.sm,
   },
   contactActionRow: {
+    minHeight: tokens.typography.body.lineHeight,
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',

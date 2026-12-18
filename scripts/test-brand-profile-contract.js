@@ -419,8 +419,10 @@ async function main() {
   assert.match(brandHeaderSource, /title="Share" size="md" variant="neutralOutline"/);
   assert.match(brandHeaderSource, /title="Edit Profile"\s+size="md"\s+variant="secondary"/);
   assert.match(brandHeaderSource, /variant="body" tone="default" numberOfLines=\{1\} style=\{styles\.locationText\}/);
-  // Contact rows share the same semibold face as the bio, with their own body size.
-  assert.equal((brandHeaderSource.match(/variant="body"\s+tone="default"\s+numberOfLines=\{1\}\s+style=\{styles\.contactLine\}/g) || []).length, 2);
+  // The contact variants retain the semibold face; only email, website and QR use small.
+  assert.match(brandHeaderSource, /variant=\{item\.isWebsite \|\| item\.label\.trim\(\)\.toLowerCase\(\) === 'email' \? 'small' : 'body'\}/);
+  assert.match(brandHeaderSource, /variant="small"\s+tone="default"\s+numberOfLines=\{1\}\s+maxFontSizeMultiplier=\{1\.6\}\s+style=\{styles\.contactLine\}>\s*QR code/);
+  assert.match(brandHeaderSource, /contactActionRow: \{\s*minHeight: tokens\.typography\.body\.lineHeight/);
   assert.doesNotMatch(brandHeaderSource, /QR code[\s\S]{0,80}tone="primary"/);
   // The invariant is "a marker, then a body-toned label" — NOT which library
   // draws the marker. This used to pin `<FontAwesome5 name="qrcode">`, so it
