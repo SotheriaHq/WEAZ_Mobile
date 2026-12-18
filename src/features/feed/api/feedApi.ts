@@ -151,6 +151,15 @@ export const writeCachedMarketFeed = async (
   return snapshot;
 };
 
+export const clearMarketFeedSnapshot = async (identity: FeedCacheIdentity) => {
+  memoryCache.delete(getFeedCacheMemoryKey(identity));
+  try {
+    await AsyncStorage.removeItem(getPersistedFeedCacheKey(identity));
+  } catch {
+    // An unavailable persisted cache must not block the error screen.
+  }
+};
+
 export const clearCachedMarketFeed = async () => {
   memoryCache.clear();
   marketFeedDirty = false;
