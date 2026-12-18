@@ -21,7 +21,7 @@ assert.ok(
 );
 
 const brandApiSource = readProjectFile('src', 'api', 'BrandApi.ts');
-const createCollectionStart = brandApiSource.indexOf('async createCollection');
+const createCollectionStart = brandApiSource.indexOf('async initializeCollectionDraft');
 const createCollectionEnd = brandApiSource.indexOf('/**\r\n   * Delete a collection', createCollectionStart);
 const createCollectionBlock = brandApiSource.slice(
   createCollectionStart,
@@ -58,7 +58,11 @@ assert.match(
 
 const createCollectionScreenSource = readProjectFile('app', '(tabs)', 'catalog', 'create-collection.tsx');
 assert.match(createCollectionScreenSource, /routeKey:\s*'createCollection'/);
-assert.match(createCollectionScreenSource, /brandApi\.createCollection/);
+assert.match(createCollectionScreenSource, /if \(!draft\.current\) \{[\s\S]*brandApi\.initializeCollectionDraft\(payload\)/);
+assert.match(createCollectionScreenSource, /brandApi\.finalizeCollectionDraft\(draft\.current\.id, payload\)/);
+assert.match(createCollectionScreenSource, /setRequiresReconciliation\(true\)/);
+assert.match(createCollectionScreenSource, /visibility: 'Drafts'/);
+assert.doesNotMatch(createCollectionScreenSource, /getCategories/);
 assert.match(createCollectionScreenSource, /Open Studio Builder/);
 
 console.log('Product and collection management contract tests passed.');
