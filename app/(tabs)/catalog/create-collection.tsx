@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
@@ -13,7 +13,9 @@ import { LiquidGlassFill } from '@/components/ui/LiquidGlassFill';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { KeyboardAwareFormScroll } from '@/components/ui/KeyboardAwareFormScroll';
-import { Skeleton, SkeletonText } from '@/components/ui/Skeleton';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/src/auth/AuthContext';
+import { getApiSessionScope } from '@/src/api/httpClient';
 import { brandApi } from '@/src/api/BrandApi';
 import { tokens } from '@/src/styles/tokens';
 import { useScreenChrome } from '@/src/system/ScreenChrome';
@@ -27,65 +29,69 @@ function CreateCollectionScreen() {
   const { standardScreenBottomPadding } = useScreenChrome();
   const toast = useToast();
 
-  const [booting, setBooting] = useState(true);
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const inFlight = useRef(false);
+  const draft = useRef<{ id: string; scope: number } | null>(null);
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [visibility, setVisibility] = useState<'PUBLIC' | 'PRIVATE'>('PUBLIC');
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let mounted = true;
+  const [requiresReconciliation, setRequiresReconciliation] = useState(false);
+  const canSave = title.trim().length > 0 && !saving && !requiresReconciliation;
 
-    const bootstrap = async () => {
-      try {
-        await brandApi.getCategories();
-      } catch {
-        if (mounted) {
-          setLoadError('Could not preload categories. You can still create a collection.');
-        }
-      } finally {
-        if (mounted) {
-          setBooting(false);
-        }
-      }
-    };
-
-    void bootstrap();
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  const canSave = useMemo(() => title.trim().length > 0 && !saving, [saving, title]);
+  const openDrafts = (ownerId = user?.id) => {
+    if (ownerId) void queryClient.invalidateQueries({
+      queryKey: ['brand', 'collections', ownerId], refetchType: 'all',
+    }).catch(() => undefined);
+    router.replace({ pathname: '/catalog', params: { tab: 'Collections', visibility: 'Drafts' } });
+  };
 
   const openStudioBuilder = () => {
     drillDownPush({ pathname: '/studio/webview', params: { routeKey: 'createCollection' } } as any);
   };
 
   const handleCreate = async () => {
-    if (!title.trim()) {
-      toast.error('Collection title is required.');
-      return;
-    }
-
+    if (!canSave || inFlight.current) return;
+    inFlight.current = true;
     setSaving(true);
+    setLoadError(null);
+    const scope = getApiSessionScope();
+    const payload = { title: title.trim(), description: description.trim() || undefined, visibility };
     try {
-      const created = await brandApi.createCollection({
-        title: title.trim(),
-        description: description.trim() || undefined,
-        visibility,
-      });
-
-      if (!created?.id) {
-        throw new Error('Collection could not be created.');
+      if (draft.current && draft.current.scope !== scope) {
+        setRequiresReconciliation(true);
+        setLoadError('Your sign-in changed. Open Drafts to check what was saved.');
+        return;
       }
-
-      toast.success('Collection draft created.');
-      router.replace('/catalog?tab=Collections');
-    } catch {
-      toast.error('Failed to create collection. Try again.');
+      if (!draft.current) {
+        const id = await brandApi.initializeCollectionDraft(payload);
+        draft.current = { id, scope };
+      }
+      if (scope !== getApiSessionScope()) return;
+      const saved = await brandApi.finalizeCollectionDraft(draft.current.id, payload);
+      if (scope !== getApiSessionScope()) return;
+      if (!saved?.id) throw new Error('Collection draft was not confirmed.');
+      toast.success('Collection draft saved.');
+      const ownerId = (saved as { ownerId?: string }).ownerId ?? user?.id;
+      openDrafts(ownerId);
+    } catch (error: unknown) {
+      if (scope !== getApiSessionScope()) return;
+      const status = (error as { response?: { status?: number } } | null)?.response?.status;
+      if (draft.current) {
+        setLoadError('The draft was created but could not finish saving. Retry this draft or open Drafts.');
+      } else if (!status || status >= 500 || status === 408 || status === 409) {
+        setRequiresReconciliation(true);
+        setLoadError('We could not confirm whether the draft was created. Check Drafts before starting again.');
+      } else {
+        setLoadError(status === 403
+          ? 'Check your brand access and email verification before creating a collection.'
+          : 'The draft could not be created. Check your details and try again.');
+      }
     } finally {
+      inFlight.current = false;
       setSaving(false);
     }
   };
@@ -103,19 +109,6 @@ function CreateCollectionScreen() {
           </View>
         </View>
 
-        {booting ? (
-          <View style={styles.skeletonWrap}>
-            <Skeleton width="64%" height={28} borderRadius={10} />
-            <View style={styles.skeletonTextWrap}>
-              <SkeletonText lines={2} lineHeight={12} spacing={8} lastLineWidth="66%" />
-            </View>
-            <View style={styles.skeletonCard}>
-              <Skeleton width="100%" height={44} borderRadius={12} />
-              <Skeleton width="100%" height={96} borderRadius={12} style={{ marginTop: 12 }} />
-              <Skeleton width="45%" height={40} borderRadius={12} style={{ marginTop: 16 }} />
-            </View>
-          </View>
-        ) : (
           <View style={styles.formSurface}>
             <Button
               title="Open Studio Builder"
@@ -137,6 +130,8 @@ function CreateCollectionScreen() {
                 {loadError}
               </AppText>
             ) : null}
+
+            {loadError ? <Button title="Open Drafts" variant="outline" onPress={() => openDrafts()} /> : null}
 
             <Input
               label="Title"
@@ -173,11 +168,10 @@ function CreateCollectionScreen() {
                 <Button title="Cancel" variant="outline" fullWidth onPress={() => router.back()} />
               </View>
               <View style={styles.actionButton}>
-                <Button title="Create" variant="brand" fullWidth onPress={handleCreate} disabled={!canSave} loading={saving} />
+                <Button title={draft.current ? 'Retry save' : 'Create'} variant="brand" fullWidth onPress={handleCreate} disabled={!canSave} loading={saving} />
               </View>
             </View>
           </View>
-        )}
       </KeyboardAwareFormScroll>
     </SafeAreaView>
   );
