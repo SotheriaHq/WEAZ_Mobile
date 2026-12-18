@@ -32,7 +32,7 @@ export function MfaJourneySheet({ mode, isCurrent, onClose, onDone, onMethodChan
   };
   const footer = <View style={styles.actions}>
     {flow.step === 'codes' || flow.step === 'complete' ? <Button title="Done" disabled={flow.step === 'codes' && !flow.saved} onPress={onDone} /> :
-      flow.step !== 'loading' && !blocked ? <Button title={flow.step === 'password' ? 'Continue securely' : flow.step === 'passkey' ? flow.passkeyResponse ? 'Retry passkey confirmation' : 'Create passkey' : 'Confirm code'} loading={flow.busy} disabled={flow.busy || flow.expired || (mode.kind === 'passkey' && !flow.passkeySupport.available)} onPress={flow.submit} /> : null}
+      flow.step !== 'loading' && flow.step !== 'checkRecovery' && !blocked ? <Button title={flow.step === 'password' ? 'Continue securely' : flow.step === 'passkey' ? flow.passkeyResponse ? 'Retry passkey confirmation' : 'Create passkey' : 'Confirm code'} loading={flow.busy} disabled={flow.busy || flow.expired || (mode.kind === 'passkey' && !flow.passkeySupport.available)} onPress={flow.submit} /> : null}
     <Button title="Close" variant="secondary" onPress={close} />
   </View>;
   return <AppBottomSheet visible title="Manage verification" onClose={close} footer={footer}>
@@ -89,6 +89,7 @@ export function MfaJourneySheet({ mode, isCurrent, onClose, onDone, onMethodChan
           <AppText variant="bodyBold">{flow.saved ? '☑' : '☐'}</AppText><AppText variant="body" style={styles.flex}>I saved my recovery codes somewhere private.</AppText>
         </Pressable>
       </> : null}
+      {flow.step === 'checkRecovery' ? <AppText variant="body" accessibilityLiveRegion="polite">ARU couldn’t confirm whether recovery finished. Close this panel to refresh recovery status. Don’t submit the same code again. If recovery is complete and you did not receive backup codes, replace them in Account security.</AppText> : null}
       {flow.step === 'complete' ? <AppText variant="body" accessibilityLiveRegion="polite">{mode.kind === 'recover' ? 'Recovery completed. Earlier methods, recovery codes and other sessions were retired.' : 'Verification methods updated. Existing recovery codes remain valid unless you replaced them.'}</AppText> : null}
       {flow.error ? <AppText variant="body" tone="danger" accessibilityRole="alert">{flow.error}</AppText> : null}
     </View>
@@ -119,7 +120,7 @@ function MfaVerificationSheet({ prompt }: { prompt: SecurityPrompt }) {
         {flow.method === 'passkey' ? <AppText variant="body">{flow.passkeyOptions ? 'Press Use passkey to open the secure system prompt. You can cancel and choose another method.' : 'Prepare your passkey above, or choose another available method.'}</AppText> :
           <Input label={flow.method === 'totp' ? 'Authenticator code' : 'Unused recovery code'} value={flow.code} maxLength={flow.method === 'totp' ? 6 : 64} onChangeText={flow.setCode} keyboardType={flow.method === 'totp' ? 'number-pad' : 'default'} autoCapitalize="characters" autoCorrect={false} autoComplete="one-time-code" />}
         <AppText variant="body">Lost every method and recovery code? Account recovery requires two independent support reviews. Email access alone cannot remove verification.</AppText>
-        <Button title="Review account recovery" variant="secondary" onPress={() => { prompt.cancel(); router.push('/settings/mfa-recovery' as any); }} />
+        <Button title="Review sign-in security recovery" variant="secondary" onPress={() => { prompt.cancel(); router.push('/settings/mfa-recovery' as any); }} />
       </>}
       {flow.error ? <AppText variant="body" tone="danger" accessibilityRole="alert">{flow.error}</AppText> : null}
     </View>

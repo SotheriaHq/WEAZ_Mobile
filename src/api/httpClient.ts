@@ -1061,7 +1061,10 @@ apiClient.interceptors.response.use(
     }
 
     const attemptCount = originalRequest?._hostFailoverAttempts ?? 0;
+    const oneTimeMfaConfirmation = originalRequest?.method?.toLowerCase() === 'post' &&
+      /^\/auth\/security\/mfa\/(?:totp\/confirm|recovery\/[^/]+\/code\/confirm)$/.test(originalRequest.url ?? '');
     const canTryFailover =
+      !oneTimeMfaConfirmation &&
       !error.response &&
       !!originalRequest &&
       attemptCount < Math.max(baseUrlCandidates.length - 1, 0);

@@ -7,13 +7,14 @@ import { securityChallenges } from './securityChallenge';
 
 export type MfaJourneyMode = { kind: 'add' } | { kind: 'passkey' } | { kind: 'replace'; factorId: string } | { kind: 'recover'; requestId: string } |
   { kind: 'remove'; factorId: string } | { kind: 'regenerate' };
-type Step = 'loading' | 'password' | 'email' | 'authenticator' | 'passkey' | 'codes' | 'complete';
+type Step = 'loading' | 'password' | 'email' | 'authenticator' | 'passkey' | 'codes' | 'complete' | 'checkRecovery';
 
 /** One transient journey. Unmount/cancel destroys secrets and aborts pending work. No mutation retries. */
 export function useMfaJourney(mode: MfaJourneyMode, isCurrent: () => boolean) {
   const current = useRef(isCurrent); current.current = isCurrent;
   const alive = useRef(true), pending = useRef(false);
   const request = useRef<AbortController | null>(null);
+  const recoveryConfirmation = useRef(false);
   const [step, setStep] = useState<Step>('loading');
   const [status, setStatus] = useState<MfaStatus | null>(null);
   const [password, setPassword] = useState(''), [code, setCode] = useState('');
@@ -57,6 +58,7 @@ export function useMfaJourney(mode: MfaJourneyMode, isCurrent: () => boolean) {
       const now = performance.now(); setClock(now);
       if (now >= deadline) {
         request.current?.abort();
+        if (recoveryConfirmation.current) { setDeadline(null); setStep('checkRecovery'); }
         setPassword(''); setCode(''); setSetup(null); setEmailChallenge(null);
         setPasskey(null); setPasskeyResponse(null); setBusy(false);
       }
@@ -103,13 +105,26 @@ export function useMfaJourney(mode: MfaJourneyMode, isCurrent: () => boolean) {
       } else await begin(signal);
     } else if (step === 'email' && emailChallenge) {
       if (!/^\d{8}$/.test(code)) { setError('Enter the eight-digit email code.'); return; }
-      const confirmed = mode.kind === 'recover'
-        ? await SecurityMfaApi.confirmRecoveryCode(mode.requestId, emailChallenge, code, signal)
-        : await SecurityMfaApi.confirmEmail(emailChallenge, code, signal);
-      if (valid() && !signal.aborted) await begin(signal, confirmed.enrollmentProof);
+      try {
+        const confirmed = mode.kind === 'recover'
+          ? await SecurityMfaApi.confirmRecoveryCode(mode.requestId, emailChallenge, code, signal)
+          : await SecurityMfaApi.confirmEmail(emailChallenge, code, signal);
+        if (valid() && !signal.aborted) await begin(signal, confirmed.enrollmentProof);
+      } catch (failure) {
+        if (mode.kind !== 'recover' || !valid() || signal.aborted) throw failure;
+        setEmailChallenge(null); setCode(''); setPassword(''); setDeadline(null); setStep('password');
+        setError('That recovery code could not finish setup. Enter your password to request a new code; do not reuse the previous one.');
+      }
     } else if (step === 'authenticator' && setup) {
       if (!/^\d{6}$/.test(code)) { setError('Enter the six-digit code from your authenticator app.'); return; }
-      const result = await SecurityMfaApi.confirmTotp(setup.factorId, code, signal);
+      let result;
+      recoveryConfirmation.current = mode.kind === 'recover';
+      try { result = await SecurityMfaApi.confirmTotp(setup.factorId, code, signal); }
+      catch (failure) {
+        const httpStatus = (failure as { response?: { status?: number } } | null)?.response?.status;
+        if (mode.kind !== 'recover' || !valid() || signal.aborted || (httpStatus && httpStatus < 500 && httpStatus !== 408)) throw failure;
+        setCode(''); setSetup(null); setDeadline(null); setStep('checkRecovery'); return;
+      } finally { recoveryConfirmation.current = false; }
       if (valid() && !signal.aborted) { setCode(''); setSetup(null); setDeadline(null); setCodes(result.recoveryCodes);
         setStep(result.recoveryCodes.length ? 'codes' : 'complete'); }
     } else if (step === 'passkey' && passkey) {

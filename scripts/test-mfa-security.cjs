@@ -30,7 +30,7 @@ test('web and native explain the server recovery policy without fabricating inde
   const webRoot = process.env.WIEZ_WEB_SECURITY_ROOT || path.resolve(__dirname, '../../fthreadly');
   const webFile = path.join(webRoot, 'src/auth/useMfaRecovery.ts');
   if (!fs.existsSync(webFile)) { context.skip('Sibling web recovery source is unavailable'); return; }
-  const dependencies = { react: {}, '../api/SecurityMfaApi': {}, './securityChallenge': {} };
+  const dependencies = { react: {}, 'react-native': {}, 'expo-router': {}, '../api/SecurityMfaApi': {}, './securityChallenge': {} };
   const native = load('useMfaRecovery.ts', dependencies);
   const web = loadFile(webFile, dependencies);
   for (const status of ['PENDING_REVIEW', 'NEEDS_INFORMATION', 'APPROVED', 'CANCELLED', 'COMPLETED']) {
@@ -233,4 +233,18 @@ test('web/native verification decisions and malformed-status rejection stay alig
     const decision = api => { try { return JSON.stringify(api.parseMfaStatus(value)); } catch { return 'rejected'; } };
     assert.equal(decision(nativeApi), decision(webApi));
   }
+});
+
+test('native recovery approval stays unavailable at either deadline or on a changed review', () => {
+  const { mfaRecoveryIsFresh } = load('useMfaRecovery.ts',
+    { react: {}, 'react-native': {}, 'expo-router': {}, '../api/SecurityMfaApi': {}, './securityChallenge': {} });
+  const now = Date.parse('2026-01-01T12:00:00Z');
+  const future = '2026-01-01T12:05:00Z';
+  const approval = { status: 'APPROVED', approvedUntil: future, expiresAt: future };
+  assert.equal(mfaRecoveryIsFresh(approval, now), true);
+  assert.equal(mfaRecoveryIsFresh(approval, Date.parse(future)), false);
+  assert.equal(mfaRecoveryIsFresh({ ...approval, approvedUntil: null }, now), false);
+  assert.equal(mfaRecoveryIsFresh({ ...approval, reviewChanged: true }, now), false);
+  assert.equal(mfaRecoveryIsFresh({ ...approval, expiresAt: 'not available' }, now), false);
+  assert.equal(mfaRecoveryIsFresh({ ...approval, status: 'NEEDS_INFORMATION', approvedUntil: null }, now), true);
 });
