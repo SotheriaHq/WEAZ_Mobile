@@ -32,6 +32,15 @@ assert.equal(mobile.filterCatalogServerItems([{ id: 'unrelated' }], [failed], 'D
 const retry = { ...failed, id: 'attempt-2', status: 'running', updatedAt: 2 };
 assert.equal(mobile.countCatalogTaskBucket([], [failed, retry], 'FAILED'), 0);
 assert.equal(mobile.countCatalogTaskBucket([], [failed, retry], 'IN_REVIEW'), 1);
+const interrupted = mobile.recoverInterruptedCatalogTask(retry, 100, 50);
+assert.equal(interrupted.status, 'failed');
+assert.equal(interrupted.interrupted, true);
+assert.equal(interrupted.expiresAt, 150);
+assert.equal(interrupted.designId, retry.designId);
+assert.equal(retry.status, 'running');
+assert.equal(mobile.recoverInterruptedCatalogTask(failed, 100, 50), failed);
+assert.equal(mobile.filterCatalogServerItems([{ id: 'design-1' }], [interrupted], 'IN_REVIEW').length, 1);
+assert.equal(mobile.countCatalogTaskBucket([], [interrupted], 'FAILED'), 1);
 const webRoot = process.env.WIEZ_WEB_REPO_ROOT || path.resolve(root, '../fthreadly');
 const webFile = path.join(webRoot, 'src/utils/catalogTaskStatus.ts');
 if (fs.existsSync(webFile)) {
