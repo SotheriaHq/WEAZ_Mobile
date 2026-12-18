@@ -10,7 +10,8 @@ import { NewDropBadge } from '@/components/ui/NewDropBadge';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StableImage } from '@/components/ui/StableImage';
 import type { CollectionDto } from '@/src/api/BrandApi';
-import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
+import { useResolvedImageAsset } from '@/src/hooks/useResolvedImageUri';
+import { getMediaSessionEpoch } from '@/src/utils/mediaUrlSession';
 import { tokens } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { getCatalogCardCopy, resolveCatalogCardBranch } from '@/src/features/catalog/catalogCardBranch';
@@ -112,7 +113,9 @@ export const CollectionCard = React.memo(function CollectionCard({
 }: CollectionCardProps) {
   const { width: screenWidth } = useWindowDimensions();
   const { theme } = useTheme();
-  const [imageFailed, setImageFailed] = useState(false);
+  const coverAttempt = React.useRef<{ key: string; pending: boolean } | null>(null);
+  const [failedCover, setFailedCover] = useState<{ key: string; uri: string | null } | null>(null);
+  const [renewingCoverKey, setRenewingCoverKey] = useState<string | null>(null);
   const [menuVisible, setMenuVisible] = useState(false);
   const [reviewDecisionOpen, setReviewDecisionOpen] = useState(false);
   const scale = React.useRef(new Animated.Value(1)).current;
@@ -124,7 +127,7 @@ export const CollectionCard = React.memo(function CollectionCard({
     isDraft ||
     collection.visibility === 'PRIVATE' ||
     collection.status === 'DRAFT';
-  const coverUri = useResolvedImageUri({
+  const { uri: coverUri, loading: coverLoading, refreshUri } = useResolvedImageAsset({
     src: collection.coverImage,
     fileId: collection.coverFileId,
     allowSignedFallback: allowPrivateMediaFallback,
@@ -190,7 +193,29 @@ export const CollectionCard = React.memo(function CollectionCard({
     [scale],
   );
 
+  const mediaEpoch = getMediaSessionEpoch();
+  const coverKey = JSON.stringify([mediaEpoch, collection.id, collection.coverImage, collection.coverFileId]);
+  const imageFailed = failedCover?.key === coverKey && failedCover.uri === coverUri;
   const showImage = Boolean(coverUri && !imageFailed);
+  const handleCoverError = () => {
+    if (getMediaSessionEpoch() !== mediaEpoch) return;
+    if (coverAttempt.current?.key === coverKey && coverAttempt.current.pending) return;
+    if (!collection.coverFileId || coverAttempt.current?.key === coverKey) {
+      setFailedCover({ key: coverKey, uri: coverUri });
+      return;
+    }
+    const attempt = { key: coverKey, pending: true };
+    coverAttempt.current = attempt;
+    setRenewingCoverKey(coverKey);
+    void refreshUri().then((nextUri) => {
+      if (getMediaSessionEpoch() !== mediaEpoch || coverAttempt.current !== attempt) return;
+      if (!nextUri || nextUri === coverUri) setFailedCover({ key: coverKey, uri: coverUri });
+    }).finally(() => {
+      if (coverAttempt.current !== attempt || getMediaSessionEpoch() !== mediaEpoch) return;
+      attempt.pending = false;
+      setRenewingCoverKey((current) => current === coverKey ? null : current);
+    });
+  };
   /*
     Loading is not "unavailable".
 
@@ -211,8 +236,9 @@ export const CollectionCard = React.memo(function CollectionCard({
   const coverPaintIdentity = coverCacheKey ?? coverUri;
   const [paintedCoverIdentity, setPaintedCoverIdentity] = useState<string | null>(null);
   const coverPainted = Boolean(coverUri) && paintedCoverIdentity === coverPaintIdentity;
-  const showCoverSkeleton = hasCoverSource && !imageFailed && !coverPainted;
-  const showUnavailable = !hasCoverSource || imageFailed;
+  const showCoverSkeleton = hasCoverSource && !imageFailed &&
+    (coverLoading || renewingCoverKey === coverKey || (Boolean(coverUri) && !coverPainted));
+  const showUnavailable = !hasCoverSource || imageFailed || (!coverUri && !showCoverSkeleton);
 
   return (
     <>
@@ -265,7 +291,7 @@ export const CollectionCard = React.memo(function CollectionCard({
                 // even memory-cached covers flash on every tab switch.
                 fadeDuration={0}
                 onLoad={() => setPaintedCoverIdentity(coverPaintIdentity)}
-                onError={() => setImageFailed(true)}
+                onError={handleCoverError}
               />
             </>
           ) : null}
