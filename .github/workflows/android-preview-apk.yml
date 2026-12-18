@@ -111,6 +111,22 @@ jobs:
 
       # `android/` is gitignored and generated here, so the committed tree stays
       # managed-workflow and this cannot drift from app.config.js.
+      - name: Verify Android release endpoints
+        env:
+          EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
+          EXPO_PUBLIC_WEB_APP_URL: ${{ secrets.EXPO_PUBLIC_WEB_APP_URL }}
+        run: |
+          node <<'NODE'
+          for (const key of ['EXPO_PUBLIC_API_BASE_URL', 'EXPO_PUBLIC_WEB_APP_URL']) {
+            let url;
+            try { url = new URL(process.env[key]); } catch {}
+            if (!url || url.protocol !== 'https:' || !url.hostname || url.username || url.password) {
+              console.error(key + ' must be an HTTPS URL without embedded credentials.');
+              process.exitCode = 1;
+            }
+          }
+          NODE
+
       - name: Prebuild Android project
         # app.config.js writes the App Links intent filter (emailed web links
         # open the app) into AndroidManifest.xml HERE, from the web app's host;

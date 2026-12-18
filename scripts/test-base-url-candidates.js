@@ -134,6 +134,20 @@ function assertMatchesSource() {
 
 assertMatchesSource();
 
+const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'api', 'httpClient.ts'), 'utf8');
+const functions = require('typescript').transpileModule(
+  source.slice(source.indexOf('function getDefaultBaseUrl()'), source.indexOf('const baseUrlCandidates')),
+  { compilerOptions: { target: require('typescript').ScriptTarget.ES2020 } },
+).outputText;
+const releaseCandidates = (url) => new Function('process', '__DEV__', 'DEFAULT_PORT', functions + '\nreturn getBaseUrlCandidates();')(
+  { env: { EXPO_PUBLIC_API_BASE_URL: url } }, false, 3040,
+);
+assert.deepEqual(releaseCandidates('https://api.weaz.me'), ['https://api.weaz.me']);
+assert.deepEqual(releaseCandidates('https://192.168.1.10'), ['https://192.168.1.10']);
+assert.throws(() => releaseCandidates('http://api.weaz.me'), /HTTPS/);
+assert.throws(() => releaseCandidates('https://example:password@api.weaz.me'), /embedded credentials/);
+assert.throws(() => releaseCandidates(undefined), /stable API base URL/);
+
 console.log(
   'base url candidate contract passed (remote hosts get no loopback fallbacks; local dev servers keep theirs)',
 );

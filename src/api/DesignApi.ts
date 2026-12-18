@@ -861,7 +861,7 @@ async function ensureDesignCustomOrderConfiguration(
       return updateDesignCustomOrderConfiguration(active.id, {
         ...payload.customOrderConfiguration,
         requiredMeasurementKeys: keys,
-      }, scope());
+      }, scope);
     }
     return active;
   }
