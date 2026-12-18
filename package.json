@@ -20,7 +20,7 @@
     "web": "expo start --web",
     "audit:design-system": "node ../scripts/audit-mobile-design-system.js",
     "logs:device": "node scripts/capture-device-logs.js",
-    "test:app-survival-contract": "node scripts/test-app-survival-contract.js",
+    "test:app-survival-contract": "node scripts/test-app-survival-contract.js && node --test scripts/test-deferred-logout.cjs",
     "test:patch-store-contract": "node scripts/test-patch-store-contract.cjs",
     "test:aspect-aware-media": "node scripts/test-aspect-aware-media-strategy.js",
     "test:runway-responsiveness-contract": "node scripts/test-runway-responsiveness-contract.js",
