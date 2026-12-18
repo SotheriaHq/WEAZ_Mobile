@@ -1,3 +1,4 @@
+import { recoverInterruptedCatalogTask } from '../../utils/catalogTaskStatus';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { DesignEditorAsset, DesignFilterSelection } from '@/src/api/DesignApi';
@@ -34,6 +35,7 @@ export type DesignEditorBackgroundTask = {
   progress: number;
   message: string;
   error?: string | null;
+  interrupted?: boolean;
   expiresAt?: number | null;
   lastInteractedAt?: number | null;
   startedAt: number;
@@ -91,7 +93,9 @@ async function hydrateTasks() {
       const currentIds = new Set(tasks.map((task) => task.id));
       tasks = pruneExpiredFailedTasks([
         ...tasks,
-        ...parsed.filter((task) => !currentIds.has(task?.id)),
+        ...parsed
+          .filter((task): task is DesignEditorBackgroundTask => Boolean(task?.id && task.ownerUserId) && !currentIds.has(task.id))
+          .map((task) => recoverInterruptedCatalogTask(task, Date.now(), DESIGN_EDITOR_FAILED_TASK_TTL_MS)),
       ]).slice(0, 8);
       emit();
       schedulePersistTasks();
