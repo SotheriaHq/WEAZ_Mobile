@@ -5,6 +5,7 @@ export function createThemeSession() {
   let sequence = 0;
   let version = 0;
   let pending = false;
+  let unconfirmedTheme: ThemePreference | null = null;
   let readVersion = 0;
   let queue = Promise.resolve();
 
@@ -15,9 +16,10 @@ export function createThemeSession() {
         sequence += 1;
         version = 0;
         pending = false;
+        unconfirmedTheme = null;
         queue = Promise.resolve();
+        paint(theme);
       }
-      if (version === 0) paint(theme);
     },
 
     save(
@@ -33,12 +35,16 @@ export function createThemeSession() {
       const currentVersion = ++version;
       const active = () => scope === expectedScope && sequence === expectedSequence && stillCurrent();
       pending = true;
+      unconfirmedTheme = theme;
 
       queue = queue.then(async () => {
         if (!active() || version !== currentVersion) return;
         try {
           const saved = await write();
-          if (active() && version === currentVersion && saved !== theme) paint(saved);
+          if (active() && version === currentVersion) {
+            unconfirmedTheme = null;
+            if (saved !== theme) paint(saved);
+          }
         } catch (error) {
           if (active() && version === currentVersion) failed(error);
         } finally {
@@ -61,7 +67,12 @@ export function createThemeSession() {
       try {
         const saved = await read();
         if (scope === expectedScope && sequence === expectedSequence && !pending &&
-            version === currentVersion && readVersion === currentRead && stillCurrent()) paint(saved);
+            version === currentVersion && readVersion === currentRead && stillCurrent()) {
+          // A lost or failed write must not cause the current session to repaint stale data.
+          if (unconfirmedTheme !== null && saved !== unconfirmedTheme) return;
+          unconfirmedTheme = null;
+          paint(saved);
+        }
       } catch {
         // A foreground refresh is best effort; don't repaint on network failure.
       }

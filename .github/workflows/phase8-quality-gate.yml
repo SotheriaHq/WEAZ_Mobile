@@ -184,6 +184,9 @@ jobs:
       - name: Release API transport contract
         run: npm run test:base-url-candidates
 
+      - name: Theme session precedence
+        run: node --test scripts/test-theme-session.cjs
+
       - name: Performance regression guard
         run: npm run check:perf-regressions && npm run test:perf-instrumentation-contract
 
