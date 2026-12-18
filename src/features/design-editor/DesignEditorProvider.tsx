@@ -1385,7 +1385,9 @@ export function DesignEditorProvider({
           const publishCompleteMessage =
             targetVisibility === 'Public' || targetVisibility === 'Private'
               ? 'Design is live.'
-              : 'Submitted for review.';
+              : targetVisibility === 'Needs Attention'
+                ? 'Design needs attention. Open Catalog to review it.'
+                : targetVisibility === 'Drafts' ? 'Design saved as a draft.' : 'Submitted for review.';
 
           updateDesignEditorBackgroundTask(task.id, {
             status: 'complete',
@@ -1447,7 +1449,7 @@ export function DesignEditorProvider({
               onPress: () => {
                 drillDownPush({
                   pathname: '/catalog',
-                  params: { tab: 'Collections', visibility: 'In Review' },
+                  params: { tab: 'Collections', visibility: 'Needs Attention' },
                 } as any);
               },
             });

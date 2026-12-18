@@ -77,3 +77,14 @@ test('signup checks names before sending and maps API fields back to its inputs'
   assert.match(signup, /brandFullName: 'brandName'/);
   assert.match(signup, /\.\.\.current, \.\.\.serverErrors/);
 });
+
+test('both signup entry points keep shopper and brand routing bound to the submitted type', () => {
+  const signup = fs.readFileSync(path.join(root, 'app/(auth)/signup.tsx'), 'utf8');
+  const selector = fs.readFileSync(path.join(root, 'components/auth/AccountTypeSelector.tsx'), 'utf8');
+  assert.equal(signup.split('navigateAfterAuth(submittedType)').length - 1, 2);
+  assert.ok(signup.includes("submittedType === 'BRAND' ? '/catalog' : '/(tabs)/me'"));
+  assert.ok(signup.includes('if (!signupMounted.current) return;'));
+  assert.ok(signup.includes('disabled={authFlow.busy || submitting || googleSubmitting}'));
+  assert.ok(signup.includes('onChange={authFlow.guard('));
+  assert.ok(selector.split('disabled={disabled}').length >= 4);
+});
