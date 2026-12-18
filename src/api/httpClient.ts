@@ -606,6 +606,10 @@ export async function changePasswordWithSessionRotation(params: { currentPasswor
   }
 }
 
+export function wasRefreshTokenRejected(): boolean {
+  return refreshTokenRejected;
+}
+
 export async function refreshAccessToken(): Promise<string | null> {
   const flow = passwordRotationFlow, blocked = flow?.blocked;
   if (flow && blocked) {

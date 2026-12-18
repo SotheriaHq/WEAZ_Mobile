@@ -59,3 +59,18 @@ assert.match(forgot, /Need help with account access/);
 assert.match(reset, /expired\|invalid[\s\S]*?title="Request new link"[\s\S]*?onPress=\{goToForgotPassword\}/);
 
 console.log('login enumeration and help disclosure contracts passed');
+
+const authContext = fs.readFileSync(path.resolve(__dirname, '..', 'src', 'auth', 'AuthContext.tsx'), 'utf8');
+const client = fs.readFileSync(path.resolve(__dirname, '..', 'src', 'api', 'httpClient.ts'), 'utf8');
+const signIn = authContext.slice(authContext.indexOf('const signIn ='), authContext.indexOf('const signUp ='));
+assert.equal((signIn.match(/post\('\/auth\/login'/g) ?? []).length, 1, 'one password request per submission');
+assert.doesNotMatch(signIn, /trimmed-password-retry|identifier-fallback/);
+assert.match(signIn, /applyAuthResponse\(tokenPayload, true\)/, 'email code sign-in requires a usable session');
+assert.match(signIn, /applyAuthResponse\(response.data, true\)/, 'password sign-in requires a usable session');
+assert.match(authContext, /requireUsableSession && !validated[\s\S]{0,160}throw new AuthRequestError/);
+assert.match(source, /emailRevision.current === revision && navigation.isFocused\(\)/);
+assert.match(source, /const options = await getLoginOptions[\s\S]{0,100}!isCurrentEmailRequest\(revision\)/);
+assert.match(source, /const result = await confirmDirectLoginCode[\s\S]{0,100}!isCurrentEmailRequest\(revision\)/);
+assert.match(source, /if \(rejected\) recordCredentialFailure\(\)/);
+assert.match(authContext, /if \(!nextAccess\) \{\s*if \(wasRefreshTokenRejected\(\)\) await signOut[\s\S]{0,240}return;/);
+assert.match(client, /if \(stillCurrent\(\) && \(refreshStatus === 401 \|\| refreshStatus === 403\)\)/);
