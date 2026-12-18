@@ -133,6 +133,19 @@ type SignUpParams = {
   legalAcceptances?: LegalAcceptancePayload[];
 };
 
+type SignupOutcome = {
+  signInRequired: boolean;
+  deliveryStatus?: string;
+};
+
+function readSignupOutcome(data: unknown): SignupOutcome {
+  const payload = data as { sessionStatus?: string; verificationEmail?: { status?: string } } | null;
+  return {
+    signInRequired: payload?.sessionStatus === 'SIGN_IN_REQUIRED',
+    deliveryStatus: payload?.verificationEmail?.status,
+  };
+}
+
 type AuthContextValue = {
   status: AuthStatus;
   localSessionReady: boolean;
@@ -144,8 +157,8 @@ type AuthContextValue = {
   setActiveBrandId: (brandId: string | null) => Promise<void>;
   validateToken: (options?: { forceRefresh?: boolean }) => Promise<boolean>;
   signIn: (params: SignInParams) => Promise<void>;
-  signUp: (params: SignUpParams) => Promise<void>;
-  signInWithGoogle: (params: GoogleAuthParams) => Promise<void>;
+  signUp: (params: SignUpParams) => Promise<SignupOutcome>;
+  signInWithGoogle: (params: GoogleAuthParams) => Promise<SignupOutcome>;
   signOut: () => Promise<void>;
 };
 
@@ -164,8 +177,8 @@ type AuthSessionContextValue = {
   updateUser: (patch: Partial<AuthUser>, source?: string) => void;
   validateToken: (options?: { forceRefresh?: boolean }) => Promise<boolean>;
   signIn: (params: SignInParams) => Promise<void>;
-  signUp: (params: SignUpParams) => Promise<void>;
-  signInWithGoogle: (params: GoogleAuthParams) => Promise<void>;
+  signUp: (params: SignUpParams) => Promise<SignupOutcome>;
+  signInWithGoogle: (params: GoogleAuthParams) => Promise<SignupOutcome>;
   signOut: () => Promise<void>;
 };
 
@@ -882,16 +895,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         legalAcceptances: params.legalAcceptances,
       };
 
-      const response = await apiClient.post('/auth/signup', payload);
+      const response = await apiClient.post('/auth/signup', payload, {
+        headers: { Accept: 'application/json, application/vnd.aru.signup-outcome-v1+json;q=0.9' },
+      });
       const data = unwrapData<any>(response.data);
       const accessToken: string | null = (data as any)?.accessToken ?? (data as any)?.token ?? null;
 
+      const outcome = readSignupOutcome(data);
+      if (outcome.signInRequired) return outcome;
       if (accessToken) {
         await applyAuthResponse(data);
-        return;
+        return outcome;
       }
 
       await signIn({ email: payload.email, password: payload.password });
+      return outcome;
     } catch (error: any) {
       const fieldErrors = extractAuthFieldErrors(error);
       throw new AuthRequestError(
@@ -912,7 +930,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signInWithGoogle = useCallback(async (params: GoogleAuthParams) => {
     try {
       const data = await googleAuth(params);
+      const outcome = readSignupOutcome(data);
+      if (params.intent === 'SIGNUP' && outcome.signInRequired) return outcome;
       await applyAuthResponse(data);
+      return outcome;
     } catch (error: any) {
       // Keep the `code`. `GOOGLE_NO_ACCOUNT` and `EMAIL_ALREADY_EXISTS` are how
       // the API tells the screen to send the user to the *other* auth screen;
