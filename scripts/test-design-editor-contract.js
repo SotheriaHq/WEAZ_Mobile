@@ -67,6 +67,9 @@ function main() {
     'Design initialize payload must not send isAvailableInStore (backend rejects unknown fields).',
   );
   assert.ok(designApiSource.includes('`/designs/${designId}/finalize`'));
+  assert.match(designApiSource, /selectDesignCover\(processedFilteredAssets, uploads, payload\.coverMediaId\)/);
+  assert.match(designApiSource, /const detail = await finalizeExistingDesign\(/);
+  assert.match(designApiSource, /return normalizeDetail\(response\.data\);/);
   assert.match(designApiSource, /designMetadata:\s*buildMetadata\(payload\)/);
   assert.match(designApiSource, /viewSlot:\s*toBackendMediaViewSlot\(asset\.viewSlot\)/);
   assert.match(designApiSource, /viewSlot:\s*toBackendMediaViewSlot\(upload\.viewSlot \?\? asset\.viewSlot\)/);
@@ -371,3 +374,4 @@ function main() {
 }
 
 main();
+
