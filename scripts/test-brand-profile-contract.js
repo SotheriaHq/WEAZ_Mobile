@@ -577,9 +577,15 @@ async function main() {
   */
   assert.match(
     catalogSource,
-    /const collectionOwnerId = queriedProfile\?\.id \?\? getCollectionOwnerId\(effectiveProfile\)/,
-    'the canonical owner id must come from the profile fetched for this target',
+    /const collectionOwnerId = queriedProfile\?\.id \?\? heldProfile\?\.id \?\? sessionCatalogOwnerId/,
+    'the canonical owner id comes from the current profile or a verified active owner session',
   );
+
+  assert.match(catalogSource, /isOwner && onOwnerCatalogRoot && activeBrandId[\s\S]*isBrandOwner\(user, activeBrandId\)/);
+  assert.match(catalogSource, /catalogIdentityReady = !profileDenied && Boolean\(collectionOwnerId\)/);
+  const catalogCoverSource = fs.readFileSync(path.join(__dirname, '..', 'components', 'catalog', 'CollectionCard.tsx'), 'utf8');
+  assert.match(catalogCoverSource, /!coverUri && !showCoverSkeleton/);
+  assert.match(catalogCoverSource, /coverAttempt\.current\?\.key === coverKey/);
 
   /*
     And the queried profile is never re-checked by id.
