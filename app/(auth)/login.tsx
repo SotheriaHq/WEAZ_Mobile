@@ -393,13 +393,9 @@ export default function LoginScreen() {
         return;
       }
 
-      // No ARU account for this Google email. The API refuses to create one
-      // from the login screen on purpose — an account needs a type and current
-      // legal acceptances — so hand the user to signup instead of showing them
-      // a dead end they cannot resolve from here.
-      if (error instanceof AuthRequestError && error.code === 'GOOGLE_NO_ACCOUNT') {
-        toast.info("No ARU account for that Google email yet — let's get you signed up.");
-        router.replace('/(auth)/signup');
+      if (error instanceof AuthRequestError &&
+        (error.code === 'GOOGLE_LINK_REQUIRED' || error.code === 'GOOGLE_NO_ACCOUNT')) {
+        setFlowError(error.message);
         return;
       }
 

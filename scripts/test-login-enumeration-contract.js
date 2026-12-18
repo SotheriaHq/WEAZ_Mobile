@@ -74,3 +74,7 @@ assert.match(source, /const result = await confirmDirectLoginCode[\s\S]{0,100}!i
 assert.match(source, /if \(rejected\) recordCredentialFailure\(\)/);
 assert.match(authContext, /if \(!nextAccess\) \{\s*if \(wasRefreshTokenRejected\(\)\) await signOut[\s\S]{0,240}return;/);
 assert.match(client, /if \(stillCurrent\(\) && \(refreshStatus === 401 \|\| refreshStatus === 403\)\)/);
+
+const googleLogin = source.slice(source.indexOf('const handleGoogleSignIn'), source.indexOf('const requestPasswordSetupCode'));
+assert.match(googleLogin, /GOOGLE_LINK_REQUIRED[\s\S]*setFlowError\(error.message\)/);
+assert.doesNotMatch(googleLogin, /router.replace\(/, 'Google link guidance must not force signup');
