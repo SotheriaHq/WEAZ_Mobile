@@ -5,6 +5,25 @@ const path = require('node:path');
 const repoRoot = path.resolve(__dirname, '..');
 
 function run() {
+  const ts = require('typescript');
+  const helperSource = fs.readFileSync(path.join(repoRoot, 'src', 'utils', 'catalogVerificationBadge.ts'), 'utf8');
+  const code = ts.transpileModule(helperSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  const loaded = { exports: {} };
+  new Function('module', 'exports', code)(loaded, loaded.exports);
+  const badge = loaded.exports.resolveCatalogVerificationBadges;
+  const approved = { verificationStatus: 'APPROVED', verified: true, isStoreOpen: true, storeStatus: 'OPEN' };
+  const hidden = { brandVerified: false, storeVerified: false };
+  assert.deepStrictEqual(badge({ ...approved, verificationBadgeVisible: false }), hidden);
+  assert.deepStrictEqual(badge({ ...approved, verificationBadgeVisible: false, storeStatus: 'CLOSED' }), hidden);
+  assert.deepStrictEqual(badge({ ...approved, storeStatus: 'CLOSED' }), hidden);
+  assert.deepStrictEqual(badge({ ...approved, isStoreOpen: false }), hidden);
+  assert.deepStrictEqual(badge({ ...approved, verificationStatus: 'REVOKED' }), hidden);
+  assert.deepStrictEqual(badge({ verificationStatus: 'APPROVED' }), hidden);
+  assert.deepStrictEqual(badge({ ...approved, verificationBadgeVisible: true }), { brandVerified: true, storeVerified: false });
+  assert.deepStrictEqual(badge({ ...approved, verificationBadgeVisible: null, verified: false }), { brandVerified: false, storeVerified: true });
+  const catalog = fs.readFileSync(path.join(repoRoot, 'app', '(tabs)', 'catalog', 'index.tsx'), 'utf8');
+  assert.ok(catalog.includes('...resolveCatalogVerificationBadges(effectiveProfile)'));
+
   const verifiedSealPath = path.join(repoRoot, 'components', 'ui', 'VerifiedSeal.tsx');
   const appBadgePath = path.join(repoRoot, 'components', 'ui', 'AppBadge.tsx');
   const profileBadgePath = path.join(repoRoot, 'components', 'catalog', 'ProfileBadge.tsx');
