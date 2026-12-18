@@ -17,7 +17,7 @@ function load(relativePath) {
   return module.exports;
 }
 
-const { getPersonNameError, getChangedPersonNameError } = load('src/utils/personName.ts');
+const { getSignupPersonNameError, getPersonNameError, getChangedPersonNameError } = load('src/utils/personName.ts');
 const { extractAuthFieldErrors, AuthRequestError } = load('src/auth/authErrors.ts');
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const rejected = (status, data) => ({ response: { status, data } });
@@ -72,8 +72,8 @@ test('internal failures, conflicts and lost connections are never shown as field
 
 test('signup checks names before sending and maps API fields back to its inputs', () => {
   const signup = fs.readFileSync(path.join(root, 'app/(auth)/signup.tsx'), 'utf8');
-  assert.match(signup, /getPersonNameError\('First name', trimmedFirstName\)/);
-  assert.match(signup, /getPersonNameError\('Last name', trimmedLastName\)/);
+  assert.match(signup, /getSignupPersonNameError\('First name', trimmedFirstName\)/);
+  assert.match(signup, /getSignupPersonNameError\('Last name', trimmedLastName\)/);
   assert.match(signup, /brandFullName: 'brandName'/);
   assert.match(signup, /\.\.\.current, \.\.\.serverErrors/);
 });
@@ -87,4 +87,12 @@ test('both signup entry points keep shopper and brand routing bound to the submi
   assert.ok(signup.includes('disabled={authFlow.busy || submitting || googleSubmitting}'));
   assert.ok(signup.includes('onChange={authFlow.guard('));
   assert.ok(selector.split('disabled={disabled}').length >= 4);
+});
+
+test('signup accepts international names while retaining bounded field feedback', () => {
+  for (const name of ['Amélie', '王', 'O’Connor', 'Ame\u0301lie', 'Ade-Bello']) {
+    assert.equal(getSignupPersonNameError('First name', name), null);
+  }
+  assert.match(getSignupPersonNameError('Last name', '1234'), /letters/);
+  assert.match(getSignupPersonNameError('Last name', 'a'.repeat(101)), /100 characters/);
 });

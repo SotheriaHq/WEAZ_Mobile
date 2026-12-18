@@ -44,7 +44,7 @@ import {
   LEGAL_SIGNUP_DOCUMENT_KEYS,
 } from '@/src/api/LegalApi';
 import { isValidEmail } from '@/src/utils/emailValidation';
-import { getPersonNameError } from '@/src/utils/personName';
+import { getSignupPersonNameError } from '@/src/utils/personName';
 
 // Enable LayoutAnimation on Android
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -217,8 +217,8 @@ export default function SignupScreen() {
     if (!userType) {
       newErrors.userType = 'Choose an account type.';
     }
-    const firstNameError = getPersonNameError('First name', trimmedFirstName);
-    const lastNameError = getPersonNameError('Last name', trimmedLastName);
+    const firstNameError = getSignupPersonNameError('First name', trimmedFirstName);
+    const lastNameError = getSignupPersonNameError('Last name', trimmedLastName);
     if (firstNameError) newErrors.firstName = firstNameError;
     if (lastNameError) newErrors.lastName = lastNameError;
     if (userType === 'BRAND' && trimmedBrandName.length < 2) {
