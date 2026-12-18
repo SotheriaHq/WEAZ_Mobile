@@ -66,10 +66,9 @@ export default function ForgotPasswordScreen() {
     try {
       await requestPasswordReset(normalizedEmail);
       setSent(true);
-      toast.success('If that email exists, a reset link was sent.');
-    } catch (error: any) {
-      const message = typeof error?.message === 'string' ? error.message : 'Could not send reset link. Please try again.';
-      toast.error(message);
+      toast.success('If the account is eligible, we’ll send a password reset link.');
+    } catch {
+      toast.error('Could not process the reset request. Check your connection and try again.');
     } finally {
       setSubmitting(false);
     }

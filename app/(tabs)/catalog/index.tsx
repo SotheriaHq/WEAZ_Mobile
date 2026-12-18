@@ -838,7 +838,7 @@ function CatalogScreenContent() {
   // Only the active owner's own session proves this ID before profile hydration.
   // Staff and public alias routes still wait for the canonical profile.
   const sessionCatalogOwnerId = isOwner && onOwnerCatalogRoot && activeBrandId &&
-    isBrandOwner(user, activeBrandId) && (!routeBrandId || routeBrandId === activeBrandId || routeBrandId === userId)
+    isBrandOwner(user, activeBrandId)
     ? userId
     : null;
   const collectionOwnerId = queriedProfile?.id ?? heldProfile?.id ?? sessionCatalogOwnerId;
