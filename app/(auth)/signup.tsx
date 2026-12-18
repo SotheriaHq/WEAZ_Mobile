@@ -194,15 +194,16 @@ export default function SignupScreen() {
   // after the auth context has set the token + user), so the destination paints
   // its own skeleton immediately and the welcome toast lands over it — instead
   // of leaving the user on the signup form waiting for a status-driven effect.
-  const navigateAfterAuth = useCallback(() => {
-    // A brand-new account always lands on its own home surface, never on
-    // `next`. `next` is a "return to what you were doing" hint carried in from
-    // an auth guard, and for a first-time signup there is nothing to return to
-    // — it dropped users onto transient screens like /notifications, which is
-    // an empty, contextless first impression of the app. Login still honours it.
-    const target = userType === 'BRAND' ? '/catalog' : '/(tabs)/me';
-    router.replace(target as any);
-  }, [userType]);
+  const signupMounted = useRef(false);
+  useEffect(() => {
+    signupMounted.current = true;
+    return () => { signupMounted.current = false; };
+  }, []);
+
+  const navigateAfterAuth = useCallback((submittedType: Exclude<UserType, null>) => {
+    if (!signupMounted.current) return;
+    router.replace(submittedType === 'BRAND' ? '/catalog' : '/(tabs)/me');
+  }, []);
 
   const onSubmit = async () => {
     const newErrors: Record<string, string> = {};
@@ -246,22 +247,30 @@ export default function SignupScreen() {
       return;
     }
 
+    const submittedType = userType ?? 'REGULAR';
     setErrors({});
     setSubmitting(true);
     try {
       const legalAcceptances = await getRequiredLegalAcceptances(
         LEGAL_SIGNUP_DOCUMENT_KEYS,
       );
-      await signUp({
+      const outcome = await signUp({
         firstName: trimmedFirstName,
         lastName: trimmedLastName,
         email: trimmedEmail,
         password: trimmedPassword,
-        type: userType ?? 'REGULAR',
-        ...(userType === 'BRAND' ? { brandFullName: trimmedBrandName } : {}),
+        type: submittedType,
+        ...(submittedType === 'BRAND' ? { brandFullName: trimmedBrandName } : {}),
         legalAcceptances,
       });
-      navigateAfterAuth();
+      if (!signupMounted.current) return;
+      showSignupDelivery(outcome.deliveryStatus);
+      if (outcome.signInRequired) {
+        toast.success('Account created. Please sign in to continue.');
+        router.replace('/(auth)/login');
+        return;
+      }
+      navigateAfterAuth(submittedType);
       toast.success('Welcome to ARU! 🎉');
     } catch (e: any) {
       const message =
@@ -277,6 +286,14 @@ export default function SignupScreen() {
       toast.error(message);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const showSignupDelivery = (deliveryStatus?: string) => {
+    if (deliveryStatus === 'QUEUED') {
+      toast.info('Verification email queued. Check your inbox in a moment.');
+    } else if (deliveryStatus === 'FAILED' || deliveryStatus === 'SUPPRESSED' || deliveryStatus === 'SKIPPED') {
+      toast.info('Verification email was not sent. You can request another link after signing in.');
     }
   };
 
@@ -299,25 +316,33 @@ export default function SignupScreen() {
       return;
     }
 
+    const submittedType = userType ?? 'REGULAR';
     setErrors({});
     setGoogleSubmitting(true);
     try {
       const idToken = await googleTokenRequest.requestGoogleIdToken({
         intent: 'SIGNUP',
-        type: userType ?? 'REGULAR',
-        ...(userType === 'BRAND' ? { brandFullName: trimmedBrandName } : {}),
+        type: submittedType,
+        ...(submittedType === 'BRAND' ? { brandFullName: trimmedBrandName } : {}),
       });
       const legalAcceptances = await getRequiredLegalAcceptances(
         LEGAL_SIGNUP_DOCUMENT_KEYS,
       );
-      await signInWithGoogle({
+      const outcome = await signInWithGoogle({
         idToken,
         intent: 'SIGNUP',
-        type: userType ?? 'REGULAR',
-        ...(userType === 'BRAND' ? { brandFullName: trimmedBrandName } : {}),
+        type: submittedType,
+        ...(submittedType === 'BRAND' ? { brandFullName: trimmedBrandName } : {}),
         legalAcceptances,
       });
-      navigateAfterAuth();
+      if (!signupMounted.current) return;
+      showSignupDelivery(outcome.deliveryStatus);
+      if (outcome.signInRequired) {
+        toast.success('Account created. Please sign in to continue.');
+        router.replace('/(auth)/login');
+        return;
+      }
+      navigateAfterAuth(submittedType);
       toast.success('Welcome to ARU!');
     } catch (error) {
       // Backing out of the Google sheet is a decision, not a failure.
@@ -447,13 +472,14 @@ export default function SignupScreen() {
             <AppText variant="caption" tone="muted" style={styles.sectionLabel}>I AM A...</AppText>
             <AccountTypeSelector
               value={userType}
-              onChange={(nextType) => {
+              disabled={authFlow.busy || submitting || googleSubmitting}
+              onChange={authFlow.guard((nextType: Exclude<UserType, null>) => {
                 setUserType(nextType);
                 clearError(setErrors, 'userType');
                 if (nextType !== 'BRAND') {
                   clearError(setErrors, 'brandName');
                 }
-              }}
+              })}
             />
             {errors.userType ? (
               <AppText variant="caption" tone="danger" style={styles.inlineError}>

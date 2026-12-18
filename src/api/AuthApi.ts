@@ -103,7 +103,9 @@ function unwrapData<T>(payload: unknown): T {
 }
 
 export async function googleAuth(params: GoogleAuthParams) {
-  const response = await apiClient.post('/auth/google', params);
+  const response = await apiClient.post('/auth/google', params,
+    params.intent === 'SIGNUP' ? { headers: { Accept: 'application/json, application/vnd.aru.signup-outcome-v1+json;q=0.9' } } : undefined,
+  );
   return unwrapData<AuthTokensResponse>(response.data);
 }
 

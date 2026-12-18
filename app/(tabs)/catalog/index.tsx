@@ -2423,9 +2423,12 @@ function CatalogScreenContent() {
         title: 'Photo library',
         onPress: () => launchComposer({ source: 'library', openPicker: true }),
       },
-      // "Start blank" removed: a design cannot be published without media, so
-      // the option only ever led to a composer that immediately asked for the
-      // photo the other two options already collect.
+      {
+        key: 'draft',
+        icon: '📝',
+        title: 'Start draft',
+        onPress: () => launchComposer({ openPicker: false }),
+      },
     ],
     [launchComposer],
   );

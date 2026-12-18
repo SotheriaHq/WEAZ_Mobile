@@ -9,18 +9,20 @@ type AccountType = 'REGULAR' | 'BRAND' | null;
 
 interface AccountTypeSelectorProps {
   value: AccountType;
+  disabled?: boolean;
   onChange: (type: 'REGULAR' | 'BRAND') => void;
 }
 
 interface TypeCardProps {
   type: 'REGULAR' | 'BRAND';
   selected: boolean;
+  disabled: boolean;
   onSelect: () => void;
   emoji: string;
   title: string;
 }
 
-function TypeCard({ type, selected, onSelect, emoji, title }: TypeCardProps) {
+function TypeCard({ type, selected, disabled, onSelect, emoji, title }: TypeCardProps) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
@@ -52,12 +54,13 @@ function TypeCard({ type, selected, onSelect, emoji, title }: TypeCardProps) {
     >
       <Pressable
         onPress={onSelect}
+        disabled={disabled}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
         style={styles.pressable}
         accessibilityRole="button"
         accessibilityLabel={`${title} account type`}
-        accessibilityState={{ selected }}
+        accessibilityState={{ selected, disabled }}
       >
         <View style={styles.card}>
           <LiquidGlassFill glassRole={selected ? 'brandSoft' : 'control'} borderRadius={tokens.radius.lg} />
@@ -75,12 +78,13 @@ function TypeCard({ type, selected, onSelect, emoji, title }: TypeCardProps) {
   );
 }
 
-export function AccountTypeSelector({ value, onChange }: AccountTypeSelectorProps) {
+export function AccountTypeSelector({ value, onChange, disabled = false }: AccountTypeSelectorProps) {
   return (
     <View style={styles.row}>
       <TypeCard
         type="REGULAR"
         selected={value === 'REGULAR'}
+        disabled={disabled}
         onSelect={() => onChange('REGULAR')}
         emoji="🛍️"
         title="Shopper"
@@ -88,6 +92,7 @@ export function AccountTypeSelector({ value, onChange }: AccountTypeSelectorProp
       <TypeCard
         type="BRAND"
         selected={value === 'BRAND'}
+        disabled={disabled}
         onSelect={() => onChange('BRAND')}
         emoji="✨"
         title="Brand"
