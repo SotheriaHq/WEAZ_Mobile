@@ -135,7 +135,10 @@ function assertMatchesSource() {
 assertMatchesSource();
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'api', 'httpClient.ts'), 'utf8');
-const functions = source.slice(source.indexOf('function getDefaultBaseUrl()'), source.indexOf('const baseUrlCandidates'));
+const functions = require('typescript').transpileModule(
+  source.slice(source.indexOf('function getDefaultBaseUrl()'), source.indexOf('const baseUrlCandidates')),
+  { compilerOptions: { target: require('typescript').ScriptTarget.ES2020 } },
+).outputText;
 const releaseCandidates = (url) => new Function('process', '__DEV__', 'DEFAULT_PORT', functions + '\nreturn getBaseUrlCandidates();')(
   { env: { EXPO_PUBLIC_API_BASE_URL: url } }, false, 3040,
 );
