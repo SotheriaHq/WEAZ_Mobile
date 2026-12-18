@@ -401,6 +401,9 @@ if (fs.existsSync(path.join(nativeRoot, 'src/theme/themeSession.ts'))) {
     assert.equal(failures, 1);
     assert.equal(shown, 'dark');
     await next.refresh('B:2', () => true, async () => 'light', paint);
+    assert.equal(shown, 'dark');
+    await next.refresh('B:2', () => true, async () => 'dark', paint);
+    await next.refresh('B:2', () => true, async () => 'light', paint);
     assert.equal(shown, 'light');
   });
 }
