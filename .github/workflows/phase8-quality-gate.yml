@@ -182,7 +182,7 @@ jobs:
         run: npm run test:runway-transit-curves
 
       - name: Performance regression guard
-        run: npm run check:perf-regressions
+        run: npm run check:perf-regressions && npm run test:perf-instrumentation-contract
 
       # One product card, one Bag It mark and one section system across Studio
       # (web, in the WebView), the Shop tab and Market. The cross-repo half

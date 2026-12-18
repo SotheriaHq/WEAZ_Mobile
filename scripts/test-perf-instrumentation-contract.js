@@ -1225,15 +1225,17 @@ check(
     // change; it must not come back alongside the memo.
     !/^\s*<RootStack \/>\s*$/m.test(rootLayout),
 );
+const catalogProfileFetch = catalogIndex.match(
+  /const fetchProfile = useCallback\(([\s\S]*?)^\s*\}, \[([^\]]*)\]\);/m,
+);
 check(
   'the catalogue profile fetch cannot be rebuilt by the user it updates',
-  // The loop needs BOTH halves: `user` out of the dependency list, and the
-  // identity check reading the ref instead.
-  /isSelfIdentity\(userRef\.current, data\.id\)/.test(catalogIndex) &&
-    /\}, \[isOwner, profileQuery\.data, queryClient, targetBrandId, updateUser\]\);/.test(
-      catalogIndex,
-    ) &&
-    /const userRef = useRef\(user\);/.test(catalogIndex),
+  Boolean(catalogProfileFetch &&
+    /isSelfIdentity\(userRef\.current, data\.id\)/.test(catalogProfileFetch[1]) &&
+    !/\buser\b/.test(catalogProfileFetch[1].replace(/^\s*\/\/.*$/gm, '')) &&
+    !/\buser\b/.test(catalogProfileFetch[2]) &&
+    /const userRef = useRef\(user\);/.test(catalogIndex) &&
+    /userRef\.current = user;/.test(catalogIndex)),
 );
 
 /*
