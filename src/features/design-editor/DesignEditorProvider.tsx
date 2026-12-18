@@ -1,5 +1,6 @@
 import { useScopedMediaPicker } from '@/src/hooks/useScopedMediaPicker';
 import { normalizeCategoryProposal, type CategoryProposal } from '@/src/api/CategorySuggestionsApi';
+import { getApiSessionScope } from '@/src/api/httpClient';
 import React, {
   createContext,
   useCallback,
@@ -691,7 +692,6 @@ export function DesignEditorProvider({
       Array.isArray(snapshot.originalMediaIds) ? snapshot.originalMediaIds : [],
     );
     setSelectedCustomOrderConfigurationId(snapshot.selectedCustomOrderConfigurationId ?? '');
-    setDraftSessionToken(snapshot.draftSessionToken);
     setDraftVersion(snapshot.draftVersion);
     return recoveredForm;
   }, []);
@@ -1181,6 +1181,7 @@ export function DesignEditorProvider({
       setSaveProgress(0);
       setSaveMessage(action === 'publish' ? 'Preparing to go live...' : 'Preparing draft...');
       isSavingRef.current = true;
+      const initiatingScope = getApiSessionScope();
 
       /**
        * Let the button paint its spinner before the heavy work starts.
@@ -1198,6 +1199,7 @@ export function DesignEditorProvider({
       });
 
       try {
+        if (initiatingScope !== getApiSessionScope()) return;
         const allowedFilterDimensionIds = new Set(filterDimensions.map((dimension) => dimension.id));
         const filterValueIds = selectedFilterValueIds.filter((valueId) =>
           filterDimensions.some(
@@ -1314,7 +1316,6 @@ export function DesignEditorProvider({
             customMeasurementKeys: [...customMeasurementKeys],
             originalMediaIds: [...originalMediaIds],
             selectedCustomOrderConfigurationId,
-            draftSessionToken,
             draftVersion,
             capturedAt: Date.now(),
           },
@@ -1378,8 +1379,10 @@ export function DesignEditorProvider({
                 setActiveDesignId(id);
               }
             },
+            initiatingScope,
           );
 
+          if (initiatingScope !== getApiSessionScope()) return;
           const targetVisibility =
             action === 'draft' ? 'Drafts' : resolvePublishVisibility(result.detail.status);
           const publishCompleteMessage =
@@ -1429,6 +1432,7 @@ export function DesignEditorProvider({
             params: { tab: 'Collections', visibility: targetVisibility },
           } as any);
         } catch (error: any) {
+          if (initiatingScope !== getApiSessionScope()) return;
           const draftFallback = 'We couldn’t save this draft. Please try again.';
           const publishFallback = 'We couldn’t publish this design. Please try again.';
           const message = extractApiErrorMessage(

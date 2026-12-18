@@ -181,6 +181,9 @@ jobs:
       - name: Runway transit curves
         run: npm run test:runway-transit-curves
 
+      - name: Release API transport contract
+        run: npm run test:base-url-candidates
+
       - name: Performance regression guard
         run: npm run check:perf-regressions && npm run test:perf-instrumentation-contract
 
