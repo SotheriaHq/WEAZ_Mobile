@@ -43,9 +43,11 @@ import { brandApi, type CollectionDetailMediaDto } from '@/src/api/BrandApi';
 import { SavedItemsApi } from '@/src/api/SavedItemsApi';
 import { DEFAULT_MARKET_FILTER_CHIPS, type MarketFilterChip, setCollectionMediaThread } from '@/src/api/MarketApi';
 import { trackMobileEvent } from '@/src/analytics/mobileAnalytics';
-import { consumeMarketFeedDirty, fetchMarketFeedPage, readCachedMarketFeed, readMemoryCachedMarketFeed, writeCachedMarketFeed } from '@/src/features/feed/api/feedApi';
-import { buildFeedCacheIdentity } from '@/src/features/feed/utils/feedKeys';
-import { brandAvatarDevLog, feedDevLog, feedLoadDevLog, feedMediaDevLog, isWiezDebugEnabled, layoutDevLog, scrollDevLog } from '@/src/features/feed/utils/feedDiagnostics';
+import { clearMarketFeedSnapshot, consumeMarketFeedDirty, fetchMarketFeedPage, readCachedMarketFeed, readMemoryCachedMarketFeed, writeCachedMarketFeed } from '@/src/features/feed/api/feedApi';
+import { isSessionReadDenied, warmReadDisposition } from '@/src/query/warmReadPolicy';
+import { feedSkeletonPhase, reconcileFeedItems, mergeRunwayRefreshIntent, type RunwayRefreshMode } from '../utils/runwayRefreshPolicy';
+import { getFeedCacheMemoryKey, buildFeedCacheIdentity } from '@/src/features/feed/utils/feedKeys';
+import { brandAvatarDevLog, feedDevLog, feedMediaDevLog, isWiezDebugEnabled, layoutDevLog, scrollDevLog } from '@/src/features/feed/utils/feedDiagnostics';
 import type { MarketItem } from '@/src/types/market';
 import { FeedEmptyState } from '@/components/designs/FeedEmptyState';
 import { NetworkErrorState } from '@/components/designs/NetworkErrorState';
@@ -103,7 +105,7 @@ let feedMountCount = 0;
  * reshuffled correctly because it always hits the network. That is the
  * "same content in the same stream" report.
  */
-let feedRevalidatedThisSession = false;
+let lastRevalidatedFeedKey: string | null = null;
 const carouselIndexMap = new Map<string, number>();
 
 const devLog = __DEV__ ? (prefix: string, ...args: any[]) => feedDevLog(prefix, { args }) : () => {};
@@ -268,36 +270,6 @@ const sortFeedItemsForDisplay = (feedItems: MarketItem[]) =>
     if (!aValid && bValid) return 1;
     return 0;
   });
-
-/**
- * Merge a revalidated first page into what is already on screen WITHOUT moving
- * the design the viewer is currently looking at.
- *
- * `GET /collections/market` is a ranked + ROTATED feed: it reseeds a weighted
- * shuffle per request, so two calls seconds apart legitimately return the same
- * designs in a different order. Stale-while-revalidate then painted cache order
- * A and replaced it wholesale with network order B — the design under the
- * viewer's eyes changed identity mid-look. That is the "one content was shown,
- * the system blinked, then another content, different from the first" report;
- * it was never an image-loading bug.
- *
- * Everything up to and including the active page is held exactly as-is; the
- * fresh page supplies everything below it, minus anything already held. Cold
- * loads (no previous items) return `incoming` untouched, and explicit
- * pull-to-refresh deliberately does NOT come through here — asking for new
- * content is exactly when a reshuffle is wanted.
- */
-const reconcileFeedItems = (
-  previous: MarketItem[],
-  incoming: MarketItem[],
-  keepThroughIndex: number,
-): MarketItem[] => {
-  if (previous.length === 0) return incoming;
-  const keepCount = Math.min(previous.length, Math.max(1, keepThroughIndex + 1));
-  const head = previous.slice(0, keepCount);
-  const heldIds = new Set(head.map((item) => item.id));
-  return [...head, ...incoming.filter((item) => !heldIds.has(item.id))];
-};
 
 const normalizeStableUri = (value?: string | null) => {
   const normalized = typeof value === 'string' ? value.trim() : '';
@@ -885,6 +857,12 @@ const FeedSkeleton = ({
  * is dark in either theme.
  */
 export function RunwayFeedScreen() {
+  const { status, user } = useAuth();
+  const viewerKey = status === 'authenticated' ? `viewer:${user?.id ?? 'pending'}` : status;
+  return <RunwayFeedSession key={viewerKey} />;
+}
+
+function RunwayFeedSession() {
   useCommitCost('Runway');
   const flowKey = 'runway';
   // Phase 1 instrumentation - safe, gated, no behavior change
@@ -925,7 +903,7 @@ export function RunwayFeedScreen() {
   const initialFeedChip = DEFAULT_MARKET_FILTER_CHIPS.find(chip => chip.id === (status === 'authenticated' ? 'discover' : 'explore'))!;
   const initialFeedCacheRef = useRef<ReturnType<typeof readMemoryCachedMarketFeed> | null | undefined>(undefined);
   if (initialFeedCacheRef.current === undefined) {
-    initialFeedCacheRef.current = readMemoryCachedMarketFeed(buildFeedCacheIdentity({
+    initialFeedCacheRef.current = status === 'loading' ? null : readMemoryCachedMarketFeed(buildFeedCacheIdentity({
       tag: initialFeedChip.tag ?? null,
       userId: status === 'authenticated' ? user?.id ?? null : null,
     }));
@@ -1046,11 +1024,10 @@ export function RunwayFeedScreen() {
   const [error, setError] = useState<string | null>(null);
   const [isNetworkError, setIsNetworkError] = useState(false);
   const [hasLoadedFirstPage, setHasLoadedFirstPage] = useState(() => Boolean(initialFeedSnapshot));
-  const hasLoadedFirstPageRef = useRef(Boolean(initialFeedSnapshot));
 
   // Staleness guards - prevent refetch on every tab focus
 
-  const showBlockingLoader = loading && !hasLoadedFirstPage;
+  const showBlockingLoader = warmReadDisposition({ hasData: hasLoadedFirstPage, pending: loading, error: null }) === 'loading';
 
   // Dev-only nav timing for tabs→runway. Shell (skeleton or cached items)
   // renders at mount; data is ready once the initial feed load settles.
@@ -1080,8 +1057,12 @@ export function RunwayFeedScreen() {
   const skeletonOpacity = useRef(new Animated.Value(1)).current;
   const [isSkeletonFadingOut, setIsSkeletonFadingOut] = useState(false);
 
-  useEffect(() => {
-    if (!showBlockingLoader) {
+  const blockingWasVisible = useRef(false);
+  React.useLayoutEffect(() => {
+    const phase = feedSkeletonPhase(blockingWasVisible.current, showBlockingLoader);
+    blockingWasVisible.current = showBlockingLoader;
+    if (phase === 'fade') {
+      navPerf.mark('runway_blocking_skeleton_fade', 'tabs→runway');
       setIsSkeletonFadingOut(true);
       Animated.timing(skeletonOpacity, {
         toValue: 0,
@@ -1092,7 +1073,11 @@ export function RunwayFeedScreen() {
       }).start(() => {
         setIsSkeletonFadingOut(false);
       });
-    } else {
+      return () => skeletonOpacity.stopAnimation();
+    }
+    if (phase === 'block') {
+      navPerf.mark('runway_blocking_skeleton_visible', 'tabs→runway');
+      setIsSkeletonFadingOut(false);
       skeletonOpacity.setValue(1);
     }
   }, [showBlockingLoader, skeletonOpacity]);
@@ -1141,6 +1126,19 @@ export function RunwayFeedScreen() {
   );
   const visibleFilterChips = useMemo(() => filterChips.filter(chip => chip.id !== 'for-you' || Boolean(user?.id)), [filterChips, user?.id]);
   const activeTag = activeFilter?.tag ?? null;
+  const cacheIdentity = useMemo(() => buildFeedCacheIdentity({
+    tag: activeTag,
+    userId: status === 'authenticated' ? user?.id ?? null : null,
+  }), [activeTag, status, user?.id]);
+  const feedKey = getFeedCacheMemoryKey(cacheIdentity);
+  const requestScope = useMemo(() => ({ feedKey, live: false }), [feedKey]);
+  React.useLayoutEffect(() => {
+    requestScope.live = true;
+    return () => { requestScope.live = false; };
+  }, [requestScope]);
+  const paintedFeedKey = useRef(initialFeedSnapshot ? feedKey : null);
+  const cursorGeneration = useRef(0);
+  const firstPageFlight = useRef<{ scope: typeof requestScope; mode: RunwayRefreshMode; done: Promise<void> } | null>(null);
   const feedLoopEnabled = false;
   const fallbackMediaByCollection = useMemo(() => {
     const next: Record<string, FeedViewerMedia[]> = {};
@@ -1496,148 +1494,88 @@ export function RunwayFeedScreen() {
   const toErrorMessage = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong');
   const isLikelyNetworkError = (msg: string) => /network|timeout|failed to fetch|connection/i.test(msg);
 
-  const loadFirstPage = useCallback(async () => {
+  const loadFirstPage = useCallback((mode: RunwayRefreshMode) => {
+    if (!requestScope.live || status === 'loading' || (status === 'authenticated' && !user?.id)) return Promise.resolve();
+    const existing = firstPageFlight.current;
+    if (existing?.scope === requestScope) {
+      existing.mode = mergeRunwayRefreshIntent(existing.mode, mode);
+      if (mode === 'pull') setRefreshing(true);
+      return existing.done;
+    }
+
+    const flight = { scope: requestScope, mode, done: Promise.resolve() };
+    firstPageFlight.current = flight;
+    setRefreshing(mode === 'pull');
     setError(null);
     setIsNetworkError(false);
-    setCommentsTarget(null);
+    flight.done = Promise.resolve().then(async () => {
+      try {
+        if (flight.mode === 'initial') {
+          const cached = await readCachedMarketFeed(cacheIdentity);
+          if (!requestScope.live) return;
+          if (cached && flight.mode === 'initial') {
+            if (paintedFeedKey.current !== feedKey) {
+              const cachedItems = sortFeedItemsForDisplay(cached.snapshot.items);
+              paintedFeedKey.current = feedKey;
+              itemsRef.current = cachedItems;
+              setItems(cachedItems);
+              setNextCursor(cached.snapshot.nextCursor);
+              setHasNextPage(cached.snapshot.hasNextPage);
+              setHasLoadedFirstPage(true);
+              setLoading(false);
+            }
+            if (cached.isFresh && lastRevalidatedFeedKey === feedKey) return;
+          }
+        }
 
-    // Stale-while-revalidate: serve cached data immediately, skip the loading spinner.
-    const cacheIdentity = buildFeedCacheIdentity({
-      tag: activeTag,
-      userId: status === 'authenticated' ? user?.id ?? null : null,
+        navPerf.mark(`runway_refresh_${flight.mode}`, 'tabs→runway');
+        const result = await fetchMarketFeedPage({ cursor: null, tag: activeTag, counts: 'combined' });
+        if (!requestScope.live) return;
+        const incoming = sortFeedItemsForDisplay(result.items);
+        const previous = paintedFeedKey.current === feedKey ? itemsRef.current : [];
+        const next = reconcileFeedItems(previous, incoming, feedActiveIndex, flight.mode);
+        cursorGeneration.current += 1;
+        lastRevalidatedFeedKey = feedKey;
+        paintedFeedKey.current = feedKey;
+        itemsRef.current = next;
+        setItems(next);
+        setNextCursor(result.nextCursor ?? null);
+        setHasNextPage(result.hasNextPage);
+        setHasLoadedFirstPage(true);
+        void writeCachedMarketFeed(cacheIdentity, {
+          items: next,
+          nextCursor: result.nextCursor ?? null,
+          hasNextPage: result.hasNextPage,
+        }).catch(() => {});
+      } catch (failure) {
+        if (!requestScope.live) return;
+        const denied = isSessionReadDenied(failure);
+        if (denied) {
+          lastRevalidatedFeedKey = null;
+          void clearMarketFeedSnapshot(cacheIdentity);
+          paintedFeedKey.current = null;
+          cursorGeneration.current += 1;
+          itemsRef.current = [];
+          setItems([]);
+          setNextCursor(null);
+          setHasNextPage(false);
+          setHasLoadedFirstPage(false);
+        }
+        if (warmReadDisposition({ hasData: paintedFeedKey.current === feedKey, pending: false, error: failure }) === 'error') {
+          const message = denied ? 'Runway is unavailable for this session.' : toErrorMessage(failure);
+          setError(message);
+          setIsNetworkError(!denied && isLikelyNetworkError(message));
+        }
+      } finally {
+        if (firstPageFlight.current === flight) firstPageFlight.current = null;
+        if (requestScope.live) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
     });
-    const cached = await readCachedMarketFeed(cacheIdentity);
-    const startedAt = Date.now();
-    const wasColdLoad = !cached && !hasLoadedFirstPageRef.current;
-    let didStartBackgroundRefresh = false;
-    if (cached) {
-      navPerf.mark('cache_hit', 'tabs→runway');
-      const sortedCachedItems = sortFeedItemsForDisplay(cached.snapshot.items);
-      devLog('HomeFeed', 'Cache applied', sortedCachedItems.slice(0, 5).map((item, idx) => ({
-        index: idx,
-        id: item.id,
-        collectionId: item.collectionId,
-        title: item.collectionTitle,
-        brand: item.brandName,
-        username: item.username,
-        mediaUrl: item.media.url,
-        mediaFileId: item.media.fileId,
-        mediaType: item.media.type,
-        validity: isValidMediaItem(item) ? 'valid' : 'invalid',
-        isModernAdre: item.collectionTitle?.includes('Modern Ad') || false,
-      })));
-      setItems(sortedCachedItems);
-      // Set synchronously too: the revalidation below reads this straight after
-      // awaiting the network and must not race the sync effect.
-      itemsRef.current = sortedCachedItems;
-      setNextCursor(cached.snapshot.nextCursor);
-      setHasNextPage(cached.snapshot.hasNextPage);
-      hasLoadedFirstPageRef.current = true;
-      setHasLoadedFirstPage(true);
-      feedLoadDevLog('summary', {
-        cacheHit: true,
-        blockingSkeleton: false,
-        fetchMs: 0,
-        itemCount: sortedCachedItems.length,
-      });
-      if (cached.isFresh && feedRevalidatedThisSession) {
-        // Fresh cache AND we have already talked to the server this session —
-        // nothing to gain from another round trip.
-        //
-        // The session check is the important half. Skipping purely on freshness
-        // meant a cold start inside the 5-minute TTL replayed the previous
-        // session's exact order; the feed is a per-request reshuffle, so a
-        // restart must go and get a new one. The cached page is still painted
-        // first, so this costs nothing visible.
-        setLoading(false);
-        return;
-      }
-      // Stale cache - show content immediately but revalidate silently
-      setLoading(false);
-      navPerf.mark('stale_ui_rendered', 'tabs→runway');
-      navPerf.mark('background_refresh_started', 'tabs→runway');
-      didStartBackgroundRefresh = true;
-    } else {
-      // No cache for THIS identity. Only fall back to the blocking skeleton if
-      // the screen is genuinely empty. A cache miss can also mean the identity
-      // changed under us (sign-in resolving, then the 401 sign-out), and
-      // blanking painted content back to a skeleton for that is the second
-      // flash in the cold-start blink report.
-      setLoading(!hasLoadedFirstPageRef.current);
-      navPerf.mark('cache_miss', 'tabs→runway');
-      if (wasColdLoad) navPerf.mark('cold_skeleton_rendered', 'tabs→runway');
-      feedLoadDevLog('summary', {
-        cacheHit: false,
-        blockingSkeleton: wasColdLoad,
-        fetchMs: 0,
-        itemCount: 0,
-      });
-    }
-
-    try {
-      const res = await fetchMarketFeedPage({ cursor: null, tag: activeTag, counts: 'combined' });
-      devLog('HomeFeed', 'API response', res.items.slice(0, 5).map((item, idx) => ({
-        index: idx,
-        id: item.id,
-        collectionId: item.collectionId,
-        title: item.collectionTitle,
-        brand: item.brandName,
-        username: item.username,
-        mediaUrl: item.media.url,
-        mediaFileId: item.media.fileId,
-        mediaType: item.media.type,
-        validity: isValidMediaItem(item) ? 'valid' : 'invalid',
-        isModernAdre: item.collectionTitle?.includes('Modern Ad') || false,
-      })));
-      const sortedItems = sortFeedItemsForDisplay(res.items);
-      devLog('HomeFeed', 'After sort', sortedItems.slice(0, 5).map((item, idx) => ({
-        index: idx,
-        id: item.id,
-        title: item.collectionTitle,
-        isModernAdre: item.collectionTitle?.includes('Modern Ad') || false,
-      })));
-      // The server ranker rotates every response. A persisted snapshot gives us
-      // the instant first frame, so its visible head is already the reader's
-      // current context by the time this request returns. Preserve it on every
-      // silent revalidation — including the first one this session — and merge
-      // new results below it. Pull-to-refresh remains the explicit way to ask
-      // for a newly ordered first page.
-      feedRevalidatedThisSession = true;
-      const nextItems = reconcileFeedItems(itemsRef.current, sortedItems, feedActiveIndex);
-      setItems(nextItems);
-      setNextCursor(res.nextCursor ?? null);
-      setHasNextPage(res.hasNextPage);
-      hasLoadedFirstPageRef.current = true;
-      setHasLoadedFirstPage(true);
-      void writeCachedMarketFeed(cacheIdentity, {
-        items: nextItems,
-        nextCursor: res.nextCursor ?? null,
-        hasNextPage: res.hasNextPage,
-      }).catch((cacheError) => {
-        feedLoadDevLog('cache-write-failed', {
-          reason: cacheError instanceof Error ? cacheError.message : 'unknown',
-        });
-      });
-      feedLoadDevLog('summary', {
-        cacheHit: Boolean(cached),
-        blockingSkeleton: wasColdLoad,
-        fetchMs: Date.now() - startedAt,
-        itemCount: sortedItems.length,
-      });
-    } catch (err) {
-      // If we already have cached content, don't overwrite with an error state
-      if (!cached) {
-        const message = toErrorMessage(err);
-        setError(message);
-        setIsNetworkError(isLikelyNetworkError(message));
-      }
-    } finally {
-      setLoading(false);
-      if (didStartBackgroundRefresh) {
-        navPerf.mark('background_refresh_completed', 'tabs→runway');
-      }
-    }
-  }, [activeTag, status, user?.id]);
+    return flight.done;
+  }, [activeTag, cacheIdentity, feedKey, requestScope, status, user?.id]);
 
   const hydrateCollectionMedia = useCallback(async (item: MarketItem | null | undefined) => {
     const collectionId = item?.collectionId?.trim();
@@ -1661,6 +1599,7 @@ export function RunwayFeedScreen() {
     pendingCollectionIdsRef.current.add(collectionId);
     try {
       const detail = await brandApi.getCollectionDetail(collectionId, { scope: 'design' });
+      if (!requestScope.live) return;
       if (!detail) {
         hydratedCollectionIdsRef.current.add(collectionId);
         return;
@@ -1747,9 +1686,9 @@ export function RunwayFeedScreen() {
     } catch {
       // Keep the feed on its current fallback media if hydration fails.
     } finally {
-      pendingCollectionIdsRef.current.delete(collectionId);
+      if (requestScope.live) pendingCollectionIdsRef.current.delete(collectionId);
     }
-  }, []);
+  }, [requestScope]);
 
   // Hydrate the current design and its immediate runway before the swipe
   // settles. Legacy feed rows need their angle list from the detail endpoint;
@@ -2601,10 +2540,13 @@ export function RunwayFeedScreen() {
 
   const loadMore = useCallback(async () => {
     if (!hasNextPage || !nextCursor || loading || refreshing || loadingMoreInFlightRef.current) return;
+    if (!requestScope.live || paintedFeedKey.current !== feedKey) return;
+    const generation = cursorGeneration.current;
     loadingMoreInFlightRef.current = true;
 
     try {
       const res = await fetchMarketFeedPage({ cursor: nextCursor, tag: activeTag, counts: 'combined' });
+      if (!requestScope.live || generation !== cursorGeneration.current) return;
       setItems((prev) => {
         const seenCollectionIds = new Set(prev.map((item) => item.collectionId));
         const nextItems = res.items.filter((item) => !seenCollectionIds.has(item.collectionId));
@@ -2617,46 +2559,9 @@ export function RunwayFeedScreen() {
     } finally {
       loadingMoreInFlightRef.current = false;
     }
-  }, [activeTag, hasNextPage, loading, nextCursor, refreshing]);
+  }, [activeTag, feedKey, hasNextPage, loading, nextCursor, refreshing, requestScope]);
 
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    setError(null);
-    setIsNetworkError(false);
-    setCommentsTarget(null);
-
-    try {
-      const res = await fetchMarketFeedPage({ cursor: null, tag: activeTag, counts: 'combined' });
-      const sortedItems = sortFeedItemsForDisplay(res.items);
-      // An explicit pull IS a revalidation, so the next mount need not force one.
-      feedRevalidatedThisSession = true;
-      setItems(sortedItems);
-      setNextCursor(res.nextCursor ?? null);
-      setHasNextPage(res.hasNextPage);
-      hasLoadedFirstPageRef.current = true;
-      setHasLoadedFirstPage(true);
-      void writeCachedMarketFeed(buildFeedCacheIdentity({
-        tag: activeTag,
-        userId: status === 'authenticated' ? user?.id ?? null : null,
-      }), {
-        items: sortedItems,
-        nextCursor: res.nextCursor ?? null,
-        hasNextPage: res.hasNextPage,
-      }).catch((cacheError) => {
-        feedLoadDevLog('cache-write-failed', {
-          reason: cacheError instanceof Error ? cacheError.message : 'unknown',
-        });
-      });
-    } catch (err) {
-      if (!hasLoadedFirstPageRef.current) {
-        const message = toErrorMessage(err);
-        setError(message);
-        setIsNetworkError(isLikelyNetworkError(message));
-      }
-    } finally {
-      setRefreshing(false);
-    }
-  }, [activeTag, items.length, status, user?.id]);
+  const onRefresh = useCallback(() => loadFirstPage('pull'), [loadFirstPage]);
 
   /*
     Hoisted out of the list's props, where it was a fresh element every render.
@@ -2684,8 +2589,7 @@ export function RunwayFeedScreen() {
     // feed, then refetch the moment the stored session resolves — a guaranteed
     // extra cold load on every launch. Wait for auth to settle; the memory
     // snapshot already gives us something to paint in the meantime.
-    if (status === 'loading' && !hasLoadedFirstPageRef.current) return;
-    loadFirstPage();
+    void loadFirstPage('initial');
   }, [loadFirstPage, status]);
 
   useFocusEffect(
@@ -2693,8 +2597,8 @@ export function RunwayFeedScreen() {
       // A realtime content event (e.g. a design approval/publish) flagged the
       // feed as stale while we were away. Silently revalidate so the newly
       // surfaced content shows on return without a manual pull-to-refresh.
-      if (consumeMarketFeedDirty()) {
-        void onRefresh();
+      if (requestScope.live && status !== 'loading' && consumeMarketFeedDirty()) {
+        void loadFirstPage('dirty');
       }
       // The store refetches at most once a minute, so every visit can ask.
       void loadPatchedBrands();
@@ -2718,7 +2622,7 @@ export function RunwayFeedScreen() {
           });
         }
       }
-    }, [feedItems.length, loadPatchedBrands, onRefresh, pageHeight]),
+    }, [feedItems.length, loadFirstPage, loadPatchedBrands, pageHeight, requestScope, status]),
   );
 
   return (
@@ -2842,7 +2746,7 @@ export function RunwayFeedScreen() {
           now, so they resolve ambient tokens like every other screen's do. */}
       {error && isNetworkError && !showBlockingLoader ? (
         <View style={styles.loadingWrap}>
-          <NetworkErrorState onRetry={loadFirstPage} />
+          <NetworkErrorState onRetry={() => void loadFirstPage('dirty')} />
         </View>
       ) : error && !showBlockingLoader ? (
         <View style={styles.loadingWrap}>
@@ -2850,7 +2754,7 @@ export function RunwayFeedScreen() {
             kind="server"
             title="Unable to load the runway"
             message={error}
-            onAction={loadFirstPage}
+            onAction={() => void loadFirstPage('dirty')}
           />
         </View>
       ) : items.length === 0 && !showBlockingLoader ? (

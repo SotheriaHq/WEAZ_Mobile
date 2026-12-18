@@ -96,7 +96,6 @@ import { useScreenArrival } from '@/src/perf/usePerfStages';
 import {
   refreshBrandCollectionsQuery,
   refreshBrandDraftsQuery,
-  refreshBrandProfileQuery,
   useBrandCollectionsQuery,
   useBrandDraftsQuery,
   useBrandInReviewQuery,
@@ -107,6 +106,7 @@ import {
 import { WIEZ_SAVED_STATUS_STALE_TIME_MS } from '@/src/query/queryClient';
 import { queryKeys } from '@/src/query/queryKeys';
 import { refreshCatalogQueries } from '@/src/query/catalogFreshness';
+import { isSessionReadDenied, warmReadDisposition } from '@/src/query/warmReadPolicy';
 import { readWarmScreenUiState, writeWarmScreenUiState } from '@/src/state/screenWarmState';
 import { useDeferredScreenWork } from '@/src/hooks/useDeferredScreenWork';
 import { useStoreSetupStatus } from '@/src/hooks/useStoreSetupStatus';
@@ -131,9 +131,6 @@ const REVIEW_VISIBILITY_STATUS: Partial<Record<VisibilityType, 'IN_REVIEW' | 'CH
   Rejected: 'REJECTED',
 };
 const BRAND_COLLECTIONS_QUERY_ROOT = ['brand', 'collections'] as const;
-/** A focus refresh for an owner is skipped if one started this recently. */
-const CATALOG_FOCUS_REFRESH_MS = 30_000;
-const catalogFocusRefreshedAt = new Map<string, number>();
 // Stable identity for "no data yet" — a fresh `?? []` per render makes every
 // downstream memo/effect dependency churn, which can loop setState effects
 // (Maximum update depth) whenever queries are still loading or failing.
@@ -547,7 +544,10 @@ function CatalogScreenContent() {
   );
   const { isSetupComplete: storeSetupComplete } = useStoreSetupStatus();
   const targetBrandId = routeBrandId || (onOwnerCatalogRoot ? activeBrandId || userId : null);
-  const catalogUiStateKey = targetBrandId ? buildCatalogUiStateKey(targetBrandId, isOwner) : null;
+  const profileViewerScope = JSON.stringify([userId ?? null, isOwner, activeBrandId ?? null]);
+  const catalogUiStateKey = targetBrandId
+    ? `${buildCatalogUiStateKey(targetBrandId, isOwner)}:${profileViewerScope}`
+    : null;
   const initialCatalogUiStateRef = useRef<CatalogUiLifetimeState | null>(
     catalogUiStateKey ? readWarmScreenUiState<CatalogUiLifetimeState>(catalogUiStateKey) : null,
   );
@@ -592,6 +592,7 @@ function CatalogScreenContent() {
   // State
   const [profile, setProfile] = useState<BrandProfileDto | null>(null);
   const profileRef = useRef<BrandProfileDto | null>(null);
+  const heldProfileScope = useRef<string | null>(null);
   const catalogInitialSurfaceMarkedRef = useRef(false);
   const catalogBackgroundRefreshActiveRef = useRef(false);
   // No focus flag in state. One lived here and was passed to the two
@@ -613,9 +614,10 @@ function CatalogScreenContent() {
   );
   const [dataActiveTab, setDataActiveTab] = useState<TabType>(visualActiveTab);
   const [isTabTransitioning, setIsTabTransitioning] = useState(false);
-  const [visibilityFilter, setVisibilityFilter] = useState<VisibilityType>(() =>
+  const [requestedVisibilityFilter, setVisibilityFilter] = useState<VisibilityType>(() =>
     routeVisibility ? normalizeVisibility(routeVisibility) : initialCatalogUiStateRef.current?.visibilityFilter ?? 'Public',
   );
+  const visibilityFilter = isOwner ? requestedVisibilityFilter : 'Public';
   const [draftDeleteTarget, setDraftDeleteTarget] = useState<CollectionDto | null>(null);
   const [draftDeletePhrase, setDraftDeletePhrase] = useState('');
   const [draftDeleteBusy, setDraftDeleteBusy] = useState(false);
@@ -793,16 +795,18 @@ function CatalogScreenContent() {
   const getCollectionOwnerId = useCallback(
     (sourceProfile?: BrandProfileDto | null) => {
       if (profileIsForTarget(sourceProfile, targetBrandId, user)) return sourceProfile?.id ?? null;
-      if (profileIsForTarget(profileRef.current, targetBrandId, user)) return profileRef.current?.id ?? null;
+      if (heldProfileScope.current === profileViewerScope && profileIsForTarget(profileRef.current, targetBrandId, user)) return profileRef.current?.id ?? null;
       return isOwner ? userId : targetBrandId;
     },
-    [isOwner, targetBrandId, user, userId],
+    [isOwner, profileViewerScope, targetBrandId, user, userId],
   );
 
-  const profileQuery = useBrandProfileQuery(targetBrandId, { enabled: Boolean(targetBrandId) });
-  const queriedProfile = profileQuery.data !== undefined ? profileQuery.data : null;
-  const heldProfile = profileIsForTarget(profile, targetBrandId, user) ? profile : null;
-  const effectiveProfile = queriedProfile ?? heldProfile;
+  const profileQuery = useBrandProfileQuery(targetBrandId, { enabled: Boolean(targetBrandId), viewerScope: profileViewerScope });
+  const profileDenied = isSessionReadDenied(profileQuery.error);
+  const queriedProfile = profileDenied ? null : profileQuery.data ?? null;
+  const heldProfile = heldProfileScope.current === profileViewerScope && profileIsForTarget(profile, targetBrandId, user)
+    ? profile : null;
+  const effectiveProfile = profileDenied ? null : queriedProfile ?? heldProfile;
   /*
     The patch list is keyed by the brand OWNER's user id, and a brand is
     reachable under two ids. Keyed on the route id, a brand opened by its
@@ -831,6 +835,7 @@ function CatalogScreenContent() {
     A profile fetched FOR this target resolves that ambiguity: take its id.
   */
   const collectionOwnerId = queriedProfile?.id ?? getCollectionOwnerId(effectiveProfile);
+  const canonicalStoreBrandId = effectiveProfile?.id ?? null;
   const reviewStatusFilter = REVIEW_VISIBILITY_STATUS[visibilityFilter];
   const collectionVisibility = visibilityFilter === 'Drafts' || reviewStatusFilter
     ? undefined
@@ -839,7 +844,7 @@ function CatalogScreenContent() {
     ? 'DRAFT'
     : reviewStatusFilter ?? 'PUBLISHED';
   const mainListEnabled =
-    Boolean(collectionOwnerId) &&
+    Boolean(effectiveProfile?.id) &&
     visibilityFilter !== 'Drafts' &&
     visibilityFilter !== 'Needs Attention' &&
     visibilityFilter !== 'In Review';
@@ -879,7 +884,7 @@ function CatalogScreenContent() {
    * bouncing in and out of their own catalog) — rather than making the first
    * load wrong.
    */
-  const ownerBucketsEnabled = isOwner && Boolean(collectionOwnerId);
+  const ownerBucketsEnabled = isOwner && Boolean(effectiveProfile?.id);
   const draftsQuery = useBrandDraftsQuery({
     ownerId: collectionOwnerId,
     enabled: ownerBucketsEnabled,
@@ -892,15 +897,16 @@ function CatalogScreenContent() {
     ownerId: collectionOwnerId,
     enabled: ownerBucketsEnabled,
   });
-  let effectiveCollections = collectionsQuery.data ?? EMPTY_COLLECTIONS;
-  if (visibilityFilter === 'Drafts') {
-    effectiveCollections = draftsQuery.data ?? EMPTY_COLLECTIONS;
-  } else if (visibilityFilter === 'Needs Attention') {
-    effectiveCollections = needsAttentionQuery.data ?? EMPTY_COLLECTIONS;
-  } else if (visibilityFilter === 'In Review') {
-    effectiveCollections = inReviewQuery.data ?? EMPTY_COLLECTIONS;
-  }
-  const effectiveDrafts = draftsQuery.data ?? EMPTY_COLLECTIONS;
+  const effectiveDrafts = ownerBucketsEnabled && !isSessionReadDenied(draftsQuery.error)
+    ? draftsQuery.data ?? EMPTY_COLLECTIONS : EMPTY_COLLECTIONS;
+  const effectiveNeedsAttention = ownerBucketsEnabled && !isSessionReadDenied(needsAttentionQuery.error)
+    ? needsAttentionQuery.data ?? EMPTY_COLLECTIONS : EMPTY_COLLECTIONS;
+  const effectiveInReview = ownerBucketsEnabled && !isSessionReadDenied(inReviewQuery.error)
+    ? inReviewQuery.data ?? EMPTY_COLLECTIONS : EMPTY_COLLECTIONS;
+  const effectiveCollections = visibilityFilter === 'Drafts' ? effectiveDrafts
+    : visibilityFilter === 'Needs Attention' ? effectiveNeedsAttention
+    : visibilityFilter === 'In Review' ? effectiveInReview
+    : isSessionReadDenied(collectionsQuery.error) ? EMPTY_COLLECTIONS : collectionsQuery.data ?? EMPTY_COLLECTIONS;
   const catalogItemsRef = useRef<CollectionDto[]>([]);
   catalogItemsRef.current = [...effectiveDrafts, ...effectiveCollections];
 
@@ -911,13 +917,15 @@ function CatalogScreenContent() {
       return null;
     }
 
+    if (!options?.forceRefresh && profileDenied) return null;
     try {
       const data = options?.forceRefresh
-        ? await refreshBrandProfileQuery(queryClient, targetBrandId)
+        ? (await profileQuery.refetch({ throwOnError: true })).data
         : profileQuery.data !== undefined
           ? profileQuery.data
-          : profileRef.current;
+          : heldProfile;
       if (!data) return null;
+      heldProfileScope.current = profileViewerScope;
       profileRef.current = data;
       setProfile(data);
       // `userRef`, not `user`. Listing `user` in this callback's dependencies
@@ -950,7 +958,7 @@ function CatalogScreenContent() {
       // Don't show toast for profile errors on initial load - will show empty state
       return null;
     }
-  }, [isOwner, profileQuery.data, queryClient, targetBrandId, updateUser]);
+  }, [heldProfile, isOwner, profileDenied, profileQuery.data, profileQuery.refetch, profileViewerScope, targetBrandId, updateUser]);
 
   // Fetch collections
   const fetchCollections = useCallback(async (
@@ -1020,7 +1028,7 @@ function CatalogScreenContent() {
   ]);
 
   useEffect(() => {
-    if (profileQuery.data === undefined) return;
+    if (profileDenied || profileQuery.data === undefined) return;
     const data = profileQuery.data;
     /*
       No identity re-check on QUERIED data. It was rejecting valid profiles.
@@ -1049,6 +1057,7 @@ function CatalogScreenContent() {
       gate rejects the stale held value, so the screen shows a skeleton rather
       than another brand's catalogue.
     */
+    heldProfileScope.current = profileViewerScope;
     profileRef.current = data ?? null;
     setProfile(data ?? null);
     if (isOwner && data && isSelfIdentity(user, data.id)) {
@@ -1067,7 +1076,7 @@ function CatalogScreenContent() {
         bannerImageFile: (data as any).bannerImageMeta,
       }, 'tabs/catalog/index');
     }
-  }, [isOwner, profileQuery.data, targetBrandId, updateUser, user]);
+  }, [isOwner, profileDenied, profileQuery.data, profileViewerScope, targetBrandId, updateUser, user]);
 
   useEffect(() => {
     if (profileQuery.error) {
@@ -1108,19 +1117,11 @@ function CatalogScreenContent() {
 
   useFocusEffect(
     useCallback(() => {
-      // Tab switches inside the window reuse the refresh that just ran; the
-      // AppState return and pull-to-refresh below are never throttled.
-      if (collectionOwnerId) {
-        const last = catalogFocusRefreshedAt.get(collectionOwnerId) ?? 0;
-        if (Date.now() - last >= CATALOG_FOCUS_REFRESH_MS) {
-          catalogFocusRefreshedAt.set(collectionOwnerId, Date.now());
-          void refreshCatalogQueries(queryClient, collectionOwnerId, targetBrandId);
-        }
-      }
+      void refreshCatalogQueries(queryClient, collectionOwnerId, targetBrandId, true);
       let previousState = AppState.currentState;
       const subscription = AppState.addEventListener('change', (nextState) => {
         if (nextState === 'active' && previousState !== 'active') {
-          void refreshCatalogQueries(queryClient, collectionOwnerId, targetBrandId);
+          void refreshCatalogQueries(queryClient, collectionOwnerId, targetBrandId, true);
         }
         previousState = nextState;
       });
@@ -1139,11 +1140,11 @@ function CatalogScreenContent() {
       setVisualActiveTab(savedUiState.activeTab);
       setDataActiveTab(savedUiState.activeTab);
     }
-    if (!routeVisibility && savedUiState?.visibilityFilter) {
+    if (!routeVisibility) {
       // Normalize on the way out of storage: state persisted before Changes
       // Requested merged into Needs Attention would otherwise restore a tab
       // that no longer has a chip to show it as selected.
-      setVisibilityFilter(normalizeVisibility(savedUiState.visibilityFilter));
+      setVisibilityFilter(normalizeVisibility(savedUiState?.visibilityFilter ?? 'Public'));
     }
   }, [catalogUiStateKey, routeTab, routeVisibility]);
 
@@ -1244,8 +1245,8 @@ function CatalogScreenContent() {
       await Promise.all([
         refreshCatalogQueries(queryClient, collectionOwnerId, targetBrandId),
         refreshPatchStatus({ force: true, silent: true }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.store.brandProducts(targetBrandId) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.reviews.brand(targetBrandId) }),
+        queryClient.invalidateQueries({ queryKey: ['store', 'brandProducts', canonicalStoreBrandId] }),
+        queryClient.invalidateQueries({ queryKey: ['reviews', 'brand', canonicalStoreBrandId] }),
       ]);
     } finally {
       setIsRefreshing(false);
@@ -1668,7 +1669,7 @@ function CatalogScreenContent() {
         return next;
       });
       queryClient.setQueryData(
-        queryKeys.brand.profile(targetBrandId),
+        queryKeys.brand.profile(targetBrandId, profileViewerScope),
         (current: BrandProfileDto | null | undefined) =>
           current
             ? {
@@ -1680,7 +1681,7 @@ function CatalogScreenContent() {
       );
       brandApi.invalidateBrandProfileCache(targetBrandId);
     },
-    [queryClient, targetBrandId],
+    [queryClient, targetBrandId, profileViewerScope],
   );
 
   /**
@@ -1935,9 +1936,9 @@ function CatalogScreenContent() {
 
   const statusCounts = useMemo(() => ({
     drafts: countCatalogTaskBucket(effectiveDrafts, designBackgroundTasks, 'DRAFT'),
-    inReview: countCatalogTaskBucket(inReviewQuery.data ?? [], designBackgroundTasks, 'IN_REVIEW'),
-    needsAttention: countCatalogTaskBucket(needsAttentionQuery.data ?? [], designBackgroundTasks, 'FAILED'),
-  }), [designBackgroundTasks, effectiveDrafts, inReviewQuery.data, needsAttentionQuery.data]);
+    inReview: countCatalogTaskBucket(effectiveInReview, designBackgroundTasks, 'IN_REVIEW'),
+    needsAttention: countCatalogTaskBucket(effectiveNeedsAttention, designBackgroundTasks, 'FAILED'),
+  }), [designBackgroundTasks, effectiveDrafts, effectiveInReview, effectiveNeedsAttention]);
 
   useEffect(() => {
     // Reset via functional update returning `prev` when already empty so a
@@ -2189,6 +2190,14 @@ function CatalogScreenContent() {
         : collectionsQuery.isFetching;
   // Warm return must never flash a skeleton. The skeleton is reserved for a
   // genuine cold load where neither the profile nor the active grid has data.
+  const activeListQuery = visibilityFilter === 'Drafts' ? draftsQuery : visibilityFilter === 'Needs Attention'
+    ? needsAttentionQuery : visibilityFilter === 'In Review' ? inReviewQuery : collectionsQuery;
+  const listDisposition = warmReadDisposition({
+    hasData: activeListQuery.data !== undefined,
+    pending: listInitialLoading,
+    error: activeListError,
+  });
+  const listDenied = isSessionReadDenied(activeListError);
   const hasCachedCatalogContent =
     Boolean(effectiveProfile) ||
     effectiveCollections.length > 0 ||
@@ -2202,8 +2211,8 @@ function CatalogScreenContent() {
   const overlayScrollPadding = standardScreenBottomPadding;
   const catalogEndInset = overlayScrollPadding + tokens.spacing.xl;
   const contentIsCapped = useMemo(
-    () => shouldCapGridHeight(catalogCollectionsForGrid(currentCollectionsWithBackgroundTasks).length),
-    [currentCollectionsWithBackgroundTasks],
+    () => !listDenied && shouldCapGridHeight(catalogCollectionsForGrid(currentCollectionsWithBackgroundTasks).length),
+    [currentCollectionsWithBackgroundTasks, listDenied],
   );
   const shouldMountShopTab = mountedTabs.has('Shop') || Boolean(routeProductId);
   const shouldMountReviewsTab = mountedTabs.has('Reviews');
@@ -2507,7 +2516,7 @@ function CatalogScreenContent() {
     ],
   );
 
-  if (!effectiveProfile && (!targetBrandId || !profileQuery.isPending || profileQuery.isPaused)) {
+  if (!effectiveProfile && (profileDenied || !targetBrandId || !profileQuery.isPending || profileQuery.isPaused)) {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.surface }]} edges={['top']}>
         <View style={styles.emptyState}>
@@ -2728,7 +2737,7 @@ function CatalogScreenContent() {
               ) : null}
 
               <CollectionsGrid
-                collections={currentCollectionsWithBackgroundTasks}
+                collections={listDenied ? EMPTY_COLLECTIONS : currentCollectionsWithBackgroundTasks}
                 islandEndInset={catalogEndInset}
                 /*
                   Hardcoded `false` here is what made a loading tab render "No
@@ -2736,7 +2745,7 @@ function CatalogScreenContent() {
                   already draws a skeleton for this exact case; it was just
                   never told the bucket was still loading.
                 */
-                isLoading={listInitialLoading}
+                isLoading={listDisposition === 'loading'}
                 isOwner={isOwner}
                 showDrafts={visibilityFilter === 'Drafts'}
                 // The visibility filter already names the status, so its cards
@@ -2760,7 +2769,7 @@ function CatalogScreenContent() {
                 renderKey={dataTabKey}
                 highlightedId={highlightedDesignId}
                 emptyComponent={
-                  activeListError ? (
+                  listDisposition === 'error' ? (
                     <View>
                       <AppText variant="body" tone="muted">
                         Could not load this tab. Your saved content has not been removed.
@@ -2798,9 +2807,10 @@ function CatalogScreenContent() {
                   drillDownPush({ pathname: '/studio', params: { routeKey: 'essentials', from: 'catalog' } } as any)
                 }
               />
-            ) : shouldMountShopTab && containerWidth > 0 && targetBrandId ? (
+            ) : shouldMountShopTab && containerWidth > 0 && canonicalStoreBrandId ? (
               <BrandShopTab
-                brandId={targetBrandId}
+                key={`${canonicalStoreBrandId}:${profileViewerScope}`}
+                brandId={canonicalStoreBrandId}
                 isOwner={isOwner}
                 containerWidth={containerWidth}
                 initialProductId={routeProductId ?? null}
@@ -2817,8 +2827,8 @@ function CatalogScreenContent() {
             ]}
           >
             {/* Reviews stays lazy until first activation to keep catalogue shell-first. */}
-            {shouldMountReviewsTab && targetBrandId ? (
-              <BrandReviewsTab brandId={targetBrandId} enabled={dataActiveTab === 'Reviews'} />
+            {shouldMountReviewsTab && canonicalStoreBrandId ? (
+              <BrandReviewsTab key={profileViewerScope} brandId={canonicalStoreBrandId} enabled={dataActiveTab === 'Reviews'} />
             ) : (
               <View style={styles.tabContent} />
             )}

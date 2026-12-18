@@ -70,7 +70,8 @@ export const queryKeys = {
     profile: () => ['auth', 'profile'] as const,
   },
   brand: {
-    profile: (brandId?: string | null) => ['brand', 'profile', normalizeId(brandId)] as const,
+    profile: (brandId?: string | null, viewerScope?: string) =>
+      ['brand', 'profile', normalizeId(brandId), ...(viewerScope ? [viewerScope] : [])] as const,
     collections: (
       ownerId?: string | null,
       filters?: {
@@ -196,7 +197,10 @@ export const PRIVATE_QUERY_ROOTS = new Set<string>([
 ]);
 
 export const isPersistableWiezQueryKey = (queryKey: readonly unknown[]) => {
-  const [root, scope] = queryKey;
+  const [root, scope, , context] = queryKey;
+  // Viewer/permission-scoped Catalog snapshots stay process-local.
+  if (root === 'brand' && scope === 'profile' && typeof context === 'string') return false;
+  if (root === 'store' && scope === 'brandProducts' && context && typeof context === 'object' && 'owner' in context) return false;
   if (
     root === 'brand' ||
     root === 'design' ||

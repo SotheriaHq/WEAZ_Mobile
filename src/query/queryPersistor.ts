@@ -5,6 +5,8 @@ import { persistQueryClientSave } from '@tanstack/react-query-persist-client';
 import { AppState } from 'react-native';
 
 import { isPersistableWiezQueryKey } from '@/src/query/queryKeys';
+import { hasMediaUrlSignature } from '@/src/utils/mediaUrlPolicy';
+import { stripCatalogSnapshotCapabilities } from '@/src/query/catalogSnapshotPolicy';
 
 export const WIEZ_QUERY_CACHE_BUSTER = 'WIEZ-mobile-phase2-v2';
 // 24h, matching the catalogue content gcTime (queryClient.ts). At 30 minutes
@@ -16,6 +18,8 @@ export const wiezQueryPersister = createAsyncStoragePersister({
   storage: AsyncStorage,
   key: WIEZ_QUERY_CACHE_STORAGE_KEY,
   throttleTime: 1000,
+  serialize: (snapshot) => JSON.stringify(stripCatalogSnapshotCapabilities(snapshot, hasMediaUrlSignature)),
+  deserialize: (value) => stripCatalogSnapshotCapabilities(JSON.parse(value), hasMediaUrlSignature),
 });
 
 /**
