@@ -1,7 +1,7 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useAuth } from '@/src/auth/AuthContext';
 import { getApiSecurityIdentity } from '@/src/api/httpClient';
 import { useMfaRecovery, mfaRecoveryLabels, mfaRecoveryApprovalSummary } from '@/src/auth/useMfaRecovery';
@@ -20,6 +20,7 @@ function RecoveryContent() {
   const flow = useMfaRecovery(current);
   const [setup, setSetup] = useState(false);
   const setupOpen = useRef(setup); setupOpen.current = setup;
+  useFocusEffect(useCallback(() => () => { setupOpen.current = false; setSetup(false); }, []));
   const close = () => { setupOpen.current = false; setSetup(false); void flow.reload(); };
   return <View style={styles.content}>
     <AppText variant="body">If you lost every authenticator, passkey and saved recovery code, start account recovery. Production recovery requires two independent authorised administrators. The requirements for this account appear with your request.</AppText>
@@ -39,7 +40,7 @@ function RecoveryContent() {
           <Button title="Set up replacement authenticator" disabled={flow.busy} onPress={() => setSetup(true)} />
         </> : null}
         {flow.request.status === 'PENDING_REVIEW' && !flow.canContinueWithoutReview ? <AppText variant="body">No automatic approval is available. Check back after the support review.</AppText> : null}
-        {flow.request.status === 'COMPLETED' ? <AppText variant="body">Your replacement method is active. Use your newly saved recovery codes going forward.</AppText> : null}
+        {flow.request.status === 'COMPLETED' ? <AppText variant="body">Your replacement method is active. If you couldn’t save the new recovery codes, open Account security and replace them. ARU cannot show the original codes again.</AppText> : null}
         {['CANCELLED', 'EXPIRED', 'REJECTED'].includes(flow.request.status) ? <AppText variant="body">This request ended. You may submit a new request with relevant information; request limits still apply.</AppText> : null}
       </View>
     </SettingsSection> : null}
@@ -52,7 +53,7 @@ function RecoveryContent() {
     <Button title="Refresh recovery status" variant="secondary" disabled={flow.busy} onPress={flow.reload} />
     {flow.active ? <Button title="Cancel recovery request" variant="secondary" disabled={flow.busy} onPress={flow.cancel} /> : null}
     {flow.error ? <AppText variant="body" tone="danger" accessibilityRole="alert">{flow.error}</AppText> : null}
-    {setup && flow.request ? <MfaJourneySheet mode={{ kind: 'recover', requestId: flow.request.id }} isCurrent={() => setupOpen.current && current()} onClose={close} onDone={close} /> : null}
+    {setup && flow.request ? <MfaJourneySheet mode={{ kind: 'recover', requestId: flow.request.id }} isCurrent={() => setupOpen.current && current() && Boolean(flow.request && Date.parse(flow.request.expiresAt) > Date.now() && Date.parse(flow.request.approvedUntil ?? '') > Date.now())} onClose={close} onDone={close} /> : null}
   </View>;
 }
 export default function MfaRecoveryScreen() {
@@ -60,9 +61,9 @@ export default function MfaRecoveryScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   return <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]} edges={['top']}>
-    <SettingsHeader title="Verification recovery" />
+    <SettingsHeader title="Sign-in security recovery" />
     <KeyboardAwareFormScroll contentContainerStyle={[styles.content, { padding: tokens.spacing.lg, paddingBottom: insets.bottom + tokens.spacing['2xl'] }]}>
-      {user ? <RecoveryContent key={user.id} /> : <Button title="Sign in to review recovery" onPress={() => router.push('/login')} />}
+      {user ? <RecoveryContent key={getApiSecurityIdentity() ?? user.id} /> : <Button title="Sign in to review recovery" onPress={() => router.push('/login')} />}
     </KeyboardAwareFormScroll>
   </SafeAreaView>;
 }

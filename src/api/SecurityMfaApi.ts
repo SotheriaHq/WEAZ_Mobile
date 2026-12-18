@@ -54,7 +54,7 @@ export const SecurityMfaApi = {
     return unwrap((await apiClient.post(`/admin/security/mfa-recovery/${encodeURIComponent(id)}/review`, review, { signal })).data);
   },
   async recoveryStatus(signal?: AbortSignal): Promise<{ request: MfaRecoveryRequest | null }> {
-    return unwrap((await apiClient.get(`${root}/recovery`, { signal })).data);
+    return unwrap((await apiClient.get(`${root}/recovery`, { signal, headers: { 'x-no-dedupe': '1' } })).data);
   },
   async requestRecovery(password: string, reason: string, signal?: AbortSignal): Promise<{ request: MfaRecoveryRequest | null }> {
     return unwrap((await apiClient.post(`${root}/recovery`, { password, reason }, { signal })).data);
