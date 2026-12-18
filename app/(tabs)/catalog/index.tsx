@@ -36,6 +36,7 @@ import { SignedInScreenGuard } from '@/src/auth/SignedInScreenGuard';
 import {
   canManageCatalog,
   getActiveBrandId,
+  isBrandOwner,
   isBrandAccount,
   isSelfIdentity,
   isUnprovisionedBrandPrincipal,
@@ -834,7 +835,14 @@ function CatalogScreenContent() {
     which is why the Shop and Reviews tabs came up empty about half the time.
     A profile fetched FOR this target resolves that ambiguity: take its id.
   */
-  const collectionOwnerId = queriedProfile?.id ?? getCollectionOwnerId(effectiveProfile);
+  // Only the active owner's own session proves this ID before profile hydration.
+  // Staff and public alias routes still wait for the canonical profile.
+  const sessionCatalogOwnerId = isOwner && onOwnerCatalogRoot && activeBrandId &&
+    isBrandOwner(user, activeBrandId) && (!routeBrandId || routeBrandId === activeBrandId || routeBrandId === userId)
+    ? userId
+    : null;
+  const collectionOwnerId = queriedProfile?.id ?? heldProfile?.id ?? sessionCatalogOwnerId;
+  const catalogIdentityReady = !profileDenied && Boolean(collectionOwnerId);
   const canonicalStoreBrandId = effectiveProfile?.id ?? null;
   const reviewStatusFilter = REVIEW_VISIBILITY_STATUS[visibilityFilter];
   const collectionVisibility = visibilityFilter === 'Drafts' || reviewStatusFilter
@@ -844,7 +852,7 @@ function CatalogScreenContent() {
     ? 'DRAFT'
     : reviewStatusFilter ?? 'PUBLISHED';
   const mainListEnabled =
-    Boolean(effectiveProfile?.id) &&
+    catalogIdentityReady &&
     visibilityFilter !== 'Drafts' &&
     visibilityFilter !== 'Needs Attention' &&
     visibilityFilter !== 'In Review';
@@ -884,7 +892,7 @@ function CatalogScreenContent() {
    * bouncing in and out of their own catalog) — rather than making the first
    * load wrong.
    */
-  const ownerBucketsEnabled = isOwner && Boolean(effectiveProfile?.id);
+  const ownerBucketsEnabled = isOwner && catalogIdentityReady;
   const draftsQuery = useBrandDraftsQuery({
     ownerId: collectionOwnerId,
     enabled: ownerBucketsEnabled,
