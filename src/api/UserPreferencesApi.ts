@@ -1,5 +1,5 @@
 import { apiClient, getApiSessionScope, type SessionRequestConfig } from '@/src/api/httpClient';
-import { normalizeThemePreference, type ThemePreference } from '@/src/types/theme';
+import { isThemePreference, normalizeThemePreference, type ThemePreference } from '@/src/types/theme';
 
 type ThemePreferenceResponse =
   | { themePreference?: unknown }
@@ -39,7 +39,8 @@ export const UserPreferencesApi = {
     const profile = unwrapData<Profile & { user?: Profile }>(response.data);
     const user = profile?.user ?? profile;
     if (user?.id !== expectedUserId) throw new Error('Theme profile changed');
-    return normalizeThemePreference(user.themePreference);
+    if (!isThemePreference(user.themePreference)) throw new Error('Theme preference unavailable');
+    return user.themePreference;
   },
 
   async updateThemePreference(
