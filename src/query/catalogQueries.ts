@@ -28,8 +28,8 @@ type BrandCollectionsArgs = {
 
 const isEnabled = (value: unknown, enabled = true) => Boolean(value) && enabled;
 
-export function useBrandProfileQuery(brandId?: string | null, options?: EnabledOption) {
-  const queryKey = queryKeys.brand.profile(brandId);
+export function useBrandProfileQuery(brandId?: string | null, options?: EnabledOption & { viewerScope?: string }) {
+  const queryKey = queryKeys.brand.profile(brandId, options?.viewerScope);
   return useQuery({
     queryKey,
     queryFn: () => brandApi.getProfileById(String(brandId), { forceRefresh: true, throwOnError: true }),

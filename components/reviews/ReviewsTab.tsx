@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import DeleteReviewConfirmSheet from '@/components/reviews/DeleteReviewConfirmSheet';
 import ReviewCard from '@/components/reviews/ReviewCard';
@@ -16,6 +16,7 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 import { useToast } from '@/src/toast/ToastContext';
 import { WIEZ_QUERY_STALE_TIME_MS } from '@/src/query/queryClient';
 import { queryKeys } from '@/src/query/queryKeys';
+import { isSessionReadDenied, warmReadDisposition } from '@/src/query/warmReadPolicy';
 import { MuseLoader } from '@/components/ui/MuseLoader';
 
 const emptySummary: ReviewSummaryDto = {
@@ -53,79 +54,29 @@ export default function ReviewsTab({ brandId, productId, compact = false, enable
         : queryKeys.reviews.brand(brandId, { limit: reviewLimit, viewerId: currentUserId }),
     [brandId, compact, currentUserId, productId, reviewLimit],
   );
-  const initialCachedReviewList = queryClient.getQueryData<ReviewListDto>(reviewQueryKey);
-  const [items, setItems] = useState<ReviewDto[]>(() => initialCachedReviewList?.items ?? []);
-  const [summary, setSummary] = useState<ReviewSummaryDto>(() => initialCachedReviewList?.summary ?? emptySummary);
-  const [loading, setLoading] = useState(() => enabled && !initialCachedReviewList);
-  const [error, setError] = useState<string | null>(null);
-  const [featureDisabled, setFeatureDisabled] = useState(false);
+  const reviewsQuery = useQuery({
+    queryKey: reviewQueryKey,
+    queryFn: () => productId
+      ? reviewApi.getProductReviews(productId, { limit: reviewLimit }, currentUserId)
+      : reviewApi.getBrandReviews(brandId as string, { limit: reviewLimit }, currentUserId),
+    enabled: enabled && Boolean(brandId || productId),
+    staleTime: WIEZ_QUERY_STALE_TIME_MS,
+    retry: (count, error) => !isSessionReadDenied(error) && count < 1,
+  });
+  const disposition = warmReadDisposition({
+    hasData: reviewsQuery.data !== undefined,
+    pending: reviewsQuery.isPending && enabled && Boolean(brandId || productId),
+    error: reviewsQuery.error,
+  });
+  const featureDisabled = isSessionReadDenied(reviewsQuery.error);
+  const items = featureDisabled ? [] : reviewsQuery.data?.items ?? [];
+  const summary = featureDisabled ? emptySummary : reviewsQuery.data?.summary ?? emptySummary;
+  const error = disposition === 'error'
+    ? (reviewsQuery.error instanceof Error ? reviewsQuery.error.message : 'Unable to load reviews.')
+    : null;
   const [editingReview, setEditingReview] = useState<ReviewDto | null>(null);
   const [deleteReview, setDeleteReview] = useState<ReviewDto | null>(null);
   const [deleting, setDeleting] = useState(false);
-
-  const applyList = useCallback((response: ReviewListDto) => {
-    setItems(response.items);
-    setSummary(response.summary);
-  }, []);
-
-  const load = useCallback(async (options?: { forceRefresh?: boolean }) => {
-    if (!enabled) {
-      setLoading(false);
-      return;
-    }
-    if (!brandId && !productId) {
-      setLoading(false);
-      return;
-    }
-    const forceRefresh = options?.forceRefresh === true;
-    if (forceRefresh) {
-      queryClient.removeQueries({ queryKey: reviewQueryKey, exact: true });
-    } else {
-      const cached = queryClient.getQueryData<ReviewListDto>(reviewQueryKey);
-      if (cached) {
-        applyList(cached);
-        setLoading(false);
-      } else {
-        setLoading(true);
-      }
-    }
-    setError(null);
-    setFeatureDisabled(false);
-    try {
-      const response = await queryClient.fetchQuery({
-        queryKey: reviewQueryKey,
-        queryFn: () =>
-          productId
-            ? reviewApi.getProductReviews(productId, { limit: reviewLimit }, currentUserId)
-            : reviewApi.getBrandReviews(brandId as string, { limit: reviewLimit }, currentUserId),
-        staleTime: WIEZ_QUERY_STALE_TIME_MS,
-      });
-      applyList(response);
-    } catch (nextError) {
-      const status = (nextError as { status?: number })?.status;
-      if (status === 403) {
-        setFeatureDisabled(true);
-        setItems([]);
-        setSummary(emptySummary);
-      } else {
-        setError(nextError instanceof Error ? nextError.message : 'Unable to load reviews.');
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [applyList, brandId, currentUserId, enabled, productId, queryClient, reviewLimit, reviewQueryKey]);
-
-  // Load once per identity. Depending on the whole `load` callback re-fired on
-  // every parent re-render (MarketCommerceViewer sheet churn) and, when the
-  // request 401'd, never filled the query cache so each fire hit the network.
-  const loadIdentity = `${enabled ? 1 : 0}:${productId ?? ''}:${brandId ?? ''}:${currentUserId ?? ''}:${reviewLimit}`;
-  const lastLoadIdentityRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!enabled) return;
-    if (lastLoadIdentityRef.current === loadIdentity) return;
-    lastLoadIdentityRef.current = loadIdentity;
-    void load();
-  }, [enabled, load, loadIdentity]);
 
   const sortedItems = useMemo(
     () => [...items].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
@@ -135,7 +86,6 @@ export default function ReviewsTab({ brandId, productId, compact = false, enable
   const handleEdit = async (payload: UpdateReviewPayload) => {
     if (!editingReview) return;
     const updated = await reviewApi.updateReview(editingReview.id, payload);
-    setItems((current) => current.map((item) => (item.id === updated.id ? updated : item)));
     queryClient.setQueryData<ReviewListDto>(reviewQueryKey, (current) =>
       current
         ? {
@@ -153,8 +103,6 @@ export default function ReviewsTab({ brandId, productId, compact = false, enable
     setDeleting(true);
     try {
       await reviewApi.deleteReview(deleteReview.id);
-      setItems((current) => current.filter((item) => item.id !== deleteReview.id));
-      setSummary((current) => ({ ...current, reviewCount: Math.max(0, current.reviewCount - 1) }));
       queryClient.setQueryData<ReviewListDto>(reviewQueryKey, (current) =>
         current
           ? {
@@ -180,7 +128,7 @@ export default function ReviewsTab({ brandId, productId, compact = false, enable
     return null;
   }
 
-  if (loading) {
+  if (disposition === 'loading') {
     return (
       <View style={[styles.loading, compact ? styles.compactWrap : styles.wrap]}>
         <MuseLoader size={20} />
@@ -194,7 +142,7 @@ export default function ReviewsTab({ brandId, productId, compact = false, enable
       <View style={[styles.empty, compact ? styles.compactWrap : styles.wrap]}>
         <AppText variant="subtitle">Reviews are unavailable</AppText>
         <AppText variant="body" tone="muted" style={styles.centerText}>{error}</AppText>
-        <Button title="Retry" onPress={() => void load({ forceRefresh: true })} />
+        <Button title="Retry" onPress={() => void reviewsQuery.refetch()} />
       </View>
     );
   }
