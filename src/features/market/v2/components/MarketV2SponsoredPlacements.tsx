@@ -11,7 +11,6 @@ import { drillDownPush } from '@/src/utils/mobileNavigation';
 import { readSponsoredPlacements, type SponsoredPlacement } from '../marketV2Sponsorship';
 
 const REQUEST_TIMEOUT_MS = 5000;
-const DISPLAY_TIMEOUT_MS = 60_000;
 
 export function MarketV2SponsoredPlacements({ categoryId, market }: { categoryId: string; market: string }) {
   const [items, setItems] = useState<SponsoredPlacement[]>([]);
@@ -23,17 +22,24 @@ export function MarketV2SponsoredPlacements({ categoryId, market }: { categoryId
       setItems([]);
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-      let expiry: ReturnType<typeof setTimeout> | undefined;
+      const expiries: ReturnType<typeof setTimeout>[] = [];
       stop = () => {
         clearTimeout(timeout);
-        if (expiry) clearTimeout(expiry);
+        expiries.forEach(clearTimeout);
         controller.abort();
       };
       void readSponsoredPlacements(getActiveApiBaseUrl(), market, [categoryId], controller.signal)
         .then((placements) => {
           if (controller.signal.aborted || !placements.length) return;
-          setItems(placements);
-          expiry = setTimeout(() => setItems([]), DISPLAY_TIMEOUT_MS);
+          const now = Date.now();
+          const current = placements.filter((placement) => placement.expiresAt > now);
+          setItems(current);
+          for (const placement of current) {
+            expiries.push(setTimeout(
+              () => setItems((visible) => visible.filter((item) => item.id !== placement.id)),
+              placement.expiresAt - now,
+            ));
+          }
         })
         .finally(() => clearTimeout(timeout));
     };

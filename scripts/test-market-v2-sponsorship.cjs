@@ -17,8 +17,12 @@ const loadContract = import(`data:text/javascript,${encodeURIComponent(moduleSou
 const categoryId = 'd021f49f-076e-4f66-b814-6c479d942283';
 const productId = 'dad7741e-1bfb-4cbe-8809-169a079dad51';
 const id = '26d03380-6ad7-47c0-a397-3fa8929faf14';
-const item = { id, productId, headline: 'Occasionwear', label: 'Sponsored', imageUrl: 'https://example.com/never-loaded' };
-const expected = { id, productId, headline: 'Occasionwear', label: 'Sponsored' };
+const expiresAt = Date.now() + 20_000;
+const item = {
+  id, productId, headline: 'Occasionwear', label: 'Sponsored',
+  imageUrl: 'https://example.com/never-loaded', validUntil: new Date(expiresAt).toISOString(),
+};
+const expected = { id, productId, headline: 'Occasionwear', label: 'Sponsored', expiresAt };
 const origin = 'https://api.example.test/api/v1';
 
 test('sponsorship requires exact configured market and a single explicit category UUID', async () => {
@@ -62,6 +66,11 @@ test('anonymous sponsored reads limit query, credentials, caching and accepted f
   assert.deepEqual(parseSponsoredPlacements({ items: [{ ...item, productId: 'https://evil.example' }, item] }), [expected]);
   assert.deepEqual(parseSponsoredPlacements({ data: { items: [] } }), []);
   assert.deepEqual(parseSponsoredPlacements({ items: [{ ...item, headline: '' }] }), []);
+  assert.deepEqual(parseSponsoredPlacements({ items: [{ ...item, validUntil: undefined }] }), []);
+  assert.deepEqual(parseSponsoredPlacements({ items: [item] }, expiresAt), []);
+  assert.equal(parseSponsoredPlacements({
+    items: [{ ...item, validUntil: new Date(expiresAt + 60_000).toISOString() }],
+  }, expiresAt)[0].expiresAt, expiresAt + 30_000);
 });
 
 test('disabled, timed out, revoked and malformed responses leave no placements', async () => {
@@ -84,6 +93,7 @@ test('native route gates the separate panel and does not route creatives to remo
   assert.match(list, /EXPO_PUBLIC_SPONSORED_PLACEMENTS_MARKET/);
   assert.match(list, /key=\{sponsorshipCategoryId\}/);
   assert.match(panel, /if \(!items.length\) return null/);
+  assert.match(panel, /placement.expiresAt - now/);
   assert.match(panel, /pathname: '\/products\/\[productId\]'/);
   assert.doesNotMatch(panel, /Image|Linking|WebView|trackMarketSignal|apiClient|Authorization/);
 });
