@@ -197,6 +197,9 @@ jobs:
       - name: Market presentation contract
         run: npm run test:market-presentation-contract
 
+      - name: Contextual sponsorship contract
+        run: node --test scripts/test-market-v2-sponsorship.cjs
+
       - name: Studio access and Settings destination state matrix
         run: npm run test:studio-access
 
