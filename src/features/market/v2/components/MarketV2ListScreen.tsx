@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { FlatList, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type ViewToken } from 'react-native';
+import { FlatList, Platform, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type ViewToken } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { router, useIsFocused } from 'expo-router';
 
@@ -43,6 +43,7 @@ import {
 } from '../marketV2Contract';
 import { MarketV2ImpressionTracker } from '../marketV2Impressions';
 import { MarketV2ListController } from '../marketV2List';
+import { sponsoredCategory } from '../marketV2Sponsorship';
 import { openMarketV2Catalogue, openMarketV2Item } from '../marketV2Navigation';
 import {
   formatMarketV2Price,
@@ -57,6 +58,7 @@ import {
 } from '../marketV2Runtime';
 import { MarketV2Card, type MarketV2CardContext } from './MarketV2Cards';
 import { MarketV2FilterSheet } from './MarketV2FilterSheet';
+import { MarketV2SponsoredPlacements } from './MarketV2SponsoredPlacements';
 import { MARKET_V2_CARD_GAP, MARKET_V2_SIDE_PADDING, MARKET_V2_VIEWABILITY } from './MarketV2Sections';
 
 const CATALOGUE_KEY = 'market-catalogue';
@@ -168,6 +170,7 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
   const { theme, scheme } = useTheme();
   const { insets, standardScreenBottomPadding } = useScreenChrome();
   const { width } = useWindowDimensions();
+  const isFocused = useIsFocused();
   const deferredReady = useDeferredScreenWork();
   const sectionKey = route.sectionKey;
   const isCatalogue = sectionKey === null;
@@ -389,6 +392,11 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
   }, [loadSectionFacets]);
 
   const fixedCategory = isCatalogue && route.filters?.startsWith('category=');
+  const sponsorshipMarket = process.env.EXPO_PUBLIC_SPONSORED_PLACEMENTS_MARKET;
+  const sponsorshipCategoryId = Platform.OS === 'android' && isFocused && deferredReady && fixedCategory
+    && state.phase === 'ready' && !state.error && !state.pending
+    ? sponsoredCategory(sponsorshipMarket, decodeMarketV2Filters(route.filters).categoryIds ?? [])
+    : null;
   const clearNonFixedFilters = useCallback(
     () => (fixedCategory && state.filters.categoryIds?.length ? { categoryIds: state.filters.categoryIds } : {}),
     [fixedCategory, state.filters.categoryIds],
@@ -457,6 +465,13 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
         <AppText variant="caption" tone="muted">
           {state.fallbackCopy}
         </AppText>
+      ) : null}
+      {sponsorshipCategoryId && sponsorshipMarket ? (
+        <MarketV2SponsoredPlacements
+          key={sponsorshipCategoryId}
+          categoryId={sponsorshipCategoryId}
+          market={sponsorshipMarket}
+        />
       ) : null}
       {applied.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
