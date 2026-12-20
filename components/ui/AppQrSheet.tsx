@@ -1,7 +1,8 @@
 import React, { useCallback } from 'react';
-import { Share, StyleSheet, View } from 'react-native';
+import { Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import QRCode from 'react-native-qrcode-svg';
+import Svg, { Rect, Text as SvgText } from 'react-native-svg';
 
 import { AppBottomSheet } from '@/components/ui/AppBottomSheet';
 import { AppText } from '@/components/ui/AppText';
@@ -16,13 +17,11 @@ type AppQrSheetProps = {
   subtitle?: string;
   qrValue?: string | null;
   displayUrl?: string | null;
-  /** Optional public handle shown under the QR (parity with web BrandedQRCode). */
   username?: string | null;
   shareMessage?: string;
   onClose: () => void;
 };
 
-/** ARU purple — aligned with web BrandedQRCode eye/fg colors. */
 const WIEZ_QR_FG = tokens.colors.qrForeground;
 const WIEZ_QR_BG = tokens.colors.qrBackground;
 
@@ -38,9 +37,20 @@ export function AppQrSheet({
 }: AppQrSheetProps) {
   const { theme } = useTheme();
   const toast = useToast();
+  const { width } = useWindowDimensions();
   const value = qrValue?.trim() || '';
   const readableUrl = displayUrl?.trim() || value;
-  const handleLabel = username?.trim().replace(/^@+/, '') || null;
+  const handle = username?.trim().replace(/^@+/, '');
+  const handleLabel = handle ? `@${handle}` : null;
+  const qrSize = Math.min(270, Math.max(1, width - tokens.spacing.lg * 2));
+  const centerHandle = handleLabel && /^[\x20-\x7e]{1,58}$/.test(value) ? handleLabel : null;
+  const minimumModules = centerHandle
+    ? (value.length > 34 ? 29 : value.length > 17 ? 25 : 21)
+    : (value.length > 63 ? 29 : value.length > 34 ? 25 : 21);
+  const quietZone = Math.ceil(qrSize * 4 / minimumModules);
+  const labelWidth = qrSize * 0.21;
+  const labelHeight = qrSize * 0.09;
+  const labelFontSize = Math.min(qrSize * 0.042, Math.max(1, labelWidth - 4) / ((centerHandle?.length || 1) * 0.75));
 
   const handleCopy = useCallback(async () => {
     if (!readableUrl) {
@@ -71,48 +81,47 @@ export function AppQrSheet({
       subtitle={subtitle}
       onClose={onClose}
       showCloseButton
+      closeButtonStyle="icon"
     >
       {value ? (
         <View style={styles.content}>
           <View
-            style={[
-              styles.qrFrame,
-              {
-                backgroundColor: WIEZ_QR_BG,
-                borderColor: theme.colors.border,
-              },
-            ]}
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel={handleLabel ? `QR code for ${handleLabel}` : 'Profile QR code'}
+            style={styles.qrFrame}
           >
             <QRCode
               value={value}
-              size={220}
+              size={qrSize}
               color={WIEZ_QR_FG}
               backgroundColor={WIEZ_QR_BG}
-              quietZone={12}
-              ecl="M"
+              quietZone={quietZone}
+              ecl={centerHandle ? 'H' : 'M'}
             />
-            {handleLabel ? (
-              <View style={styles.usernamePill}>
-                <AppText variant="captionBold" tone="primary" numberOfLines={1}>
-                  @{handleLabel}
-                </AppText>
+            {centerHandle ? (
+              <View pointerEvents="none" style={styles.centerLabel}>
+                <Svg width={labelWidth} height={labelHeight}>
+                  <Rect width={labelWidth} height={labelHeight} rx={labelHeight / 2} fill={WIEZ_QR_BG} />
+                  <SvgText
+                    x={labelWidth / 2}
+                    y={labelHeight / 2}
+                    alignmentBaseline="central"
+                    textAnchor="middle"
+                    fill={WIEZ_QR_FG}
+                    fontSize={labelFontSize}
+                    fontWeight="bold"
+                  >
+                    {centerHandle}
+                  </SvgText>
+                </Svg>
               </View>
             ) : null}
           </View>
 
-          <View
-            style={[
-              styles.urlBox,
-              {
-                backgroundColor: theme.colors.surfaceAlt,
-                borderColor: theme.colors.border,
-              },
-            ]}
-          >
-            <AppText variant="captionRegular" numberOfLines={3}>
-              {readableUrl}
-            </AppText>
-          </View>
+          <AppText variant="captionBold" tone="secondary" numberOfLines={1} style={styles.url}>
+            {readableUrl}
+          </AppText>
 
           <View style={styles.actions}>
             <Button title="Copy link" variant="secondary" size="sm" onPress={handleCopy} style={styles.actionButton} />
@@ -134,33 +143,24 @@ export function AppQrSheet({
 const styles = StyleSheet.create({
   content: {
     alignItems: 'center',
-    gap: tokens.spacing.lg,
-  },
-  brandLabel: {
-    letterSpacing: 2,
-    textTransform: 'uppercase',
+    gap: tokens.spacing.sm,
   },
   qrFrame: {
-    borderRadius: tokens.radius.xl,
-    borderWidth: 2,
-    padding: tokens.spacing.lg,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: tokens.spacing.sm,
-    ...tokens.elevation.sm,
   },
-  usernamePill: {
-    maxWidth: 220,
-    paddingHorizontal: tokens.spacing.sm,
-    paddingVertical: 2,
+  centerLabel: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  urlBox: {
-    width: '100%',
-    borderRadius: tokens.radius.lg,
-    borderWidth: 2,
-    paddingHorizontal: tokens.spacing.md,
-    paddingVertical: tokens.spacing.md,
-    gap: tokens.spacing.xs,
+  url: {
+    alignSelf: 'stretch',
+    textAlign: 'center',
   },
   actions: {
     width: '100%',
