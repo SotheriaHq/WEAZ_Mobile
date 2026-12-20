@@ -11,6 +11,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { WebView } from 'react-native-webview';
 import type { WebViewMessageEvent, WebViewNavigation } from 'react-native-webview';
 
+import { getStoreVerificationHeader, normalizeStoreVerificationStatus, type StudioStoreVerification } from '@/src/features/studio/storeVerificationHeader';
 import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import {
@@ -82,12 +83,6 @@ import { perfMark } from '@/src/utils/perf';
 import { verifyStudioParentSession } from '@/src/features/studio/verifyParentSession';
 import { getApiSecurityIdentity } from '@/src/api/httpClient';
 import { securityIdentityFromToken } from '@/src/auth/securityChallenge';
-
-const STORE_VERIFICATION_LABELS = new Map<string, string>([
-  ['NOT_SUBMITTED', 'Not verified'], ['PENDING', 'In review'], ['IN_REVIEW', 'In review'],
-  ['PHYSICAL_PENDING', 'Pending visit'], ['APPROVED', 'Verified'],
-  ['ADDITIONAL_INFO_REQUESTED', 'Changes requested'], ['REJECTED', 'Rejected'], ['CANCELLED', 'Not verified'],
-]);
 
 type LoadState = 'booting' | 'loading' | 'ready' | 'error';
 
@@ -461,7 +456,7 @@ function StudioWebViewContent() {
         : resolvedRouteKey === 'finance'
           ? `${brandTitle} Finance`
           : route.title;
-  const [storeVerification, setStoreVerification] = useState<{ scope: string; status: string | null } | null>(null);
+  const [storeVerification, setStoreVerification] = useState<StudioStoreVerification | null>(null);
   const headerSubtitle = undefined;
   const trustedOrigins = useMemo(() => getTrustedStudioOrigins(), []);
   const hasBrandWorkspace = hasActiveBrandMembership(user);
@@ -1194,7 +1189,7 @@ function StudioWebViewContent() {
           let source: URL;
           try { source = new URL(event.nativeEvent.url); } catch { break; }
           if (!trustedOrigins.has(source.origin) || source.pathname !== '/studio/store') break;
-          const value = typeof message.status === 'string' && STORE_VERIFICATION_LABELS.has(message.status) ? message.status : null;
+          const value = normalizeStoreVerificationStatus(message.status);
           setStoreVerification((previous) => previous?.scope === studioScope && previous.status === value
             ? previous : { scope: studioScope, status: value });
           break;
@@ -1438,8 +1433,7 @@ function StudioWebViewContent() {
 
   const studioShellBackground = theme.colors.bg;
 
-  const currentVerificationStatus = storeVerification?.scope === studioScope ? storeVerification.status : null;
-  const verificationText = currentVerificationStatus ? STORE_VERIFICATION_LABELS.get(currentVerificationStatus) : undefined;
+  const verificationHeader = getStoreVerificationHeader(storeVerification, studioScope);
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: studioShellBackground }]} edges={['top']}>
@@ -1473,15 +1467,15 @@ function StudioWebViewContent() {
            * having painted. There is nothing to withhold.
            */
           <View style={styles.headerRightRow}>
-            {resolvedRouteKey === 'store' && verificationText ? (
+            {resolvedRouteKey === 'store' ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Brand verification: ${verificationText}. View details`}
+                accessibilityLabel={verificationHeader.accessibilityLabel}
                 onPress={() => navigateStudioInPlace('verification')}
-                style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}
+                style={styles.verificationHeaderAction}
               >
-                <AruIcon name={currentVerificationStatus === 'APPROVED' ? 'verification-seal' : 'store-limited'} active={currentVerificationStatus !== 'NOT_SUBMITTED'} size={14} />
-                <AppText numberOfLines={1} style={{ fontSize: 10 }}>{verificationText}</AppText>
+                <AruIcon name={verificationHeader.verified ? 'verification-seal' : 'store-limited'} active={verificationHeader.active} size={14} />
+                <AppText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.verificationHeaderText}>{verificationHeader.label}</AppText>
               </Pressable>
             ) : null}
             <StudioHeaderActions
@@ -1854,6 +1848,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spacing.xs,
+  },
+  verificationHeaderAction: {
+    width: 78,
+    flexShrink: 0,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+  },
+  verificationHeaderText: {
+    width: '100%',
+    textAlign: 'center',
+    fontSize: 10,
   },
   dashboardTitleRow: {
     flexDirection: 'row',
