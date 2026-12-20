@@ -23,7 +23,6 @@ import {
 } from '@/components/studio/StudioHeaderProfile';
 import {
   brandFinanceApi,
-  type BrandFinanceBundle,
   type BrandHeldFund,
   type BrandIncomingTransaction,
   type BrandPayoutRow,
@@ -36,7 +35,6 @@ import { tokens } from '@/src/styles/tokens';
 import { useScreenChrome } from '@/src/system/ScreenChrome';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useToast } from '@/src/toast/ToastContext';
-import { MuseLoader } from '@/components/ui/MuseLoader';
 
 const MIN_PAYOUT = 5000;
 
@@ -93,6 +91,13 @@ type BalanceFigure = {
 };
 
 export default function StudioFinanceScreen() {
+  const { user } = useAuth();
+  const brandId = getActiveBrandId(user);
+  const canRead = canReadPayouts(user, brandId);
+  return <StudioFinanceContent key={JSON.stringify([user?.id, brandId, canRead])} />;
+}
+
+function StudioFinanceContent() {
   const { theme } = useTheme();
   const { standardScreenBottomPadding } = useScreenChrome();
   const toast = useToast();
@@ -101,27 +106,32 @@ export default function StudioFinanceScreen() {
   const canRead = canReadPayouts(user, brandId);
   const [requesting, setRequesting] = useState(false);
 
-  const financeQuery = useCachedQuery<BrandFinanceBundle>({
-    key: queryKeys.brandFinance.bundle(brandId),
-    fetcher: () => brandFinanceApi.loadBundle(brandId as string),
-    policy: cachePolicies.defaultQuery,
-    enabled: Boolean(brandId) && canRead,
+  const [refreshing, setRefreshing] = useState(false);
+  const key = [...queryKeys.brandFinance.bundle(brandId), user?.id];
+  const options = { policy: cachePolicies.defaultQuery, enabled: Boolean(brandId) && canRead };
+  const balanceQuery = useCachedQuery({
+    ...options, key: [...key, 'balance'], fetcher: () => brandFinanceApi.getOverview(brandId!),
   });
-
-  const data = financeQuery.data;
-  const loading = financeQuery.isLoading;
-  const refreshing = financeQuery.isRefreshing;
-  const overview = data?.overview;
+  const heldQuery = useCachedQuery({
+    ...options, key: [...key, 'held'], fetcher: () => brandFinanceApi.getHeldFunds(brandId!),
+  });
+  const incomingQuery = useCachedQuery({
+    ...options, key: [...key, 'incoming'], fetcher: () => brandFinanceApi.getIncoming(brandId!),
+  });
+  const payoutsQuery = useCachedQuery({
+    ...options, key: [...key, 'payouts'], fetcher: () => brandFinanceApi.getPayouts(brandId!),
+  });
+  const overview = balanceQuery.data;
   const currency = overview?.currency || 'NGN';
   const available = overview?.availableBalance ?? 0;
 
   const heldTotal = useMemo(
     () =>
-      (data?.heldFunds ?? []).reduce(
+      (heldQuery.data ?? []).reduce(
         (sum, hold) => sum + Number(hold.heldNetAmount || 0),
         0,
       ),
-    [data?.heldFunds],
+    [heldQuery.data],
   );
 
   const orderCount = overview?.totalOrders ?? 0;
@@ -176,12 +186,27 @@ export default function StudioFinanceScreen() {
       : []),
   ];
 
-  const onRefresh = useCallback(() => {
-    void financeQuery.refetch();
-  }, [financeQuery]);
+  const { refetch: refreshBalance } = balanceQuery;
+  const { refetch: refreshHeld } = heldQuery;
+  const { refetch: refreshIncoming } = incomingQuery;
+  const { refetch: refreshPayouts } = payoutsQuery;
+  const refreshSections = useCallback(() => Promise.allSettled([
+    refreshBalance({ forceRefresh: true }),
+    refreshHeld({ forceRefresh: true }),
+    refreshIncoming({ forceRefresh: true }),
+    refreshPayouts({ forceRefresh: true }),
+  ]), [refreshBalance, refreshHeld, refreshIncoming, refreshPayouts]);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refreshSections();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshSections]);
 
   const handleRequestPayout = useCallback(async () => {
-    if (!brandId) return;
+    if (!brandId || !canRead || !overview || balanceQuery.error) return;
     if (available < MIN_PAYOUT) {
       toast.error(`Minimum payout amount is ${formatMoney(MIN_PAYOUT, currency)}`);
       return;
@@ -190,7 +215,7 @@ export default function StudioFinanceScreen() {
     try {
       await brandFinanceApi.requestPayout(brandId, available);
       toast.success('Payout requested successfully');
-      void financeQuery.refetch();
+      void refreshSections();
     } catch (error: any) {
       toast.error(
         error?.response?.data?.message ||
@@ -200,7 +225,7 @@ export default function StudioFinanceScreen() {
     } finally {
       setRequesting(false);
     }
-  }, [available, brandId, currency, financeQuery, toast]);
+  }, [available, balanceQuery.error, brandId, canRead, currency, overview, refreshSections, toast]);
 
   /**
    * Finance is a Studio screen, so it carries the Studio's header.
@@ -281,14 +306,6 @@ export default function StudioFinanceScreen() {
         right={studioHeaderRight}
       />
 
-      {loading && !data ? (
-        <View style={styles.centered}>
-          <MuseLoader size={20} />
-          <AppText variant="caption" tone="secondary" style={styles.loadingHint}>
-            Loading finance (settlement self-heal may run briefly)…
-          </AppText>
-        </View>
-      ) : (
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[
@@ -305,16 +322,6 @@ export default function StudioFinanceScreen() {
             />
           }
         >
-          {financeQuery.error ? (
-            <View style={[styles.errorBanner, { backgroundColor: theme.colors.surfaceAlt }]}>
-              <AppText variant="body" tone="danger">
-                {(financeQuery.error as any)?.response?.data?.message ||
-                  (financeQuery.error as Error)?.message ||
-                  'Unable to load finance data. Pull to retry.'}
-              </AppText>
-            </View>
-          ) : null}
-
           {/* Available balance hero */}
           <View
             style={[
@@ -331,7 +338,7 @@ export default function StudioFinanceScreen() {
                   AVAILABLE BALANCE
                 </AppText>
                 <AppText variant="moneyLarge">
-                  {formatMoney(available, currency)}
+                  {overview ? formatMoney(available, currency) : '—'}
                 </AppText>
               </View>
               <View
@@ -351,7 +358,9 @@ export default function StudioFinanceScreen() {
                   variant="captionBold"
                   tone={available >= MIN_PAYOUT ? 'primary' : 'secondary'}
                 >
-                  {available >= MIN_PAYOUT
+                  {!overview
+                    ? (balanceQuery.isLoading ? 'Loading balance…' : 'Balance unavailable')
+                    : available >= MIN_PAYOUT
                     ? '✓ Ready to withdraw'
                     : `Threshold ${formatMoney(MIN_PAYOUT, currency)}`}
                 </AppText>
@@ -364,54 +373,15 @@ export default function StudioFinanceScreen() {
               </AppText>
             ) : null}
 
-            {/* Payout readiness progress bar */}
-            <View style={styles.progressContainer}>
-              <View
-                style={[
-                  styles.progressBarTrack,
-                  { backgroundColor: theme.colors.surfaceAlt },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.progressBarFill,
-                    {
-                      width: `${Math.min(Math.round((available / MIN_PAYOUT) * 100), 100)}%`,
-                      backgroundColor: available >= MIN_PAYOUT
-                        ? theme.colors.success
-                        : theme.colors.primary,
-                    },
-                  ]}
-                />
-              </View>
-              <View style={styles.progressLabelRow}>
-                <AppText variant="caption" tone="secondary">
-                  {available >= MIN_PAYOUT
-                    ? `${formatMoney(available, currency)} (100% of minimum threshold)`
-                    : `${formatMoney(available, currency)} of ${formatMoney(MIN_PAYOUT, currency)} (${Math.round(Math.min((available / MIN_PAYOUT) * 100, 100))}%)`}
-                </AppText>
-                <AppText
-                  variant="captionBold"
-                  tone={available >= MIN_PAYOUT ? 'success' : 'muted'}
-                >
-                  {available >= MIN_PAYOUT
-                    ? 'Eligible'
-                    : `${formatMoney(Math.max(MIN_PAYOUT - available, 0), currency)} left`}
-                </AppText>
-              </View>
-            </View>
-
             <View style={styles.heroActions}>
               <Button
                 title={requesting ? 'Submitting…' : 'Request payout'}
                 variant="brand"
                 onPress={() => void handleRequestPayout()}
-                disabled={requesting || available < MIN_PAYOUT}
+                disabled={requesting || !overview || Boolean(balanceQuery.error) || available < MIN_PAYOUT}
                 loading={requesting}
               />
-              <AppText variant="caption" tone="secondary">
-                Min. {formatMoney(MIN_PAYOUT, currency)}
-              </AppText>
+              {balanceQuery.error ? <FinanceSectionRetry label="balance" retry={refreshBalance} /> : null}
             </View>
 
             <View style={[styles.figureGrid, { borderTopColor: theme.colors.border }]}>
@@ -424,7 +394,7 @@ export default function StudioFinanceScreen() {
                     </AppText>
                   </View>
                   <AppText variant="money" tone={figure.tone}>
-                    {formatMoney(figure.value, currency)}
+                    {overview && (figure.label !== 'Held' || heldQuery.data) ? formatMoney(figure.value, currency) : '—'}
                   </AppText>
                   <AppText variant="caption" tone="muted">
                     {figure.note}
@@ -438,37 +408,18 @@ export default function StudioFinanceScreen() {
             </AppText>
           </View>
 
-          {/* Held funds */}
-          <SectionTitle title="Held funds" icon="held-funds" count={data?.heldFunds?.length ?? 0} theme={theme} />
-          {(data?.heldFunds?.length ?? 0) === 0 ? (
-            <EmptyCard theme={theme} message="No funds currently held in escrow." />
-          ) : (
-            data!.heldFunds.map((hold) => (
-              <HeldCard key={hold.id} hold={hold} theme={theme} />
-            ))
-          )}
+          <FinanceSection title="Held funds" icon="held-funds" query={heldQuery} message="No funds currently held in escrow." theme={theme}>
+            {(heldQuery.data ?? []).map(hold => <HeldCard key={hold.id} hold={hold} theme={theme} />)}
+          </FinanceSection>
 
-          {/* Incoming */}
-          <SectionTitle title="Incoming credits" icon="incoming-credits" count={data?.incoming?.length ?? 0} theme={theme} />
-          {(data?.incoming?.length ?? 0) === 0 ? (
-            <EmptyCard theme={theme} message="No incoming credits yet." />
-          ) : (
-            data!.incoming.map((tx) => (
-              <IncomingCard key={tx.id} tx={tx} theme={theme} />
-            ))
-          )}
+          <FinanceSection title="Incoming credits" icon="incoming-credits" query={incomingQuery} message="No incoming credits yet." theme={theme}>
+            {(incomingQuery.data ?? []).map(tx => <IncomingCard key={tx.id} tx={tx} theme={theme} />)}
+          </FinanceSection>
 
-          {/* Payout history */}
-          <SectionTitle title="Payout history" icon="bank-payout" count={data?.payouts?.length ?? 0} theme={theme} />
-          {(data?.payouts?.length ?? 0) === 0 ? (
-            <EmptyCard theme={theme} message="No payout requests yet." />
-          ) : (
-            data!.payouts.map((payout) => (
-              <PayoutCard key={payout.id} payout={payout} theme={theme} />
-            ))
-          )}
+          <FinanceSection title="Payout history" icon="bank-payout" query={payoutsQuery} message="No payout requests yet." theme={theme}>
+            {(payoutsQuery.data ?? []).map(payout => <PayoutCard key={payout.id} payout={payout} theme={theme} />)}
+          </FinanceSection>
         </ScrollView>
-      )}
       <StudioProfileMenu
         visible={profileMenu.visible}
         user={profileMenu.user}
@@ -517,21 +468,40 @@ function SectionTitle({
   );
 }
 
-function EmptyCard({
-  theme,
-  message,
-}: {
-  theme: { colors: { surface: string; border: string } };
-  message: string;
+function FinanceSectionRetry({ label, retry }: {
+  label: string;
+  retry: (options?: { forceRefresh?: boolean }) => Promise<unknown>;
 }) {
+  return <Button title={`Retry ${label}`} variant="secondary" onPress={() => void retry({ forceRefresh: true }).catch(() => {})} />;
+}
+
+function FinanceSection({ title, icon, query, message, theme, children }: {
+  title: string;
+  icon: AruIconLookupName;
+  query: {
+    data?: unknown[];
+    isLoading: boolean;
+    error: Error | null;
+    refetch: (options?: { forceRefresh?: boolean }) => Promise<unknown>;
+  };
+  message: string;
+  theme: Parameters<typeof SectionTitle>[0]['theme'];
+  children: React.ReactNode;
+}) {
+  const count = query.data?.length ?? 0;
   return (
-    <Card
-      variant="recessed"
-      style={styles.card}
-    >
-      <AppText variant="body" tone="secondary">
-        {message}
-      </AppText>
+    <Card variant="recessed" style={styles.section}>
+      <SectionTitle title={title} icon={icon} count={count} theme={theme} />
+      {query.error ? <FinanceSectionRetry label={title.toLowerCase()} retry={query.refetch} /> : null}
+      {count > 0 ? (
+        <ScrollView nestedScrollEnabled style={styles.sectionScroll} contentContainerStyle={styles.sectionRows}>
+          {children}
+        </ScrollView>
+      ) : !query.error ? (
+        <AppText variant="caption" tone="secondary" accessibilityLiveRegion={query.isLoading ? 'polite' : 'none'}>
+          {query.isLoading ? `Loading ${title.toLowerCase()}…` : message}
+        </AppText>
+      ) : null}
     </Card>
   );
 }
@@ -791,14 +761,9 @@ const styles = StyleSheet.create({
     gap: tokens.spacing.sm,
   },
   centerText: { textAlign: 'center' },
-  loadingHint: { marginTop: tokens.spacing.sm, textAlign: 'center' },
-  errorBanner: {
-    borderRadius: tokens.radius.lg,
-    padding: tokens.spacing.md,
-  },
   hero: {
     borderRadius: tokens.radius.xl,
-    padding: tokens.spacing.lg,
+    padding: tokens.spacing.md,
     gap: tokens.spacing.xs,
   },
   heroTopRow: {
@@ -823,25 +788,6 @@ const styles = StyleSheet.create({
   negativeNotice: {
     marginTop: 4,
   },
-  progressContainer: {
-    marginTop: tokens.spacing.sm,
-    gap: 4,
-  },
-  progressBarTrack: {
-    height: 6,
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  progressBarFill: {
-    height: '100%',
-    borderRadius: 3,
-  },
-  progressLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: tokens.spacing.xs,
-  },
   heroActions: {
     marginTop: tokens.spacing.sm,
     flexDirection: 'row',
@@ -851,12 +797,12 @@ const styles = StyleSheet.create({
   },
   figureGrid: {
     marginTop: tokens.spacing.sm,
-    paddingTop: tokens.spacing.md,
-    borderTopWidth: 2,
+    paddingTop: tokens.spacing.sm,
+    borderTopWidth: 1,
     flexDirection: 'row',
     flexWrap: 'wrap',
     columnGap: tokens.spacing.sm,
-    rowGap: tokens.spacing.md,
+    rowGap: tokens.spacing.sm,
   },
   figure: {
     flexGrow: 1,
@@ -867,9 +813,11 @@ const styles = StyleSheet.create({
   figureLabel: {
     flexShrink: 1,
   },
+  section: { padding: tokens.spacing.sm, gap: tokens.spacing.xs },
+  sectionScroll: { maxHeight: 300 },
+  sectionRows: { gap: tokens.spacing.xs },
   sectionHeader: {
-    marginTop: tokens.spacing.md,
-    marginBottom: tokens.spacing.xs,
+    marginBottom: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
