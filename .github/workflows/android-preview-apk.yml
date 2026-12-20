@@ -223,6 +223,9 @@ jobs:
             "dist/wiez-preview-${GITHUB_SHA::7}.apk"
           ls -lh dist/
 
+      - name: Scan signed APK for malware
+        run: bash scripts/scan-android-malware.sh "dist/wiez-preview-${GITHUB_SHA::7}.apk"
+
       - uses: actions/upload-artifact@v4
         with:
           name: wiez-preview-apk-${{ github.sha }}
