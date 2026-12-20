@@ -798,7 +798,7 @@ const styles = StyleSheet.create({
   figureGrid: {
     marginTop: tokens.spacing.sm,
     paddingTop: tokens.spacing.sm,
-    borderTopWidth: 1,
+    borderTopWidth: 2,
     flexDirection: 'row',
     flexWrap: 'wrap',
     columnGap: tokens.spacing.sm,
