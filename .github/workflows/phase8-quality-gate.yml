@@ -35,6 +35,8 @@ jobs:
         run: npm run test:play-submission-guard
       - name: Verify MFA request and privacy safety
         run: npm run test:mfa-security
+      - name: Password reset response recovery
+        run: node --experimental-strip-types --test scripts/test-password-reset-outcome.cjs
       - name: Durable logout storage ordering
         run: npm run test:secure-storage-ordering
       - name: Session response isolation
