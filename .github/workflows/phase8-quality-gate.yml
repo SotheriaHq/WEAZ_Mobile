@@ -164,6 +164,8 @@ jobs:
       - name: Design editor contract
         run: npm run test:design-editor-contract && npm run test:product-collection-management-contract
 
+      - name: Form field surface and floating label contract
+        run: node scripts/test-form-field-surface.cjs
       - name: Independent category and garment proposals
         run: npm run test:category-proposals
 
