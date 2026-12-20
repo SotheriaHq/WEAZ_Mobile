@@ -6,6 +6,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { confirmPasswordReset } from '@/src/api/AuthApi';
+import { submitPasswordReset } from '@/src/auth/passwordResetOutcome';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useToast } from '@/src/toast/ToastContext';
 import { tokens } from '@/src/styles/tokens';
@@ -45,6 +46,7 @@ export default function ResetPasswordScreen() {
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
 
   const passwordIsLongEnough = newPassword.length >= PASSWORD_MIN_LENGTH;
   const passwordsMatch = confirmPassword.length > 0 && newPassword === confirmPassword;
@@ -73,6 +75,7 @@ export default function ResetPasswordScreen() {
   };
 
   const onSubmit = async () => {
+    if (submitting || success || unconfirmed) return;
     clearErrors();
 
     if (!token) {
@@ -92,13 +95,16 @@ export default function ResetPasswordScreen() {
 
     setSubmitting(true);
     try {
-      await confirmPasswordReset(token, newPassword);
-      setSuccess(true);
+      const result = await submitPasswordReset(() => confirmPasswordReset(token, newPassword));
+      if (result.kind === 'rejected') {
+        setSubmitError(getPasswordResetErrorMessage(result.error));
+        return;
+      }
+      setUnconfirmed(result.kind === 'unconfirmed');
+      setSuccess(result.kind === 'confirmed');
       setNewPassword('');
       setConfirmPassword('');
-      toast.success('Password updated. Sign in with your new password.');
-    } catch (error) {
-      setSubmitError(getPasswordResetErrorMessage(error));
+      if (result.kind === 'confirmed') toast.success('Password updated. Sign in with your new password.');
     } finally {
       setSubmitting(false);
     }
@@ -127,6 +133,19 @@ export default function ResetPasswordScreen() {
           onPress={goToLogin}
           style={styles.secondaryButton}
         />
+      </View>
+    </View>
+  );
+
+  const renderUnconfirmed = () => (
+    <View style={[styles.formInner, { backgroundColor: theme.colors.surface }]}>
+      <View style={styles.stateBlock} accessibilityLiveRegion="polite">
+        <AppText variant="title">Password change not confirmed</AppText>
+        <AppText variant="body" tone="muted">
+          Your password may already be updated. Try signing in with your new password. If that does not work, request a new reset link.
+        </AppText>
+        <Button title="Sign in" onPress={goToLogin} size="lg" fullWidth style={styles.primaryButton} />
+        <Button title="Request new link" onPress={goToForgotPassword} variant="ghost" size="xs" style={styles.secondaryButton} />
       </View>
     </View>
   );
@@ -280,7 +299,7 @@ export default function ResetPasswordScreen() {
           <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.surfaceAlt }]} />
           <View style={[styles.formPanelBorder, { borderColor: theme.colors.border }]} />
           <View style={styles.gradientAccentLine} />
-          {!token ? renderMissingToken() : success ? renderSuccess() : renderForm()}
+          {!token ? renderMissingToken() : unconfirmed ? renderUnconfirmed() : success ? renderSuccess() : renderForm()}
         </View>
       </KeyboardAwareFormScroll>
     </View>
