@@ -11,6 +11,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { WebView } from 'react-native-webview';
 import type { WebViewMessageEvent, WebViewNavigation } from 'react-native-webview';
 
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import {
   StudioHeaderActions,
@@ -82,6 +83,12 @@ import { verifyStudioParentSession } from '@/src/features/studio/verifyParentSes
 import { getApiSecurityIdentity } from '@/src/api/httpClient';
 import { securityIdentityFromToken } from '@/src/auth/securityChallenge';
 
+const STORE_VERIFICATION_LABELS = new Map<string, string>([
+  ['NOT_SUBMITTED', 'Not verified'], ['PENDING', 'In review'], ['IN_REVIEW', 'In review'],
+  ['PHYSICAL_PENDING', 'Pending visit'], ['APPROVED', 'Verified'],
+  ['ADDITIONAL_INFO_REQUESTED', 'Changes requested'], ['REJECTED', 'Rejected'], ['CANCELLED', 'Not verified'],
+]);
+
 type LoadState = 'booting' | 'loading' | 'ready' | 'error';
 
 /**
@@ -121,6 +128,7 @@ const PAGE_HUNG_AFTER_MS = 10_000;
 const PAGE_PING_SCRIPT = `try { window.ReactNativeWebView && window.ReactNativeWebView.postMessage('{"type":"PONG"}'); } catch (e) {} true;`;
 
 type NativeMessage =
+  | { type: 'STORE_VERIFICATION_STATUS'; status: string | null }
   | { type: 'READY' }
   | { type: 'BOOT_FAILED' }
   | { type: 'SESSION_READY' }
@@ -453,6 +461,7 @@ function StudioWebViewContent() {
         : resolvedRouteKey === 'finance'
           ? `${brandTitle} Finance`
           : route.title;
+  const [storeVerification, setStoreVerification] = useState<{ scope: string; status: string | null } | null>(null);
   const headerSubtitle = undefined;
   const trustedOrigins = useMemo(() => getTrustedStudioOrigins(), []);
   const hasBrandWorkspace = hasActiveBrandMembership(user);
@@ -1181,6 +1190,15 @@ function StudioWebViewContent() {
           break;
         case 'PONG':
           break;
+        case 'STORE_VERIFICATION_STATUS': {
+          let source: URL;
+          try { source = new URL(event.nativeEvent.url); } catch { break; }
+          if (!trustedOrigins.has(source.origin) || source.pathname !== '/studio/store') break;
+          const value = typeof message.status === 'string' && STORE_VERIFICATION_LABELS.has(message.status) ? message.status : null;
+          setStoreVerification((previous) => previous?.scope === studioScope && previous.status === value
+            ? previous : { scope: studioScope, status: value });
+          break;
+        }
         case 'ISLAND_GLASS':
           setPageDrawsIslandGlass(message.active === true);
           break;
@@ -1420,6 +1438,9 @@ function StudioWebViewContent() {
 
   const studioShellBackground = theme.colors.bg;
 
+  const currentVerificationStatus = storeVerification?.scope === studioScope ? storeVerification.status : null;
+  const verificationText = currentVerificationStatus ? STORE_VERIFICATION_LABELS.get(currentVerificationStatus) : undefined;
+
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: studioShellBackground }]} edges={['top']}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
@@ -1452,6 +1473,17 @@ function StudioWebViewContent() {
            * having painted. There is nothing to withhold.
            */
           <View style={styles.headerRightRow}>
+            {resolvedRouteKey === 'store' && verificationText ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Brand verification: ${verificationText}. View details`}
+                onPress={() => navigateStudioInPlace('verification')}
+                style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}
+              >
+                <AruIcon name={currentVerificationStatus === 'APPROVED' ? 'verification-seal' : 'store-limited'} active={currentVerificationStatus !== 'NOT_SUBMITTED'} size={14} />
+                <AppText numberOfLines={1} style={{ fontSize: 10 }}>{verificationText}</AppText>
+              </Pressable>
+            ) : null}
             <StudioHeaderActions
               user={user}
               onProfilePress={() => setProfileMenuVisible(true)}
@@ -1487,6 +1519,7 @@ function StudioWebViewContent() {
               (function() {
                 ${STUDIO_NAV_BOOT_SCRIPT}
                 ${buildStudioThemeBootScript(scheme)}
+                document.documentElement.dataset.nativeStoreVerification = 'true';
 
                 /**
                  * Island clearance, applied inside the document.
