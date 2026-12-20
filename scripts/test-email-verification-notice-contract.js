@@ -45,3 +45,10 @@ assert.match(
 );
 
 console.log('email verification notice contract passed');
+
+const verification = read('app/(auth)/verify-email.tsx');
+assert.match(verification, /setRetryable\(outcome\?\.status === 'failed' && outcome\.retryable\)/);
+assert.match(verification, /title=\{recoveryAction\}[\s\S]*?onPress=\{checkVerification\}/);
+assert.match(verification, /isAuthenticated \? '\/\(tabs\)\/me' : '\/login'/);
+assert.doesNotMatch(verification, /setMessage\(outcome\?\.message/);
+assert.match(verification, /const checkVerification = \(\) => \{\s*if \(isAuthenticated\) void validateToken\(\{ forceRefresh: true \}\)/);

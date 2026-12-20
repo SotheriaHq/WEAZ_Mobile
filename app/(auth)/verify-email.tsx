@@ -54,10 +54,12 @@ export default function VerifyEmailScreen() {
     ? tokens.auth.cardGradientDark
     : tokens.auth.cardGradientLight;
 
-  const goToLogin = () => {
-    if (isAuthenticated && router.canGoBack()) router.back();
-    else router.replace((isAuthenticated ? '/(tabs)/me' : '/login') as Href);
+  const checkVerification = () => {
+    if (isAuthenticated) void validateToken({ forceRefresh: true }).catch(() => false);
+    router.replace((isAuthenticated ? '/(tabs)/me' : '/login') as Href);
   };
+  const recoveryAction = isAuthenticated ? 'Check your profile' : 'Sign in to check verification';
+  const recoveryMessage = 'We couldn’t confirm the result. Reopen the original email link or check your email status in Profile before requesting a new link.';
 
   /**
    * Where a verified account belongs.
@@ -95,9 +97,6 @@ export default function VerifyEmailScreen() {
         if (!mounted) return;
         const invalid = error instanceof Error && error.message === 'invalid';
         setRetryable(!invalid);
-        setMessage(invalid
-          ? 'This link is invalid or expired. Sign in to the account you signed up with, then choose Resend email on your profile.'
-          : 'Verification did not finish. Please try again.');
         setState('error');
       });
     };
@@ -154,7 +153,6 @@ export default function VerifyEmailScreen() {
 
       setState('error');
       setRetryable(outcome?.status === 'failed' && outcome.retryable);
-      setMessage(outcome?.message ?? 'Unable to verify email right now.');
       // A current session may be for a different account. Refresh it from the
       // server, but never use its status to infer the result of this link.
       if (isAuthenticated) {
@@ -168,13 +166,13 @@ export default function VerifyEmailScreen() {
   const renderMissingToken = () => (
     <View style={[styles.formInner, { backgroundColor: theme.colors.surface }]}>
       <View style={styles.stateBlock}>
-        <AppText variant="title">Invalid verification link</AppText>
+        <AppText variant="title">Verification unavailable</AppText>
         <AppText variant="body" tone="muted">
-          Open the original email link in your browser, or request a fresh verification email before continuing.
+          {recoveryMessage}
         </AppText>
         <Button
-          title={isAuthenticated ? 'Open profile to resend' : 'Sign in to request a new link'}
-          onPress={() => router.replace(destinationAfterVerification)}
+          title={recoveryAction}
+          onPress={checkVerification}
           size="lg"
           fullWidth
           style={styles.primaryButton}
@@ -229,7 +227,7 @@ export default function VerifyEmailScreen() {
           ]}
         >
           <AppText variant="caption" tone="danger">
-            {message}
+            {recoveryMessage}
           </AppText>
         </View>
         {retryable ? (
@@ -244,8 +242,8 @@ export default function VerifyEmailScreen() {
           />
         ) : null}
         <Button
-          title="Back to login"
-          onPress={goToLogin}
+          title={recoveryAction}
+          onPress={checkVerification}
           size="lg"
           variant={retryable ? 'secondary' : 'primary'}
           fullWidth
@@ -281,10 +279,10 @@ export default function VerifyEmailScreen() {
       >
         <View style={styles.logoRow}>
           <Pressable
-            onPress={goToLogin}
+            onPress={checkVerification}
             style={({ pressed }) => [pressed && { opacity: 0.7 }]}
             accessibilityRole="button"
-            accessibilityLabel="Back to login"
+            accessibilityLabel={recoveryAction}
           >
             <AruMark size={36} />
           </Pressable>

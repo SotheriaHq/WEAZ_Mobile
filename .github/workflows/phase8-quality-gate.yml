@@ -97,6 +97,8 @@ jobs:
       - name: Push registration recovery
         run: npm run test:push-registration-recovery-contract
 
+      - name: Email verification recovery contract
+        run: node scripts/test-email-verification-notice-contract.js
       - name: Email and web links open native screens
         run: |
           npm run test:app-link-routing-contract
