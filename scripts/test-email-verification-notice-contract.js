@@ -51,3 +51,4 @@ assert.match(verification, /setRetryable\(outcome\?\.status === 'failed' && outc
 assert.match(verification, /title=\{recoveryAction\}[\s\S]*?onPress=\{checkVerification\}/);
 assert.match(verification, /isAuthenticated \? '\/\(tabs\)\/me' : '\/login'/);
 assert.doesNotMatch(verification, /setMessage\(outcome\?\.message/);
+assert.match(verification, /const checkVerification = \(\) => \{\s*if \(isAuthenticated\) void validateToken\(\{ forceRefresh: true \}\)/);

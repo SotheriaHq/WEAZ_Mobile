@@ -55,6 +55,7 @@ export default function VerifyEmailScreen() {
     : tokens.auth.cardGradientLight;
 
   const checkVerification = () => {
+    if (isAuthenticated) void validateToken({ forceRefresh: true }).catch(() => false);
     router.replace((isAuthenticated ? '/(tabs)/me' : '/login') as Href);
   };
   const recoveryAction = isAuthenticated ? 'Check your profile' : 'Sign in to check verification';
