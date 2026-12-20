@@ -36,6 +36,7 @@ type Props = {
   children: React.ReactNode | (() => React.ReactNode);
   onClose: () => void;
   showCloseButton?: boolean;
+  closeButtonStyle?: 'text' | 'icon';
   onDone?: () => void;
   doneLabel?: string;
   doneDisabled?: boolean;
@@ -57,6 +58,7 @@ export function AppBottomSheet({
   children,
   onClose,
   showCloseButton = false,
+  closeButtonStyle = 'text',
   onDone,
   doneLabel = 'Done',
   doneDisabled,
@@ -749,9 +751,10 @@ export function AppBottomSheet({
                     />
                   ) : showCloseButton && (!footer || rightDrawer) ? (
                     <Button
-                      title={rightDrawer ? 'Close' : doneLabel}
-                      variant={rightDrawer ? 'ghost' : undefined}
-                      size="sm"
+                      title={closeButtonStyle === 'icon' ? '✕' : rightDrawer ? 'Close' : doneLabel}
+                      accessibilityLabel={closeButtonStyle === 'icon' ? 'Close' : undefined}
+                      variant={rightDrawer || closeButtonStyle === 'icon' ? 'ghost' : undefined}
+                      size={closeButtonStyle === 'icon' ? 'md' : 'sm'}
                       onPress={onClose}
                       style={styles.doneButton}
                     />
