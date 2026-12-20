@@ -47,6 +47,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Scan Android source before building
+        run: |
+          git archive --format=tar --output="$RUNNER_TEMP/aru-source.tar" HEAD
+          bash scripts/scan-android-malware.sh "$RUNNER_TEMP/aru-source.tar"
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -222,6 +227,9 @@ jobs:
             "${apks[0]}" \
             "dist/wiez-preview-${GITHUB_SHA::7}.apk"
           ls -lh dist/
+
+      - name: Scan signed APK for malware
+        run: bash scripts/scan-android-malware.sh "dist/wiez-preview-${GITHUB_SHA::7}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
