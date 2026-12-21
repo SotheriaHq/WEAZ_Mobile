@@ -96,3 +96,16 @@ test('signup accepts international names while retaining bounded field feedback'
   assert.match(getSignupPersonNameError('Last name', '1234'), /letters/);
   assert.match(getSignupPersonNameError('Last name', 'a'.repeat(101)), /100 characters/);
 });
+
+test('signup keeps validation space without stacking extra field and action gaps', () => {
+  const signup = fs.readFileSync(path.join(root, 'app/(auth)/signup.tsx'), 'utf8');
+  const field = fs.readFileSync(path.join(root, 'components/auth/FloatingLabelInput.tsx'), 'utf8');
+  assert.match(signup, /fieldsContainer: \{\s*gap: 0,/);
+  assert.match(signup, /termsRow: \{[^}]+marginTop: tokens\.spacing\.xs,/);
+  assert.match(signup, /primaryAction: \{\s*marginTop: tokens\.spacing\.sm,/);
+  assert.match(field, /<View style=\{styles\.feedbackRow\}>\s*\{hasError \?/);
+  const feedback = field.match(/feedbackRow: \{([^}]+)\}/)[1];
+  assert.match(feedback, /minHeight: 18/);
+  assert.doesNotMatch(feedback, /\b(?:height|maxHeight|overflow):/);
+  assert.match(field, /<AppText variant="caption" tone="danger" accessibilityRole="alert">\s*\{error\}/);
+});
