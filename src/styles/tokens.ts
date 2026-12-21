@@ -86,6 +86,7 @@ type Theme = {
     textDisabled: string;
     textInverse: string;
     border: string;
+    itemPriceText: string;
     primary: string;
     primaryActive: string;
     primaryDark: string;
@@ -209,6 +210,7 @@ export const tokens = {
         textDisabled: '#9AA5B5',
         textInverse: '#ffffff',
         border: '#E2E8F0',
+        itemPriceText: '#7E22CE',
         primary: '#9333EA',
         primaryActive: '#7E22CE',
         primaryDark: '#7E22CE',
@@ -291,6 +293,7 @@ export const tokens = {
         // drawn on. Focus states carry the brand colour, so nothing depends on
         // the resting border being loud.
         border: '#1F2733',
+        itemPriceText: '#D8B4FE',
         primary: '#9333EA',
         primaryActive: '#7E22CE',
         primaryDark: '#7E22CE',

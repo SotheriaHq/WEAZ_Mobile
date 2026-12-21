@@ -65,6 +65,12 @@ const MarketV2PieceCard = memo(function MarketV2PieceCard({ item, position, rowK
   const ownPiece = Boolean(ownBrandId && item.brand?.id === ownBrandId);
   const src = mediaSource(item);
   const pending = mediaPending && !src;
+  const formerAmount = item.price?.amount;
+  const currentAmount = item.price?.effectiveAmount;
+  const formerPriceLabel = item.entityType === 'PRODUCT' && typeof formerAmount === 'number' &&
+    typeof currentAmount === 'number' && currentAmount > 0 && formerAmount > currentAmount
+    ? formatPrice(formerAmount, item.price?.currency ?? 'NGN')
+    : null;
   const open = useCallback(() => onOpen(item, position, rowKey), [item, onOpen, position, rowKey]);
   const bag = useCallback(() => onBag(item), [item, onBag]);
   const clip = useCallback(() => onClip(item, clipped), [clipped, item, onClip]);
@@ -77,6 +83,7 @@ const MarketV2PieceCard = memo(function MarketV2PieceCard({ item, position, rowK
       title={item.title}
       brandName={item.brand?.name ?? null}
       priceLabel={marketV2PriceLabel(item, formatPrice) ?? (item.entityType === 'DESIGN' ? 'Made to order' : null)}
+      formerPriceLabel={formerPriceLabel}
       customOrder={Boolean(item.availability?.customOrderEnabled)}
       mediaSrc={pending ? null : src}
       mediaFileId={item.media?.fileId ?? null}

@@ -719,7 +719,7 @@ const FeedMetaOverlay = React.memo(function FeedMetaOverlay({
           {title}
         </AppText>
         {priceLabel ? (
-          <AppText variant="bodyBold" tone="inverse" numberOfLines={1} style={styles.metaTextShadow}>
+          <AppText variant="moneySmall" tone="itemPrice" onDarkStage numberOfLines={1} style={styles.metaTextShadow}>
             {priceLabel}
           </AppText>
         ) : null}

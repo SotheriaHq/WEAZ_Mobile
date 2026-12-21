@@ -207,6 +207,31 @@ if (!fs.existsSync(path.join(webRoot, 'src', 'constants', 'marketSections.ts')))
   });
 }
 
+check('native item price uses readable themed ink; previous price is neutral and struck', () => {
+  const appText = read(mobileRoot, 'components/ui/AppText.tsx');
+  const card = read(mobileRoot, 'components/commerce/UnifiedProductCard.tsx');
+  const viewer = read(mobileRoot, 'src/features/market/components/MarketCommerceViewer.tsx');
+  const runway = read(mobileRoot, 'src/features/feed/components/RunwayFeedScreen.tsx');
+  const tokens = read(mobileRoot, 'src/styles/tokens.ts');
+  assert.match(appText, /case 'itemPrice':\s*return theme.colors.itemPriceText/);
+  const colors = [...tokens.matchAll(/itemPriceText: '(#[0-9A-Fa-f]{6})'/g)].map((match) => match[1]);
+  assert.equal(colors.length, 2);
+  const luminance = (hex) => hex.slice(1).match(/../g).reduce((sum, value, index) => {
+    const channel = parseInt(value, 16) / 255;
+    const linear = channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    return sum + linear * [0.2126, 0.7152, 0.0722][index];
+  }, 0);
+  for (const [ink, surface] of [[colors[0], '#FFFFFF'], [colors[0], '#F3E8FF'], [colors[1], '#1A2230'], [colors[1], '#2B1742']]) {
+    const [low, high] = [luminance(ink), luminance(surface)].sort((a, b) => a - b);
+    assert.ok((high + 0.05) / (low + 0.05) >= 4.5, `${ink} against ${surface}`);
+  }
+  assert.match(card, /variant="moneySmall" tone="itemPrice"/);
+  assert.match(card, /priceLabel && formerPriceLabel/);
+  assert.match(card, /tone="secondary"[^>]*textDecorationLine: 'line-through'/);
+  assert.match(viewer, /product.compareAtPrice > getProductPrice\(product\)/);
+  assert.match(runway, /tone="itemPrice" onDarkStage/);
+});
+
 if (failures > 0) {
   console.error(`\n${failures} market presentation check(s) failed.`);
   process.exit(1);

@@ -37,13 +37,13 @@ import {
   normalizeHashtagLabel,
 } from '@/src/utils/creatorMetadata';
 
-function SummaryRow({ label, value }: { label: string; value: string }) {
+function SummaryRow({ label, value, isPrice = false }: { label: string; value: string; isPrice?: boolean }) {
   return (
     <View style={styles.summaryRow}>
       <View style={styles.summaryLabelColumn}>
         <AppText variant="captionBold" tone="muted">{label}</AppText>
       </View>
-      <AppText variant="bodyBold" style={styles.summaryValue}>{value}</AppText>
+      <AppText variant={isPrice ? 'moneySmall' : 'bodyBold'} tone={isPrice ? 'itemPrice' : 'default'} style={styles.summaryValue}>{value}</AppText>
     </View>
   );
 }
@@ -214,7 +214,7 @@ export default function CreateDesignPreviewScreen() {
           <SummaryRow label="Fit" value={DESIGN_FIT_PREFERENCE_LABELS[form.fitPreference]} />
           <SummaryRow label="Age group" value={DESIGN_TARGET_AGE_LABELS[form.targetAgeGroup]} />
           <SummaryRow label="Custom orders" value="Made to order" />
-          <SummaryRow label="Price" value={formatPriceRange(form.minPrice, form.maxPrice)} />
+          <SummaryRow label="Price" isPrice value={formatPriceRange(form.minPrice, form.maxPrice)} />
           <SummaryRow label="Assets" value={String(assets.length)} />
           <SummaryRow label="Metadata selected" value={discoveryCounts.total > 0 ? `${discoveryCounts.total} selected` : 'None'} />
         </Card>

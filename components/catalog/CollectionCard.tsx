@@ -495,7 +495,7 @@ export const CollectionCard = React.memo(function CollectionCard({
               */}
               {!isMinimalCard ? (
                 <View style={styles.cardMetaRow}>
-                  <AppText variant="captionBold" tone="inverse" style={styles.priceText}>
+                  <AppText variant="moneySmall" tone="itemPrice" onDarkStage style={styles.priceText}>
                     {priceLabel}
                   </AppText>
                   <AppText variant="captionBold" tone="inverse" style={styles.angleCountText}>

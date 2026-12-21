@@ -48,6 +48,7 @@ type UnifiedProductCardProps = {
   title: string;
   brandName?: string | null;
   priceLabel?: string | null;
+  formerPriceLabel?: string | null;
   /**
    * Custom-order item — shown as a scissors mark, not the words "Custom quote".
    *
@@ -137,6 +138,7 @@ export const UnifiedProductCard = memo(function UnifiedProductCard({
   height,
   title,
   priceLabel,
+  formerPriceLabel,
   customOrder = false,
   mediaSrc,
   mediaFileId,
@@ -297,9 +299,14 @@ export const UnifiedProductCard = memo(function UnifiedProductCard({
         </AppText>
         <View style={styles.priceRow}>
           <View style={styles.priceText}>
-            <AppText variant="moneySmall" tone="primary" numberOfLines={1}>
+            <AppText variant="moneySmall" tone="itemPrice" numberOfLines={1}>
               {displayPrice}
             </AppText>
+            {priceLabel && formerPriceLabel ? (
+              <AppText variant="caption" tone="secondary" numberOfLines={1} style={{ textDecorationLine: 'line-through' }}>
+                {formerPriceLabel}
+              </AppText>
+            ) : null}
           </View>
           {customOrder ? (
             <AruIcon name="custom-made" size={16} active label="Custom order available" />

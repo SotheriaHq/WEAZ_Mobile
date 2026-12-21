@@ -426,7 +426,7 @@ export function CollectionCommerceViewer({
             <View style={styles.productTitleBlock}>
               <AppText variant="bodyBold" numberOfLines={1}>{item.name}</AppText>
               <AppText variant="caption" tone="muted" numberOfLines={1}>
-                {formatPrice(item.price, item.currency)} · {blockerLabel(item)}
+                <AppText variant="moneySmall" tone="itemPrice">{formatPrice(item.price, item.currency)}</AppText> · {blockerLabel(item)}
               </AppText>
             </View>
             <Pressable
@@ -580,7 +580,7 @@ export function CollectionCommerceViewer({
               <AppText variant="body" tone="secondary">{status.collection.description ?? 'Curated products from this brand.'}</AppText>
               <View style={styles.metaRow}>
                 <AppText variant="captionBold" tone="muted">{status.collection.productCount} products</AppText>
-                <AppText variant="captionBold" tone="muted">{formatPriceRange(status)}</AppText>
+                <AppText variant="moneySmall" tone="itemPrice">{formatPriceRange(status)}</AppText>
                 <AppText variant="captionBold" tone="muted">{status.summary.blockedCount} need attention</AppText>
               </View>
             </View>
