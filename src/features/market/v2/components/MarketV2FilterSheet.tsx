@@ -207,6 +207,7 @@ export function MarketV2FilterSheet({
       visible={visible}
       title="Sort and filter"
       placement={Platform.OS === 'android' ? 'right' : 'bottom'}
+      swipeDownFromHeader
       onClose={onClose}
       showCloseButton
       footer={

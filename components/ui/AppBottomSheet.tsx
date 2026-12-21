@@ -13,6 +13,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   runOnJS,
@@ -45,6 +46,7 @@ type Props = {
   footer?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   placement?: 'bottom' | 'right';
+  swipeDownFromHeader?: boolean;
   keyboardBehavior?: 'auto' | 'none';
   keyboardActive?: boolean;
   headerMeta?: string;
@@ -67,6 +69,7 @@ export function AppBottomSheet({
   footer,
   style,
   placement = 'bottom',
+  swipeDownFromHeader = false,
   keyboardBehavior = 'auto',
   keyboardActive,
   headerMeta,
@@ -76,6 +79,9 @@ export function AppBottomSheet({
   const insets = useSafeAreaInsets();
   const rightDrawer = placement === 'right';
   const translateY = useSharedValue(28);
+  const headerSwipeY = useSharedValue(0);
+  const nativeHeaderSwipe = rightDrawer && swipeDownFromHeader && Platform.OS === 'android';
+  const closeRequestedRef = useRef(false);
   /** The backdrop's opacity (and drag feedback). */
   const opacity = useSharedValue(0);
   /** The sheet's own opacity: fades in on open, stays solid while it slides out. */
@@ -198,6 +204,47 @@ export function AppBottomSheet({
     [drawerWidth, insets.bottom, rightDrawer],
   );
 
+  const requestClose = React.useCallback(() => {
+    if (nativeHeaderSwipe) {
+      if (!visible || closeRequestedRef.current) return;
+      closeRequestedRef.current = true;
+    }
+    onClose();
+  }, [nativeHeaderSwipe, onClose, visible]);
+
+  const closeFromHeaderSwipe = React.useCallback(() => {
+    if (!visible || closeRequestedRef.current) return;
+    Keyboard.dismiss();
+    dragExitRef.current = true;
+    const config = { duration: 180, easing: Easing.out(Easing.quad) };
+    headerSwipeY.value = withTiming(windowHeight, config, (finished) => {
+      if (finished) runOnJS(finishDismiss)();
+    });
+    opacity.value = withTiming(0, config);
+    requestClose();
+  }, [finishDismiss, headerSwipeY, opacity, requestClose, visible, windowHeight]);
+
+  const headerGesture = React.useMemo(() => Gesture.Pan()
+    .enabled(nativeHeaderSwipe && visible)
+    .activeOffsetY(8)
+    .failOffsetX([-12, 12])
+    .maxPointers(1)
+    .onUpdate(({ translationY }) => {
+      headerSwipeY.value = Math.max(0, translationY);
+    })
+    .onEnd(({ translationY, velocityY }) => {
+      if (translationY >= 48 || (translationY >= 16 && velocityY >= 650)) {
+        runOnJS(closeFromHeaderSwipe)();
+      } else {
+        headerSwipeY.value = withTiming(0, { duration: 125 });
+      }
+    })
+    .onFinalize((_event, success) => {
+      if (!success || headerSwipeY.value < 16) {
+        headerSwipeY.value = withTiming(0, { duration: 125 });
+      }
+    }), [closeFromHeaderSwipe, headerSwipeY, nativeHeaderSwipe, visible]);
+
   const dragHandlers = React.useMemo(
     () => ({
       onPanResponderMove: (_: unknown, gestureState: { dx: number; dy: number }) => {
@@ -211,6 +258,7 @@ export function AppBottomSheet({
         _: unknown,
         gestureState: { dx: number; dy: number; vx: number; vy: number },
       ) => {
+        if (nativeHeaderSwipe && closeRequestedRef.current) return;
         if (Date.now() < suppressDismissUntilRef.current) {
           translateY.value = withTiming(0, {
             duration: 140,
@@ -264,7 +312,7 @@ export function AppBottomSheet({
             duration,
             easing: Easing.out(Easing.cubic),
           });
-          onClose();
+          requestClose();
           return;
         }
         translateY.value = withTiming(0, {
@@ -287,7 +335,7 @@ export function AppBottomSheet({
         });
       },
     }),
-    [finishDismiss, getExitTranslate, onClose, opacity, rightDrawer, translateY],
+    [finishDismiss, getExitTranslate, nativeHeaderSwipe, opacity, requestClose, rightDrawer, translateY],
   );
 
   /** Handle + header. Always draggable, whatever the body is doing. */
@@ -484,6 +532,8 @@ export function AppBottomSheet({
       wasVisibleRef.current = true;
       dismissCompletedRef.current = false;
       dragExitRef.current = false;
+      closeRequestedRef.current = false;
+      headerSwipeY.value = 0;
       suppressDismissUntilRef.current = Date.now() + HANDOFF_DISMISS_SUPPRESS_MS;
       translateY.value = rightDrawer ? getExitTranslateRef.current() : 28;
       opacity.value = 0;
@@ -519,11 +569,11 @@ export function AppBottomSheet({
       finishDismiss();
     }, SHEET_CLOSE_FALLBACK_MS);
     return () => clearTimeout(forceUnmount);
-  }, [finishDismiss, mounted, opacity, rightDrawer, sheetOpacity, translateY, visible]);
+  }, [finishDismiss, headerSwipeY, mounted, opacity, rightDrawer, sheetOpacity, translateY, visible]);
 
   const sheetStyle = useAnimatedStyle(() => ({
     opacity: sheetOpacity.value,
-    transform: rightDrawer ? [{ translateX: translateY.value }] : [{ translateY: translateY.value }],
+    transform: rightDrawer ? [{ translateX: translateY.value }, { translateY: headerSwipeY.value }] : [{ translateY: translateY.value }],
   }));
 
   const backdropStyle = useAnimatedStyle(() => ({
@@ -594,6 +644,10 @@ export function AppBottomSheet({
     : { style: [styles.bodyContent, { flexShrink: 1 }] };
 
   if (!mounted) return null;
+  const ModalRoot = nativeHeaderSwipe ? GestureHandlerRootView : View;
+  const wrapHeader = (header: React.ReactElement) => nativeHeaderSwipe
+    ? <GestureDetector gesture={headerGesture}>{header}</GestureDetector>
+    : header;
 
   return (
     <Modal
@@ -604,10 +658,10 @@ export function AppBottomSheet({
       navigationBarTranslucent
       onRequestClose={() => {
         if (Date.now() < suppressDismissUntilRef.current) return;
-        onClose();
+        requestClose();
       }}
     >
-      <View style={styles.root}>
+      <ModalRoot style={styles.root}>
         {/*
           The keyboard goes on touch-down; the sheet goes on RELEASE.
 
@@ -639,7 +693,7 @@ export function AppBottomSheet({
             }}
             onPress={() => {
               if (Date.now() < suppressDismissUntilRef.current) return;
-              onClose();
+              requestClose();
             }}
             accessibilityRole="button"
             accessibilityLabel="Close sheet"
@@ -694,7 +748,8 @@ export function AppBottomSheet({
               style,
             ]}
           >
-            <View {...dragCloseResponder.panHandlers} style={styles.dragArea}>
+            {wrapHeader(
+            <View {...(nativeHeaderSwipe ? {} : dragCloseResponder.panHandlers)} style={styles.dragArea} collapsable={false}>
               {!rightDrawer && <View style={[styles.handle, { backgroundColor: theme.colors.bottomSheetHandle }]} />}
 
               {(title || subtitle || headerMeta || onDone) ? (
@@ -755,7 +810,7 @@ export function AppBottomSheet({
                       accessibilityLabel={closeButtonStyle === 'icon' ? 'Close' : undefined}
                       variant={rightDrawer || closeButtonStyle === 'icon' ? 'ghost' : undefined}
                       size={closeButtonStyle === 'icon' ? 'md' : 'sm'}
-                      onPress={onClose}
+                      onPress={requestClose}
                       style={styles.doneButton}
                     />
                   ) : null}
@@ -764,6 +819,8 @@ export function AppBottomSheet({
               ) : null}
             </View>
 
+            )}
+
             <Body {...bodyProps}>
               {typeof children === 'function' ? children() : children}
             </Body>
@@ -771,7 +828,7 @@ export function AppBottomSheet({
             {footer ? <View style={styles.footer}>{footer}</View> : null}
           </Animated.View>
         </Animated.View>
-      </View>
+      </ModalRoot>
     </Modal>
   );
 }
