@@ -143,7 +143,8 @@ async function main() {
   assert.equal(calls[0].body.sizeRecommendationSnapshot.wasManuallyChanged, true);
 
   const brandShopSource = fs.readFileSync(brandShopTabPath, 'utf8');
-  assert.match(brandShopSource, /MobileStoreApi\.getBrandProducts\(normalizedBrandId,\s*80\)/);
+  assert.match(brandShopSource, /MobileStoreApi\.getBrandProducts\(normalizedBrandId,\s*80,\s*'PUBLISHED'\)/);
+  assert.match(brandShopSource, /return products\.filter\(isPublishedCatalogProduct\)/);
   assert.match(brandShopSource, /Store identity missing/);
   assert.match(brandShopSource, /Filters hide all products/);
 
