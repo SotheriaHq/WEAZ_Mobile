@@ -81,7 +81,7 @@ assert.match(patchedPicker, /getPendingResultAsync[\s\S]*?mediaHandler\.readExtr
 
 const scopedPickerSource = fs.readFileSync(path.join(root, 'src/utils/scopedMediaPicker.ts'), 'utf8');
 const moduleCode = ts.transpileModule(scopedPickerSource, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
 }).outputText;
 let listener;
 let resolveNative;
@@ -108,7 +108,7 @@ const mockedModules = {
   'expo-image-picker': nativePicker,
   'expo-modules-core': { requireOptionalNativeModule: () => nativeSupported ? native : null },
   'react-native': { Platform: { OS: 'android' } },
-  '@react-native-async-storage/async-storage': { default: { getItem: async () => null, removeItem: async () => true } },
+  '@react-native-async-storage/async-storage': { getItem: async () => null, removeItem: async () => true },
 };
 const pickerModule = { exports: {} };
 new Function('module', 'exports', 'require', moduleCode)(pickerModule, pickerModule.exports, (name) => mockedModules[name]);
