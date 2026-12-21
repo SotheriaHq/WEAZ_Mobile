@@ -7,6 +7,7 @@ import React, {
 } from 'react';
 import { formatMoneyRange } from '@/src/utils/money';
 import {
+  AppState,
   InteractionManager,
   Platform,
   Pressable,
@@ -77,6 +78,7 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 import {
   AUTO_OPEN_CONSUMED_PARAMS,
   isBlankComposerStart,
+  trackAndroidGalleryReturn,
 } from '@/src/features/design-editor/designComposerEntry';
 import type { DesignEditorMediaSource } from '@/src/features/design-editor/designEditorMediaFlow';
 import { perfMeasure } from '@/src/utils/perf';
@@ -537,9 +539,38 @@ export default function CreateDesignComposerScreen() {
         customOrderFieldErrors.rushTime,
     );
 
+  const [preparingGalleryMedia, setPreparingGalleryMedia] = useState(false);
+  const galleryReturnWatch = useRef<((notify?: boolean) => void) | null>(null);
+
+  useEffect(() => () => {
+    galleryReturnWatch.current?.(false);
+    galleryReturnWatch.current = null;
+  }, []);
+
   const handlePickMedia = useCallback(
     async (source: 'camera' | 'library') => {
-      return pickMedia(source);
+      if (Platform.OS !== 'android' || source !== 'library') return pickMedia(source);
+      if (galleryReturnWatch.current) return;
+      const stop = trackAndroidGalleryReturn({
+        subscribe: (listener) => {
+          const subscription = AppState.addEventListener('change', listener);
+          return () => subscription.remove();
+        },
+        schedule: (callback) => {
+          const timer = setTimeout(callback, 250);
+          return () => clearTimeout(timer);
+        },
+        setWaiting: setPreparingGalleryMedia,
+      });
+      galleryReturnWatch.current = stop;
+      try {
+        return await pickMedia(source);
+      } finally {
+        if (galleryReturnWatch.current === stop) {
+          galleryReturnWatch.current = null;
+          stop();
+        }
+      }
     },
     [pickMedia],
   );
@@ -860,7 +891,9 @@ export default function CreateDesignComposerScreen() {
             <ReviewFieldHint feedback={reviewFeedback} focus="media" />
             <View style={styles.sectionTopRow}>
               <View style={styles.sectionTitleCopy}>
-                <AppText variant="bodyBold">Selected media</AppText>
+                <AppText variant="bodyBold" numberOfLines={1} accessibilityLiveRegion="polite">
+                  {preparingGalleryMedia ? 'Preparing media…' : 'Selected media'}
+                </AppText>
                 <AppText
                   variant="captionRegular"
                   tone={missingRequiredMediaSlots.length > 0 || assets.length === 0 ? 'danger' : 'muted'}
