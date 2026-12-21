@@ -52,3 +52,22 @@ function loadVisit() {
 }
 
 console.log('studio visit contract: ok');
+
+{
+  const mod = { exports: {} };
+  const js = ts.transpileModule(read('src/features/studio/storeVerificationHeader.ts'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  vm.runInThisContext(`(function(module,exports){${js}\n})`)(mod, mod.exports);
+  const { getStoreVerificationHeader } = mod.exports;
+  const neutral = { label: 'Verification', accessibilityLabel: 'View brand verification', verified: false, active: false };
+  assert.deepEqual(getStoreVerificationHeader(null, 'brand-a'), neutral);
+  assert.deepEqual(getStoreVerificationHeader({ scope: 'brand-a', status: 'unknown' }, 'brand-a'), neutral);
+  assert.equal(getStoreVerificationHeader({ scope: 'brand-a', status: 'PHYSICAL_PENDING' }, 'brand-a').label, 'Pending visit');
+  assert.equal(getStoreVerificationHeader({ scope: 'brand-a', status: 'APPROVED' }, 'brand-a').verified, true);
+  assert.deepEqual(getStoreVerificationHeader({ scope: 'brand-a', status: 'APPROVED' }, 'brand-b'), neutral);
+  const shell = read('app/(tabs)/studio/webview.tsx');
+  assert.match(shell, /resolvedRouteKey === 'store' \? \(\s*<Pressable/);
+  assert.match(shell, /onPress=\{\(\) => navigateStudioInPlace\('verification'\)\}/);
+  assert.match(shell, /dataset\.nativeStoreVerification = 'true'/);
+}

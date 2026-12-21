@@ -11,6 +11,8 @@ import * as WebBrowser from 'expo-web-browser';
 import { WebView } from 'react-native-webview';
 import type { WebViewMessageEvent, WebViewNavigation } from 'react-native-webview';
 
+import { getStoreVerificationHeader, normalizeStoreVerificationStatus, type StudioStoreVerification } from '@/src/features/studio/storeVerificationHeader';
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import {
   StudioHeaderActions,
@@ -121,6 +123,7 @@ const PAGE_HUNG_AFTER_MS = 10_000;
 const PAGE_PING_SCRIPT = `try { window.ReactNativeWebView && window.ReactNativeWebView.postMessage('{"type":"PONG"}'); } catch (e) {} true;`;
 
 type NativeMessage =
+  | { type: 'STORE_VERIFICATION_STATUS'; status: string | null }
   | { type: 'READY' }
   | { type: 'BOOT_FAILED' }
   | { type: 'SESSION_READY' }
@@ -453,6 +456,7 @@ function StudioWebViewContent() {
         : resolvedRouteKey === 'finance'
           ? `${brandTitle} Finance`
           : route.title;
+  const [storeVerification, setStoreVerification] = useState<StudioStoreVerification | null>(null);
   const headerSubtitle = undefined;
   const trustedOrigins = useMemo(() => getTrustedStudioOrigins(), []);
   const hasBrandWorkspace = hasActiveBrandMembership(user);
@@ -1181,6 +1185,15 @@ function StudioWebViewContent() {
           break;
         case 'PONG':
           break;
+        case 'STORE_VERIFICATION_STATUS': {
+          let source: URL;
+          try { source = new URL(event.nativeEvent.url); } catch { break; }
+          if (!trustedOrigins.has(source.origin) || source.pathname !== '/studio/store') break;
+          const value = normalizeStoreVerificationStatus(message.status);
+          setStoreVerification((previous) => previous?.scope === studioScope && previous.status === value
+            ? previous : { scope: studioScope, status: value });
+          break;
+        }
         case 'ISLAND_GLASS':
           setPageDrawsIslandGlass(message.active === true);
           break;
@@ -1420,6 +1433,8 @@ function StudioWebViewContent() {
 
   const studioShellBackground = theme.colors.bg;
 
+  const verificationHeader = getStoreVerificationHeader(storeVerification, studioScope);
+
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: studioShellBackground }]} edges={['top']}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
@@ -1452,6 +1467,17 @@ function StudioWebViewContent() {
            * having painted. There is nothing to withhold.
            */
           <View style={styles.headerRightRow}>
+            {resolvedRouteKey === 'store' ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={verificationHeader.accessibilityLabel}
+                onPress={() => navigateStudioInPlace('verification')}
+                style={styles.verificationHeaderAction}
+              >
+                <AruIcon name={verificationHeader.verified ? 'verification-seal' : 'store-limited'} active={verificationHeader.active} size={14} />
+                <AppText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.verificationHeaderText}>{verificationHeader.label}</AppText>
+              </Pressable>
+            ) : null}
             <StudioHeaderActions
               user={user}
               onProfilePress={() => setProfileMenuVisible(true)}
@@ -1487,6 +1513,7 @@ function StudioWebViewContent() {
               (function() {
                 ${STUDIO_NAV_BOOT_SCRIPT}
                 ${buildStudioThemeBootScript(scheme)}
+                document.documentElement.dataset.nativeStoreVerification = 'true';
 
                 /**
                  * Island clearance, applied inside the document.
@@ -1821,6 +1848,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spacing.xs,
+  },
+  verificationHeaderAction: {
+    width: 78,
+    flexShrink: 0,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+  },
+  verificationHeaderText: {
+    width: '100%',
+    textAlign: 'center',
+    fontSize: 10,
   },
   dashboardTitleRow: {
     flexDirection: 'row',
