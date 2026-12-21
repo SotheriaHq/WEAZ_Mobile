@@ -64,6 +64,8 @@ assert.match(optionsChip, /style=\{styles\.optionMark\}>\s*\{selected \? <AppTex
 assert.match(optionsChip, /accessibilityState=\{\{ selected: Boolean\(selected\), disabled: Boolean\(disabled \|\| readOnly\) \}\}/);
 assert.match(chip, /touchTarget: \{\s*minHeight: 44,/);
 
+const androidAutolinking = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).expo?.autolinking?.android;
+assert.ok(androidAutolinking?.buildFromSource?.includes('expo-image-picker'));
 const pickerManifest = require.resolve('expo-image-picker/package.json');
 const pickerVersion = JSON.parse(fs.readFileSync(pickerManifest, 'utf8')).version;
 const { addEarlyPreview, MODULE_PATH } = require('../plugins/with-android-design-gallery-preview');
