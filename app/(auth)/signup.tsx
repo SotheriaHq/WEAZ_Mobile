@@ -627,7 +627,7 @@ export default function SignupScreen() {
             ) : null}
 
             {/* CTA */}
-            <View style={{ marginTop: tokens.spacing.xl }}>
+            <View style={styles.primaryAction}>
               <PrimaryAuthButton
                 title={ctaTitle}
                 onPress={() => authFlow.run('signup', onSubmit)}
@@ -733,7 +733,7 @@ const styles = StyleSheet.create({
     marginBottom: tokens.spacing.md,
   },
   fieldsContainer: {
-    gap: tokens.spacing.xs,
+    gap: 0,
   },
   nameRow: {
     flexDirection: 'row',
@@ -742,7 +742,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spacing.md,
-    marginTop: tokens.spacing.md,
+    marginTop: tokens.spacing.xs,
     marginBottom: tokens.spacing.xs,
   },
   checkbox: {
@@ -766,6 +766,9 @@ const styles = StyleSheet.create({
   inlineError: {
     marginTop: -tokens.spacing.xs,
     marginBottom: tokens.spacing.xs,
+  },
+  primaryAction: {
+    marginTop: tokens.spacing.sm,
   },
   googleAction: {
     marginTop: tokens.spacing.md,
