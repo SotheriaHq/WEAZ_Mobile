@@ -73,7 +73,7 @@ export function SelectField({
   const hasValue = Boolean(String(value ?? '').trim());
 
   const borderColor = hasError ? theme.colors.danger : theme.colors.border;
-  const borderWidth = hasError ? 1.5 : 1;
+  const borderWidth = 1;
 
   return (
     <View style={containerStyle}>
@@ -112,7 +112,7 @@ export function SelectField({
           styles.field,
           isUnderline && styles.fieldUnderline,
           {
-            backgroundColor: isPlain ? 'transparent' : theme.colors.surface,
+            backgroundColor: isPlain ? 'transparent' : theme.colors.surfaceRecessed,
             borderColor: isBare
               ? 'transparent'
               : pressed && !disabled

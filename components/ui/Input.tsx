@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import { Animated, StyleSheet, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { useKeyboardFormField } from '@/components/ui/KeyboardAwareFormScroll';
@@ -9,6 +9,7 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 export type InputProps = Omit<TextInputProps, 'style'> & {
   label: string;
   hideLabel?: boolean;
+  floatingLabel?: boolean;
   /**
    * Marks the field itself, with the `*` beside its label.
    *
@@ -51,6 +52,7 @@ const COMPACT_MULTILINE_MAX_HEIGHT = 112;
 export const Input = React.forwardRef<TextInput, InputProps>(function Input({
   label,
   hideLabel = false,
+  floatingLabel = false,
   required = false,
   error,
   helperText,
@@ -81,12 +83,23 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
       ? theme.colors.primary
       : theme.colors.border;
   const activeBorderWidth = isFocused || hasError ? 2 : 0;
+  const floats = floatingLabel && !hideLabel && !isPlain && !leading && !trailing && density === 'comfortable';
+  const [uncontrolledValue, setUncontrolledValue] = React.useState(rest.defaultValue ?? '');
+  const hasValue = Boolean((rest.value ?? uncontrolledValue).length);
+  const raised = isFocused || hasValue;
+  const labelProgress = React.useRef(new Animated.Value(raised ? 1 : 0)).current;
+  React.useEffect(() => {
+    if (!floats) return;
+    const animation = Animated.timing(labelProgress, { toValue: raised ? 1 : 0, duration: 140, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [floats, labelProgress, raised]);
   const isCompact = density === 'compact';
   const fieldMinHeight = isCompact ? 40 : multiline ? 104 : 52;
 
   return (
     <View style={containerStyle}>
-      {!hideLabel ? (
+      {!hideLabel && !floats ? (
         <View style={styles.labelRow}>
           <AppText
             variant="smallBold"
@@ -109,9 +122,10 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
           {
             minHeight: fieldMinHeight,
             ...(isCompact && multiline ? { maxHeight: COMPACT_MULTILINE_MAX_HEIGHT } : null),
-            backgroundColor: isPlain ? 'transparent' : (theme.colors.surfacePage ?? theme.colors.surface),
+            backgroundColor: isPlain ? 'transparent' : theme.colors.surfaceRecessed,
             borderColor: isBare ? 'transparent' : activeBorderColor,
-            borderWidth: isPlain ? 0 : activeBorderWidth,
+            borderWidth: 0,
+            ...(isUnderline ? { paddingBottom: 2 - activeBorderWidth } : null),
             ...(isUnderline
               ? { borderBottomWidth: activeBorderWidth, borderBottomColor: activeBorderColor }
               : null),
@@ -119,11 +133,19 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
         ]}
       >
         {leading ? <View style={styles.leading}>{leading}</View> : null}
+        {!isPlain ? (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fieldRing, { borderColor: activeBorderColor, borderWidth: activeBorderWidth || StyleSheet.hairlineWidth }]} />
+        ) : null}
         <TextInput
           ref={ref}
           accessibilityLabel={rest.accessibilityLabel ?? label}
           {...rest}
           multiline={multiline}
+          placeholder={floats && !raised ? undefined : rest.placeholder}
+          onChangeText={(value) => {
+            if (floats && rest.value === undefined) setUncontrolledValue(value);
+            rest.onChangeText?.(value);
+          }}
           onBlur={(event) => {
             setIsFocused(false);
             rest.onBlur?.(event);
@@ -148,9 +170,9 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
                     ? 44
                     : tokens.spacing.lg,
               paddingRight: isPlain ? 0 : trailing ? 44 : tokens.spacing.lg,
-              paddingTop: multiline ? (isCompact ? tokens.spacing.sm : tokens.spacing.lg) : 0,
+              paddingTop: floats ? 27 : multiline ? (isCompact ? tokens.spacing.sm : tokens.spacing.lg) : 0,
               paddingBottom: multiline ? (isCompact ? tokens.spacing.sm : tokens.spacing.lg) : 0,
-              textAlignVertical: multiline ? 'top' : 'center',
+              textAlignVertical: floats || multiline ? 'top' : 'center',
               // Medium, not regular. What the user types is the content of the
               // screen and was rendering one weight lighter than the body text
               // around it — the field read as a disabled preview of itself.
@@ -163,6 +185,17 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
           ]}
           placeholderTextColor={theme.colors.textPlaceholder ?? theme.colors.textSecondary}
         />
+        {floats ? (
+          <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.floatingLabel, {
+            transform: [
+              { translateY: labelProgress.interpolate({ inputRange: [0, 1], outputRange: [11, 0] }) },
+              { scale: labelProgress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.88] }) },
+            ],
+          }]}>
+            <AppText variant="smallBold" tone={hasError ? 'danger' : isFocused ? 'primary' : 'secondary'} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.label}>{label}</AppText>
+            {required ? <AppText variant="smallBold" tone={hasError ? 'danger' : 'primary'}>*</AppText> : null}
+          </Animated.View>
+        ) : null}
         {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
       </View>
       {isCompact ? (
@@ -212,6 +245,17 @@ const styles = StyleSheet.create({
   field: {
     borderRadius: tokens.radius.md,
     justifyContent: 'center',
+  },
+  fieldRing: { borderRadius: tokens.radius.md, zIndex: 1 },
+  floatingLabel: {
+    position: 'absolute',
+    top: 6,
+    left: tokens.spacing.lg,
+    right: tokens.spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spacing.xs,
+    transformOrigin: 'left center',
   },
   fieldUnderline: {
     // Square, so the rule reads as a writing line and not a clipped box.
