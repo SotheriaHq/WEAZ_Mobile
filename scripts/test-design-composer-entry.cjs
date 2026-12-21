@@ -50,3 +50,16 @@ assert.ok(
   'the composer actions sit inside the scrolling form',
 );
 console.log('Design composer entry: the empty composer stays open and the picker opens once.');
+
+const chip = fs.readFileSync(path.join(root, 'components/ui/Chip.tsx'), 'utf8');
+const optionsChip = chip.slice(chip.indexOf('function OptionChip('), chip.indexOf('function ChipComponent('));
+const selectSheet = fs.readFileSync(path.join(root, 'components/ui/AppSelectSheet.tsx'), 'utf8');
+assert.match(composer, /selected=\{\(filterSelection\[dimension\.id\] \?\? \[\]\)\.includes\(/);
+assert.match(selectSheet, /<Chip\s+key=\{option\.value\}[\s\S]*?selected=\{selectedSet\.has\(option\.value\)\}/);
+assert.match(optionsChip, /disabled \? 'disabled' : selected \? 'brand' : 'control'/);
+assert.match(optionsChip, /disabled \? 'disabled' : selected \? 'inverse' : 'default'/);
+assert.doesNotMatch(optionsChip, /solidBrandAction/);
+assert.match(optionsChip, /borderWidth: 0/);
+assert.match(optionsChip, /style=\{styles\.optionMark\}>\s*\{selected \? <AppText[^>]+>✓<\/AppText> : null\}/);
+assert.match(optionsChip, /accessibilityState=\{\{ selected: Boolean\(selected\), disabled: Boolean\(disabled \|\| readOnly\) \}\}/);
+assert.match(chip, /touchTarget: \{\s*minHeight: 44,/);

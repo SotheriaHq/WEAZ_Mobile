@@ -12,9 +12,6 @@ import {
 import Reanimated, {
   Easing as ReEasing,
   LinearTransition,
-  ZoomIn,
-  ZoomOut,
-  interpolateColor,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -44,35 +41,10 @@ type Props = {
   pending?: boolean;
 };
 
-/**
- * `interpolateColor` reads `'transparent'` as transparent BLACK, so fading from
- * it muddies the colour on the way in. Fade from the same hue at zero alpha.
- */
-function withZeroAlpha(color: string): string {
-  // Both themes define these tokens as #RRGGBB, so the keyword is only a guard.
-  return /^#[0-9a-f]{6}$/i.test(color) ? `${color}00` : 'transparent';
-}
-
 const OPTION_SELECT_TIMING = { duration: 180, easing: ReEasing.out(ReEasing.cubic) };
 const OPTION_PRESS_IN = { duration: 90, easing: ReEasing.out(ReEasing.quad) };
 const OPTION_PRESS_OUT = { damping: 15, stiffness: 280, mass: 0.6 };
 
-/**
- * The selectable option chip — every picker in design creation (style
- * details, cultural vibe, occasion, sizing, fit, measurements, tags) is a grid
- * of these.
- *
- * It replaced a chip that was flat in every state: pressing scaled it to 98%
- * and dimmed it to 86%, which nobody can see under a finger; selecting
- * snapped from an outline to a solid fill with nothing else to say what was
- * chosen. Now, all on the UI thread:
- *   rest     clear ground and a soft edge — an offer, not a plate
- *   press    tints lilac, the edge brightens, and it gives (95%) with a
- *            springy release, so the finger sees the chip answer
- *   select   the fill eases in, a ✓ pops in beside the label, and a soft
- *            purple glow lifts the chosen chip off the surface
- *   layout   neighbours glide when the check changes a chip's width
- */
 function OptionChip({
   label,
   selected,
@@ -98,12 +70,8 @@ function OptionChip({
     shadowOpacity: progress.value * 0.28,
     transform: [{ scale: 1 - press.value * 0.05 }],
   }));
-  const glassRole: GlassRole = disabled ? 'disabled' : selected ? 'brand' : isInteractive ? 'solidBrandAction' : 'control';
-  const borderColor = disabled
-    ? theme.colors.disabledBorder
-    : selected
-      ? primary
-      : theme.colors.border;
+  const glassRole: GlassRole = disabled ? 'disabled' : selected ? 'brand' : 'control';
+  const textTone = disabled ? 'disabled' : selected ? 'inverse' : 'default';
 
   const chipContent = (
     <Reanimated.View
@@ -112,9 +80,9 @@ function OptionChip({
         styles.optionBase,
         styles.glassHost,
         {
-          borderColor,
+          borderWidth: 0,
           shadowColor: primary,
-          elevation: selected ? 3 : 0,
+          elevation: disabled ? 0 : selected ? 3 : 1,
         },
         isInteractive ? animatedStyle : null,
         style,
@@ -122,17 +90,21 @@ function OptionChip({
     >
       <LiquidGlassFill
         glassRole={glassRole}
-        inset={2}
         borderRadius={tokens.radius.full}
         pressed={pressed && isInteractive}
       />
       <AppText
         variant="smallBold"
-        tone={selected || isInteractive ? 'inverse' : disabled ? 'disabled' : 'default'}
+        tone={textTone}
         style={styles.optionLabel}
       >
         {label}
       </AppText>
+      {!readOnly && onPress ? (
+        <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.optionMark}>
+          {selected ? <AppText variant="smallBold" tone={textTone}>✓</AppText> : null}
+        </View>
+      ) : null}
     </Reanimated.View>
   );
 
@@ -159,7 +131,8 @@ function OptionChip({
         disabled={disabled || readOnly}
         hitSlop={4}
         accessibilityRole="button"
-        accessibilityState={{ selected: Boolean(selected), disabled: Boolean(disabled) }}
+        accessibilityLabel={label}
+        accessibilityState={{ selected: Boolean(selected), disabled: Boolean(disabled || readOnly) }}
       >
         {chipContent}
       </Pressable>
@@ -211,15 +184,13 @@ function LegacyChip({
       ? theme.colors.primary
       : theme.colors.border;
 
-  const textTone = usePendingTreatment
-    ? ('warning' as const)
-    : selected
-      ? ('inverse' as const)
-      : disabled
-        ? ('disabled' as const)
-        : isInteractive && !isSwatch
-          ? ('inverse' as const)
-          : ('default' as const);
+  const textTone = disabled
+    ? ('disabled' as const)
+    : usePendingTreatment
+      ? ('warning' as const)
+      : selected || (isInteractive && !isSwatch)
+        ? ('inverse' as const)
+        : ('default' as const);
 
   const animatePress = React.useCallback(
     (toValue: number, duration: number) => {
@@ -264,7 +235,7 @@ function LegacyChip({
     {
       backgroundColor: 'transparent',
       borderColor: legacyBorderColor,
-      borderWidth: 2,
+      borderWidth: usePendingTreatment ? 0 : 2,
     },
     style,
   ];
@@ -291,9 +262,10 @@ function LegacyChip({
           { opacity: pressed && !disabled ? 0.86 : 1 },
         ]}
         accessibilityRole="button"
+        accessibilityLabel={usePendingTreatment ? `${label}, pending approval` : label}
         accessibilityState={{
           selected: Boolean(selected),
-          disabled: Boolean(disabled),
+          disabled: Boolean(disabled || readOnly),
         }}
       >
         {innerContent}
@@ -355,6 +327,10 @@ const styles = StyleSheet.create({
     // The glow under a selected chip; opacity is animated, the shape is fixed.
     shadowOffset: { width: 0, height: 3 },
     shadowRadius: 8,
+  },
+  optionMark: {
+    width: 13,
+    alignItems: 'center',
   },
   optionLabel: {
     flexShrink: 1,
