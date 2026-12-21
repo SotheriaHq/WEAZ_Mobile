@@ -224,14 +224,12 @@ export function MarketV2FilterSheet({
         </View>
       }
     >
-      {hasDraftChanges ? (
-        <View style={[styles.draftActionsRow, Platform.OS === 'android' && styles.drawerDraftActions]}>
-          <AppText variant="caption" tone="muted">
-            Changes apply when you tap Show pieces
-          </AppText>
-          <Button title="Reset" variant="ghost" size="xs" onPress={resetDraft} />
-        </View>
-      ) : null}
+      <View style={[styles.draftActionsRow, Platform.OS === 'android' && styles.drawerDraftActions]}>
+        <AppText variant="caption" tone="muted">
+          Changes apply when you tap Show pieces
+        </AppText>
+        <Button title="Reset" variant="ghost" size="xs" disabled={!hasDraftChanges} onPress={resetDraft} />
+      </View>
       {limitNote ? (
         <AppText variant="smallBold" tone="warning" accessibilityLiveRegion="polite">
           {limitNote}
