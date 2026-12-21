@@ -1,7 +1,7 @@
-import { Card } from '@/components/ui/Card';
 import React, { useCallback, useMemo, useState } from 'react';
 import { DEFAULT_CURRENCY, formatMoneyOr } from '@/src/utils/money';
 import {
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -328,7 +328,7 @@ function StudioFinanceContent() {
               styles.hero,
               {
                 backgroundColor: theme.colors.surfaceCard,
-                ...tokens.elevation.sm,
+                borderColor: theme.colors.border,
               },
             ]}
           >
@@ -373,6 +373,23 @@ function StudioFinanceContent() {
               </AppText>
             ) : null}
 
+            <View style={styles.threshold}>
+              <View style={styles.thresholdLabels}>
+                <AppText variant="caption" tone="secondary">
+                  {overview ? `${formatMoney(available, currency)} of ${formatMoney(MIN_PAYOUT, currency)}` : 'Payout threshold'}
+                </AppText>
+                <AppText variant="caption" tone="secondary">
+                  {overview ? (available >= MIN_PAYOUT ? 'Eligible' : `${formatMoney(MIN_PAYOUT - available, currency)} left`) : '—'}
+                </AppText>
+              </View>
+              <View style={[styles.thresholdTrack, { backgroundColor: theme.colors.surfaceAlt }]}>
+                <View style={[styles.thresholdFill, {
+                  backgroundColor: available >= MIN_PAYOUT ? theme.colors.success : theme.colors.primary,
+                  width: `${Math.min(100, Math.max(0, available / MIN_PAYOUT * 100))}%`,
+                }]} />
+              </View>
+            </View>
+
             <View style={styles.heroActions}>
               <Button
                 title={requesting ? 'Submitting…' : 'Request payout'}
@@ -384,28 +401,35 @@ function StudioFinanceContent() {
               {balanceQuery.error ? <FinanceSectionRetry label="balance" retry={refreshBalance} /> : null}
             </View>
 
-            <View style={[styles.figureGrid, { borderTopColor: theme.colors.border }]}>
-              {balanceFigures.map((figure) => (
-                <View key={figure.label} style={styles.figure}>
-                  <View style={styles.inlineIconRow}>
-                    <AruIcon name={figure.icon} size={14} />
-                    <AppText variant="captionBold" tone="secondary" style={styles.figureLabel}>
-                      {figure.label}
-                    </AppText>
+            <View style={styles.figureGrid}>
+              {balanceFigures.map((figure, index) => {
+                const fullWidth = index >= 4;
+                const amount = overview && (figure.label !== 'Held' || heldQuery.data)
+                  ? formatMoney(figure.value, currency) : '—';
+                return (
+                  <View key={figure.label} style={[
+                    styles.figure,
+                    fullWidth ? styles.figureWide : styles.figureHalf,
+                    { backgroundColor: theme.colors.surfaceAlt },
+                  ]}>
+                    <View style={styles.figureHeading}>
+                      <View style={[styles.inlineIconRow, styles.figureLabel]}>
+                        <AruIcon name={figure.icon} size={14} />
+                        <AppText variant="captionBold" tone="secondary" style={styles.figureLabel}>{figure.label}</AppText>
+                      </View>
+                      {fullWidth ? <AppText variant="money" tone={figure.tone}>{amount}</AppText> : null}
+                    </View>
+                    {!fullWidth ? <AppText variant="money" tone={figure.tone}>{amount}</AppText> : null}
+                    <AppText variant="caption" tone="muted">{figure.note}</AppText>
+                    {index === 4 ? (
+                      <AppText variant="caption" tone="muted">
+                        Money for waiting custom orders, including queue-jump fees, cannot be withdrawn until the order is Active.
+                      </AppText>
+                    ) : null}
                   </View>
-                  <AppText variant="money" tone={figure.tone}>
-                    {overview && (figure.label !== 'Held' || heldQuery.data) ? formatMoney(figure.value, currency) : '—'}
-                  </AppText>
-                  <AppText variant="caption" tone="muted">
-                    {figure.note}
-                  </AppText>
-                </View>
-              ))}
+                );
+              })}
             </View>
-
-            <AppText variant="caption" tone="muted">
-              Money for waiting custom orders, including queue-jump fees, cannot be withdrawn until the order is Active.
-            </AppText>
           </View>
 
           <FinanceSection title="Held funds" icon="held-funds" query={heldQuery} message="No funds currently held in escrow." theme={theme}>
@@ -485,12 +509,12 @@ function FinanceSection({ title, icon, query, message, theme, children }: {
     refetch: (options?: { forceRefresh?: boolean }) => Promise<unknown>;
   };
   message: string;
-  theme: Parameters<typeof SectionTitle>[0]['theme'];
+  theme: { colors: { surfaceAlt: string; surfaceCard: string; border: string } };
   children: React.ReactNode;
 }) {
   const count = query.data?.length ?? 0;
   return (
-    <Card variant="recessed" style={styles.section}>
+    <View style={[styles.section, { backgroundColor: theme.colors.surfaceCard, borderColor: theme.colors.border }]}>
       <SectionTitle title={title} icon={icon} count={count} theme={theme} />
       {query.error ? <FinanceSectionRetry label={title.toLowerCase()} retry={query.refetch} /> : null}
       {count > 0 ? (
@@ -498,11 +522,13 @@ function FinanceSection({ title, icon, query, message, theme, children }: {
           {children}
         </ScrollView>
       ) : !query.error ? (
-        <AppText variant="caption" tone="secondary" accessibilityLiveRegion={query.isLoading ? 'polite' : 'none'}>
-          {query.isLoading ? `Loading ${title.toLowerCase()}…` : message}
-        </AppText>
+        <View style={[styles.sectionEmpty, { backgroundColor: theme.colors.surfaceAlt }]}>
+          <AppText variant="caption" tone="secondary" accessibilityLiveRegion={query.isLoading ? 'polite' : 'none'}>
+            {query.isLoading ? `Loading ${title.toLowerCase()}…` : message}
+          </AppText>
+        </View>
       ) : null}
-    </Card>
+    </View>
   );
 }
 
@@ -525,48 +551,23 @@ function HeldCard({
     };
   };
 }) {
+  const [expanded, setExpanded] = useState(false);
   const waiting = hold.queueLane === 'PENDING' || hold.queueLane === 'UP_NEXT';
-  const isFrozen = hold.status?.toUpperCase() === 'FROZEN';
-  const isPartiallyReleased = hold.status?.toUpperCase() === 'PARTIALLY_RELEASED';
+
+  const heldAmount = waiting ? hold.heldGrossAmount ?? hold.grossAmount : hold.heldNetAmount;
 
   return (
-    <Card
-      style={[
-        styles.card,
-        { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
-      ]}
-    >
-      <View style={styles.cardTop}>
+    <View style={[styles.insetRow, { backgroundColor: theme.colors.surfaceAlt }]}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(open => !open)} style={styles.cardTop}>
         <View style={styles.cardHeaderLeft}>
-          <AppText variant="subtitle" style={styles.cardTitle}>
-            {hold.title}
-          </AppText>
+          <AppText variant="captionBold">{hold.title}</AppText>
           <AppText variant="caption" tone="secondary">
-            {holdTypeLabel(hold.holdType)}
-            {hold.counterparty ? ` · ${hold.counterparty}` : ''}
+            {holdTypeLabel(hold.holdType)}{hold.counterparty ? ` · ${hold.counterparty}` : ''} · {humanize(hold.status)}
           </AppText>
         </View>
-        <View
-          style={[
-            styles.badgePill,
-            styles.inlineIconRow,
-            {
-              backgroundColor: isPartiallyReleased
-                ? theme.colors.primarySoft
-                : theme.colors.surfaceAlt,
-              borderColor: theme.colors.border,
-            },
-          ]}
-        >
-          <AruIcon
-            name={isFrozen ? 'frozen-funds' : isPartiallyReleased ? 'custom-made' : 'held-funds'}
-            size={14}
-          />
-          <AppText variant="captionBold" tone={statusTone(hold.status)}>
-            {humanize(hold.status)}
-          </AppText>
-        </View>
-      </View>
+        <AppText variant="money" tone="warning">{formatMoney(heldAmount, hold.currency)}</AppText>
+      </Pressable>
+      {expanded ? <>
       {waiting ? <AppText variant="body" tone="warning">{humanize(hold.queueLane)} - shopper funds are held until Active. Brand earnings released: {formatMoney(0, hold.currency)}.</AppText> : null}
       {waiting && (hold.queueJumpHeldAmount ?? 0) > 0 ? <AppText variant="body" tone="muted">Priority fee held: {formatMoney(hold.queueJumpHeldAmount ?? 0, hold.currency)} (already included in the captured total). The brand share is unavailable before Active.</AppText> : null}
       <View style={styles.amountGrid}>
@@ -608,7 +609,8 @@ function HeldCard({
           </AppText>
         </View>
       ) : null}
-    </Card>
+      </> : null}
+    </View>
   );
 }
 
@@ -636,13 +638,10 @@ function IncomingCard({
         : humanize(tx.referenceType) || 'Credit';
 
   return (
-    <Card
-      variant="recessed"
-      style={styles.card}
-    >
+    <View style={[styles.insetRow, { backgroundColor: theme.colors.surfaceAlt }]}>
       <View style={styles.cardTop}>
         <View style={styles.cardHeaderLeft}>
-          <AppText variant="subtitle" style={styles.cardTitle}>
+          <AppText variant="captionBold" style={styles.cardTitle}>
             {tx.title || 'Incoming credit'}
           </AppText>
           <AppText variant="caption" tone="secondary">
@@ -654,22 +653,10 @@ function IncomingCard({
           +{formatMoney(tx.netAmount ?? tx.amount, tx.currency)}
         </AppText>
       </View>
-      <View
-        style={[
-          styles.cardFootContainer,
-          styles.inlineIconRow,
-          { backgroundColor: theme.colors.surfaceAlt },
-        ]}
-      >
-        <AruIcon name="calendar" size={14} />
-        <AppText variant="caption" tone="secondary">
-          {formatDate(tx.createdAt)}
-          {tx.commissionAmount
-            ? ` · Commission deducted ${formatMoney(tx.commissionAmount, tx.currency)}`
-            : ''}
-        </AppText>
-      </View>
-    </Card>
+      <AppText variant="caption" tone="secondary">
+        {formatDate(tx.createdAt)}{tx.commissionAmount ? ` · Commission deducted ${formatMoney(tx.commissionAmount, tx.currency)}` : ''}
+      </AppText>
+    </View>
   );
 }
 
@@ -693,10 +680,7 @@ function PayoutCard({
   };
 }) {
   return (
-    <Card
-      variant="recessed"
-      style={styles.card}
-    >
+    <View style={[styles.insetRow, { backgroundColor: theme.colors.surfaceAlt }]}>
       <View style={styles.cardTop}>
         <AppText variant="money" style={styles.cardTitle}>
           {formatMoney(payout.amount, payout.currency)}
@@ -719,7 +703,7 @@ function PayoutCard({
         Requested {formatDate(payout.createdAt)}
         {payout.paidAt ? ` · Paid ${formatDate(payout.paidAt)}` : ''}
       </AppText>
-    </Card>
+    </View>
   );
 }
 
@@ -763,7 +747,8 @@ const styles = StyleSheet.create({
   centerText: { textAlign: 'center' },
   hero: {
     borderRadius: tokens.radius.xl,
-    padding: tokens.spacing.md,
+    borderWidth: 2,
+    padding: tokens.spacing.sm,
     gap: tokens.spacing.xs,
   },
   heroTopRow: {
@@ -795,25 +780,18 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: tokens.spacing.sm,
   },
-  figureGrid: {
-    marginTop: tokens.spacing.sm,
-    paddingTop: tokens.spacing.sm,
-    borderTopWidth: 2,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: tokens.spacing.sm,
-    rowGap: tokens.spacing.sm,
-  },
-  figure: {
-    flexGrow: 1,
-    flexBasis: '45%',
-    minWidth: 130,
-    gap: 2,
-  },
-  figureLabel: {
-    flexShrink: 1,
-  },
-  section: { padding: tokens.spacing.sm, gap: tokens.spacing.xs },
+  threshold: { gap: tokens.spacing.xs, marginTop: tokens.spacing.xs },
+  thresholdLabels: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: tokens.spacing.xs },
+  thresholdTrack: { height: 4, borderRadius: tokens.radius.full, overflow: 'hidden' },
+  thresholdFill: { height: 4, borderRadius: tokens.radius.full },
+  figureGrid: { marginTop: tokens.spacing.xs, flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spacing.xs },
+  figure: { padding: tokens.spacing.sm, borderRadius: tokens.radius.md, gap: 2 },
+  figureHalf: { flexBasis: '45%', flexGrow: 1 },
+  figureWide: { flexBasis: '100%' },
+  figureHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: tokens.spacing.xs },
+  figureLabel: { flexShrink: 1 },
+  section: { borderRadius: tokens.radius.xl, borderWidth: 2, padding: tokens.spacing.sm, gap: tokens.spacing.xs },
+  sectionEmpty: { borderRadius: tokens.radius.md, padding: tokens.spacing.sm, minHeight: 36, justifyContent: 'center' },
   sectionScroll: { maxHeight: 300 },
   sectionRows: { gap: tokens.spacing.xs },
   sectionHeader: {
@@ -828,11 +806,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spacing.sm,
     paddingVertical: 2,
   },
-  card: {
-    borderRadius: tokens.radius.lg,
-    padding: tokens.spacing.md,
-    gap: tokens.spacing.xs,
-  },
+  insetRow: { borderRadius: tokens.radius.md, padding: tokens.spacing.sm, gap: tokens.spacing.xs },
   cardTop: {
     flexDirection: 'row',
     alignItems: 'flex-start',
