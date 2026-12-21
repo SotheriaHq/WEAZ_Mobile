@@ -218,10 +218,15 @@ function LegacyChip({
           ]}
         />
       ) : (
-        <View style={styles.labelWrap}>
-          <AppText variant={isProfile ? 'captionBold' : 'smallBold'} tone={textTone}>
+        <View style={[styles.labelWrap, usePendingTreatment && onPress ? styles.pendingOptionLabel : null]}>
+          <AppText variant={isProfile ? 'captionBold' : 'smallBold'} tone={textTone} style={usePendingTreatment && onPress ? styles.optionLabel : undefined}>
             {usePendingTreatment ? `${label} · pending` : label}
           </AppText>
+          {usePendingTreatment && onPress ? (
+            <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.optionMark}>
+              {selected ? <AppText variant="smallBold" tone={textTone}>✓</AppText> : null}
+            </View>
+          ) : null}
         </View>
       )}
     </>
@@ -331,6 +336,11 @@ const styles = StyleSheet.create({
   optionMark: {
     width: 13,
     alignItems: 'center',
+  },
+  pendingOptionLabel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spacing.xs,
   },
   optionLabel: {
     flexShrink: 1,
