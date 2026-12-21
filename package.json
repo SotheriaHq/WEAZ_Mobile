@@ -190,5 +190,12 @@
     "cross-spawn": "^7.1.2",
     "node-forge": "^1.4.4"
   },
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": ["expo-image-picker"]
+      }
+    }
+  },
   "private": true
 }
