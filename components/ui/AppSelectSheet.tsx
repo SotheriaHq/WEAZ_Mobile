@@ -371,7 +371,7 @@ export function AppMultiSelectSheet({
 
   const toggle = (option: SelectSheetOption) => {
     const normalized = normalizeTagValue(option.value);
-    if (!normalized) return;
+    if (!normalized || (!selectedSet.has(normalized) && typeof maxSelected === 'number' && draft.length >= maxSelected)) return;
     setDraft((current) => {
       if (current.includes(normalized)) {
         return current.filter((entry) => entry !== normalized);
