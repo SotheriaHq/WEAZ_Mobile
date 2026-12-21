@@ -25,6 +25,7 @@ export interface StoreProductVariant {
 export interface StoreProduct {
   id: string;
   entityType?: CatalogEntityType;
+  publicationStatus?: string | null;
   brandId?: string | null;
   brandName?: string | null;
   brandLogo?: string | null;
@@ -683,7 +684,8 @@ const normalizeProduct = (raw: unknown): StoreProduct | null => {
   return {
     id,
     entityType: resolveCatalogEntityType(raw, 'PRODUCT') ?? 'PRODUCT',
-    brandId: asString(item.brandId),
+    publicationStatus: asString(item.publicationStatus),
+    brandId: asString(item.brandId) ?? asString(rawBrand.id),
     brandName: asString(item.brandName) ?? asString(rawBrand.name),
     brandLogo:
       asString(item.brandLogo) ??
@@ -1126,7 +1128,7 @@ export const MobileStoreApi = {
     };
   },
 
-  async getBrandProducts(brandId: string, limit = 60): Promise<StoreProduct[]> {
+  async getBrandProducts(brandId: string, limit = 60, publicationStatus?: 'PUBLISHED'): Promise<StoreProduct[]> {
     const normalizedBrandId = asString(brandId);
     if (!normalizedBrandId) {
       return [];
@@ -1135,6 +1137,7 @@ export const MobileStoreApi = {
     const response = await apiClient.get(`/store/brands/${encodeURIComponent(normalizedBrandId)}/products`, {
       params: {
         limit,
+        ...(publicationStatus ? { publicationStatus } : {}),
       },
     });
 
