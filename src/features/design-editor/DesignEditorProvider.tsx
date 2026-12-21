@@ -1,3 +1,4 @@
+import type { DesignGalleryPreview } from '@/src/utils/scopedMediaPicker';
 import { useScopedMediaPicker } from '@/src/hooks/useScopedMediaPicker';
 import { normalizeCategoryProposal, type CategoryProposal } from '@/src/api/CategorySuggestionsApi';
 import { getApiSessionScope } from '@/src/api/httpClient';
@@ -160,7 +161,7 @@ type ContextValue = {
   toggleFilterValue: (dimensionId: string, valueId: string, isMulti: boolean) => void;
   toggleMeasurementKey: (key: string) => void;
   selectCustomOrderConfiguration: (configurationId: string) => void;
-  pickMedia: (source?: 'camera' | 'library') => Promise<boolean>;
+  pickMedia: (source?: 'camera' | 'library', onDesignGalleryPreview?: DesignGalleryPreview) => Promise<boolean>;
   mediaPickerReady: boolean;
   clearPermissionIssue: () => void;
   openMediaPermissionSettings: () => Promise<void>;
@@ -1046,12 +1047,16 @@ export function DesignEditorProvider({
     }
   }, [customOrderConfigurations]);
 
-  const pickMedia = useCallback(async (source: 'camera' | 'library' = 'library') => {
+  const pickMedia = useCallback(async (
+    source: 'camera' | 'library' = 'library',
+    onDesignGalleryPreview?: DesignGalleryPreview,
+  ) => {
     const result = await pickDesignEditorMediaAssets({
       source,
       existingCount: assets.length,
       maxMedia: DESIGN_EDITOR_MAX_MEDIA,
       pick: pickScoped,
+      onDesignGalleryPreview,
     });
 
     if (result.status === 'cancelled') {
