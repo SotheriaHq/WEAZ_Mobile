@@ -324,64 +324,8 @@ export function AppMultiSelectSheet({
   const tagListMaxHeight = focusedInput
     ? 200
     : Math.max(360, Math.round(windowHeight * 0.5));
-  // Tags the user just created via "Add" this session. They are usable on this
-  // post immediately and are sent to admin for global approval when the design is
-  // submitted (the backend creates them with status PENDING). Tracked only to show
-  // the distinct "pending review" chip treatment — not a separate API call.
-  const [pendingTags, setPendingTags] = useState<string[]>([]);
-  const pendingValuesRef = useRef<string[] | null>(null);
-  const selectedSet = useMemo(
-    () => new Set(draft.map(normalizeTagValue)),
-    [draft],
-  );
-  const knownOptionValues = useMemo(
-    () =>
-      new Set(
-        options
-          .map((option) => normalizeTagValue(option.value))
-          .filter(Boolean),
-      ),
-    [options],
-  );
-  const pendingOptionValues = useMemo(
-    () =>
-      new Set(
-        options
-          .filter((option) => option.pending)
-          .map((option) => normalizeTagValue(option.value)),
-      ),
-    [options],
-  );
-  const pendingSet = useMemo(
-    () =>
-      new Set([
-        ...draft
-          .map(normalizeTagValue)
-          .filter(
-            (value) =>
-              !knownOptionValues.has(value) || pendingOptionValues.has(value),
-          ),
-        ...pendingTags.map(normalizeTagValue),
-      ]),
-    [draft, knownOptionValues, pendingOptionValues, pendingTags],
-  );
-  const optionLabelByValue = useMemo(() => {
-    const labels = new Map<string, string>();
-    options.forEach((option) =>
-      labels.set(normalizeTagValue(option.value), option.label),
-    );
-    return labels;
-  }, [options]);
-  const selectedOptions = useMemo(
-    () =>
-      draft.map((value) => ({
-        value: normalizeTagValue(value),
-        label:
-          optionLabelByValue.get(normalizeTagValue(value)) ??
-          `#${normalizeTagValue(value)}`,
-      })),
-    [draft, optionLabelByValue],
-  );
+  const [retainedOptions, setRetainedOptions] = useState<SelectSheetOption[]>([]);
+  const selectedSet = useMemo(() => new Set(draft.map(normalizeTagValue)), [draft]);
 
   useEffect(() => {
     if (visible) {
@@ -392,12 +336,9 @@ export function AppMultiSelectSheet({
       setSearchResults([]);
       setIsSearching(false);
       setFocusedInput(null);
-      setPendingTags((current) =>
-        current.filter((tag) =>
-          normalizedValues.includes(normalizeTagValue(tag)),
-        ),
-      );
-      pendingValuesRef.current = null;
+      setRetainedOptions((current) => normalizedValues.map((value) =>
+        current.find((option) => option.value === value) ?? { value, label: `#${value}`, pending: true },
+      ));
     }
   }, [maxSelected, values, visible]);
 
@@ -428,8 +369,8 @@ export function AppMultiSelectSheet({
     };
   }, [searchText]);
 
-  const toggle = (value: string) => {
-    const normalized = normalizeTagValue(value);
+  const toggle = (option: SelectSheetOption) => {
+    const normalized = normalizeTagValue(option.value);
     if (!normalized) return;
     setDraft((current) => {
       if (current.includes(normalized)) {
@@ -440,53 +381,31 @@ export function AppMultiSelectSheet({
       }
       return [...current, normalized];
     });
-    // Deselecting a pending custom tag clears its pending marker too.
-    setPendingTags((current) =>
-      current.includes(normalized)
-        ? current.filter((entry) => entry !== normalized)
-        : current,
-    );
+    if (!selectedSet.has(normalized) && !options.some((entry) => normalizeTagValue(entry.value) === normalized)) {
+      setRetainedOptions((current) => current.some((entry) => entry.value === normalized)
+        ? current
+        : [...current, { ...option, value: normalized }]);
+    }
   };
 
   const displayedOptions = useMemo(() => {
-    const trimmed = searchText.trim().toLowerCase();
-    let mappedOptions = [];
-
-    if (!trimmed) {
-      mappedOptions = options.map((opt) => ({
-        value: normalizeTagValue(opt.value),
-        label: opt.label,
-        usageCount: (opt as any).usageCount ?? 0,
-        disabled: opt.disabled,
-        pending: opt.pending,
-      }));
-    } else {
-      const localFiltered = options
-        .filter((opt) => opt.label.toLowerCase().includes(trimmed) || opt.value.toLowerCase().includes(trimmed))
-        .map((opt) => ({
-          value: normalizeTagValue(opt.value),
-          label: opt.label,
-          usageCount: (opt as any).usageCount ?? 0,
-          disabled: opt.disabled,
-          pending: opt.pending,
-        }));
-        
-      const localValues = new Set(localFiltered.map((o) => normalizeTagValue(o.value)));
-      const networkMapped = searchResults
-        .filter((opt) => !localValues.has(normalizeTagValue(opt.name)))
-        .map((opt) => ({
-          value: normalizeTagValue(opt.name),
-          label: `#${normalizeTagValue(opt.name)}`,
-          usageCount: opt.usageCount,
-          disabled: false,
-          pending: opt.status === 'PENDING',
-        }));
-        
-      mappedOptions = [...localFiltered, ...networkMapped];
-    }
-
-    return mappedOptions.filter((opt) => opt.value && !selectedSet.has(normalizeTagValue(opt.value)));
-  }, [searchText, searchResults, options, selectedSet]);
+    const query = searchText.trim().toLowerCase();
+    const matched = (option: SelectSheetOption) => !query
+      || option.label.toLowerCase().includes(query)
+      || option.value.toLowerCase().includes(query);
+    const suggestions: SelectSheetOption[] = query ? searchResults.map((option) => ({
+      value: option.name,
+      label: `#${normalizeTagValue(option.name)}`,
+      pending: option.status === 'PENDING',
+    })) : [];
+    const seen = new Set<string>();
+    return [...options, ...suggestions, ...retainedOptions].flatMap((option) => {
+      const value = normalizeTagValue(option.value);
+      if (!value || seen.has(value) || !matched(option)) return [];
+      seen.add(value);
+      return [{ ...option, value }];
+    });
+  }, [searchText, searchResults, options, retainedOptions]);
 
   const addCustomTag = () => {
     const normalized = normalizeTagValue(customTag);
@@ -497,9 +416,9 @@ export function AppMultiSelectSheet({
     const knownOption = options.find((option) => normalizeTagValue(option.value) === normalized);
     const knownSearchResult = searchResults.find((result) => normalizeTagValue(result.name) === normalized);
     const isKnownApprovedTag = Boolean(knownOption && !knownOption.pending) || knownSearchResult?.status === 'APPROVED';
-    if (!isKnownApprovedTag) {
-      setPendingTags((current) => (current.includes(normalized) ? current : [...current, normalized]));
-    }
+    setRetainedOptions((current) => current.some((entry) => entry.value === normalized)
+      ? current
+      : [...current, { value: normalized, label: `#${normalized}`, pending: !isKnownApprovedTag }]);
     setCustomTag('');
   };
 
@@ -530,7 +449,6 @@ export function AppMultiSelectSheet({
         Done performed, just no longer conditional on which exit was used.
       */
       onDismiss={() => {
-        pendingValuesRef.current = null;
         onChange(normalizeTagList(draft, maxSelected ?? 10));
       }}
       onDone={onClose}
@@ -548,7 +466,7 @@ export function AppMultiSelectSheet({
         loading={(loading || isSearching) && displayedOptions.length === 0}
         errorMessage={errorMessage}
         onRetry={onRetry}
-        empty={displayedOptions.length === 0 && selectedOptions.length === 0}
+        empty={displayedOptions.length === 0}
         emptyMessage={searchText.trim() ? searchEmptyMessage : emptyMessage}
       />
       <Input
@@ -563,30 +481,6 @@ export function AppMultiSelectSheet({
           setFocusedInput((current) => (current === 'search' ? null : current))
         }
       />
-      {selectedOptions.length > 0 ? (
-        <View style={styles.selectedSection}>
-          <AppText variant="bodyBold" style={styles.sectionTitle}>
-            Selected
-          </AppText>
-          <View style={styles.optionWrap}>
-            {selectedOptions.map((option) => (
-              <Chip
-                key={option.value}
-                label={option.label}
-                selected
-                pending={pendingSet.has(option.value)}
-                onPress={() => toggle(option.value)}
-              />
-            ))}
-          </View>
-          {selectedOptions.some((option) => pendingSet.has(option.value)) ? (
-            <AppText variant="captionRegular" tone="muted">
-              Pending tags are available on this design now while global review
-              continues.
-            </AppText>
-          ) : null}
-        </View>
-      ) : null}
 
       <ScrollView
         style={[styles.scrollArea, { maxHeight: tagListMaxHeight }]}
@@ -608,10 +502,8 @@ export function AppMultiSelectSheet({
               label={option.label}
               selected={selectedSet.has(option.value)}
               pending={option.pending}
-              disabled={option.disabled}
-              onPress={() => {
-                if (!option.disabled) toggle(option.value);
-              }}
+              disabled={option.disabled && !selectedSet.has(option.value)}
+              onPress={() => toggle(option)}
             />
           ))}
         </View>
@@ -734,10 +626,6 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     marginBottom: tokens.spacing.sm,
-  },
-  selectedSection: {
-    gap: tokens.spacing.xs,
-    marginTop: tokens.spacing.xs,
   },
   customTagRow: {
     flexDirection: 'row',
