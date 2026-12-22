@@ -103,7 +103,7 @@ test('signup keeps validation space without stacking extra field and action gaps
   assert.match(signup, /fieldsContainer: \{\s*gap: 0,/);
   assert.match(signup, /termsRow: \{[^}]+marginTop: tokens\.spacing\.xs,/);
   assert.match(signup, /primaryAction: \{\s*marginTop: tokens\.spacing\.sm,/);
-  assert.match(field, /<View style=\{styles\.feedbackRow\}>\s*\{hasError \?/);
+  assert.match(field, /<View style=\{\[styles\.feedbackRow, compactFeedback \? styles\.compactFeedbackRow : null\]\}>\s*\{hasError \?/);
   const feedback = field.match(/feedbackRow: \{([^}]+)\}/)[1];
   assert.match(feedback, /minHeight: 18/);
   assert.doesNotMatch(feedback, /\b(?:height|maxHeight|overflow):/);
@@ -123,4 +123,17 @@ test('signup updates name errors inline and preserves NFC normalization for subm
   }
   assert.equal(getSignupPersonNameError('First name', '𐐀'.repeat(100)), null);
   assert.match(getSignupPersonNameError('First name', '𐐀'.repeat(101)), /100 characters/);
+});
+
+
+test('signup password fields opt in to a compact wrapping feedback row only', () => {
+  const signup = fs.readFileSync(path.join(root, 'app/(auth)/signup.tsx'), 'utf8');
+  const field = fs.readFileSync(path.join(root, 'components/auth/FloatingLabelInput.tsx'), 'utf8');
+  assert.match(signup, /isPassword\s*compactFeedback\s*error=\{errors.password\}/);
+  assert.match(signup, /isPassword\s*compactFeedback\s*error=\{errors.confirmPassword\}/);
+  assert.equal((signup.match(/\bcompactFeedback\b/g) || []).length, 2);
+  const compact = field.match(/compactFeedbackRow: \{([^}]+)\}/)[1];
+  assert.match(compact, /minHeight: 16/);
+  assert.match(compact, /marginTop: 0/);
+  assert.doesNotMatch(compact, /\b(?:height|maxHeight|overflow):/);
 });
