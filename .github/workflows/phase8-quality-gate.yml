@@ -70,6 +70,9 @@ jobs:
           npm run test:upload-finalize-retry
           npm run test:media-url-policy
 
+      - name: Shopper payment review mounted feedback
+        run: node scripts/test-payment-review-feedback.cjs
+
       - name: Typecheck
         run: npm exec tsc -- --noEmit
 

@@ -1,0 +1,70 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const ts=require('typescript');
+const React=require('react');
+const Renderer=require('react-test-renderer');
+const {act}=React;
+globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+const root=path.resolve(__dirname,'..');
+const reference='TH-UC-review-fixture';
+const review={reference,gateway:'PAYSTACK',subjectType:'UNIFIED_CHECKOUT',state:'REVIEW',status:'PROCESSING',amount:97500,currency:'NGN',orderCount:0,createdAt:'2026-01-01',updatedAt:'2026-01-01'};
+let reads=0,verifies=0,rows=[review,review,{...review,state:'ORDER_READY',status:'PAID',orderCount:1,updatedAt:'2026-01-02'}];
+const routerCalls=[];
+const paymentApi={
+  getBuyerPaymentStatus:async(ref,signal)=>{assert.equal(ref,reference);assert(signal instanceof AbortSignal);reads++;return rows.shift()||review;},
+  listBuyerPaymentHistory:async()=>({items:[review],nextCursor:null}),
+  verifyWithStatus:async()=>{verifies++;throw Error('Review must not verify');},
+  verifyCustomOrderByReference:async()=>{verifies++;throw Error('Review must not verify');},
+};
+const mockRouter={replace:route=>routerCalls.push(route),push:route=>routerCalls.push(route)};
+const useFocusEffect=cb=>React.useEffect(cb,[cb]);
+const mocks={
+  react:React,'react-native':{ScrollView:'ScrollView',View:'View'},
+  'expo-router':{router:mockRouter,useFocusEffect,useLocalSearchParams:()=>({reference})},
+  'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
+  '@/components/ui/AppText':{AppText:'AppText'},'@/components/ui/Button':{Button:'Button'},
+  '@/components/ui/AppBackButton':{AppBackButton:'AppBackButton'},'@/components/ui/Card':{Card:'Card'},
+  '@/src/api/PaymentApi':{paymentApi},'@/src/auth/AuthContext':{useAuth:()=>({status:'authenticated',user:{id:'buyer-fixture'}})},
+};
+const cache=new Map();
+function load(relative){
+  const filename=path.join(root,relative);
+  if(cache.has(filename))return cache.get(filename);
+  const module={exports:{}};
+  const code=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
+  vm.runInNewContext(code,{module,exports:module.exports,AbortController,AbortSignal,Date,Intl,URLSearchParams,require(name){
+    if(name in mocks)return mocks[name];
+    if(name==='./paymentReviewPresentation'||name==='@/src/features/checkout/paymentReviewPresentation')return load('src/features/checkout/paymentReviewPresentation.ts');
+    return require(name);
+  }},{filename});
+  cache.set(filename,module.exports);return module.exports;
+}
+const Screen=load('src/features/checkout/MobilePaymentStatusRecovery.tsx').default;
+const History=load('app/payment-history.tsx').default;
+const text=renderer=>JSON.stringify(renderer.toJSON());
+const buttons=renderer=>renderer.root.findAllByType('Button');
+const click=async(renderer,title)=>{const b=buttons(renderer).find(n=>n.props.title===title);assert(b,`Missing ${title}`);await act(async()=>{b.props.onPress();await Promise.resolve();});};
+(async()=>{
+  let renderer;
+  await act(async()=>{renderer=Renderer.create(React.createElement(Screen));await Promise.resolve();});
+  assert.match(text(renderer),/We’re confirming your payment/);
+  assert.match(text(renderer),/You don’t need to do anything right now/);
+  assert.match(text(renderer),/No order has been created yet/);
+  assert.match(text(renderer),/Last updated:/);assert.match(text(renderer),/Last checked:/);
+  assert(!buttons(renderer).some(n=>n.props.title==='Open my orders'||n.props.title==='Verify again'));
+  assert(!text(renderer).includes('discrepancy'));assert.equal(reads,1);
+  await click(renderer,'Refresh status');assert.equal(reads,2);
+  assert.match(text(renderer),/Still under review/);assert.equal(verifies,0);
+  await click(renderer,'Back to payment history');assert.equal(routerCalls.at(-1),'/payment-history');
+  await click(renderer,'Refresh status');assert.equal(reads,3);
+  assert.match(text(renderer),/Payment confirmed; order ready/);
+  assert(buttons(renderer).some(n=>n.props.title==='Open my orders'));assert(!text(renderer).includes('Still under review'));
+  assert.equal(verifies,0);
+  await act(async()=>renderer.unmount());
+  await act(async()=>{renderer=Renderer.create(React.createElement(History));await Promise.resolve();});
+  assert.match(text(renderer),/We’re confirming your payment/);assert(!text(renderer).includes('discrepancy'));
+  await act(async()=>renderer.unmount());
+  console.log('Mounted native review status and history passed: neutral copy, read-only refresh with unchanged and changed state, safe history exit, actual order-link guard, no provider verification.');
+})().catch(error=>{console.error(error);process.exitCode=1;});
