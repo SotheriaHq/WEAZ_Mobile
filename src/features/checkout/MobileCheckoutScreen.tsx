@@ -383,6 +383,7 @@ export function MobileCheckoutScreen() {
       );
       return;
     }
+    if (quote.paystackCustomerFeePolicyActive && usesSavedCard) { toast.error('Choose a new card or hosted bank transfer to review the final processing fee before payment.'); return; }
     if (!acceptedProviderFee) { toast.error('Confirm the payment processing fee before checkout.'); return; }
     if (submittingRef.current) return;
     submittingRef.current = true;
@@ -863,6 +864,7 @@ export function MobileCheckoutScreen() {
                 View Payment Policy
               </AppText>
             </Pressable>
+            {quote?.paystackCustomerFeePolicyActive && usesSavedCard ? <AppText variant="caption" tone="muted">Choose a new card or hosted bank transfer to review the final processing fee before payment.</AppText> : null}
             <Pressable
               onPress={() => setAcceptedFeeQuoteKey(acceptedProviderFee ? null : feeQuoteKey)}
               accessibilityRole="checkbox"
