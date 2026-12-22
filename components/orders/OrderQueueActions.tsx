@@ -96,11 +96,12 @@ export function OrderQueueActions({ order, onChange, onRefresh }: {
         <View style={styles.stack}>
           {dialog === 'cancel' && quote ? <>
             {([
-              ['Captured', quote.captureAmount], ['Garment subtotal', quote.garmentSubtotal],
+              [quote.checkoutProcessingFee ? 'Order amount captured' : 'Captured', quote.captureAmount], ['Garment subtotal', quote.garmentSubtotal],
               ['VAT withheld', quote.vatAmount], ['Garment cancellation charge', quote.garmentCharge],
               ['Jump fee cancellation charge', quote.jumpCharge], ['Delivery refunded in full', quote.deliveryAmount],
               ['Total withheld', quote.withheldAmount], ['Refund requested', quote.refundAmount],
             ] as const).map(([label, value]) => <AppText key={label} variant="body">{label}: {formatMoney(value, quote.currency)}</AppText>)}
+            {quote.checkoutProcessingFee?.scope === 'CHECKOUT' ? <AppText variant="body">Payment processing fee (whole checkout): {formatMoney(quote.checkoutProcessingFee.feeMinor / 100, quote.checkoutProcessingFee.currency, {withDecimals:true})}. It is separate from this order refund quote and not deducted again or allocated here. Finance reviews any applicable fee refund separately under the accepted policy and mandatory remedies.</AppText> : null}
             {quote.settlement?.status === 'RECORDED' && quote.settlement.currency !== quote.currency ? <AppText variant="body">Estimated refund to your original payment method: {formatMoney(Number(quote.settlement.amount), quote.settlement.currency)}. Uses the original payment rate of {quote.settlement.rate}. Minor-unit rounding is finalized when the refund is recorded.</AppText> : null}
             {quote.settlement?.status === 'REQUIRES_RECONCILIATION' ? <AppText variant="body" tone="warning">Your cancellation will be recorded. ARU must verify the original payment conversion before submitting the refund.</AppText> : null}
             <AppText variant="body" tone="muted">These deductions also apply if the brand, ARU or automatic expiry cancels before Active. Cancellation requests a refund; it does not confirm bank credit.</AppText>
