@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/Card';
 import { AppBackButton } from '@/components/ui/AppBackButton';
 import { paymentApi, type BuyerPaymentHistoryItem } from '@/src/api/PaymentApi';
 import { useAuth } from '@/src/auth/AuthContext';
+import { PAYMENT_REVIEW_GUIDANCE } from '@/src/features/checkout/paymentReviewPresentation';
 
 const labels: Record<BuyerPaymentHistoryItem['state'], string> = {
   CHECKING: 'Payment processing', ACTION_REQUIRED: 'Awaiting payment confirmation',
@@ -53,6 +54,7 @@ function History() {
       <AppText>{new Intl.NumberFormat(undefined, { style: 'currency', currency: item.currency }).format(item.amount)}</AppText>
       <AppText tone="muted" variant="captionRegular">Reference: {item.reference}</AppText>
       <AppText tone="muted" variant="captionRegular">{new Date(item.createdAt).toLocaleString()}</AppText>
+      {item.state === 'REVIEW' && <AppText variant="body" tone="muted">{PAYMENT_REVIEW_GUIDANCE}</AppText>}
       {item.orderCount > 0 && <AppText>{item.orderCount} committed order(s)</AppText>}
       <Button title="View payment status" variant="secondary" onPress={() => router.push({ pathname: '/payment', params: { reference: item.reference, gateway: item.gateway, statusOnly: '1' } } as never)} />
     </Card>)}

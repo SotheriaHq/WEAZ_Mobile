@@ -7,22 +7,29 @@ import { AppBackButton } from '@/components/ui/AppBackButton';
 import { Button } from '@/components/ui/Button';
 import { paymentApi, type BuyerPaymentHistoryItem } from '@/src/api/PaymentApi';
 import { useAuth } from '@/src/auth/AuthContext';
+import { PAYMENT_REVIEW_GUIDANCE } from './paymentReviewPresentation';
 
 function Recovery({ reference }: {reference:string}) {
   const [item, setItem] = useState<BuyerPaymentHistoryItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [lastCheckedAt, setLastCheckedAt] = useState<number | null>(null);
+  const [refreshFeedback, setRefreshFeedback] = useState<string | null>(null);
   const active = useRef(false);
   const readRequest = useRef<AbortController | null>(null);
   const busy = useRef(false);
-  const read = useCallback(async () => {
+  const read = useCallback(async (manual = false) => {
     readRequest.current?.abort();
     const controller = new AbortController();
     readRequest.current = controller;
-    setLoading(true); setError(false);
+    setLoading(true); setError(false); setRefreshFeedback(null);
     try {
       const result = await paymentApi.getBuyerPaymentStatus(reference, controller.signal);
-      if (!controller.signal.aborted && active.current) setItem(result);
+      if (!controller.signal.aborted && active.current) {
+        setItem(result);
+        setLastCheckedAt(Date.now());
+        if (manual) setRefreshFeedback(result.state === 'REVIEW' ? 'Still under review. We’ll notify you when the status changes.' : 'Latest payment status checked.');
+      }
     } catch {
       if (!controller.signal.aborted && active.current) setError(true);
     } finally {
@@ -45,7 +52,7 @@ function Recovery({ reference }: {reference:string}) {
   const labels: Record<BuyerPaymentHistoryItem['state'], string> = {
     CHECKING:'Payment processing', ACTION_REQUIRED:'Awaiting payment confirmation', CAPTURED_AWAITING_ORDER:'Payment confirmed; order processing',
     ORDER_READY:'Payment confirmed; order ready', FAILED:'Payment attempt unsuccessful', CANCELLED:'Payment attempt cancelled',
-    EXPIRED:'Payment attempt expired', REVIEW:'Payment under review – do not pay again', REFUNDED:'Refund processed',
+    EXPIRED:'Payment attempt expired', REVIEW:'Payment under review', REFUNDED:'Refund processed',
   };
   return <ScrollView contentContainerStyle={{ padding:16, gap:12 }}>
     <AppText variant="h2">{item ? labels[item.state] ?? 'Payment status unavailable' : 'Payment status'}</AppText>
@@ -53,17 +60,19 @@ function Recovery({ reference }: {reference:string}) {
     {error && <AppText variant="body" tone="danger">Payment status could not be loaded. Sign in with the account that paid or try again.</AppText>}
     {item && <>
       <AppText variant="captionRegular" tone="muted">Reference: {item.reference}</AppText>
-      {item.state === 'REVIEW' && <AppText variant="bodyBold">ARU is checking the discrepancy. Do not pay again. {item.orderCount === 0 ? 'No order has been created yet.' : 'Your order is separate from this review.'}</AppText>}
+      {item.state === 'REVIEW' && <AppText variant="bodyBold">{PAYMENT_REVIEW_GUIDANCE} {item.orderCount === 0 ? 'No order has been created yet.' : 'Your order is separate from this review.'}</AppText>}
       {item.state === 'CAPTURED_AWAITING_ORDER' && <AppText variant="body">Payment is confirmed but the order has not been finalized. Do not pay again.</AppText>}
       {item.state === 'CHECKING' && <AppText variant="body">Do not pay again while confirmation is pending.</AppText>}
-      {item.state === 'REFUNDED' && <AppText variant="body">The payment provider has processed the refund. Bank credit may take additional time.</AppText>}
+      {item.state === 'REFUNDED' && <AppText variant="body">Your refund has been processed. Bank credit may take additional time.</AppText>}
       {item.orderCount > 0 && <AppText variant="body">{item.orderCount} committed order(s)</AppText>}
       <AppText variant="captionRegular" tone="muted">Last updated: {new Date(item.updatedAt).toLocaleString()}</AppText>
+      {lastCheckedAt !== null && <AppText variant="captionRegular" tone="muted">Last checked: {new Date(lastCheckedAt).toLocaleString()}</AppText>}
     </>}
-    <Button title="Refresh status" variant="secondary" disabled={loading} onPress={() => void read()} />
+    {refreshFeedback && !loading && <AppText accessibilityLiveRegion="polite" variant="bodyBold">{refreshFeedback}</AppText>}
+    <Button title="Back to payment history" onPress={() => router.replace('/payment-history' as never)} />
+    <Button title="Refresh status" variant="secondary" disabled={loading} onPress={() => void read(true)} />
     {item && !['REVIEW','REFUNDED','ORDER_READY'].includes(item.state) && <Button title="Verify again" disabled={loading} onPress={() => void verify()} />}
-    <Button title="Payment history" variant="secondary" onPress={() => router.replace('/payment-history' as never)} />
-    <Button title="Open my orders" variant="secondary" onPress={() => router.replace('/orders' as never)} />
+    {item && item.orderCount > 0 && <Button title="Open my orders" variant="secondary" onPress={() => router.replace('/orders' as never)} />}
   </ScrollView>;
 }
 export default function MobilePaymentStatusRecovery() {
