@@ -109,3 +109,18 @@ test('signup keeps validation space without stacking extra field and action gaps
   assert.doesNotMatch(feedback, /\b(?:height|maxHeight|overflow):/);
   assert.match(field, /<AppText variant="caption" tone="danger" accessibilityRole="alert">\s*\{error\}/);
 });
+
+
+test('signup updates name errors inline and preserves NFC normalization for submission', () => {
+  const signup = fs.readFileSync(path.join(root, 'app/(auth)/signup.tsx'), 'utf8');
+  assert.match(signup, /setFirstName\(value\);\s*const issue = getSignupPersonNameError\('First name', value\);\s*if \(issue\) setErrors\(\(current\) => \(\{ \.\.\.current, firstName: issue \}\)\);\s*else clearError\(setErrors, 'firstName'\);/);
+  assert.match(signup, /setLastName\(value\);\s*const issue = getSignupPersonNameError\('Last name', value\);\s*if \(issue\) setErrors\(\(current\) => \(\{ \.\.\.current, lastName: issue \}\)\);\s*else clearError\(setErrors, 'lastName'\);/);
+  assert.match(signup, /firstName\.trim\(\)\.normalize\('NFC'\)/);
+  assert.match(signup, /lastName\.trim\(\)\.normalize\('NFC'\)/);
+  for (const value of ['123', '456', '--', '’', 'Bello2', '-Bello', '💜']) {
+    assert.match(getSignupPersonNameError('First name', value), /letters/);
+    assert.match(getSignupPersonNameError('Last name', value), /letters/);
+  }
+  assert.equal(getSignupPersonNameError('First name', '𐐀'.repeat(100)), null);
+  assert.match(getSignupPersonNameError('First name', '𐐀'.repeat(101)), /100 characters/);
+});
