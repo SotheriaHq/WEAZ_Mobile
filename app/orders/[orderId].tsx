@@ -593,9 +593,9 @@ export default function BuyerOrderDetailScreen() {
     setSaving(true);
     try {
       if (order.kind === 'CUSTOM') {
-        await confirmCustomDeliveryAndContinue(order.id, () => BuyerOrdersApi.confirmDelivery(order), () => {
+        await confirmCustomDeliveryAndContinue(order.id, () => BuyerOrdersApi.confirmDelivery(order), (destination) => {
           toast.success('Delivery confirmed. Your order is complete.');
-          router.replace({ pathname: '/orders', params: { kind: 'custom', status: 'completed' } });
+          router.replace(destination);
         });
       } else {
         const updated = await BuyerOrdersApi.confirmDelivery(order);

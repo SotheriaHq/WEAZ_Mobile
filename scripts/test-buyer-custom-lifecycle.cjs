@@ -21,7 +21,10 @@ test('shopper status follows delivery, confirmation, completion and refund', () 
 test('only the verified completed response leaves the detail', async () => {
   let resolve;
   let routes = 0;
-  const onComplete = () => { routes += 1; };
+  const onComplete = (destination) => {
+    assert.deepEqual(destination, { pathname: '/orders', params: { kind: 'custom', status: 'completed' } });
+    routes += 1;
+  };
   const result = confirmCustomDeliveryAndContinue('order-1', () => new Promise(done => { resolve = done; }), onComplete);
   assert.equal(routes, 0);
   resolve({ id: 'order-1', status: 'COMPLETED' });
