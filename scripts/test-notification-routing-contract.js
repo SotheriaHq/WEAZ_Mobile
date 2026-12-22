@@ -295,8 +295,16 @@ function main() {
   // the viewer's own home, which differs for a brand and a shopper — so this
   // asserts the resolver is used, not the exact arity it is called with.
   assert.match(notificationRoutingSource, /routeForNotification\(\s*notification\s*(?:,[^)]*)?\)/);
+  assert.match(notificationRoutingSource, /searchParams\.get\('statusOnly'\) === '1'/);
   assert.match(notificationRoutingSource, /buildNotificationFromPushData\(\{ targetUrl: url \}\)/);
 
+  const paymentNotice = { type: 'PAYMENT_STATUS_UPDATED', payload: { reference: 'TH-UC-fixture-exact', gateway: 'PAYSTACK' }, target: null, actor: null };
+  assert.deepEqual(toJson(routeForNotification(paymentNotice)), { pathname: '/payment', params: { reference: 'TH-UC-fixture-exact', gateway: 'PAYSTACK', statusOnly: '1' } });
+  assert.deepEqual(toJson(routeForNotification({ ...paymentNotice, payload: {}, targetUrl: '/bag/payment-return?reference=TH-UC-fixture-exact&gateway=PAYSTACK' })), { pathname: '/payment', params: { reference: 'TH-UC-fixture-exact', gateway: 'PAYSTACK', statusOnly: '1' } });
+  assert.deepEqual(toJson(routeForNotification({ ...paymentNotice, payload: { reference: '../bad', gateway: 'PAYSTACK' } })), { pathname: '/payment-history' });
+  const paymentScreen = fs.readFileSync(path.join(repoRoot, 'src/features/checkout/MobilePaymentScreen.tsx'), 'utf8');
+  assert.match(paymentScreen, /const canOpenProvider = Boolean\(approvedProviderUrl\) && !statusOnly/);
+  assert.match(paymentScreen, /const shouldAutoOpen = .* && !statusOnly/);
   console.log('Notification routing contract tests passed.');
 }
 

@@ -412,6 +412,7 @@ export default function OrdersScreen() {
         }
         ListHeaderComponent={
           <View style={styles.headerStack}>
+            <Button title="Payment history and status" variant="secondary" onPress={() => drillDownPush({ pathname: '/payment-history' } as never)} />
             {reviewPrompts.length > 0 ? (
               <View style={styles.promptStack}>
                 <AppText variant="bodyBold">Reviews waiting for you</AppText>

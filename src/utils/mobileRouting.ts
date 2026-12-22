@@ -365,6 +365,20 @@ export function routeForNotification(
 ): RouterTarget {
   const type = notification.type.toUpperCase();
   const payload = (notification.payload ?? {}) as Record<string, unknown>;
+  if (type === 'PAYMENT_STATUS_UPDATED') {
+    let reference = typeof payload.reference === 'string' ? payload.reference : '';
+    let gateway = typeof payload.gateway === 'string' ? payload.gateway : '';
+    // Some push envelopes include only the registered server-generated path.
+    const targetUrl = notification.targetUrl ?? payload.targetUrl;
+    if ((!reference || !gateway) && typeof targetUrl === 'string' && targetUrl.startsWith('/bag/payment-return?')) {
+      const params = new URLSearchParams(targetUrl.slice('/bag/payment-return?'.length));
+      reference = params.get('reference') ?? '';
+      gateway = params.get('gateway') ?? '';
+    }
+    if (!/^[A-Za-z0-9._:-]{1,128}$/.test(reference) || !['PAYSTACK', 'FLUTTERWAVE', 'BANK_TRANSFER'].includes(gateway))
+      return { pathname: '/payment-history' } as Href;
+    return { pathname: '/payment', params: { reference, gateway, statusOnly: '1' } } as Href;
+  }
   if (payload.action === 'SUBSCRIPTION_BILLING') {
     return {
       pathname: '/settings/subscriptions',
