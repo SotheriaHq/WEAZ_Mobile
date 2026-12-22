@@ -81,6 +81,7 @@ function resolvePaymentReturnRoute(url: string | null) {
         reference,
         gateway: parsed.searchParams.get('gateway')?.trim() || 'PAYSTACK',
         status: parsed.searchParams.get('status')?.trim() || undefined,
+        ...(parsed.searchParams.get('statusOnly') === '1' ? { statusOnly: '1' } : {}),
       },
     };
   } catch {
