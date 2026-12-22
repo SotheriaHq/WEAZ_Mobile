@@ -19,6 +19,7 @@ import {
   type ProductBagStatus,
 } from '@/src/api/StoreApi';
 import { useAuth } from '@/src/auth/AuthContext';
+import { BAG_IT_LABEL } from '@/src/constants/bagging';
 import { useMobileBagging } from '@/src/features/bagging/useMobileBagging';
 import {
   getMobileCheckoutUnavailableMessage,
@@ -379,7 +380,7 @@ export default function CustomBagSheet({
       ? { label: 'Close', onPress: onClose, disabled: false }
       : quote?.checkoutIntentId
         ? {
-            label: 'Add to bag',
+            label: BAG_IT_LABEL,
             onPress: () => void handleAddToBag(),
             disabled: busy || (quote.noDirectMatch && !noMatchAcknowledged),
           }

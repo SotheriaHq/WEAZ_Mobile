@@ -11,6 +11,7 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 import { MobileStoreApi, type ProductBagStatus, type StoreProductVariant } from '@/src/api/StoreApi';
 import { useToast } from '@/src/toast/ToastContext';
 import { useAuth } from '@/src/auth/AuthContext';
+import { BAG_IT_LABEL } from '@/src/constants/bagging';
 import { ProfileApi, type AutoSizeRecommendationMode, type SizeRecommendationResponse } from '@/src/api/ProfileApi';
 import {
   buildSizeRecommendationSnapshot,
@@ -228,7 +229,7 @@ export default function ProductBagSelectorSheet({
       onClose={onClose}
       showCloseButton
       onDone={handleSubmit}
-      doneLabel="Add to bag"
+      doneLabel={BAG_IT_LABEL}
       doneDisabled={!canSubmit}
       loading={isLoading}
     >

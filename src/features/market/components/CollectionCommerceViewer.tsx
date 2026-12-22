@@ -27,7 +27,7 @@ import { useAuth } from '@/src/auth/AuthContext';
 import { useBagCount } from '@/src/features/bagging/BagCountContext';
 import { useMobileBagging } from '@/src/features/bagging/useMobileBagging';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
-import { BAG_IT_LABEL } from '@/src/constants/bagging';
+import { BAG_ALL_LABEL, BAG_IT_LABEL } from '@/src/constants/bagging';
 import { AruIcon } from '@/components/icons/AruIcon';
 import { tokens } from '@/src/styles/tokens';
 import { CLIP_REMOVED_TOAST, clipActionLabel } from '@/src/constants/clipping';
@@ -663,7 +663,7 @@ export function CollectionCommerceViewer({
         </View>
         <View style={styles.stickyActions}>
           <Button title="Bag selected" size="sm" variant="outline" onPress={handleBagSelected} disabled={selectedProducts.length === 0 || Boolean(busy)} loading={busy === 'bag-selected'} />
-          <Button title="Bag all" size="sm" variant="brand" onPress={handleBagAll} disabled={Boolean(busy) || isOwnBrand} loading={busy === 'bag-all'} />
+          <Button title={BAG_ALL_LABEL} size="sm" variant="brand" onPress={handleBagAll} disabled={Boolean(busy) || isOwnBrand} loading={busy === 'bag-all'} />
         </View>
       </View>
 

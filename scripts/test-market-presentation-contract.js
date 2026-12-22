@@ -207,6 +207,19 @@ if (!fs.existsSync(path.join(webRoot, 'src', 'constants', 'marketSections.ts')))
   });
 }
 
+check('native bag confirmations use shared singular and bulk labels', () => {
+  const product = read(mobileRoot, 'components/bagging/ProductBagSelectorSheet.tsx');
+  const custom = read(mobileRoot, 'components/bagging/CustomBagSheet.tsx');
+  const collection = read(mobileRoot, 'src/features/market/components/CollectionCommerceViewer.tsx');
+  const constants = read(mobileRoot, 'src/constants/bagging.ts');
+  assert.match(constants, /BAG_ALL_LABEL = 'Bag All'/);
+  assert.match(product, /doneLabel=\{BAG_IT_LABEL\}/);
+  assert.match(custom, /label: BAG_IT_LABEL/);
+  assert.match(collection, /title=\{BAG_ALL_LABEL\}/);
+  assert.doesNotMatch(product, /doneLabel="Add to bag"/i);
+  assert.doesNotMatch(custom, /label: 'Add to bag'/i);
+});
+
 if (failures > 0) {
   console.error(`\n${failures} market presentation check(s) failed.`);
   process.exit(1);
