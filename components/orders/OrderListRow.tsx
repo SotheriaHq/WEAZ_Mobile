@@ -1,3 +1,4 @@
+import { buyerCustomLifecycle } from '@/src/features/orders/buyerCustomLifecycle';
 /**
  * One order, as a row of a list — not as a card.
  *
@@ -138,6 +139,7 @@ export const OrderListRow = memo(function OrderListRow({
           : theme.colors.textMuted;
   const textTone = statusTone === 'neutral' ? 'muted' : statusTone;
   const countLabel = orderCountLabel(order);
+  const statusLabel = (order.kind === 'CUSTOM' ? buyerCustomLifecycle(order.status, order.paymentStatus, order.queue?.lane)?.label : null) ?? humanizeOrderStatus(order.status);
   const countdown = formatOrderCountdown(order.schedule);
 
   return (
@@ -145,7 +147,7 @@ export const OrderListRow = memo(function OrderListRow({
       onPress={onPress}
       onPressIn={onPressIn}
       accessibilityRole="button"
-      accessibilityLabel={`Open ${order.title}, ${humanizeOrderStatus(order.status)}${countdown ? `, ${countdown.label}` : ''}`}
+      accessibilityLabel={`Open ${order.title}, ${statusLabel}${countdown ? `, ${countdown.label}` : ''}`}
       style={({ pressed }) => [
         styles.row,
         isCard
@@ -196,7 +198,7 @@ export const OrderListRow = memo(function OrderListRow({
         <View style={styles.statusLine}>
           <View style={[styles.statusDot, { backgroundColor: dotColor }]} />
           <AppText variant="small" tone={textTone}>
-            {humanizeOrderStatus(order.status)}
+            {statusLabel}
           </AppText>
           <AppText variant="small" tone="muted">
             · {formatOrderDate(order.createdAt)}

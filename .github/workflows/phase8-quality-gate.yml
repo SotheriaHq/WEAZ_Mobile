@@ -73,6 +73,9 @@ jobs:
       - name: Shopper payment review mounted feedback
         run: node scripts/test-payment-review-feedback.cjs
 
+      - name: Standard order checkout receipt
+        run: node scripts/test-standard-order-checkout-receipt.cjs
+
       - name: Typecheck
         run: npm exec tsc -- --noEmit
 
@@ -205,6 +208,9 @@ jobs:
       # native rules (bounded heartbeat, inline strips) still run.
       - name: Market presentation contract
         run: npm run test:market-presentation-contract
+
+      - name: Shopper order lifecycle status
+        run: node --test scripts/test-buyer-custom-lifecycle.cjs
 
       - name: Contextual sponsorship contract
         run: node --test scripts/test-market-v2-sponsorship.cjs

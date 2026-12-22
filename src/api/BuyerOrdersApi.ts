@@ -769,7 +769,26 @@ async function listStandardOrders(page = 1, limit = 50): Promise<BuyerOrderSumma
   return items.map((order) => normalizeStandardSummary(order));
 }
 
+export interface BuyerCustomPaymentAttempt {
+  id: string;
+  reference: string;
+  status: string;
+  amount: number;
+  currency: string;
+  scope?: 'CHECKOUT' | 'ORDER';
+  underReview?: boolean;
+  processingFee?: number;
+  totalCharged?: number;
+}
+
 export const BuyerOrdersApi = {
+  async listCustomPaymentAttempts(orderId: string, signal?: AbortSignal): Promise<BuyerCustomPaymentAttempt[]> {
+    const response = await apiClient.get(`/custom-orders/${orderId}/payment-attempts`, { signal });
+    const attempts = unwrap<unknown>(response.data);
+    if (!Array.isArray(attempts)) throw new Error('Payment attempts unavailable');
+    return attempts as BuyerCustomPaymentAttempt[];
+  },
+
   async list(options?: { limit?: number; page?: number }): Promise<BuyerOrderSummary[]> {
     const limit = Math.max(1, Math.min(options?.limit ?? 50, 50));
     const [standardOrders, customOrders] = await Promise.all([
