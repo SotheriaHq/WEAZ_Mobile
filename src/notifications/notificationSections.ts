@@ -103,6 +103,7 @@ const COMMERCE_ITEMS: NotificationToggle[] = [
   { id: 'orders.placed', label: 'Order placed', description: 'Confirmation after a checkout succeeds.', section: 'orders', key: 'placed' },
   { id: 'orders.statusChanges', label: 'Order updates', description: 'Processing, shipped, delivered, return and refund updates.', section: 'orders', key: 'statusChanges' },
   { id: 'collections.lifecycle', label: 'Collection updates', description: 'Published, unpublished and deleted collections.', section: 'collections', key: 'lifecycle' },
+  { id: 'collections.followedBrandLaunches', label: 'Launches from patched brands', description: 'Receive launch alerts from brands you’ve patched.', section: 'collections', key: 'followedBrandLaunches' },
   { id: 'collections.access', label: 'Private access', description: 'Requests, approvals and revocations for private collections.', section: 'collections', key: 'access' },
   { id: 'brand.patchRequests', label: 'Brand patch requests', description: 'Connection requests from other brands.', section: 'brand', key: 'patchRequests' },
   { id: 'brand.contributions', label: 'Contributions', description: 'Contribution invites and collaboration activity.', section: 'brand', key: 'contributions' },
@@ -212,7 +213,7 @@ export function getNotificationSection(id: unknown): NotificationSectionConfig |
 }
 
 export function readToggle(settings: NotificationSettings, item: NotificationToggle): boolean {
-  return Boolean((settings[item.section] as Record<string, unknown> | undefined)?.[item.key]);
+  return item.id === 'collections.followedBrandLaunches' ? (settings.collections?.followedBrandLaunches === true) : Boolean((settings[item.section] as Record<string, unknown> | undefined)?.[item.key]);
 }
 
 /** The sections the overview lists. Push-only sections leave with the push switch. */

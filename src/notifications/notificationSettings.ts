@@ -28,6 +28,7 @@ export type NotificationSettings = {
   };
   collections: {
     lifecycle: boolean;
+    followedBrandLaunches?: boolean;
     access: boolean;
   };
   brand: {
