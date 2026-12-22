@@ -20,7 +20,12 @@ const paymentApi={
 };
 const mockRouter={replace:route=>routerCalls.push(route),push:route=>routerCalls.push(route)};
 const useFocusEffect=cb=>React.useEffect(cb,[cb]);
+const paidAttempt={id:'paid',reference:'TH-UC-paid-fixture',status:'PAID',scope:'CHECKOUT',amount:97500,currency:'NGN',processingFee:1586.30,totalCharged:99086.30};
+let attemptRows=[ [paidAttempt], new Error('unavailable'), [] ];
+const attemptReads=[];
 const mocks={
+  '@/src/api/BuyerOrdersApi':{BuyerOrdersApi:{listCustomPaymentAttempts:async(orderId,signal)=>{assert(signal instanceof AbortSignal);attemptReads.push(orderId);const next=attemptRows.shift();if(next instanceof Error)throw next;return next;}}},
+  '@/src/styles/tokens':{tokens:{spacing:{xs:4,sm:8}}},
   react:React,'react-native':{ScrollView:'ScrollView',View:'View'},
   'expo-router':{router:mockRouter,useFocusEffect,useLocalSearchParams:()=>({reference})},
   'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
@@ -36,6 +41,7 @@ function load(relative){
   const code=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
   vm.runInNewContext(code,{module,exports:module.exports,AbortController,AbortSignal,Date,Intl,URLSearchParams,require(name){
     if(name in mocks)return mocks[name];
+    if(name==='@/src/utils/money')return load('src/utils/money.ts');
     if(name==='./paymentReviewPresentation'||name==='@/src/features/checkout/paymentReviewPresentation')return load('src/features/checkout/paymentReviewPresentation.ts');
     return require(name);
   }},{filename});
@@ -43,6 +49,7 @@ function load(relative){
 }
 const Screen=load('src/features/checkout/MobilePaymentStatusRecovery.tsx').default;
 const History=load('app/payment-history.tsx').default;
+const CustomHistory=load('components/orders/CustomOrderPaymentHistory.tsx').CustomOrderPaymentHistory;
 const text=renderer=>JSON.stringify(renderer.toJSON());
 const buttons=renderer=>renderer.root.findAllByType('Button');
 const click=async(renderer,title)=>{const b=buttons(renderer).find(n=>n.props.title===title);assert(b,`Missing ${title}`);await act(async()=>{b.props.onPress();await Promise.resolve();});};
@@ -65,6 +72,16 @@ const click=async(renderer,title)=>{const b=buttons(renderer).find(n=>n.props.ti
   await act(async()=>renderer.unmount());
   await act(async()=>{renderer=Renderer.create(React.createElement(History));await Promise.resolve();});
   assert.match(text(renderer),/We’re confirming your payment/);assert(!text(renderer).includes('discrepancy'));
+  await act(async()=>renderer.unmount());
+  await act(async()=>{renderer=Renderer.create(React.createElement(CustomHistory,{orderId:'first'}));await Promise.resolve();});
+  assert.match(text(renderer),/TH-UC-paid-fixture/);
+  assert.match(text(renderer),/97,500.00/);assert.match(text(renderer),/1,586.30/);assert.match(text(renderer),/99,086.30/);
+  assert.match(text(renderer),/entire checkout/);
+  await act(async()=>{renderer.update(React.createElement(CustomHistory,{orderId:'second'}));await Promise.resolve();});
+  assert.match(text(renderer),/Payment attempts could not be loaded/);
+  assert(!text(renderer).includes('TH-UC-paid-fixture'));assert(!text(renderer).includes('No payment attempts yet'));
+  await click(renderer,'Retry');assert.match(text(renderer),/No payment attempts yet/);
+  assert.deepEqual(attemptReads,['first','second','second']);
   await act(async()=>renderer.unmount());
   console.log('Mounted native review status and history passed: neutral copy, read-only refresh with unchanged and changed state, safe history exit, actual order-link guard, no provider verification.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
