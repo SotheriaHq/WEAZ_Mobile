@@ -73,6 +73,9 @@ jobs:
       - name: Shopper payment review mounted feedback
         run: node scripts/test-payment-review-feedback.cjs
 
+      - name: Standard order checkout receipt
+        run: node scripts/test-standard-order-checkout-receipt.cjs
+
       - name: Typecheck
         run: npm exec tsc -- --noEmit
 

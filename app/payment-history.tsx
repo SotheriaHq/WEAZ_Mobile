@@ -1,3 +1,4 @@
+import { BuyerPaymentFigures } from '@/components/orders/BuyerPaymentFigures';
 import React, { useCallback, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useFocusEffect, router } from 'expo-router';
@@ -51,7 +52,7 @@ function History() {
     {!loading && !error && !items.length && <AppText variant="body">No payment attempts yet.</AppText>}
     {items.map(item => <Card key={item.reference} style={{ gap: 8, padding: 12 }}>
       <AppText variant="bodyBold">{labels[item.state] ?? 'Payment status unavailable'}</AppText>
-      <AppText>{new Intl.NumberFormat(undefined, { style: 'currency', currency: item.currency }).format(item.amount)}</AppText>
+      <BuyerPaymentFigures item={item} />
       <AppText tone="muted" variant="captionRegular">Reference: {item.reference}</AppText>
       <AppText tone="muted" variant="captionRegular">{new Date(item.createdAt).toLocaleString()}</AppText>
       {item.state === 'REVIEW' && <AppText variant="body" tone="muted">{PAYMENT_REVIEW_GUIDANCE}</AppText>}

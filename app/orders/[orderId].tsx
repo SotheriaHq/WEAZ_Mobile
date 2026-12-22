@@ -1,3 +1,5 @@
+import { OrderCheckoutReceipt } from '@/components/orders/OrderCheckoutReceipt';
+import { CustomOrderPaymentHistory } from '@/components/orders/CustomOrderPaymentHistory';
 import { Header } from '@/components/ui/Header';
 import { describeRefund } from '@/src/lib/refundPresentation';
 import { useOrderQueueRefresh } from '@/src/features/orders/useOrderQueueRefresh';
@@ -195,7 +197,7 @@ function DetailItemRow({ item }: { item: BuyerOrderItem }) {
 export default function BuyerOrderDetailScreen() {
   const { theme } = useTheme();
   const toast = useToast();
-  const { status } = useAuth();
+  const { status, user } = useAuth();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{
     orderId?: string | string[];
@@ -891,6 +893,9 @@ export default function BuyerOrderDetailScreen() {
             </>
           )}
         </Card>
+
+        {order.kind === 'STANDARD' && paymentSettled ? <OrderCheckoutReceipt reference={order.paymentReference}/> : null}
+        {order.kind === 'CUSTOM' && status === 'authenticated' && user?.id ? <CustomOrderPaymentHistory key={`${user.id}:${order.id}`} orderId={order.id} /> : null}
 
         <Card padding="lg" style={styles.sectionCard}>
           <View style={styles.sectionHeader}>
