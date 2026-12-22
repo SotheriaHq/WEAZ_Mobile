@@ -1,7 +1,8 @@
 import { acceptQueueSnapshot, clearQueueSnapshots } from '@/src/features/orders/queueSnapshotStore';
 import { CustomOrderQueueApi, type QueuePresenter } from './CustomOrderQueueApi';
 import { syncQueueClock } from '@/src/features/orders/queueClock';
-import { apiClient } from './httpClient';
+import type { CustomIssueType } from '@/src/features/orders/buyerCustomIssue';
+import { apiClient, type SessionRequestConfig } from './httpClient';
 import { markOrdersChanged } from '@/src/features/orders/orderRevision';
 import { type Order } from './ProfileApi';
 
@@ -204,6 +205,7 @@ export interface BuyerCustomOrderDetail {
   brandName: string;
   status: string;
   paymentStatus: string;
+  buyerAcceptanceWindowEndsAt?: string | null;
   amount: number;
   currency: string;
   createdAt: string;
@@ -564,6 +566,7 @@ function normalizeCustomDetail(raw: unknown): BuyerCustomOrderDetail {
     brandName: asString(brand.name || source.brandName, 'ARU store'),
     status: asString(item.status, 'UNKNOWN'),
     paymentStatus: asString(item.paymentStatus, 'PENDING'),
+    buyerAcceptanceWindowEndsAt: optionalString(item.buyerAcceptanceWindowEndsAt),
     amount: asNumber(summary.grandTotal ?? 0),
     currency: asString(summary.currency, 'NGN'),
     createdAt: asString(item.createdAt),
@@ -862,6 +865,14 @@ export const BuyerOrdersApi = {
       payload,
     );
     const detail = normalizeCustomDetail(response.data);
+    markOrdersChanged({ summary: toBuyerOrderSummary(detail) });
+    return detail;
+  },
+
+  async reportCustomIssue(orderId: string, payload: { issueType: CustomIssueType; description: string; evidenceJson: { photoFileIds: string[] } }, config: SessionRequestConfig): Promise<BuyerCustomOrderDetail> {
+    const response = await apiClient.post(`/custom-orders/${encodeURIComponent(orderId)}/report-issue`, payload, config);
+    const detail = normalizeCustomDetail(response.data);
+    if (detail.id !== orderId) throw new Error('Unconfirmed issue report');
     markOrdersChanged({ summary: toBuyerOrderSummary(detail) });
     return detail;
   },
