@@ -63,16 +63,19 @@ export default function ProductBagSelectorSheet({
 
   useEffect(() => {
     if (!visible) return;
-    setSelectedSize(status?.standard.selectedSize ?? null);
-    setSelectedColor(status?.standard.selectedColor ?? null);
+    const available = (preferred: string | null | undefined, fallback: string | null | undefined, options: string[] = []) =>
+      preferred && options.includes(preferred) ? preferred : fallback && options.includes(fallback) ? fallback : null;
+    const suppliedSize = available(product?.selectedSize, null, status?.standard.sizes);
+    setSelectedSize(suppliedSize ?? available(null, status?.standard.selectedSize, status?.standard.sizes));
+    setSelectedColor(available(product?.selectedColor, status?.standard.selectedColor, status?.standard.colors));
     setQuantity(1);
     setSelectionError(null);
     setRecommendation(null);
     setRecommendationError(null);
     setAutoMode(null);
-    setSizeSelectionTouched(false);
+    setSizeSelectionTouched(Boolean(suppliedSize));
     setWhyOpen(false);
-  }, [status, visible]);
+  }, [product, status, visible]);
 
   useEffect(() => {
     if (!visible || !product) {
@@ -155,6 +158,12 @@ export default function ProductBagSelectorSheet({
     if (!hasVariantMatrix) return true;
     return variants.some((variant) => variantIsAvailable(variant, selectedSize, selectedColor));
   }, [hasVariantMatrix, selectedColor, selectedSize, variants]);
+
+  useEffect(() => {
+    if (!visible || !hasVariantMatrix || selectedVariantValid) return;
+    if (selectedSize && !variants.some((variant) => variantIsAvailable(variant, selectedSize, null))) setSelectedSize(null);
+    else if (selectedColor) setSelectedColor(null);
+  }, [visible, hasVariantMatrix, selectedVariantValid, selectedSize, selectedColor, variants]);
 
   useEffect(() => {
     if (autoMode !== 'ON') return;

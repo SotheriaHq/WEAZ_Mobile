@@ -109,8 +109,16 @@ export function upsertAddress(
   book: SavedDeliveryAddress[],
   saved: SavedDeliveryAddress,
 ): SavedDeliveryAddress[] {
-  const others = book.filter((entry) => entry.id !== saved.id);
-  return sortNewestFirst([saved, ...others]).slice(0, MAX_DELIVERY_ADDRESSES);
+  const identity = (entry: SavedDeliveryAddress) => JSON.stringify([
+    entry.customerName, entry.contactEmail, entry.phone, entry.street, entry.apartment,
+    entry.city, entry.state, entry.postalCode, entry.country,
+  ].map((value) => value.trim().replace(/\s+/g, ' ').toLowerCase()));
+  const matching = book.some((entry) => entry.id === saved.id)
+    ? undefined
+    : book.find((entry) => identity(entry) === identity(saved));
+  const resolved = matching ? { ...saved, id: matching.id } : saved;
+  const others = book.filter((entry) => entry.id !== resolved.id);
+  return sortNewestFirst([resolved, ...others]).slice(0, MAX_DELIVERY_ADDRESSES);
 }
 
 export function removeAddress(book: SavedDeliveryAddress[], id: string): SavedDeliveryAddress[] {

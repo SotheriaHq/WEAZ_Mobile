@@ -55,13 +55,13 @@ function statusTone(status?: PaymentAttemptStatus): 'success' | 'danger' | 'warn
 function statusCopy(status?: PaymentAttemptStatus) {
   switch (status) {
     case 'PAID':
-      return 'Payment verified. Custom order payments are captured and held until Active. Becoming Up Next does not charge you again. Open Orders for your confirmed queue position and receipt.';
+      return 'Payment confirmed. Open Orders to check order readiness and receipts.';
     case 'FAILED':
-      return 'Payment failed. Your bag is still saved so you can retry.';
+      return 'Payment attempt unsuccessful. Check its status before paying again.';
     case 'CANCELLED':
-      return 'Payment was cancelled. Your bag is still saved so you can retry.';
+      return 'Payment attempt cancelled. Check its status before paying again.';
     case 'EXPIRED':
-      return 'This payment session expired. Return to checkout to start a fresh attempt.';
+      return 'Payment attempt expired. Check its status before paying again.';
     case 'PROCESSING':
     case 'PENDING':
       return 'Payment is still pending. ARU will keep checking with the backend.';
@@ -83,6 +83,7 @@ export function MobilePaymentScreen() {
     gateway?: string;
     status?: string;
     open?: string;
+    statusOnly?: string;
   }>();
   const [reference, setReference] = useState(() => firstParam(params.reference));
   const [gateway, setGateway] = useState(() => firstParam(params.gateway) || 'PAYSTACK');
@@ -97,9 +98,20 @@ export function MobilePaymentScreen() {
   const resolvedStatus =
     verifyResult?.status ?? attempt?.status ?? undefined;
   const approvedProviderUrl = approvedHostedPaymentUrl(attempt?.authorizationUrl);
-  const canOpenProvider = Boolean(approvedProviderUrl);
-  const shouldAutoOpen = firstParam(params.open) === '1';
+  const statusOnly = firstParam(params.statusOnly) === '1';
+  const canOpenProvider = Boolean(approvedProviderUrl) && !statusOnly;
+  const shouldAutoOpen = firstParam(params.open) === '1' && !statusOnly;
 
+  const redirectIfRecovery = useCallback(async (normalizedReference: string) => {
+    try {
+      const safe = await paymentApi.getBuyerPaymentStatus(normalizedReference);
+      if (safe && ['REVIEW','REFUNDED','CAPTURED_AWAITING_ORDER'].includes(safe.state)) {
+        router.replace({ pathname:'/payment', params: { reference: normalizedReference, gateway: safe.gateway, statusOnly:'1' } } as never);
+        return true;
+      }
+    } catch { /* Status endpoint may be temporarily unavailable; retain existing verification path. */ }
+    return false;
+  }, []);
   const loadAttempt = useCallback(
     async (nextReference = reference) => {
       const normalizedReference = nextReference.trim();
@@ -121,6 +133,7 @@ export function MobilePaymentScreen() {
 
       setState((current) => (current === 'opening' ? current : 'loading'));
       try {
+        if (await redirectIfRecovery(normalizedReference)) return null;
         const summary = await paymentApi.getAttempt(normalizedReference);
         setAttempt(summary);
         setGateway(summary.gateway || gateway || 'PAYSTACK');
@@ -136,7 +149,7 @@ export function MobilePaymentScreen() {
         return null;
       }
     },
-    [gateway, reference, userId],
+    [gateway, reference, userId, redirectIfRecovery],
   );
 
   const refreshLifecycleState = useCallback(async () => {
@@ -157,6 +170,7 @@ export function MobilePaymentScreen() {
       setState('verifying');
       setMessage('Verifying latest backend payment status...');
       try {
+        if (await redirectIfRecovery(normalizedReference)) return null;
         const verifyCustomOrder = () =>
           paymentApi.verifyCustomOrderByReference(
             normalizedReference,
@@ -175,6 +189,7 @@ export function MobilePaymentScreen() {
                   if (code === 'PAYMENT_SUBJECT_CUSTOM_ORDER') return verifyCustomOrder();
                   throw error;
                 });
+        if (await redirectIfRecovery(normalizedReference)) return result;
         setVerifyResult(result);
         const summary = await paymentApi.getAttempt(normalizedReference).catch(() => null);
         if (summary) {
@@ -185,6 +200,10 @@ export function MobilePaymentScreen() {
         setState('resolved');
 
         if (finalStatus === 'PAID') {
+          if ((summary?.subjectType ?? attempt?.subjectType) === 'UNIFIED_CHECKOUT' && !(result.orderIds?.length || result.customOrderIds?.length || summary?.orderIds?.length || summary?.customOrderIds?.length)) {
+            router.replace({ pathname:'/payment', params:{ reference:normalizedReference, gateway:normalizedGateway, statusOnly:'1' } } as never);
+            return result;
+          }
           await clearPendingMobileCheckout();
           await refreshLifecycleState();
           toast.success('Payment verified.');
@@ -203,7 +222,7 @@ export function MobilePaymentScreen() {
         verifyingRef.current = false;
       }
     },
-    [attempt?.gateway, attempt?.subjectType, gateway, reference, refreshLifecycleState, toast],
+    [attempt?.gateway, attempt?.subjectType, gateway, reference, refreshLifecycleState, toast, redirectIfRecovery],
   );
 
   const openProviderCheckout = useCallback(async () => {
@@ -373,9 +392,9 @@ export function MobilePaymentScreen() {
             />
             <View style={styles.actions}>
               <Button
-                title="Back to checkout"
+                title={statusOnly ? 'Payment history' : 'Back to checkout'}
                 variant="secondary"
-                onPress={() => router.replace('/checkout' as never)}
+                onPress={() => router.replace((statusOnly ? '/payment-history' : '/checkout') as never)}
               />
               <Button
                 title="View orders"

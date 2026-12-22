@@ -438,6 +438,7 @@ export function MobileCheckoutScreen() {
         useSavedCard: usesSavedCard,
         savedCardId: usesSavedCard ? savedCardId : undefined,
         saveNewCard: effectiveChannel === 'CARD' && !usesSavedCard && saveNewCard,
+        saveNewCardConsent: effectiveChannel === 'CARD' && !usesSavedCard && saveNewCard,
       };
       const validation = usesSavedCard
         ? await paymentApi.validateSavedCard(paymentData)
@@ -758,6 +759,7 @@ export function MobileCheckoutScreen() {
                     disabled={disabled}
                     onPress={() => {
                       setChannel(option);
+                      setSaveNewCard(false);
                       setPaymentPolicyAccepted(false);
                     }}
                     style={[
@@ -793,6 +795,7 @@ export function MobileCheckoutScreen() {
                 selected={savedCardId}
                 onSelect={(id) => {
                   setSavedCardId(id);
+                  setSaveNewCard(false);
                   setPaymentPolicyAccepted(false);
                 }}
               />

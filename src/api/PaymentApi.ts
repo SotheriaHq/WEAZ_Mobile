@@ -221,7 +221,30 @@ export function createMobileCheckoutIdempotencyKey() {
   return `mob_checkout_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+export interface BuyerPaymentHistoryItem {
+  reference: string;
+  gateway: string;
+  subjectType: 'STANDARD_ORDER' | 'CUSTOM_ORDER' | 'UNIFIED_CHECKOUT';
+  status: string;
+  state: 'CHECKING' | 'ACTION_REQUIRED' | 'CAPTURED_AWAITING_ORDER' | 'ORDER_READY' | 'FAILED' | 'CANCELLED' | 'EXPIRED' | 'REVIEW' | 'REFUNDED';
+  amount: number;
+  currency: string;
+  createdAt: string;
+  updatedAt: string;
+  orderCount: number;
+}
+export interface BuyerPaymentHistoryPage {
+  items: BuyerPaymentHistoryItem[];
+  nextCursor: string | null;
+}
+
 export const paymentApi = {
+  async getBuyerPaymentStatus(reference: string, signal?: AbortSignal): Promise<BuyerPaymentHistoryItem> {
+    return extract<BuyerPaymentHistoryItem>(await apiClient.get(`/payment/attempts/${encodeURIComponent(reference)}/status`, { signal }));
+  },
+  async listBuyerPaymentHistory(cursor?: string, signal?: AbortSignal): Promise<BuyerPaymentHistoryPage> {
+    return extract<BuyerPaymentHistoryPage>(await apiClient.get('/payment/attempts', { params: { cursor, limit: 20 }, signal }));
+  },
   async savedCards() {
     return extract<import('./SubscriptionApi').SubscriptionCard[]>(
       await apiClient.get('/payment/saved-cards'),

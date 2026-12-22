@@ -13,6 +13,8 @@ type BagProductInput = {
   name?: string;
   sourceType?: BagSourceType;
   sourceId?: string;
+  selectedSize?: string | null;
+  selectedColor?: string | null;
 };
 
 type BagInteractionCallbacks = {
