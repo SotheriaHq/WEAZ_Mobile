@@ -66,6 +66,10 @@ assertIncludes(checkoutScreen, "channel: effectiveChannel", 'checkout screen hos
 assertIncludes(checkoutScreen, "channel === 'BANK_TRANSFER' && bankTransferAvailable", 'bank transfer only when eligible');
 assertMatches(checkoutScreen, /paymentApi\s*\.quoteUnified\(/, 'checkout screen server quote');
 assertIncludes(checkoutScreen, 'expectedTotalMinor: quote.grandTotalMinor', 'checkout binds accepted total');
+assertIncludes(checkoutScreen, 'acceptPaystackProviderFee: acceptedProviderFee', 'checkout binds payment fee agreement');
+assertIncludes(checkoutScreen, 'Estimated payment processing fee', 'checkout discloses estimated provider fee');
+assertIncludes(checkoutScreen, 'Standard local Nigerian rate: 1.5% + ₦100, capped at ₦2,000', 'checkout discloses standard fee rate and cap');
+assertIncludes(checkoutScreen, 'feeEstimate.grossMinor === feeEstimate.orderNetMinor + feeEstimate.feeMinor', 'checkout rejects inconsistent estimate');
 assertIncludes(checkoutScreen, 'CHECKOUT_TOTAL_CHANGED', 'checkout reconfirms a changed total');
 assertIncludes(checkoutScreen, "phase: 'SUBMITTING'", 'checkout persists intent before posting');
 assertIncludes(checkoutScreen, 'isReusableCheckoutIntent', 'checkout reuses a lost-response key');
@@ -97,6 +101,7 @@ assertNotIncludes(paymentScreen, 'markPaid', 'payment screen must not mark paid 
 assertIncludes(paymentScreen, 'approvedHostedPaymentUrl(summary.authorizationUrl)', 'payment screen validates destination before opening');
 assertIncludes(paymentScreen, 'verifyCustomOrderByReference', 'payment screen routes custom-order references');
 assertIncludes(paymentScreen, 'AUTO_VERIFY_MAX_ATTEMPTS', 'payment screen bounds automatic checks');
+assertIncludes(paymentScreen, 'attempt.providerFeeBreakdown.grossMinor', 'paid receipt uses verified amount');
 
 const subscriptionsScreen = read('app/settings/subscriptions.tsx');
 assertIncludes(subscriptionsScreen, 'approvedHostedPaymentUrl(payment.authorizationUrl)', 'subscription payment destination validated');

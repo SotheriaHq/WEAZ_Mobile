@@ -22,6 +22,7 @@ export type QueuePresenter = {
 export type QueueRefundQuote = {
   settlement?: { status: 'RECORDED' | 'REQUIRES_RECONCILIATION'; amount?: number; currency?: string; rate?: string };
   settlementIsEstimate?: boolean;
+  checkoutProcessingFee?: {scope:'CHECKOUT';currency:string;feeMinor:number;quoteIncludesFee:false};
   currency: string;
   captureAmount: number;
   garmentSubtotal: number;
