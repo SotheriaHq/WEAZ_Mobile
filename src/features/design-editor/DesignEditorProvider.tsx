@@ -51,6 +51,7 @@ import {
   getCustomOrderLeadTimeMaxDays,
   productionLeadCapMessage,
   readCustomOrderLeadTime,
+  readStoreCustomOrderCapabilities,
 } from '@/src/utils/customOrderLeadTime';
 import {
   consumeDesignEditorAssetBundle,
@@ -134,6 +135,8 @@ type ContextValue = {
   rushFeeCap: number | null;
   productionLeadCap: number | null;
   storeCustomOrderLeadTime: string | null;
+  storeCustomOrdersAllowed: boolean | null;
+  storeRushAllowed: boolean | null;
   assets: DesignEditorAsset[];
   coverAssetId: string | null;
   filterSelection: DesignFilterSelection;
@@ -568,9 +571,13 @@ export function DesignEditorProvider({
   const [loadedFabricRuleBasisId, setLoadedFabricRuleBasisId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(INITIAL_FORM);
   const [storeCustomOrderLeadTime, setStoreCustomOrderLeadTime] = useState<string | null>(null);
+  const [storeCapabilities, setStoreCapabilities] = useState<{ customOrdersAllowed: boolean; rushAllowed: boolean } | null>(null);
+  const storeCustomOrdersAllowed = storeCapabilities?.customOrdersAllowed ?? null;
+  const storeRushAllowed = storeCapabilities?.rushAllowed ?? null;
   const productionLeadCap = getCustomOrderLeadTimeMaxDays(storeCustomOrderLeadTime);
   useEffect(() => {
     let cancelled = false;
+    setStoreCapabilities(null);
     apiClient
       .get('/store/policies')
       .then((response) => {
@@ -579,9 +586,10 @@ export function DesignEditorProvider({
           ? (response.data as { data: unknown }).data
           : response.data;
         setStoreCustomOrderLeadTime(readCustomOrderLeadTime(payload));
+        setStoreCapabilities(readStoreCustomOrderCapabilities(payload));
       })
       .catch(() => {
-        if (!cancelled) setStoreCustomOrderLeadTime(null);
+        if (!cancelled) { setStoreCustomOrderLeadTime(null); setStoreCapabilities(null); }
       });
     return () => {
       cancelled = true;
@@ -642,6 +650,7 @@ export function DesignEditorProvider({
   const mountedRef = useRef(true);
   const isSavingRef = useRef(false);
   const lastAutoBaseChargeRef = useRef('');
+  const savedRushEnabledRef = useRef(false);
   // Tracks the last measurement-point gender we requested so the bootstrap call
   // and the audience-change effect never fire a duplicate request for the same
   // gender during creator bootstrapping.
@@ -789,6 +798,7 @@ export function DesignEditorProvider({
           const detail = await detailTask!;
           hydrateFromDetail(detail);
           const activeCustomConfiguration = await getActiveDesignCustomConfiguration(detail.id).catch(() => null);
+          savedRushEnabledRef.current = Boolean(activeCustomConfiguration?.rushEnabled);
           if (activeCustomConfiguration) {
             setSelectedCustomOrderConfigurationId(activeCustomConfiguration.id);
             setCustomMeasurementKeys(activeCustomConfiguration.resolvedRequiredMeasurementKeys);
@@ -934,7 +944,11 @@ export function DesignEditorProvider({
   );
   const publishValidationMessage = useMemo(
     () =>
-      getPublishValidationMessage({
+      storeCustomOrdersAllowed !== true
+        ? (storeCustomOrdersAllowed === false ? "Custom orders are disabled in Store Settings. Enable them to publish a design." : "Store custom-order settings could not be confirmed.")
+        : form.rushEnabled && storeRushAllowed !== true && !savedRushEnabledRef.current
+          ? "Rush orders are disabled or unconfirmed in Store Settings. Turn rush off or enable it there."
+          : getPublishValidationMessage({
         assets,
         form,
         tags,
@@ -944,7 +958,7 @@ export function DesignEditorProvider({
         productionLeadCap,
         storeLeadTime: storeCustomOrderLeadTime,
       }),
-    [assets, customMeasurementKeys, form, productionLeadCap, rushFeeCap, selectedFilterValueIds, storeCustomOrderLeadTime, tags],
+    [assets, customMeasurementKeys, form, productionLeadCap, rushFeeCap, selectedFilterValueIds, storeCustomOrderLeadTime, storeCustomOrdersAllowed, storeRushAllowed, tags],
   );
   /**
    * A title is the one thing a draft cannot be saved without.
@@ -975,6 +989,7 @@ export function DesignEditorProvider({
   }, [categories.length, form.subCategoryId, selectedCategory]);
 
   const updateField = useCallback(<K extends keyof FormState>(key: K, value: FormState[K]) => {
+    if (key === 'rushEnabled' && value === true && storeRushAllowed !== true) return;
     setForm((prev) => {
       const next: FormState = { ...prev, [key]: value };
       if (key === 'categoryId' || key === 'subCategoryId') next.pendingCategoryProposal = null;
@@ -1008,7 +1023,7 @@ export function DesignEditorProvider({
 
       return next;
     });
-  }, []);
+  }, [storeRushAllowed]);
 
   const toggleFilterValue = useCallback((dimensionId: string, valueId: string, isMulti: boolean) => {
     setFilterSelection((prev) => {
@@ -1154,12 +1169,12 @@ export function DesignEditorProvider({
         productionLeadCap,
         storeCustomOrderLeadTime,
       );
-      if (productionValidationMessage) {
+      if (storeCustomOrdersAllowed === true && productionValidationMessage) {
         toast.error(productionValidationMessage);
         return;
       }
       const rushValidationMessage = getCustomOrderRushValidationMessage(form, rushFeeCap, productionLeadCap);
-      if (rushValidationMessage) {
+      if (storeCustomOrdersAllowed === true && rushValidationMessage) {
         toast.error(rushValidationMessage);
         return;
       }
@@ -1167,7 +1182,7 @@ export function DesignEditorProvider({
       // paths against the backend DELIVERY_RANGE_INVALID / PRICE_RANGE_INVALID
       // contracts (publish is also gated earlier via publishValidationMessage).
       const deliveryValidationMessage = getCustomOrderDeliveryValidationMessage(form);
-      if (deliveryValidationMessage) {
+      if (storeCustomOrdersAllowed === true && deliveryValidationMessage) {
         toast.error(deliveryValidationMessage);
         return;
       }
@@ -1278,7 +1293,7 @@ export function DesignEditorProvider({
           minPrice: form.minPrice ? Number(form.minPrice) : undefined,
           maxPrice: form.maxPrice ? Number(form.maxPrice) : undefined,
           customMeasurementKeys,
-          customOrderConfiguration,
+          customOrderConfiguration: storeCustomOrdersAllowed === true ? customOrderConfiguration : undefined,
           productionLeadDays: form.productionLeadDays ? Number(form.productionLeadDays) : undefined,
           buyerInstructionText: form.buyerInstructionText || undefined,
           fitPreference: form.fitPreference,
@@ -1495,6 +1510,7 @@ export function DesignEditorProvider({
       form,
       productionLeadCap,
       storeCustomOrderLeadTime,
+      storeCustomOrdersAllowed,
       hydrateFromDetail,
       originalMediaIds,
       normalizedRecoveryTaskId,
@@ -1571,6 +1587,8 @@ export function DesignEditorProvider({
       rushFeeCap,
       productionLeadCap,
       storeCustomOrderLeadTime,
+      storeCustomOrdersAllowed,
+      storeRushAllowed,
       assets,
       coverAssetId,
       filterSelection,
@@ -1626,6 +1644,8 @@ export function DesignEditorProvider({
       rushFeeCap,
       productionLeadCap,
       storeCustomOrderLeadTime,
+      storeCustomOrdersAllowed,
+      storeRushAllowed,
       loadingError,
       measurementPoints,
       originalMediaIds,
