@@ -157,6 +157,7 @@ export function MobileCheckoutScreen() {
   });
   const [quoteVersion, setQuoteVersion] = useState(0);
   const [acceptedFeeQuoteKey, setAcceptedFeeQuoteKey] = useState<string | null>(null);
+  const [feeConsentError, setFeeConsentError] = useState<string | null>(null);
   const [resumable, setResumable] = useState<PendingMobileCheckout | null>(null);
   const submittingRef = useRef(false);
 
@@ -266,8 +267,17 @@ export function MobileCheckoutScreen() {
   const effectiveChannel: PaymentChannel =
     channel === 'BANK_TRANSFER' && bankTransferAvailable ? 'BANK_TRANSFER' : 'CARD';
   const usesSavedCard = effectiveChannel === 'CARD' && Boolean(savedCardId);
-  const feeQuoteKey = quote ? `${quote.currency}:${quote.grandTotalMinor}:${effectiveChannel}:${savedCardId ?? ''}` : null;
+  const feeQuoteKey = quote?.payable ? JSON.stringify([
+    auth.user?.id, bagVersion, count.combinedCount, selectedAddressId, shippingState,
+    quote.currency, quote.grandTotalMinor, quote.quotedAt, quote.expiresAt, quote.paystackCustomerFeePolicyActive,
+    quote.paystackLocalFeeEstimate?.feeMinor, quote.paystackLocalFeeEstimate?.grossMinor,
+    quote.items.map(line => [line.lineId, line.quantity, line.lineTotal]), effectiveChannel, savedCardId,
+  ]) : null;
   const acceptedProviderFee = feeQuoteKey !== null && acceptedFeeQuoteKey === feeQuoteKey;
+  useEffect(() => {
+    setAcceptedFeeQuoteKey(current => current === feeQuoteKey ? current : null);
+    setFeeConsentError(null);
+  }, [feeQuoteKey]);
   const feeEstimate = quote?.paystackLocalFeeEstimate;
   const validFeeEstimate = quote?.currency === 'NGN' && feeEstimate && feeEstimate.orderNetMinor === quote.grandTotalMinor && feeEstimate.grossMinor === feeEstimate.orderNetMinor + feeEstimate.feeMinor && [feeEstimate.grossMinor, feeEstimate.orderNetMinor, feeEstimate.feeMinor].every(Number.isSafeInteger) && feeEstimate.feeMinor >= 0;
 
@@ -384,7 +394,7 @@ export function MobileCheckoutScreen() {
       return;
     }
     if (quote.paystackCustomerFeePolicyActive && usesSavedCard) { toast.error('Choose a new card or hosted bank transfer to review the final processing fee before payment.'); return; }
-    if (!acceptedProviderFee) { toast.error('Confirm the payment processing fee before checkout.'); return; }
+    if (!acceptedProviderFee) { setFeeConsentError('Confirm the payment processing fee before continuing.'); return; }
     if (submittingRef.current) return;
     submittingRef.current = true;
 
@@ -475,6 +485,8 @@ export function MobileCheckoutScreen() {
       }
       await clearPendingMobileCheckout();
       if (response.data?.code === CHECKOUT_TOTAL_CHANGED) {
+        setAcceptedFeeQuoteKey(null);
+        setFeeConsentError(null);
         setQuoteVersion((value) => value + 1);
         const changedTotal = Number(response.data.grandTotal);
         const changedMessage = Number.isFinite(changedTotal)
@@ -690,13 +702,13 @@ export function MobileCheckoutScreen() {
                 {quote.standardSubtotal > 0 ? (
                   <View style={styles.row}>
                     <AppText variant="body">Store items</AppText>
-                    <AppText variant="body">{formatTotal(quote.standardSubtotal, quote.currency)}</AppText>
+                    <AppText variant="bodyBold" tone="itemPrice">{formatTotal(quote.standardSubtotal, quote.currency)}</AppText>
                   </View>
                 ) : null}
                 {quote.customSubtotal > 0 ? (
                   <View style={styles.row}>
                     <AppText variant="body">Custom requests</AppText>
-                    <AppText variant="body">{formatTotal(quote.customSubtotal, quote.currency)}</AppText>
+                    <AppText variant="bodyBold" tone="itemPrice">{formatTotal(quote.customSubtotal, quote.currency)}</AppText>
                   </View>
                 ) : null}
                 <View style={styles.row}>
@@ -705,25 +717,25 @@ export function MobileCheckoutScreen() {
                       ? `Shipping · ${quote.shippingBrandCount} brands`
                       : 'Shipping'}
                   </AppText>
-                  <AppText variant="body">{formatTotal(quote.shippingCost, quote.currency)}</AppText>
+                  <AppText variant="bodyBold" tone="itemPrice">{formatTotal(quote.shippingCost, quote.currency)}</AppText>
                 </View>
                 {quote.discountAmount > 0 ? (
                   <View style={styles.row}>
                     <AppText variant="body">Discount</AppText>
-                    <AppText variant="body">-{formatTotal(quote.discountAmount, quote.currency)}</AppText>
+                    <AppText variant="bodyBold" tone="success">-{formatTotal(quote.discountAmount, quote.currency)}</AppText>
                   </View>
                 ) : null}
                 <View style={styles.row}>
-                  <AppText variant="bodyBold">Order total</AppText>
-                  <AppText variant="bodyBold" testID="mobile-checkout-total">
+                  <AppText variant="bodyRegular">Order total</AppText>
+                  <AppText variant="subtitle" tone="itemPrice" testID="mobile-checkout-total">
                     {formatTotal(quote.grandTotal, quote.currency)}
                   </AppText>
                 </View>
                 {validFeeEstimate && feeEstimate ? <>
-                  <View style={styles.row}><AppText variant="body">Estimated payment processing fee</AppText><AppText variant="body">{formatTotal(feeEstimate.feeMinor / 100, quote.currency)}</AppText></View>
-                  <View style={styles.row}><AppText variant="bodyBold">Estimated amount charged</AppText><AppText variant="bodyBold">{formatTotal(feeEstimate.grossMinor / 100, quote.currency)}</AppText></View>
+                  <View style={styles.row}><AppText variant="bodyRegular">Estimated payment processing fee</AppText><AppText variant="bodyBold" tone="itemPrice">{formatTotal(feeEstimate.feeMinor / 100, quote.currency)}</AppText></View>
+                  <View style={styles.row}><AppText variant="bodyRegular">Estimated total</AppText><AppText variant="h2" tone="itemPrice">{formatTotal(feeEstimate.grossMinor / 100, quote.currency)}</AppText></View>
                 </> : <AppText variant="caption" tone="muted">Payment processing fee: confirmed by the payment provider.</AppText>}
-                <AppText variant="caption" tone="muted">Standard local Nigerian rate: 1.5% + ₦100, capped at ₦2,000; the ₦100 is waived for transactions under ₦2,500. Actual fee may vary by payment channel or card. Review the final charge in the secure payment window.</AppText>
+                <AppText variant="caption" tone="muted">Standard local Nigerian rate: 1.5% + ₦100, capped at ₦2,000 (₦100 waived below ₦2,500). Fees vary by payment method. Confirm the final charge in the secure payment window.</AppText>
               </>
             ) : quoteState.status === 'error' ? (
               <>
@@ -869,11 +881,11 @@ export function MobileCheckoutScreen() {
             </Pressable>
             {quote?.paystackCustomerFeePolicyActive && usesSavedCard ? <AppText variant="caption" tone="muted">Choose a new card or hosted bank transfer to review the final processing fee before payment.</AppText> : null}
             <Pressable
-              onPress={() => setAcceptedFeeQuoteKey(acceptedProviderFee ? null : feeQuoteKey)}
+              onPress={() => { setAcceptedFeeQuoteKey(acceptedProviderFee ? null : feeQuoteKey); setFeeConsentError(null); }}
               accessibilityRole="checkbox"
               accessibilityLabel="Accept payment processing fee"
-              accessibilityState={{ checked: acceptedProviderFee, disabled: !feeQuoteKey }}
-              disabled={!feeQuoteKey}
+              accessibilityState={{ checked: acceptedProviderFee, disabled: !feeQuoteKey || submitting }}
+              disabled={!feeQuoteKey || submitting}
               style={[styles.consentRow, {borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceAlt}]}
             >
               <View style={[styles.checkbox, {borderColor: theme.colors.border, backgroundColor: theme.colors.surface}]}>
@@ -881,6 +893,8 @@ export function MobileCheckoutScreen() {
               </View>
               <View style={styles.consentCopy}><AppText variant="smallBold">Payment processing fee</AppText><AppText variant="caption" tone="muted">I understand the processing fee is added to my order total and can vary by payment method.</AppText></View>
             </Pressable>
+            {feeConsentError ? <AppText variant="caption" tone="danger" accessibilityLiveRegion="polite">{feeConsentError}</AppText> : null}
+            {!feeQuoteKey ? <AppText variant="caption" tone="muted">Confirming your total before you can accept the processing fee.</AppText> : null}
             <Button
               title={submitting ? 'Initializing...' : 'Continue to secure payment'}
               variant="brand"
