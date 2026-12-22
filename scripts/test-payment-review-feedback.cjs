@@ -10,7 +10,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 const root=path.resolve(__dirname,'..');
 const reference='TH-UC-review-fixture';
 const review={reference,gateway:'PAYSTACK',subjectType:'UNIFIED_CHECKOUT',state:'REVIEW',status:'PROCESSING',amount:97500,currency:'NGN',orderCount:0,createdAt:'2026-01-01',updatedAt:'2026-01-01'};
-let reads=0,verifies=0,rows=[review,review,{...review,state:'ORDER_READY',status:'PAID',orderCount:1,updatedAt:'2026-01-02'}];
+let reads=0,verifies=0,rows=[review,review,{...review,state:'ORDER_READY',status:'PAID',orderCount:1,updatedAt:'2026-01-02',processingFee:1586.30,totalCharged:99086.30}];
 const routerCalls=[];
 const paymentApi={
   getBuyerPaymentStatus:async(ref,signal)=>{assert.equal(ref,reference);assert(signal instanceof AbortSignal);reads++;return rows.shift()||review;},
@@ -36,6 +36,8 @@ function load(relative){
   const code=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
   vm.runInNewContext(code,{module,exports:module.exports,AbortController,AbortSignal,Date,Intl,URLSearchParams,require(name){
     if(name in mocks)return mocks[name];
+    if(name==='@/components/orders/BuyerPaymentFigures')return load('components/orders/BuyerPaymentFigures.tsx');
+    if(name==='@/src/utils/money')return load('src/utils/money.ts');
     if(name==='./paymentReviewPresentation'||name==='@/src/features/checkout/paymentReviewPresentation')return load('src/features/checkout/paymentReviewPresentation.ts');
     return require(name);
   }},{filename});
@@ -60,6 +62,7 @@ const click=async(renderer,title)=>{const b=buttons(renderer).find(n=>n.props.ti
   await click(renderer,'Back to payment history');assert.equal(routerCalls.at(-1),'/payment-history');
   await click(renderer,'Refresh status');assert.equal(reads,3);
   assert.match(text(renderer),/Payment confirmed; order ready/);
+  assert.match(text(renderer),/1,586.30/);assert.match(text(renderer),/99,086.30/);
   assert(buttons(renderer).some(n=>n.props.title==='Open my orders'));assert(!text(renderer).includes('Still under review'));
   assert.equal(verifies,0);
   await act(async()=>renderer.unmount());

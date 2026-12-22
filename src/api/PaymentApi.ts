@@ -228,6 +228,8 @@ export interface BuyerPaymentHistoryItem {
   status: string;
   state: 'CHECKING' | 'ACTION_REQUIRED' | 'CAPTURED_AWAITING_ORDER' | 'ORDER_READY' | 'FAILED' | 'CANCELLED' | 'EXPIRED' | 'REVIEW' | 'REFUNDED';
   amount: number;
+  processingFee?: number;
+  totalCharged?: number;
   currency: string;
   createdAt: string;
   updatedAt: string;

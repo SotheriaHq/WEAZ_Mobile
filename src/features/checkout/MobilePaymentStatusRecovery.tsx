@@ -1,3 +1,4 @@
+import { BuyerPaymentFigures } from '@/components/orders/BuyerPaymentFigures';
 import React, { useCallback, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -60,6 +61,7 @@ function Recovery({ reference }: {reference:string}) {
     {error && <AppText variant="body" tone="danger">Payment status could not be loaded. Sign in with the account that paid or try again.</AppText>}
     {item && <>
       <AppText variant="captionRegular" tone="muted">Reference: {item.reference}</AppText>
+      <BuyerPaymentFigures item={item} />
       {item.state === 'REVIEW' && <AppText variant="bodyBold">{PAYMENT_REVIEW_GUIDANCE} {item.orderCount === 0 ? 'No order has been created yet.' : 'Your order is separate from this review.'}</AppText>}
       {item.state === 'CAPTURED_AWAITING_ORDER' && <AppText variant="body">Payment is confirmed but the order has not been finalized. Do not pay again.</AppText>}
       {item.state === 'CHECKING' && <AppText variant="body">Do not pay again while confirmation is pending.</AppText>}
