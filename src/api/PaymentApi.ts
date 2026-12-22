@@ -76,6 +76,7 @@ export interface UnifiedCheckoutQuote {
   discountAmount: number;
   grandTotal: number;
   grandTotalMinor: number;
+  paystackCustomerFeePolicyActive?: boolean;
   paystackLocalFeeEstimate?: { orderNetMinor: number; feeMinor: number; grossMinor: number };
   exceedsCheckoutLimit: boolean;
   blockedLines: Array<{ sessionId: string; sourceTitle: string; reason: string }>;
