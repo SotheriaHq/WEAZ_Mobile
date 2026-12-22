@@ -143,7 +143,7 @@ export const CollectionShelfCard = memo(function CollectionShelfCard({
         <AppText variant="smallBold" numberOfLines={1}>{title}</AppText>
         <AppText variant="caption" tone="muted" numberOfLines={1}>{facts || ' '}</AppText>
         {priceLabel ? (
-          <AppText variant="moneySmall" tone="primary" numberOfLines={1}>{priceLabel}</AppText>
+          <AppText variant="moneySmall" tone="itemPrice" numberOfLines={1}>{priceLabel}</AppText>
         ) : null}
       </View>
     </Pressable>

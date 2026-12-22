@@ -74,7 +74,7 @@ function BagLineRow({
         {breakdown}
         {action ? <View style={styles.lineAction}>{action}</View> : null}
       </View>
-      {price ? <AppText variant="bodyBold">{price}</AppText> : null}
+      {price ? <AppText variant="moneySmall" tone="itemPrice">{price}</AppText> : null}
     </Card>
   );
 }

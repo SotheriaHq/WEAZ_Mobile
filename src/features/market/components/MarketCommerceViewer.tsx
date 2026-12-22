@@ -828,6 +828,10 @@ export function MarketCommerceViewer({
   const priceLabel = product
     ? formatPrice(getProductPrice(product), product.currency)
     : initialPriceLabel ?? 'Custom quote';
+  const formerPriceLabel = product && typeof product.compareAtPrice === 'number' &&
+    product.compareAtPrice > getProductPrice(product)
+    ? formatPrice(product.compareAtPrice, product.currency)
+    : null;
   const canMessageBrand = Boolean(brandId);
   const isOwnBrand =
     Boolean(bagStatus?.userState.isOwner) ||
@@ -1516,9 +1520,14 @@ export function MarketCommerceViewer({
               </AppText>
             </View>
             <View style={[styles.pricePill, { backgroundColor: theme.colors.primarySoft, borderColor: theme.colors.primary }]}>
-              <AppText variant="captionBold" tone="primary" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+              <AppText variant="moneySmall" tone="itemPrice" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                 {priceLabel ?? 'Custom quote'}
               </AppText>
+              {formerPriceLabel ? (
+                <AppText variant="caption" tone="secondary" numberOfLines={1} style={{ textDecorationLine: 'line-through' }}>
+                  {formerPriceLabel}
+                </AppText>
+              ) : null}
             </View>
           </View>
 
