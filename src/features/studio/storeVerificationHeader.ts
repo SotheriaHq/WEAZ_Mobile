@@ -1,7 +1,7 @@
 const STORE_VERIFICATION_LABELS = new Map<string, string>([
-  ['NOT_SUBMITTED', 'Not verified'], ['PENDING', 'In review'], ['IN_REVIEW', 'In review'],
+  ['NOT_SUBMITTED', 'Not verified'], ['PENDING', 'Pending review'], ['IN_REVIEW', 'In review'],
   ['PHYSICAL_PENDING', 'Pending visit'], ['APPROVED', 'Verified'],
-  ['ADDITIONAL_INFO_REQUESTED', 'Changes requested'], ['REJECTED', 'Rejected'], ['CANCELLED', 'Not verified'],
+  ['ADDITIONAL_INFO_REQUESTED', 'Changes requested'], ['REJECTED', 'Rejected'], ['CANCELLED', 'Cancelled'],
 ]);
 
 export type StudioStoreVerification = { scope: string; status: string | null };

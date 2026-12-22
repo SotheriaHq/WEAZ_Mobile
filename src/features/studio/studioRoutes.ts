@@ -111,10 +111,10 @@ export const STUDIO_ROUTES: Record<StudioRouteKey, StudioRouteConfig> = {
   },
   verificationSubmitted: {
     key: 'verificationSubmitted',
-    title: 'Verification Submitted',
-    subtitle: 'Review submitted verification state',
+    title: 'Verification',
+    subtitle: 'Track application status and receipt',
     emoji: '📨',
-    path: '/studio/verification/submitted',
+    path: '/studio/verification',
   },
   customOrders: {
     key: 'customOrders',
@@ -233,7 +233,7 @@ export function deriveStudioRouteKeyFromPath(pathValue?: string | null): StudioR
   if (normalized === '/studio/store/essentials') return 'essentials';
   if (normalized === '/studio/verification') return 'verification';
   if (normalized === '/studio/verification/apply') return 'verificationApply';
-  if (normalized === '/studio/verification/submitted') return 'verificationSubmitted';
+  if (normalized === '/studio/verification/submitted') return 'verification';
   if (normalized === '/studio/custom-orders') return 'customOrders';
   if (/^\/studio\/custom-orders\/[^/]+$/.test(normalized)) return 'customOrderDetail';
   if (normalized === '/studio/staff') return 'staff';

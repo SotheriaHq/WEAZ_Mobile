@@ -69,5 +69,10 @@ console.log('studio visit contract: ok');
   const shell = read('app/(tabs)/studio/webview.tsx');
   assert.match(shell, /resolvedRouteKey === 'store' \? \(\s*<Pressable/);
   assert.match(shell, /onPress=\{\(\) => navigateStudioInPlace\('verification'\)\}/);
+  assert.equal(getStoreVerificationHeader({ scope: 'brand-a', status: 'PENDING' }, 'brand-a').label, 'Pending review');
+  assert.equal(getStoreVerificationHeader({ scope: 'brand-a', status: 'CANCELLED' }, 'brand-a').label, 'Cancelled');
+  assert.match(shell, /trustedOrigins\.has\(source\.origin\).*\/studio\/verification/);
+  const routes = read('src/features/studio/studioRoutes.ts');
+  assert.match(routes, /normalized === '\/studio\/verification\/submitted'\) return 'verification'/);
   assert.match(shell, /dataset\.nativeStoreVerification = 'true'/);
 }

@@ -1188,7 +1188,7 @@ function StudioWebViewContent() {
         case 'STORE_VERIFICATION_STATUS': {
           let source: URL;
           try { source = new URL(event.nativeEvent.url); } catch { break; }
-          if (!trustedOrigins.has(source.origin) || source.pathname !== '/studio/store') break;
+          if (!trustedOrigins.has(source.origin) || !['/studio/store', '/studio/verification'].includes(source.pathname)) break;
           const value = normalizeStoreVerificationStatus(message.status);
           setStoreVerification((previous) => previous?.scope === studioScope && previous.status === value
             ? previous : { scope: studioScope, status: value });
