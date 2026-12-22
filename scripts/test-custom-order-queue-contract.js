@@ -97,3 +97,5 @@ assert.equal(emissions, 1, 'unmounted histories must release subscriptions');
   assert.deepEqual(calls[4].body, { orderIds: ['one', 'two'] }, 'queue summaries must use a batch');
   console.log(`Custom-order queue contract passed: ${countdownCases.length + retainCases.length} presentation cases, revision races, and server action contracts.`);
 })().catch((error) => { console.error(error); process.exitCode = 1; });
+
+assert(fs.readFileSync(path.join(root,'components/orders/OrderQueueActions.tsx'),'utf8').includes('Payment processing fee (whole checkout)'), 'buyer fee disclosure must not be an individual-order deduction');
