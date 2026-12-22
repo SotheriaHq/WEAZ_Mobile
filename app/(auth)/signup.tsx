@@ -564,6 +564,7 @@ export default function SignupScreen() {
                   clearError(setErrors, 'confirmPassword');
                 }}
                 isPassword
+                compactFeedback
                 error={errors.password}
                 testID="signup-password-input"
               />
@@ -577,6 +578,7 @@ export default function SignupScreen() {
                   clearError(setErrors, 'confirmPassword');
                 }}
                 isPassword
+                compactFeedback
                 error={errors.confirmPassword}
                 testID="signup-confirm-password-input"
               />
