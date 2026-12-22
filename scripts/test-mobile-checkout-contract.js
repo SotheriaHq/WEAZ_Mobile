@@ -121,3 +121,9 @@ const sessionCleanup = read('src/auth/sessionCleanup.ts');
 assertIncludes(sessionCleanup, 'MOBILE_PENDING_CHECKOUT_STORAGE_KEY', 'logout clears pending checkout');
 
 console.log('mobile checkout safety contract passed');
+assertIncludes(checkoutScreen, 'Estimated total', 'neutral estimated total label');
+assertIncludes(checkoutScreen, 'quote.quotedAt, quote.expiresAt', 'fee agreement tied to fresh quote');
+assertIncludes(checkoutScreen, 'quote.items.map(line => [line.lineId, line.quantity, line.lineTotal])', 'fee agreement tied to actual bag quote lines');
+assertIncludes(checkoutScreen, 'setAcceptedFeeQuoteKey(current => current === feeQuoteKey ? current : null)', 'fee agreement cannot resurrect after payment context change');
+assert(checkoutScreen.indexOf('accessibilityLabel="Accept payment processing fee"') < checkoutScreen.indexOf("title={submitting ? 'Initializing...' : 'Continue to secure payment'}"), 'fee agreement precedes native initialization CTA');
+assertIncludes(checkoutScreen, 'tone="itemPrice"', 'checkout numeric fields use semantic price tone');
