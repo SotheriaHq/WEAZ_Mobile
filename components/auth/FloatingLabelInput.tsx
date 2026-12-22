@@ -14,6 +14,7 @@ import { tokens } from '@/src/styles/tokens';
 
 interface FloatingLabelInputProps {
   label: string;
+  compactFeedback?: boolean;
   error?: string;
   isPassword?: boolean;
   icon?: string;
@@ -39,6 +40,7 @@ export function FloatingLabelInput({
   onChangeText,
   onFocus,
   hideLabel = false,
+  compactFeedback = false,
   placeholder,
   ...rest
 }: FloatingLabelInputProps) {
@@ -108,7 +110,7 @@ export function FloatingLabelInput({
           </Pressable>
         )}
       </View>
-      <View style={styles.feedbackRow}>
+      <View style={[styles.feedbackRow, compactFeedback ? styles.compactFeedbackRow : null]}>
         {hasError ? (
           <AppText variant="caption" tone="danger" accessibilityRole="alert">
             {error}
@@ -156,6 +158,10 @@ const styles = StyleSheet.create({
   },
   message: {
     marginTop: tokens.spacing.xs,
+  },
+  compactFeedbackRow: {
+    minHeight: 16,
+    marginTop: 0,
   },
   feedbackRow: {
     minHeight: 18,

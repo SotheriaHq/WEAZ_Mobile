@@ -207,8 +207,8 @@ export default function SignupScreen() {
 
   const onSubmit = async () => {
     const newErrors: Record<string, string> = {};
-    const trimmedFirstName = firstName.trim();
-    const trimmedLastName = lastName.trim();
+    const trimmedFirstName = firstName.trim().normalize('NFC');
+    const trimmedLastName = lastName.trim().normalize('NFC');
     const trimmedBrandName = brandName.trim();
     const trimmedEmail = email.trim();
     const trimmedPassword = password;
@@ -496,7 +496,9 @@ export default function SignupScreen() {
                     value={firstName}
                     onChangeText={(value) => {
                       setFirstName(value);
-                      clearError(setErrors, 'firstName');
+                      const issue = getSignupPersonNameError('First name', value);
+                      if (issue) setErrors((current) => ({ ...current, firstName: issue }));
+                      else clearError(setErrors, 'firstName');
                     }}
                     autoCapitalize="words"
                     error={errors.firstName}
@@ -510,7 +512,9 @@ export default function SignupScreen() {
                     value={lastName}
                     onChangeText={(value) => {
                       setLastName(value);
-                      clearError(setErrors, 'lastName');
+                      const issue = getSignupPersonNameError('Last name', value);
+                      if (issue) setErrors((current) => ({ ...current, lastName: issue }));
+                      else clearError(setErrors, 'lastName');
                     }}
                     autoCapitalize="words"
                     error={errors.lastName}
@@ -560,6 +564,7 @@ export default function SignupScreen() {
                   clearError(setErrors, 'confirmPassword');
                 }}
                 isPassword
+                compactFeedback
                 error={errors.password}
                 testID="signup-password-input"
               />
@@ -573,6 +578,7 @@ export default function SignupScreen() {
                   clearError(setErrors, 'confirmPassword');
                 }}
                 isPassword
+                compactFeedback
                 error={errors.confirmPassword}
                 testID="signup-confirm-password-input"
               />
