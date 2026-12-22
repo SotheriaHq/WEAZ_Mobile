@@ -1,3 +1,4 @@
+import { OrderCheckoutReceipt } from '@/components/orders/OrderCheckoutReceipt';
 import { Header } from '@/components/ui/Header';
 import { describeRefund } from '@/src/lib/refundPresentation';
 import { useOrderQueueRefresh } from '@/src/features/orders/useOrderQueueRefresh';
@@ -891,6 +892,8 @@ export default function BuyerOrderDetailScreen() {
             </>
           )}
         </Card>
+
+        {order.kind === 'STANDARD' && paymentSettled ? <OrderCheckoutReceipt reference={order.paymentReference}/> : null}
 
         <Card padding="lg" style={styles.sectionCard}>
           <View style={styles.sectionHeader}>
