@@ -226,6 +226,19 @@ async function checkSections() {
   for (const [section, values] of Object.entries(settings)) for (const [key, value] of Object.entries(values)) {
     if (typeof value === 'boolean') assert(controls.some(item => item.section === section && item.key === key), 'Missing canonical preference ' + section + '.' + key);
   }
+  const launch = sections.getNotificationSection('commerce').items.find(item => item.key === 'followedBrandLaunches');
+  assert.ok(launch, 'shopper launch opt-in is in the existing commerce section');
+  assert.equal(sections.readToggle(settings, launch), false);
+  assert.equal(sections.readToggle({ ...settings, collections: { ...settings.collections, followedBrandLaunches: 'true' } }, launch), false);
+  assert.equal(sections.readToggle({ ...settings, collections: { ...settings.collections, followedBrandLaunches: true } }, launch), true);
+  const ownerControl = fs.readFileSync(path.join(repoRoot, 'components', 'settings', 'notifications', 'BrandLaunchNotificationControl.tsx'), 'utf8');
+  assert.match(ownerControl, /membership\.role !== 'OWNER'/);
+  assert.match(ownerControl, /apiClient\.patch\(endpoint, \{ enabled: next \}/);
+  assert.match(ownerControl, /_authScope: authScope/);
+  assert.match(ownerControl, /apiClient\.get\(endpoint, \{ \.\.\.session\.config, signal \}/);
+  assert.match(ownerControl, /apiClient\.patch\(endpoint, \{ enabled: next \}, \{ \.\.\.current\.session\.config/);
+  assert.match(ownerControl, /reload\(current, true\)/);
+
   const activity = sections.getNotificationSection('activity');
   assert.equal(sections.summarizeNotificationSection(activity, settings), '6 of 8 on');
   const partly = { ...settings, social: { ...settings.social, threads: false } };

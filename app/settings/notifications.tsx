@@ -1,3 +1,4 @@
+import BrandLaunchNotificationControl from '@/components/settings/notifications/BrandLaunchNotificationControl';
 import React, { useCallback, useMemo } from 'react';
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -105,6 +106,8 @@ export default function NotificationSettingsScreen() {
         >
           {pushOn && device.permission === 'denied' ? <PermissionWarning onOpenSettings={openSettings} /> : null}
           {failed ? <SaveFailedBanner message={failed.message} onRetry={retryFailed} onDismiss={dismissFailure} /> : null}
+
+          <BrandLaunchNotificationControl />
 
           <NotificationToggleRow
             item={PUSH_MASTER_TOGGLE}
