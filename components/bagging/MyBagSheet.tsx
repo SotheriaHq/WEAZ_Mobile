@@ -37,6 +37,7 @@ function BagLineRow({
   price,
   action,
   breakdown,
+  detailLabel,
 }: {
   thumbnail: string | null;
   title: string;
@@ -46,8 +47,10 @@ function BagLineRow({
   price: string | null;
   action?: React.ReactNode;
   breakdown?: React.ReactNode;
+  detailLabel?: string;
 }) {
   const { theme } = useTheme();
+  const [detailsOpen, setDetailsOpen] = useState(false);
   return (
     <Card padding="md"
       style={[
@@ -71,7 +74,8 @@ function BagLineRow({
         {warning ? (
           <AppText variant="caption" tone="secondary">{warning}</AppText>
         ) : null}
-        {breakdown}
+        {detailLabel ? <Button title={detailsOpen ? 'Hide details' : detailLabel} size="sm" variant="outline" onPress={() => setDetailsOpen((open) => !open)} /> : null}
+        {!detailLabel || detailsOpen ? breakdown : null}
         {action ? <View style={styles.lineAction}>{action}</View> : null}
       </View>
       {price ? <AppText variant="moneySmall" tone="itemPrice">{price}</AppText> : null}
@@ -252,7 +256,8 @@ export default function MyBagSheet({ visible, onClose }: Props) {
                     thumbnail={item.sourcePrimaryMediaUrl}
                     title={item.sourceTitle ?? 'Custom request'}
                     brandName={item.sourceBrandName}
-                    meta={metaParts.join(' · ')}
+                    meta="Qty 1"
+                    detailLabel="View details"
                     warning={
                       item.isPriceLockExpired
                         ? showRelock
@@ -261,7 +266,7 @@ export default function MyBagSheet({ visible, onClose }: Props) {
                         : null
                     }
                     price={formatMarketPrice(item.grandTotal, item.currency)}
-                    breakdown={item.priceSummary ? <CustomOrderPriceBreakdown summary={item.priceSummary} currency={item.currency} /> : null}
+                    breakdown={<><AppText variant="caption" tone="muted">{metaParts.join(' · ')}</AppText>{item.priceSummary ? <CustomOrderPriceBreakdown summary={item.priceSummary} currency={item.currency} /> : null}</>}
                     action={
                       showRelock ? (
                         <Button
