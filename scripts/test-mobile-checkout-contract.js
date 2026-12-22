@@ -56,6 +56,9 @@ assertIncludes(paymentRoute, 'MobilePaymentScreen', 'payment route');
 
 const checkoutScreen = read('src/features/checkout/MobileCheckoutScreen.tsx');
 assertIncludes(checkoutScreen, 'paymentApi.initializeUnified', 'checkout screen initialize');
+assertIncludes(checkoutScreen, 'const [saveNewCard, setSaveNewCard] = useState(false)', 'new card saving is opt-in');
+assertIncludes(checkoutScreen, 'saveNewCardConsent: effectiveChannel', 'explicit affirmative card save marker');
+assert(checkoutScreen.match(/setSaveNewCard\(false\)/g)?.length >= 2, 'new payment channel/card clears old save choice');
 assertIncludes(checkoutScreen, 'createMobileCheckoutIdempotencyKey', 'checkout screen idempotency');
 assertIncludes(checkoutScreen, 'savePendingMobileCheckout', 'checkout screen pending persistence');
 assertIncludes(checkoutScreen, "paymentMethod: 'PAYSTACK'", 'checkout screen payment method');
