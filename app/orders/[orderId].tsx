@@ -1,3 +1,4 @@
+import { buyerCustomLifecycle } from '@/src/features/orders/buyerCustomLifecycle';
 import { Header } from '@/components/ui/Header';
 import { describeRefund } from '@/src/lib/refundPresentation';
 import { useOrderQueueRefresh } from '@/src/features/orders/useOrderQueueRefresh';
@@ -704,6 +705,7 @@ export default function BuyerOrderDetailScreen() {
   const statusTextTone =
     tone === 'danger' ? 'danger' : tone === 'success' ? 'success' : 'default';
   const summaryLabel = order.kind === 'STANDARD' ? 'Standard order' : 'Custom order';
+  const lifecycle = order.kind === 'CUSTOM' ? buyerCustomLifecycle(order.status, order.paymentStatus, order.queue?.lane) : null;
   const progressLabel = order.kind === 'STANDARD' ? order.status : order.currentProgressStage || order.status;
 
   return (
@@ -744,7 +746,7 @@ export default function BuyerOrderDetailScreen() {
               <LiquidGlassFill glassRole="control" borderRadius={tokens.radius.full} />
               <View style={[styles.statusDot, { backgroundColor: statusDotColor }]} />
               <AppText variant="badgeLabel" tone={statusTextTone}>
-                {humanizeToken(order.status)}
+                {lifecycle?.label ?? humanizeToken(order.status)}
               </AppText>
             </View>
           </View>
@@ -772,10 +774,10 @@ export default function BuyerOrderDetailScreen() {
             <StatTile label="Amount" value={formatCurrency(order.amount, order.currency)} money />
             <StatTile label="Placed" value={formatDate(order.createdAt) || '—'} />
             <StatTile
-              label="Progress"
-              value={humanizeToken(progressLabel ?? 'Placed')}
+              label={lifecycle ? 'Order status' : 'Production progress'}
+              value={lifecycle?.label ?? humanizeToken(progressLabel ?? 'Placed')}
               tone="primary"
-              progress={progressFraction}
+              progress={lifecycle ? null : progressFraction}
             />
             <StatTile
               label="Payment"
