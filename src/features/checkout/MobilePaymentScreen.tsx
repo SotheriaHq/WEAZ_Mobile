@@ -308,8 +308,13 @@ export function MobilePaymentScreen() {
               </AppText>
             ) : null}
             {amountLabel ? (
-              <AppText variant="subtitle">{amountLabel}</AppText>
+              <AppText variant="subtitle">Order total: {amountLabel}</AppText>
             ) : null}
+            {resolvedStatus === 'PAID' && attempt?.currency === 'NGN' && attempt.providerFeeBreakdown && attempt.providerFeeBreakdown.grossMinor === attempt.providerFeeBreakdown.orderNetMinor + attempt.providerFeeBreakdown.feeMinor ? <>
+              <AppText variant="body">Payment processing fee: {new Intl.NumberFormat('en-NG', {style:'currency', currency:'NGN', maximumFractionDigits:2}).format(attempt.providerFeeBreakdown.feeMinor / 100)}</AppText>
+              <AppText variant="bodyBold">Amount paid: {new Intl.NumberFormat('en-NG', {style:'currency', currency:'NGN', maximumFractionDigits:2}).format(attempt.providerFeeBreakdown.grossMinor / 100)}</AppText>
+              <AppText variant="caption" tone="muted">Refund eligibility and any deductions are shown in the applicable order refund process.</AppText>
+            </> : null}
             <AppText variant="bodyBold" tone={statusTone(resolvedStatus)}>
               {resolvedStatus ?? state.toUpperCase()}
             </AppText>
