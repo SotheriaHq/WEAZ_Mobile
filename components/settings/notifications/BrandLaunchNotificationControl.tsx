@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { apiClient } from '@/src/api/httpClient';
+import { apiClient, getApiSecurityIdentity, getApiSessionScope, type SessionRequestConfig } from '@/src/api/httpClient';
 import { getActiveBrandMembership } from '@/src/auth/brandAccess';
 import { useAuth } from '@/src/auth/AuthContext';
 import { AppText } from '@/components/ui/AppText';
@@ -22,57 +22,67 @@ function enabledFrom(response: { data: { enabled?: unknown; data?: { enabled?: u
   return enabled;
 }
 
+function currentSession() {
+  const authScope = getApiSessionScope();
+  const identity = getApiSecurityIdentity();
+  const config: SessionRequestConfig = { _authScope: authScope, ...(identity ? { _securityIdentity: identity } : {}) };
+  return { config, isCurrent: () => getApiSessionScope() === authScope && getApiSecurityIdentity() === identity };
+}
+
 function OwnerControl({ brandId }: { brandId: string }) {
   const [value, setValue] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const scope = useRef<AbortController | null>(null);
+  const scope = useRef<{ signal: AbortSignal; session: ReturnType<typeof currentSession> } | null>(null);
   const inFlight = useRef(false);
   const endpoint = '/brands/' + encodeURIComponent(brandId) + '/launch-notifications';
 
-  const reload = useCallback(async (signal: AbortSignal, saveUnconfirmed = false) => {
+  const reload = useCallback(async (request: NonNullable<typeof scope.current>, saveUnconfirmed = false) => {
+    const { signal, session } = request;
+    if (signal.aborted || !session.isCurrent()) return;
     setLoading(true);
     setError(null);
     try {
-      const next = enabledFrom(await apiClient.get(endpoint, { signal }));
-      if (!signal.aborted) {
+      const next = enabledFrom(await apiClient.get(endpoint, { ...session.config, signal }));
+      if (!signal.aborted && session.isCurrent()) {
         setValue(next);
         if (saveUnconfirmed) setError('The save wasn’t confirmed. The current setting is shown.');
       }
     } catch {
-      if (!signal.aborted) {
+      if (!signal.aborted && session.isCurrent()) {
         setValue(null);
         setError(saveUnconfirmed ? 'The save wasn’t confirmed and the setting could not be reloaded.' : 'Unable to load the launch setting.');
       }
     } finally {
-      if (!signal.aborted) setLoading(false);
+      if (!signal.aborted && session.isCurrent()) setLoading(false);
     }
   }, [endpoint]);
 
   useFocusEffect(useCallback(() => {
     const current = new AbortController();
-    scope.current = current;
+    const request = { signal: current.signal, session: currentSession() };
+    scope.current = request;
     inFlight.current = false;
     setSaving(false);
     setValue(null);
-    void reload(current.signal);
+    void reload(request);
     return () => current.abort();
   }, [reload]));
 
   const save = async (next: boolean) => {
     const current = scope.current;
-    if (!current || current.signal.aborted || loading || inFlight.current || value === null) return;
+    if (!current || current.signal.aborted || !current.session.isCurrent() || loading || inFlight.current || value === null) return;
     inFlight.current = true;
     setSaving(true);
     setError(null);
     try {
-      const result = enabledFrom(await apiClient.patch(endpoint, { enabled: next }, { signal: current.signal }));
-      if (!current.signal.aborted) setValue(result);
+      const result = enabledFrom(await apiClient.patch(endpoint, { enabled: next }, { ...current.session.config, signal: current.signal }));
+      if (!current.signal.aborted && current.session.isCurrent()) setValue(result);
     } catch {
-      if (!current.signal.aborted) await reload(current.signal, true);
+      if (!current.signal.aborted && current.session.isCurrent()) await reload(current, true);
     } finally {
-      if (!current.signal.aborted) {
+      if (!current.signal.aborted && current.session.isCurrent()) {
         inFlight.current = false;
         setSaving(false);
       }
@@ -84,7 +94,7 @@ function OwnerControl({ brandId }: { brandId: string }) {
     {loading && value === null ? <AppText variant="captionRegular" tone="muted">Loading launch setting…</AppText> : null}
     {value !== null ? <NotificationToggleRow item={item} value={value} pending={saving || loading} onToggle={(_, next) => void save(next)} /> : null}
     {error ? <AppText variant="captionRegular" accessibilityLiveRegion="polite">{error}</AppText> : null}
-    {value === null && !loading ? <Button title="Retry" variant="secondary" onPress={() => { if (scope.current) void reload(scope.current.signal); }} /> : null}
+    {value === null && !loading ? <Button title="Retry" variant="secondary" onPress={() => { if (scope.current) void reload(scope.current); }} /> : null}
   </View>;
 }
 

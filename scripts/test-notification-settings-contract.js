@@ -234,7 +234,10 @@ async function checkSections() {
   const ownerControl = fs.readFileSync(path.join(repoRoot, 'components', 'settings', 'notifications', 'BrandLaunchNotificationControl.tsx'), 'utf8');
   assert.match(ownerControl, /membership\.role !== 'OWNER'/);
   assert.match(ownerControl, /apiClient\.patch\(endpoint, \{ enabled: next \}/);
-  assert.match(ownerControl, /reload\(current\.signal, true\)/);
+  assert.match(ownerControl, /_authScope: authScope/);
+  assert.match(ownerControl, /apiClient\.get\(endpoint, \{ \.\.\.session\.config, signal \}/);
+  assert.match(ownerControl, /apiClient\.patch\(endpoint, \{ enabled: next \}, \{ \.\.\.current\.session\.config/);
+  assert.match(ownerControl, /reload\(current, true\)/);
 
   const activity = sections.getNotificationSection('activity');
   assert.equal(sections.summarizeNotificationSection(activity, settings), '6 of 8 on');
