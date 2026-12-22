@@ -154,6 +154,15 @@ function main() {
     '/notifications',
   );
 
+  assert.equal(routeForNotification({
+    id: 'n-video-preference', type: 'VERIFICATION_VIDEO_CALL_REQUESTED',
+    payload: { physicalVerificationId: 'pv-1' },
+  }), '/notifications');
+  assert.deepEqual(toJson(routeForNotification({
+    id: 'n-brand-confirmed', type: 'VERIFICATION_VISIT_CONFIRMED',
+    payload: { physicalVerificationId: 'pv-1', audience: 'BRAND' },
+  })), { pathname: '/studio', params: { routeKey: 'verification' } });
+
   assert.equal(getMessageNotificationTarget({ type: 'message' }).type, 'inbox');
   assert.equal(getMessageNotificationTarget({ type: 'message', designId: 'design-1' }).type, 'unsupported');
   assert.equal(getMessageNotificationTarget({ type: 'message', productId: 'product-1' }).type, 'unsupported');

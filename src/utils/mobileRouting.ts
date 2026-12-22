@@ -624,8 +624,14 @@ export function routeForNotification(
 
   if (type.startsWith('VERIFICATION_')) {
     const verificationTarget =
-      typeof notification.targetUrl === 'string' ? notification.targetUrl.trim() : '';
-    if (verificationTarget.startsWith('/admin')) {
+      typeof notification.targetUrl === 'string' ? notification.targetUrl.trim()
+        : typeof payload.targetUrl === 'string' ? payload.targetUrl.trim() : '';
+    const staffVisit = ['VERIFICATION_VISIT_ASSIGNED', 'VERIFICATION_VISIT_UNASSIGNED',
+      'VERIFICATION_VISIT_RESCHEDULE_REQUESTED', 'VERIFICATION_VIDEO_CALL_REQUESTED',
+      'VERIFICATION_VISIT_OVERDUE'].includes(type) ||
+      (['VERIFICATION_VISIT_CONFIRMED', 'VERIFICATION_VISIT_DECLINED'].includes(type) && payload.audience === 'AGENT') ||
+      (['VERIFICATION_VISIT_REMINDER', 'VERIFICATION_VISIT_RESPONSE_DUE'].includes(type) && payload.owes === 'AGENT');
+    if (staffVisit || verificationTarget.startsWith('/admin')) {
       return '/notifications' as Href;
     }
     return { pathname: '/studio', params: { routeKey: 'verification' } } as unknown as Href;
