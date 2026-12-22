@@ -1,4 +1,4 @@
-import { buyerCustomLifecycle } from '@/src/features/orders/buyerCustomLifecycle';
+import { buyerCustomLifecycle, confirmCustomDeliveryAndContinue } from '@/src/features/orders/buyerCustomLifecycle';
 import { Header } from '@/components/ui/Header';
 import { describeRefund } from '@/src/lib/refundPresentation';
 import { useOrderQueueRefresh } from '@/src/features/orders/useOrderQueueRefresh';
@@ -306,7 +306,7 @@ export default function BuyerOrderDetailScreen() {
     } finally {
       setSaving(false);
     }
-  }, [order, saving, toast, mutateOrder]);
+  }, [order, confirmable, saving, toast, mutateOrder]);
 
   /**
    * A settlement this shopper has been asked to agree to.
@@ -588,15 +588,22 @@ export default function BuyerOrderDetailScreen() {
     : order?.sourcePrimaryMediaUrl ?? null;
 
   const handleConfirmDelivery = useCallback(async () => {
-    if (!order || saving) return;
+    if (!order || !confirmable || saving) return;
 
     setSaving(true);
     try {
-      const updated = await BuyerOrdersApi.confirmDelivery(order);
-      mutateOrder(() => updated);
-      toast.success('Delivery confirmation submitted.');
-    } catch (nextError) {
-      toast.error('Could not confirm delivery. Please try again.');
+      if (order.kind === 'CUSTOM') {
+        await confirmCustomDeliveryAndContinue(order.id, () => BuyerOrdersApi.confirmDelivery(order), () => {
+          toast.success('Delivery confirmed. Your order is complete.');
+          router.replace({ pathname: '/orders', params: { kind: 'custom', status: 'completed' } });
+        });
+      } else {
+        const updated = await BuyerOrdersApi.confirmDelivery(order);
+        mutateOrder(() => updated);
+        toast.success('Delivery confirmation submitted.');
+      }
+    } catch {
+      toast.error('Delivery could not be confirmed. Refresh the order and check its status before trying again.');
     } finally {
       setSaving(false);
     }
