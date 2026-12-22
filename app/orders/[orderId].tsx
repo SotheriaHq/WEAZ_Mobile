@@ -1,4 +1,4 @@
-import { buyerCustomLifecycle, confirmCustomDeliveryAndContinue } from '@/src/features/orders/buyerCustomLifecycle';
+import { buyerCustomLifecycle, confirmCustomDeliveryAndContinue, completedStandardDeliveryDestination } from '@/src/features/orders/buyerCustomLifecycle';
 import { Header } from '@/components/ui/Header';
 import { describeRefund } from '@/src/lib/refundPresentation';
 import { useOrderQueueRefresh } from '@/src/features/orders/useOrderQueueRefresh';
@@ -599,15 +599,17 @@ export default function BuyerOrderDetailScreen() {
         });
       } else {
         const updated = await BuyerOrdersApi.confirmDelivery(order);
-        mutateOrder(() => updated);
-        toast.success('Delivery confirmation submitted.');
+        if (updated.kind !== 'STANDARD') throw new Error('Delivery confirmation was not verified.');
+        const destination = completedStandardDeliveryDestination(order.id, updated);
+        toast.success('Delivery confirmed. Your order is complete.');
+        router.replace(destination);
       }
     } catch {
       toast.error('Delivery could not be confirmed. Refresh the order and check its status before trying again.');
     } finally {
       setSaving(false);
     }
-  }, [order, confirmable, saving, toast, mutateOrder]);
+  }, [order, confirmable, saving, toast]);
 
   if (status !== 'authenticated') {
     return (

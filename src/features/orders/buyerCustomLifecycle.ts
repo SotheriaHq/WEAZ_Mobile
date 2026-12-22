@@ -28,3 +28,13 @@ export async function confirmCustomDeliveryAndContinue(orderId: string, request:
   }
   onCompleted({ pathname: '/orders', params: { kind: 'custom', status: 'completed' } });
 }
+
+export function completedStandardDeliveryDestination(
+  orderId: string,
+  updated: { id: string; status: string; buyerConfirmedDeliveryAt?: string | null },
+) {
+  if (updated.id !== orderId || updated.status !== 'DELIVERED' || !updated.buyerConfirmedDeliveryAt) {
+    throw new Error('Delivery confirmation was not verified.');
+  }
+  return { pathname: '/orders', params: { kind: 'standard', status: 'completed' } } as const;
+}

@@ -165,16 +165,18 @@ export default function OrdersScreen() {
   const { status, user } = useAuth();
   const insets = useSafeAreaInsets();
   const { kind, status: statusParam } = useLocalSearchParams<{ kind?: string; status?: string }>();
-  const completedCustom = kind === 'custom' && statusParam === 'completed';
+  const completedKind: KindFilter | null = statusParam === 'completed'
+    ? kind === 'custom' ? 'CUSTOM' : kind === 'standard' ? 'STANDARD' : null
+    : null;
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>(completedCustom ? 'completed' : 'all');
-  const [kindFilter, setKindFilter] = useState<KindFilter>(completedCustom ? 'CUSTOM' : 'all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(completedKind ? 'completed' : 'all');
+  const [kindFilter, setKindFilter] = useState<KindFilter>(completedKind ?? 'all');
   useEffect(() => {
-    if (!completedCustom) return;
-    setKindFilter('CUSTOM');
+    if (!completedKind) return;
+    setKindFilter(completedKind);
     setStatusFilter('completed');
     setSearch('');
-  }, [completedCustom]);
+  }, [completedKind]);
   const [reviewPrompts, setReviewPrompts] = useState<ReviewPromptDto[]>([]);
   const [activeReviewPrompt, setActiveReviewPrompt] = useState<ReviewPromptDto | null>(null);
   const [skippingPromptId, setSkippingPromptId] = useState<string | null>(null);
