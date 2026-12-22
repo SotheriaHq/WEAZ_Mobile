@@ -6,6 +6,15 @@ import { resolveProfileImageSource } from '@/src/utils/profileImage';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+export type FittingAccessRow = {
+  id: string;
+  status: string;
+  viewerId: string;
+  viewer?: { username?: string; firstName?: string; lastName?: string };
+  canReshare?: boolean;
+};
+export type FittingAccess = { sharesGiven: FittingAccessRow[]; incoming: FittingAccessRow[] };
+
 export interface UserProfile {
   id: string;
   username: string;
@@ -488,6 +497,20 @@ export const ProfileApi = {
       params: { limit: params?.limit ?? 20, page: params?.page ?? 1 },
     });
     return normalizeOrders(res.data);
+  },
+
+  async getFittingAccess(signal?: AbortSignal): Promise<FittingAccess> {
+    const response = await apiClient.get('/users/me/size-fit/shares', { signal });
+    const value = response.data?.data ?? response.data;
+    if (!Array.isArray(value?.sharesGiven) || !Array.isArray(value?.incoming)) throw new Error('Invalid fitting access list');
+    return value as FittingAccess;
+  },
+
+  async respondToFittingAccess(id: string, decision: 'APPROVE' | 'REJECT' | 'REVOKE'): Promise<void> {
+    const response = await apiClient.patch('/users/me/size-fit/share-requests/' + encodeURIComponent(id), { decision });
+    const value = response.data?.data ?? response.data;
+    const expected = { APPROVE: 'APPROVED', REJECT: 'REJECTED', REVOKE: 'REVOKED' }[decision];
+    if (value?.id !== id || value?.status !== expected) throw new Error('Fitting access update was not confirmed');
   },
 
   async getSizeFit(): Promise<SizeFitProfile | null> {
