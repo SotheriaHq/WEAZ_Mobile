@@ -306,7 +306,7 @@ export default function BuyerOrderDetailScreen() {
     } finally {
       setSaving(false);
     }
-  }, [order, confirmable, saving, toast, mutateOrder]);
+  }, [order, saving, toast, mutateOrder]);
 
   /**
    * A settlement this shopper has been asked to agree to.
@@ -607,7 +607,7 @@ export default function BuyerOrderDetailScreen() {
     } finally {
       setSaving(false);
     }
-  }, [order, saving, toast, mutateOrder]);
+  }, [order, confirmable, saving, toast, mutateOrder]);
 
   if (status !== 'authenticated') {
     return (
