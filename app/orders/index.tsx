@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { Header } from '@/components/ui/Header';
 import { useOrderQueueRefresh } from '@/src/features/orders/useOrderQueueRefresh';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -163,9 +164,19 @@ export default function OrdersScreen() {
   const toast = useToast();
   const { status, user } = useAuth();
   const insets = useSafeAreaInsets();
+  const { kind, status: statusParam } = useLocalSearchParams<{ kind?: string; status?: string }>();
+  const completedKind: KindFilter | null = statusParam === 'completed'
+    ? kind === 'custom' ? 'CUSTOM' : kind === 'standard' ? 'STANDARD' : null
+    : null;
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [kindFilter, setKindFilter] = useState<KindFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(completedKind ? 'completed' : 'all');
+  const [kindFilter, setKindFilter] = useState<KindFilter>(completedKind ?? 'all');
+  useEffect(() => {
+    if (!completedKind) return;
+    setKindFilter(completedKind);
+    setStatusFilter('completed');
+    setSearch('');
+  }, [completedKind]);
   const [reviewPrompts, setReviewPrompts] = useState<ReviewPromptDto[]>([]);
   const [activeReviewPrompt, setActiveReviewPrompt] = useState<ReviewPromptDto | null>(null);
   const [skippingPromptId, setSkippingPromptId] = useState<string | null>(null);

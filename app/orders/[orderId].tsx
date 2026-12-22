@@ -1,5 +1,6 @@
 import { OrderCheckoutReceipt } from '@/components/orders/OrderCheckoutReceipt';
 import { CustomOrderPaymentHistory } from '@/components/orders/CustomOrderPaymentHistory';
+import { buyerCustomLifecycle, confirmCustomDeliveryAndContinue, completedStandardDeliveryDestination } from '@/src/features/orders/buyerCustomLifecycle';
 import { Header } from '@/components/ui/Header';
 import { describeRefund } from '@/src/lib/refundPresentation';
 import { useOrderQueueRefresh } from '@/src/features/orders/useOrderQueueRefresh';
@@ -589,19 +590,28 @@ export default function BuyerOrderDetailScreen() {
     : order?.sourcePrimaryMediaUrl ?? null;
 
   const handleConfirmDelivery = useCallback(async () => {
-    if (!order || saving) return;
+    if (!order || !confirmable || saving) return;
 
     setSaving(true);
     try {
-      const updated = await BuyerOrdersApi.confirmDelivery(order);
-      mutateOrder(() => updated);
-      toast.success('Delivery confirmation submitted.');
-    } catch (nextError) {
-      toast.error('Could not confirm delivery. Please try again.');
+      if (order.kind === 'CUSTOM') {
+        await confirmCustomDeliveryAndContinue(order.id, () => BuyerOrdersApi.confirmDelivery(order), (destination) => {
+          toast.success('Delivery confirmed. Your order is complete.');
+          router.replace(destination);
+        });
+      } else {
+        const updated = await BuyerOrdersApi.confirmDelivery(order);
+        if (updated.kind !== 'STANDARD') throw new Error('Delivery confirmation was not verified.');
+        const destination = completedStandardDeliveryDestination(order.id, updated);
+        toast.success('Delivery confirmed. Your order is complete.');
+        router.replace(destination);
+      }
+    } catch {
+      toast.error('Delivery could not be confirmed. Refresh the order and check its status before trying again.');
     } finally {
       setSaving(false);
     }
-  }, [order, saving, toast, mutateOrder]);
+  }, [order, confirmable, saving, toast]);
 
   if (status !== 'authenticated') {
     return (
@@ -706,6 +716,7 @@ export default function BuyerOrderDetailScreen() {
   const statusTextTone =
     tone === 'danger' ? 'danger' : tone === 'success' ? 'success' : 'default';
   const summaryLabel = order.kind === 'STANDARD' ? 'Standard order' : 'Custom order';
+  const lifecycle = order.kind === 'CUSTOM' ? buyerCustomLifecycle(order.status, order.paymentStatus, order.queue?.lane) : null;
   const progressLabel = order.kind === 'STANDARD' ? order.status : order.currentProgressStage || order.status;
 
   return (
@@ -746,7 +757,7 @@ export default function BuyerOrderDetailScreen() {
               <LiquidGlassFill glassRole="control" borderRadius={tokens.radius.full} />
               <View style={[styles.statusDot, { backgroundColor: statusDotColor }]} />
               <AppText variant="badgeLabel" tone={statusTextTone}>
-                {humanizeToken(order.status)}
+                {lifecycle?.label ?? humanizeToken(order.status)}
               </AppText>
             </View>
           </View>
@@ -774,10 +785,10 @@ export default function BuyerOrderDetailScreen() {
             <StatTile label="Amount" value={formatCurrency(order.amount, order.currency)} money />
             <StatTile label="Placed" value={formatDate(order.createdAt) || '—'} />
             <StatTile
-              label="Progress"
-              value={humanizeToken(progressLabel ?? 'Placed')}
+              label={lifecycle ? 'Order status' : 'Production progress'}
+              value={lifecycle?.label ?? humanizeToken(progressLabel ?? 'Placed')}
               tone="primary"
-              progress={progressFraction}
+              progress={lifecycle ? null : progressFraction}
             />
             <StatTile
               label="Payment"
