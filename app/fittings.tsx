@@ -58,6 +58,7 @@ import {
 import { useAuth } from '@/src/auth/AuthContext';
 import { resolveComputedSizeState } from '@/src/features/sizing/computedSize';
 import { Tabs } from '@/components/catalog/Tabs';
+import { FittingAccessPanel } from '@/components/sizing/FittingAccessPanel';
 import { FittingsSizesTab } from '@/components/sizing/FittingsSizesTab';
 import {
   CORE_MEASUREMENT_SLOTS,
@@ -78,12 +79,13 @@ type CoreValues = Record<CoreMeasurementKey, string>;
 
 const FOOTER_CLEARANCE = 112;
 
-type FittingsTab = 'measurements' | 'sizes';
+type FittingsTab = 'measurements' | 'sizes' | 'access';
 
 /** Measurements are a form you fill in; sizes are a result you read. */
 const FITTINGS_TABS = [
   { key: 'measurements', label: 'Measurements' },
   { key: 'sizes', label: 'Sizes' },
+  { key: 'access', label: 'Access' },
 ];
 
 const emptyCoreValues = (): CoreValues =>
@@ -413,7 +415,9 @@ export default function FittingsScreen() {
         extraKeyboardSpace={0}
         automaticallyAdjustKeyboardInsets={false}
       >
-        {activeTab === 'sizes' ? (
+        {activeTab === 'access' ? (
+          <FittingAccessPanel visibility={sizeFit?.visibility} />
+        ) : activeTab === 'sizes' ? (
           <FittingsSizesTab
             computed={computed}
             preferredRegion={sizeFit?.preferredSizingRegion ?? null}
