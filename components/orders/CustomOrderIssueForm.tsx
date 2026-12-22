@@ -121,7 +121,7 @@ export default function CustomOrderIssueForm({ order, onSubmitted, onRefresh }: 
   if (finished) return <AppText accessibilityLiveRegion="polite">Issue reported. ARU will review it here.</AppText>;
   if (!eligible && !open) return null;
   if (!open) return <Button title="Report an issue" variant="secondary" onPress={() => { if (stillAllowed()) setOpen(true); }} />;
-  return <View style={{ gap: 10, padding: 12, borderWidth: 1, borderRadius: 12, borderColor: theme.colors.border }}>
+  return <View style={{ gap: 10, padding: 12, borderRadius: 12, backgroundColor: theme.colors.surfaceAlt }}>
     <AppText>Report an issue</AppText>
     {!eligible ? <AppText accessibilityLiveRegion="polite">This order is outside the reporting window.</AppText> : <>
       <AppText>Choose the issue</AppText>
