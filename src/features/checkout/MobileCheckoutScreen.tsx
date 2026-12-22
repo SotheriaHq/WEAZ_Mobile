@@ -156,6 +156,7 @@ export function MobileCheckoutScreen() {
     quote: null,
   });
   const [quoteVersion, setQuoteVersion] = useState(0);
+  const [acceptedFeeQuoteKey, setAcceptedFeeQuoteKey] = useState<string | null>(null);
   const [resumable, setResumable] = useState<PendingMobileCheckout | null>(null);
   const submittingRef = useRef(false);
 
@@ -265,6 +266,10 @@ export function MobileCheckoutScreen() {
   const effectiveChannel: PaymentChannel =
     channel === 'BANK_TRANSFER' && bankTransferAvailable ? 'BANK_TRANSFER' : 'CARD';
   const usesSavedCard = effectiveChannel === 'CARD' && Boolean(savedCardId);
+  const feeQuoteKey = quote ? `${quote.currency}:${quote.grandTotalMinor}:${effectiveChannel}:${savedCardId ?? ''}` : null;
+  const acceptedProviderFee = feeQuoteKey !== null && acceptedFeeQuoteKey === feeQuoteKey;
+  const feeEstimate = quote?.paystackLocalFeeEstimate;
+  const validFeeEstimate = quote?.currency === 'NGN' && feeEstimate && feeEstimate.orderNetMinor === quote.grandTotalMinor && feeEstimate.grossMinor === feeEstimate.orderNetMinor + feeEstimate.feeMinor && [feeEstimate.grossMinor, feeEstimate.orderNetMinor, feeEstimate.feeMinor].every(Number.isSafeInteger) && feeEstimate.feeMinor >= 0;
 
   const handleSelectAddress = useCallback(
     (address: SavedDeliveryAddress | null) => {
@@ -378,6 +383,7 @@ export function MobileCheckoutScreen() {
       );
       return;
     }
+    if (!acceptedProviderFee) { toast.error('Confirm the payment processing fee before checkout.'); return; }
     if (submittingRef.current) return;
     submittingRef.current = true;
 
@@ -451,6 +457,7 @@ export function MobileCheckoutScreen() {
         idempotencyKey,
         expectedTotalMinor: quote.grandTotalMinor,
         expectedCurrency: quote.currency,
+        acceptPaystackProviderFee: acceptedProviderFee,
       });
     } catch (error) {
       submittingRef.current = false;
@@ -510,6 +517,7 @@ export function MobileCheckoutScreen() {
       },
     } as never);
   }, [
+    acceptedProviderFee,
     quote,
     effectiveChannel,
     usesSavedCard,
@@ -704,11 +712,16 @@ export function MobileCheckoutScreen() {
                   </View>
                 ) : null}
                 <View style={styles.row}>
-                  <AppText variant="bodyBold">Total</AppText>
+                  <AppText variant="bodyBold">Order total</AppText>
                   <AppText variant="bodyBold" testID="mobile-checkout-total">
                     {formatTotal(quote.grandTotal, quote.currency)}
                   </AppText>
                 </View>
+                {validFeeEstimate && feeEstimate ? <>
+                  <View style={styles.row}><AppText variant="body">Estimated payment processing fee</AppText><AppText variant="body">{formatTotal(feeEstimate.feeMinor / 100, quote.currency)}</AppText></View>
+                  <View style={styles.row}><AppText variant="bodyBold">Estimated amount charged</AppText><AppText variant="bodyBold">{formatTotal(feeEstimate.grossMinor / 100, quote.currency)}</AppText></View>
+                </> : <AppText variant="caption" tone="muted">Payment processing fee: confirmed by the payment provider.</AppText>}
+                <AppText variant="caption" tone="muted">Standard local Nigerian rate: 1.5% + ₦100, capped at ₦2,000; the ₦100 is waived for transactions under ₦2,500. Actual fee may vary by payment channel or card. Review the final charge in the secure payment window.</AppText>
               </>
             ) : quoteState.status === 'error' ? (
               <>
@@ -850,14 +863,21 @@ export function MobileCheckoutScreen() {
                 View Payment Policy
               </AppText>
             </Pressable>
+            <Pressable
+              onPress={() => setAcceptedFeeQuoteKey(acceptedProviderFee ? null : feeQuoteKey)}
+              accessibilityRole="checkbox"
+              accessibilityLabel="Accept payment processing fee"
+              accessibilityState={{ checked: acceptedProviderFee, disabled: !feeQuoteKey }}
+              disabled={!feeQuoteKey}
+              style={[styles.consentRow, {borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceAlt}]}
+            >
+              <View style={[styles.checkbox, {borderColor: theme.colors.border, backgroundColor: theme.colors.surface}]}>
+                <AppText variant="captionBold" tone={acceptedProviderFee ? 'primary' : 'muted'}>{acceptedProviderFee ? 'OK' : ''}</AppText>
+              </View>
+              <View style={styles.consentCopy}><AppText variant="smallBold">Payment processing fee</AppText><AppText variant="caption" tone="muted">I understand the processing fee is added to my order total and can vary by payment method.</AppText></View>
+            </Pressable>
             <Button
-              title={
-                submitting
-                  ? 'Initializing...'
-                  : quote
-                    ? `Pay ${formatTotal(quote.grandTotal, quote.currency)}`
-                    : 'Continue to secure payment'
-              }
+              title={submitting ? 'Initializing...' : 'Continue to secure payment'}
               variant="brand"
               loading={submitting}
               disabled={
@@ -865,6 +885,7 @@ export function MobileCheckoutScreen() {
                 !quote ||
                 submitting ||
                 !paymentPolicyAccepted ||
+                !acceptedProviderFee ||
                 addressEditing ||
                 !customBag ||
                 Boolean(bagError) ||
