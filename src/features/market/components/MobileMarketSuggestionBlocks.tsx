@@ -78,7 +78,7 @@ const formatPrice = (item: MarketSectionItem) => {
     null;
   const currency = item.price?.currency ?? item.priceRange?.currency ?? 'NGN';
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-    return item.category?.name ?? item.brand?.name ?? 'Market pick';
+    return null;
   }
   return formatMoney(value, currency);
 };
@@ -250,9 +250,15 @@ function SuggestionCard({
               {caption}
             </AppText>
           ) : null}
-          <AppText variant="captionBold" tone="primary" numberOfLines={1}>
-            {formatPrice(item)}
-          </AppText>
+          {formatPrice(item) ? (
+            <AppText variant="moneySmall" tone="itemPrice" numberOfLines={1}>
+              {formatPrice(item)}
+            </AppText>
+          ) : (
+            <AppText variant="captionBold" tone="primary" numberOfLines={1}>
+              {item.category?.name ?? item.brand?.name ?? 'Market pick'}
+            </AppText>
+          )}
         </View>
       </Pressable>
       {/*

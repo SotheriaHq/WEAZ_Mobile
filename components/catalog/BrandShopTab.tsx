@@ -175,6 +175,7 @@ function ProductCard({
       title={product.name}
       brandName={metaLabel}
       priceLabel={formatPrice(product.price, product.currency)}
+      formerPriceLabel={hasDiscount && typeof product.compareAtPrice === 'number' ? formatPrice(product.compareAtPrice, product.currency) : null}
       customOrder={Boolean(product.customOrderEnabled)}
       mediaSrc={product.coverImage}
       mediaFileId={product.coverImageId}

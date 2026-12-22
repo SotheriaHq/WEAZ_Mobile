@@ -719,7 +719,7 @@ const FeedMetaOverlay = React.memo(function FeedMetaOverlay({
           {title}
         </AppText>
         {priceLabel ? (
-          <AppText variant="bodyBold" tone="inverse" numberOfLines={1} style={styles.metaTextShadow}>
+          <AppText variant="moneySmall" tone="itemPrice" onDarkStage numberOfLines={1} style={[styles.metaTextShadow, styles.metaPriceInk]}>
             {priceLabel}
           </AppText>
         ) : null}
@@ -3202,6 +3202,13 @@ const styles = StyleSheet.create({
     textShadowColor: tokens.scrim(0.55),
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
+  },
+  metaPriceInk: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    backgroundColor: tokens.scrim(0.75),
+    paddingHorizontal: 3,
+    borderRadius: 3,
   },
   metaHandle: {
     opacity: 0.86,
