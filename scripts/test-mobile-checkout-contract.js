@@ -127,3 +127,21 @@ assertIncludes(checkoutScreen, 'quote.items.map(line => [line.lineId, line.quant
 assertIncludes(checkoutScreen, 'setAcceptedFeeQuoteKey(current => current === feeQuoteKey ? current : null)', 'fee agreement cannot resurrect after payment context change');
 assert(checkoutScreen.indexOf('accessibilityLabel="Accept payment processing fee"') < checkoutScreen.indexOf("title={submitting ? 'Initializing...' : 'Continue to secure payment'}"), 'fee agreement precedes native initialization CTA');
 assertIncludes(checkoutScreen, 'tone="itemPrice"', 'checkout numeric fields use semantic price tone');
+
+const authorityModule = {exports:{}};
+const authorityCode = require('typescript').transpileModule(read('src/features/checkout/paymentLaunchAuthority.ts'), {compilerOptions:{module:require('typescript').ModuleKind.CommonJS}}).outputText;
+require('node:vm').runInNewContext(authorityCode,{module:authorityModule,exports:authorityModule.exports});
+const canLaunch = authorityModule.exports.canLaunchHostedPayment;
+assert.equal(canLaunch('PENDING','CHECKING','PENDING',false),true);
+assert.equal(canLaunch('REQUIRES_ACTION','ACTION_REQUIRED','REQUIRES_ACTION',false),true);
+for (const status of ['PAID','PROCESSING','FAILED','CANCELLED','EXPIRED',undefined]) {
+  assert.equal(canLaunch(status,'CHECKING','PENDING',false),false);
+  assert.equal(canLaunch('PENDING','CHECKING',status,false),false);
+}
+for (const state of ['REVIEW','REFUNDED','ORDER_READY','CAPTURED_AWAITING_ORDER',undefined]) {
+  assert.equal(canLaunch('PENDING',state,'PENDING',false),false);
+}
+assert.equal(canLaunch('PENDING','CHECKING','PENDING',true),false);
+assertIncludes(paymentScreen, 'canLaunchHostedPayment(summary.status, safe.state, safe.status, statusOnly)', 'durable status gates provider launch');
+assertIncludes(paymentScreen, 'openedRef.current || !canOpenProvider', 'auto-open follows same state guard');
+assertIncludes(paymentScreen, "resolvedStatus === 'PAID' ? <Button title=\"View payment status\"", 'paid receipt refresh is read-only status route');

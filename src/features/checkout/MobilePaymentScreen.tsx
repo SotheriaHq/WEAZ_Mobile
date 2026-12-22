@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { canLaunchHostedPayment, isHostedPaymentAction } from './paymentLaunchAuthority';
 import { AppState, ScrollView, StyleSheet, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -93,13 +94,14 @@ export function MobilePaymentScreen() {
   const [message, setMessage] = useState('Loading payment attempt...');
   const openedRef = useRef(false);
   const verifyingRef = useRef(false);
+  const openingRef = useRef(false);
   const [autoVerifyAttempts, setAutoVerifyAttempts] = useState(0);
 
   const resolvedStatus =
     verifyResult?.status ?? attempt?.status ?? undefined;
   const approvedProviderUrl = approvedHostedPaymentUrl(attempt?.authorizationUrl);
   const statusOnly = firstParam(params.statusOnly) === '1';
-  const canOpenProvider = Boolean(approvedProviderUrl) && !statusOnly;
+  const canOpenProvider = Boolean(approvedProviderUrl) && !statusOnly && isHostedPaymentAction(resolvedStatus) && authStatus === 'authenticated';
   const shouldAutoOpen = firstParam(params.open) === '1' && !statusOnly;
 
   const redirectIfRecovery = useCallback(async (normalizedReference: string) => {
@@ -226,28 +228,36 @@ export function MobilePaymentScreen() {
   );
 
   const openProviderCheckout = useCallback(async () => {
-    const summary = attempt ?? (await loadAttempt());
-    if (!summary?.authorizationUrl?.trim()) {
-      setMessage('This payment attempt does not have a secure provider URL. Start checkout again.');
-      return;
-    }
-    const authorizationUrl = approvedHostedPaymentUrl(summary.authorizationUrl);
-    if (!authorizationUrl) {
-      setMessage(UNAPPROVED_PAYMENT_DESTINATION_MESSAGE);
-      return;
-    }
-
-    setState('opening');
-    setMessage('Opening secure provider checkout...');
+    if (openingRef.current || authStatus !== 'authenticated' || statusOnly || !isHostedPaymentAction(resolvedStatus)) return;
+    openingRef.current = true;
     try {
+      const summary = attempt ?? (await loadAttempt());
+      if (!summary || summary.reference !== reference || !summary.authorizationUrl?.trim()) {
+        setMessage('This payment attempt does not have a secure provider URL. Check its status before continuing.');
+        return;
+      }
+      const safe = await paymentApi.getBuyerPaymentStatus(reference);
+      if (safe.reference !== reference || !canLaunchHostedPayment(summary.status, safe.state, safe.status, statusOnly)) {
+        router.replace({ pathname:'/payment', params:{ reference, gateway:safe.gateway || gateway, statusOnly:'1' } } as never);
+        return;
+      }
+      const authorizationUrl = approvedHostedPaymentUrl(summary.authorizationUrl);
+      if (!authorizationUrl) {
+        setMessage(UNAPPROVED_PAYMENT_DESTINATION_MESSAGE);
+        return;
+      }
+      setState('opening');
+      setMessage('Opening secure provider checkout...');
       await WebBrowser.openBrowserAsync(authorizationUrl);
       setMessage('Secure checkout closed. Verifying latest backend status...');
       await verifyAttempt();
     } catch {
-      setMessage('Secure checkout could not be opened. You can retry from this screen.');
+      setMessage('Unable to confirm or open this payment. Check the latest payment status before continuing.');
       setState('ready');
+    } finally {
+      openingRef.current = false;
     }
-  }, [attempt, loadAttempt, verifyAttempt]);
+  }, [attempt, authStatus, gateway, loadAttempt, reference, resolvedStatus, statusOnly, verifyAttempt]);
 
   useEffect(() => {
     if (authStatus === 'unauthenticated') {
@@ -262,12 +272,12 @@ export function MobilePaymentScreen() {
   }, [authStatus, loadAttempt]);
 
   useEffect(() => {
-    if (!shouldAutoOpen || openedRef.current || !approvedProviderUrl) {
+    if (!shouldAutoOpen || openedRef.current || !canOpenProvider) {
       return;
     }
     openedRef.current = true;
     void openProviderCheckout();
-  }, [approvedProviderUrl, openProviderCheckout, shouldAutoOpen]);
+  }, [canOpenProvider, openProviderCheckout, shouldAutoOpen]);
 
   const awaitingProvider =
     resolvedStatus === 'PROCESSING' || resolvedStatus === 'PENDING';
@@ -294,13 +304,13 @@ export function MobilePaymentScreen() {
         nextState === 'active' &&
         reference &&
         attempt &&
-        !terminalStatuses.has(attempt.status)
+        !terminalStatuses.has(resolvedStatus ?? attempt.status)
       ) {
         void verifyAttempt();
       }
     });
     return () => subscription.remove();
-  }, [attempt, reference, verifyAttempt]);
+  }, [attempt, reference, resolvedStatus, verifyAttempt]);
 
   const amountLabel = useMemo(() => {
     const amount = attempt?.summary?.grandTotal ?? verifyResult?.amount ?? null;
@@ -349,11 +359,11 @@ export function MobilePaymentScreen() {
             ) : null}
           </Card>
 
-          {resolvedStatus === 'REQUIRES_ACTION' && attempt?.nextAction ? (
+          {resolvedStatus === 'REQUIRES_ACTION' && attempt?.nextAction?.type ? (
             <Card style={styles.card}>
               <AppText variant="subtitle">{attempt.nextAction.title}</AppText>
               <AppText variant="body">{attempt.nextAction.description}</AppText>
-              {attempt.nextAction.instructions.map((instruction) => (
+              {(attempt.nextAction.instructions ?? []).map((instruction) => (
                 <AppText key={instruction} variant="body" tone="muted">
                   {`• ${instruction}`}
                 </AppText>
@@ -368,7 +378,7 @@ export function MobilePaymentScreen() {
           </Card> : null}
           <Card style={styles.card}>
             <AppText variant="subtitle">Next step</AppText>
-            {canOpenProvider && resolvedStatus !== 'PAID' ? (
+            {canOpenProvider ? (
               <Button
                 title={state === 'opening' ? 'Opening...' : 'Open secure payment'}
                 variant="brand"
@@ -380,7 +390,7 @@ export function MobilePaymentScreen() {
                 testID="mobile-payment-open-provider"
               />
             ) : null}
-            <Button
+            {resolvedStatus === 'PAID' ? <Button title="View payment status" variant="secondary" onPress={() => router.replace({pathname:'/payment',params:{reference,gateway,statusOnly:'1'}} as never)}/> : <Button
               title={state === 'verifying' ? 'Verifying...' : 'Verify payment status'}
               variant="secondary"
               loading={state === 'verifying'}
@@ -389,12 +399,12 @@ export function MobilePaymentScreen() {
                 void verifyAttempt();
               }}
               testID="mobile-payment-verify"
-            />
+            />}
             <View style={styles.actions}>
               <Button
-                title={statusOnly ? 'Payment history' : 'Back to checkout'}
+                title={statusOnly || resolvedStatus === 'PAID' ? 'Payment history' : 'Back to checkout'}
                 variant="secondary"
-                onPress={() => router.replace((statusOnly ? '/payment-history' : '/checkout') as never)}
+                onPress={() => router.replace((statusOnly || resolvedStatus === 'PAID' ? '/payment-history' : '/checkout') as never)}
               />
               <Button
                 title="View orders"
