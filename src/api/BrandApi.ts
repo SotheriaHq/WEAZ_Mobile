@@ -191,6 +191,7 @@ export interface CollectionDetailOwnerDto {
   firstName?: string | null;
   lastName?: string | null;
   brandFullName?: string | null;
+  brand?: { id?: string | null; name?: string | null; logo?: string | null } | null;
   profileImage?: string | null;
   profileImageId?: string | null;
   profileImageFile?: CollectionDetailFileDto | null;
@@ -198,6 +199,14 @@ export interface CollectionDetailOwnerDto {
 
 export interface CollectionDetailDto {
   id: string;
+  designId?: string;
+  brandId?: string | null;
+  minPrice?: number | null;
+  maxPrice?: number | null;
+  saleMinPrice?: number | null;
+  saleMaxPrice?: number | null;
+  saleStartAt?: string | null;
+  saleEndAt?: string | null;
   title: string;
   description?: string | null;
   visibility?: string;
