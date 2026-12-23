@@ -329,20 +329,14 @@ async function main() {
   assert.match(appBadgeSource, /iconBox:/);
 
   const brandHeaderSource = fs.readFileSync(brandHeaderPath, 'utf8');
-  assert.match(brandHeaderSource, /function StoreStatusBadge/);
-  /*
-    The store-status indicator renders a shop emoji on a themed background
-    (green for open, muted for closed, warning for limited) with an interactive
-    explanation toast on tap, without requiring a redundant text label.
-  */
-  assert.match(brandHeaderSource, /storeStatusBadge:/);
-  // Store status is drawn on the same scalloped seal as verification (a wavy
-  // edge, not a round dot with a 🛍️ emoji), with the state carried by colour.
-  assert.match(brandHeaderSource, /<StoreStatusSeal status=\{sealStatus\}/);
-
-  assert.match(brandHeaderSource, /variant === 'brand_verified' \|\| variant === 'store_verified'/);
-  assert.match(brandHeaderSource, /<StoreStatusBadge badge=\{storeStatusBadge\} verified=\{storeVerified\}/);
-  assert.match(brandHeaderSource, /<StoreStatusSeal [^\n]*active=\{verified\}/);
+  assert.doesNotMatch(brandHeaderSource, /<StoreStatusBadge|<StoreStatusSeal/);
+  const shopTabsSource = fs.readFileSync(path.join(repoRoot, 'components', 'catalog', 'Tabs.tsx'), 'utf8');
+  const shopCatalogSource = fs.readFileSync(catalogPath, 'utf8');
+  assert.match(shopTabsSource, /accessibilityLabel=\{tab\.availability/);
+  assert.match(shopCatalogSource, /key: 'Shop', label: 'Shop', availability: storeAvailability/);
+  const availabilitySource = fs.readFileSync(badgePath, 'utf8');
+  assert.match(availabilitySource, /if \(normalized === 'CLOSED'\) return 'Closed';/);
+  assert.match(availabilitySource, /if \(isStoreOpen === false\) return 'Closed';\s*return undefined;/);
 
   let badgeTheme = 'light';
   const renderReact = {
@@ -388,7 +382,6 @@ async function main() {
       assert.ok(collectSealPaint(active).includes('#b5952f'), 'verified handle retains its gold');
     }
   }
-  assert.match(brandHeaderSource, /toast\.info\(/);
   assert.doesNotMatch(
     brandHeaderSource,
     /storeStatusCorner/,

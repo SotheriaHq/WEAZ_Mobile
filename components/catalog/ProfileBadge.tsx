@@ -142,6 +142,19 @@ const STATUS_ICON_BY_VARIANT: Partial<
   not_verified: { name: 'store-limited', active: false },
 };
 
+export function resolveStoreTabAvailability(
+  status: StoreStatus,
+  isStoreOpen?: boolean | null,
+): 'Open' | 'Closed' | 'Limited' | undefined {
+  const normalized = String(status ?? '').trim().toUpperCase();
+  if (normalized === 'OPEN' || normalized === 'ACTIVE') return 'Open';
+  if (normalized === 'CLOSED') return 'Closed';
+  if (['LIMITED', 'PENDING_VERIFICATION', 'UNAVAILABLE', 'CUSTOM_ONLY'].includes(normalized)) return 'Limited';
+  if (isStoreOpen === true) return 'Open';
+  if (isStoreOpen === false) return 'Closed';
+  return undefined;
+}
+
 export function getStoreStatusBadge(
   status: StoreStatus,
   isStoreOpen?: boolean | null,
