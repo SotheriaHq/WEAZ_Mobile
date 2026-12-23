@@ -419,6 +419,7 @@ type FeedBagActionProps = {
 
 const FeedBagAction = React.memo(function FeedBagAction({ item }: FeedBagActionProps) {
   const { bagSource, loadingByProductId } = useMobileBagging();
+  const reduceMotion = useReduceMotion();
   const sourceId = item.collectionId;
   const loadingKey = `DESIGN:${sourceId}`;
   const isLoading = Boolean(loadingByProductId[loadingKey]);
@@ -461,15 +462,17 @@ const FeedBagAction = React.memo(function FeedBagAction({ item }: FeedBagActionP
 
   return (
     <View style={styles.railItem}>
-      <IconButton size={44} onPress={handlePress} disabled={isLoading || ordersOff} style={styles.railBagButton}>
+      <QuickPressable onPress={handlePress} disabled={isLoading || ordersOff} style={styles.railBagButton} accessibilityRole="button" accessibilityLabel={BAG_IT_LABEL} accessibilityState={{ disabled: isLoading || ordersOff, busy: isLoading }}>
         <BagPulseIcon
           status={pulseStatus}
           context="rail"
           mode={mode}
           size={38}
+          surface="bare"
+          animated={!reduceMotion}
         />
-      </IconButton>
-      <AppText variant="captionBold" tone="inverse">{BAG_IT_LABEL}</AppText>
+      </QuickPressable>
+      <AppText variant="captionBold" tone="inverse" style={styles.railCountLabel}>{BAG_IT_LABEL}</AppText>
     </View>
   );
 });
@@ -544,8 +547,10 @@ const FeedCommentsAction = React.memo(function FeedCommentsAction({
       <AppText
         variant="captionBold"
         tone="inverse"
-        style={styles.railCountLabel}
+        style={styles.railCommentsLabel}
         numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
       >
         {comments}
       </AppText>
@@ -605,6 +610,7 @@ const FeedActionRail = React.memo(function FeedActionRail({
       <ThreadRailAction
         threaded={isThreaded}
         count={threads}
+        stacked
         onPress={handleThreadActionPress}
       />
 
@@ -3169,8 +3175,20 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   railBagButton: {
-    borderRadius: tokens.radius.md,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
     overflow: 'visible',
+  },
+  railCommentsLabel: {
+    width: 68,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+    textShadowColor: tokens.scrim(0.95),
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
   },
   railCountLabel: {
     width: 56,
