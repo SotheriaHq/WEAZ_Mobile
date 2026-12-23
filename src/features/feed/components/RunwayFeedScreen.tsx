@@ -251,14 +251,20 @@ const formatFeedPrice = (item: MarketItem): string | null => {
   const isAmount = (value: unknown): value is number =>
     typeof value === 'number' && Number.isFinite(value) && value > 0;
 
-  const min = isAmount(item.saleMinPrice) ? item.saleMinPrice : item.minPrice;
-  const max = isAmount(item.saleMaxPrice) ? item.saleMaxPrice : item.maxPrice;
-
-  if (!isAmount(min)) return null;
-  if (isAmount(max) && max > min) {
-    return `${formatFeedAmount(min)} – ${formatFeedAmount(max)}`;
-  }
-  return formatFeedAmount(min);
+  const bounds = (min: unknown, max: unknown) => {
+    if (isAmount(min) && isAmount(max)) {
+      if (max < min) return null;
+      return min === max ? formatFeedAmount(min) : `${formatFeedAmount(min)} – ${formatFeedAmount(max)}`;
+    }
+    if (isAmount(min)) return `From ${formatFeedAmount(min)}`;
+    if (isAmount(max)) return `Up to ${formatFeedAmount(max)}`;
+    return null;
+  };
+  const now = Date.now();
+  const starts = item.saleStartAt ? Date.parse(item.saleStartAt) : -Infinity;
+  const ends = item.saleEndAt ? Date.parse(item.saleEndAt) : Infinity;
+  const sale = starts <= now && now < ends ? bounds(item.saleMinPrice, item.saleMaxPrice) : null;
+  return sale ?? bounds(item.minPrice, item.maxPrice);
 };
 
 // Preserve server ranking in the instant cache paint; background refresh supplies a new session.
@@ -634,6 +640,8 @@ type FeedMetaOverlayProps = {
   mediaId?: string | null;
   handle: string;
   title: string;
+  description?: string | null;
+  tags: string[];
   priceLabel: string | null;
   threadCount: number;
   feedPosition?: number;
@@ -661,6 +669,8 @@ const FeedMetaOverlay = React.memo(function FeedMetaOverlay({
   mediaId,
   handle,
   title,
+  description,
+  tags,
   priceLabel,
   threadCount,
   feedPosition,
@@ -674,8 +684,9 @@ const FeedMetaOverlay = React.memo(function FeedMetaOverlay({
   const isLightStage = scheme !== 'dark';
 
   return (
+    <>
     <View
-      style={[styles.meta, { paddingBottom: bottomClearance + tokens.spacing.sm, opacity: visible ? 1 : 0 }]}
+      style={[styles.meta, { paddingBottom: bottomClearance + tokens.spacing.sm + (priceLabel ? 24 : 0), opacity: visible ? 1 : 0 }]}
       pointerEvents={visible ? 'box-none' : 'none'}
       accessibilityElementsHidden={!visible}
       importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}
@@ -724,11 +735,8 @@ const FeedMetaOverlay = React.memo(function FeedMetaOverlay({
         >
           {title}
         </AppText>
-        {priceLabel ? (
-          <AppText variant="moneySmall" tone="itemPrice" onDarkStage numberOfLines={1} style={[styles.metaTextShadow, styles.metaPriceInk]}>
-            {priceLabel}
-          </AppText>
-        ) : null}
+        {description ? <AppText variant="captionRegular" tone="inverse" numberOfLines={2} style={styles.metaTextShadow}>{description}</AppText> : null}
+        {tags.length > 0 ? <AppText variant="captionRegular" tone="inverse" numberOfLines={1} style={styles.metaTextShadow}>{tags.map(tag => `#${tag.replace(/^#/, '')}`).join(' ')}</AppText> : null}
         {handle ? (
           <Pressable
             onPress={onBrandPress}
@@ -758,6 +766,12 @@ const FeedMetaOverlay = React.memo(function FeedMetaOverlay({
         />
       </View>
     </View>
+    {priceLabel ? (
+      <View pointerEvents="none" style={[styles.alwaysPrice, { bottom: bottomClearance + tokens.spacing.sm }]}>
+        <AppText variant="moneySmall" tone="itemPrice" onDarkStage numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.metaTextShadow, styles.metaPriceInk]}>{priceLabel}</AppText>
+      </View>
+    ) : null}
+    </>
   );
 });
 
@@ -2281,6 +2295,9 @@ function RunwayFeedSession() {
         isSavingLook,
         isPatchedBrand,
         isMetaVisible,
+        formatFeedPrice(item),
+        item.collectionDescription ?? item.description,
+        item.tags.join('|'),
         likes,
         comments,
         canPatchBrands,
@@ -2348,6 +2365,8 @@ function RunwayFeedSession() {
               mediaId={currentMediaId}
               handle={handle}
               title={item.collectionTitle}
+              description={item.collectionDescription ?? item.description}
+              tags={item.tags}
               priceLabel={formatFeedPrice(item)}
               threadCount={threadCountRaw}
               feedPosition={entry.realIndex}
@@ -3220,6 +3239,11 @@ const styles = StyleSheet.create({
     textShadowColor: tokens.scrim(0.55),
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
+  },
+  alwaysPrice: {
+    position: 'absolute',
+    left: 16,
+    right: 72,
   },
   metaPriceInk: {
     alignSelf: 'flex-start',
