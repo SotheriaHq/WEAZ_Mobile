@@ -13,6 +13,7 @@ import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import { LiquidGlassFill } from '@/components/ui/LiquidGlassFill';
 import { tokens } from '@/src/styles/tokens';
+import { useTheme } from '@/src/theme/ThemeProvider';
 
 type ThreadRailActionProps = {
   threaded: boolean;
@@ -41,10 +42,8 @@ const ACTIVE_TIMING = { duration: 200, easing: Easing.out(Easing.cubic) };
  * state at all: threading winds the spool one whole turn with a small pop,
  * unthreading winds in reverse. Reduce Motion skips winding.
  *
- * The state itself is shown by glass, not by motion: a smaller spool sits on a
- * faint dark disc (`stageGhost`), and when threaded the same light brand glass
- * as the island's active indicator (`brandSoft`) fades in over it. Both are
- * light enough that the artwork underneath still reads.
+ * Non-Runway placements retain their glass. The stacked Runway action instead
+ * shows the active glyph itself, without a disc behind the spool.
  */
 export default function ThreadRailAction({
   threaded,
@@ -53,6 +52,8 @@ export default function ThreadRailAction({
   onPress,
 }: ThreadRailActionProps) {
   const [reduceMotion, setReduceMotion] = useState(false);
+  const { scheme } = useTheme();
+  const stageLabelShadow = scheme === 'dark' ? tokens.scrim(0.95) : tokens.themes.light.colors.textInverse;
 
   const pressScale = useSharedValue(1);
   const feedbackScale = useSharedValue(1);
@@ -99,8 +100,8 @@ export default function ThreadRailAction({
     const wasThreaded = previousThreadedRef.current;
     previousThreadedRef.current = threaded;
     if (wasThreaded === threaded) return;
-    popScale();
     if (reduceMotion) return;
+    popScale();
     cancelAnimation(turns);
     turns.value = withTiming(Math.round(turns.value) + (threaded ? 1 : -1), {
       duration: WIND_DURATION_MS,
@@ -157,11 +158,15 @@ export default function ThreadRailAction({
         accessibilityState={{ selected: threaded }}
         accessibilityValue={{ text: countLabel }}
       >
-        <Animated.View style={[styles.disc, discStyle]}>
-          <LiquidGlassFill glassRole="stageGhost" borderRadius={tokens.radius.full} />
-          <Animated.View style={[StyleSheet.absoluteFill, activeGlassStyle]} pointerEvents="none">
-            <LiquidGlassFill glassRole="brandSoft" borderRadius={tokens.radius.full} />
-          </Animated.View>
+        <Animated.View style={[stacked ? styles.bareDisc : styles.disc, discStyle]}>
+          {!stacked ? (
+            <>
+              <LiquidGlassFill glassRole="stageGhost" borderRadius={tokens.radius.full} />
+              <Animated.View style={[StyleSheet.absoluteFill, activeGlassStyle]} pointerEvents="none">
+                <LiquidGlassFill glassRole="brandSoft" borderRadius={tokens.radius.full} />
+              </Animated.View>
+            </>
+          ) : null}
           <Animated.View style={[styles.iconWrap, iconStyle]}>
             <AruIcon name="threads" size={24} active={false} theme="dark" />
             <Animated.View style={[StyleSheet.absoluteFill, styles.iconCenter, activeGlassStyle]} pointerEvents="none">
@@ -171,7 +176,7 @@ export default function ThreadRailAction({
         </Animated.View>
       </Pressable>
       <View style={stacked ? styles.countBlockStacked : styles.countBlock} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        <AppText variant="navLabel" tone="inverse" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.count, stacked && styles.countStacked]}>
+        <AppText variant="navLabel" tone={stacked ? "default" : "inverse"} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={stacked ? 0.65 : 0.75} style={[styles.count, stacked && styles.countStacked, stacked && { textShadowColor: stageLabelShadow }]}>
           {countLabel}
         </AppText>
       </View>
@@ -212,6 +217,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  bareDisc: {
+    width: DISC_SIZE,
+    height: DISC_SIZE,
+    overflow: 'visible',
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   iconWrap: {
     width: DISC_SIZE,
     height: DISC_SIZE,
@@ -232,12 +245,15 @@ const styles = StyleSheet.create({
   },
   countBlockStacked: {
     width: 68,
+    alignSelf: 'center',
     alignItems: 'center',
     justifyContent: 'center',
   },
   countStacked: {
     width: 68,
     textAlign: 'center',
+    textShadowRadius: 2,
+    textShadowOffset: { width: 0, height: 0 },
   },
   count: {
     textAlign: 'right',
