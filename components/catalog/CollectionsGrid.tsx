@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { useTheme } from '@/src/theme/ThemeProvider';
+import { getCatalogOwnerCardLayout } from '@/src/utils/catalogOwnerCardPresentation';
 import { CollectionCardSkeleton } from './CollectionCard';
 import { InlineCardGrid, shouldCapGridHeight } from './InlineCardGrid';
 import { HighlightRing } from './HighlightRing';
@@ -184,7 +185,7 @@ export const CollectionsGrid = React.memo(function CollectionsGrid({
         ]}
       >
         {Array.from({ length: 4 }).map((_, i) => (
-          <CollectionCardSkeleton key={i} width={cardWidth} />
+          <CollectionCardSkeleton key={i} width={cardWidth} isOwner={isOwner} />
         ))}
       </View>
     );
@@ -209,6 +210,7 @@ export const CollectionsGrid = React.memo(function CollectionsGrid({
       keyOf={keyOfCollection}
       renderCard={renderCard}
       gridCardWidth={cardWidth}
+      estimatedCardHeight={isOwner ? getCatalogOwnerCardLayout(cardWidth).cardHeight : undefined}
       sidePadding={screenPadding}
       columnGap={columnGap}
       rowGap={rowGap}
