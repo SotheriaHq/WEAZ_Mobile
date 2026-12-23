@@ -132,7 +132,7 @@ export function PhoneNumberField({
         <SelectField
           label={selected ? `Country code: ${selected.name}` : 'Country code'}
           hideLabel
-          value={`${selected?.flag ? `${selected.flag} ` : ''}${getDialCode(iso2)}`}
+          value={`${selected?.flag && fontScale <= 1.25 ? `${selected.flag} ` : ''}${getDialCode(iso2)}`}
           placeholder="Code"
           variant="default"
           compact
