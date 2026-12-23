@@ -231,6 +231,11 @@ jobs:
       - name: Studio access and Settings destination state matrix
         run: npm run test:studio-access
 
+      - name: Notification age and calendar-day groups
+        run: |
+          TZ=Africa/Lagos node scripts/test-notification-grouping.cjs
+          TZ=America/New_York node scripts/test-notification-grouping.cjs
+
       - name: Notification sections, guarded reads and session-bound saves
         run: npm run test:notification-settings-contract
 

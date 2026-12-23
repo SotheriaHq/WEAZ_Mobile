@@ -22,7 +22,7 @@ import { useAuth } from '@/src/auth/AuthContext';
 import { useCachedQuery } from '@/src/cache/cachedQuery';
 import { notificationsListQuery } from '@/src/features/notifications/notificationsQuery';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
-import { groupNotifications } from '@/src/utils/notificationGrouping';
+import { formatNotificationAge, groupNotifications } from '@/src/utils/notificationGrouping';
 import {
   decrementUnreadNotificationCount,
   incrementUnreadNotificationCount,
@@ -52,18 +52,6 @@ function getErrorMessage(error: unknown) {
 function actorName(item: MobileNotification) {
   const fullName = [item.actor?.firstName, item.actor?.lastName].filter(Boolean).join(' ').trim();
   return item.actor?.username || fullName || (item.type.toUpperCase().includes('SYSTEM') ? 'ARU' : 'Someone');
-}
-
-function compactTime(value: string) {
-  const timestamp = new Date(value).getTime();
-  const delta = Math.max(0, Date.now() - (Number.isNaN(timestamp) ? Date.now() : timestamp));
-  const minute = 60_000;
-  const hour = 60 * minute;
-  const day = 24 * hour;
-  if (delta < minute) return 'now';
-  if (delta < hour) return `${Math.floor(delta / minute)}m`;
-  if (delta < day) return `${Math.floor(delta / hour)}h`;
-  return `${Math.floor(delta / day)}d`;
 }
 
 function notificationCopySource(item: MobileNotification): NotificationCopySource {
@@ -268,7 +256,7 @@ const NotificationRow = React.memo(function NotificationRow({
               {describeNotificationCategory(item.type)}
             </AppText>
             <AppText variant="captionRegular" tone="muted">
-              {compactTime(item.createdAt)}
+              {formatNotificationAge(item.createdAt)}
             </AppText>
           </View>
           <NotificationCopy item={item} />
