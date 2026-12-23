@@ -101,7 +101,7 @@ export function MeasurementGuideWorkspace({ unit, onUnitChange }: MeasurementGui
         </View>
         {pane==='finder'?
           <View style={styles.finder}>
-            <TextInput accessibilityLabel="Search measurement points" placeholder="Search measurement points" placeholderTextColor={theme.colors.textMuted} value={query} onChangeText={search} style={[styles.search,{backgroundColor:theme.colors.bg,color:theme.colors.text,borderColor:theme.colors.border}]} returnKeyType="search" autoCorrect={false}/>
+            <TextInput accessibilityLabel="Search measurement points" placeholder="Search measurement points" placeholderTextColor={theme.colors.textMuted} value={query} onChangeText={search} style={[styles.search,{backgroundColor:theme.colors.bg,color:theme.colors.text}]} returnKeyType="search" autoCorrect={false}/>
             <View style={styles.regionBar}>
               <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator contentContainerStyle={styles.chips} nestedScrollEnabled>
                 {REGIONS.map(([key,label])=><Pressable key={key} accessibilityRole="button" accessibilityState={{selected:region===key}} onPress={()=>selectRegion(key)} style={[styles.chip,{backgroundColor:region===key?theme.colors.primarySoft:theme.colors.bg}]}><AppText variant="smallBold" tone={region===key?'primary':'secondary'}>{label}</AppText></Pressable>)}
@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
   tabs:{marginBottom:4},
   tab:{flex:1,minHeight:38},
   finder:{flex:1,minHeight:0,gap:3},
-  search:{height:40,borderRadius:10,borderWidth:1,paddingHorizontal:10,fontSize:16},
+  search:{height:40,borderRadius:10,paddingHorizontal:10,fontSize:16},
   regionBar:{height:41},
   chips:{alignItems:'center',gap:4,paddingBottom:3},
   chip:{borderRadius:99,paddingHorizontal:10,minHeight:35,justifyContent:'center'},
