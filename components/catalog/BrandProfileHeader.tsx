@@ -16,12 +16,10 @@ import { Skeleton, SkeletonText } from '@/components/ui/Skeleton';
 import { StableImage } from '@/components/ui/StableImage';
 import { ContactMarker } from '@/components/ui/PlatformMark';
 import { BrandBadgeRail, type ProfileBadgeModel } from '@/components/catalog/ProfileBadge';
-import { SEAL_HEADER_SIZE, StoreStatusSeal, type StoreSealStatus } from '@/components/ui/VerifiedSeal';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
 import { tokens } from '@/src/styles/tokens';
 import { parseBrandOutboundLink } from '@/src/utils/socialLinks';
 import { useTheme } from '@/src/theme/ThemeProvider';
-import { useToast } from '@/src/toast/ToastContext';
 import type { ProfilePhotoViewState } from '@/src/types/profilePhoto';
 import { MuseLoader } from '@/components/ui/MuseLoader';
 
@@ -116,45 +114,6 @@ function normalizeTag(tag: string) {
   const trimmed = tag.trim();
   if (!trimmed) return null;
   return trimmed.startsWith('#') ? trimmed : `#${trimmed}`;
-}
-
-function getStoreStatusBadge(badges: ProfileBadgeModel[]) {
-  return badges.find((badge) =>
-    badge.variant.includes('open') ||
-    badge.variant.includes('closed') ||
-    badge.variant === 'pending_verification'
-  ) ?? null;
-}
-
-function StoreStatusBadge({ badge, verified }: { badge: ProfileBadgeModel | null; verified: boolean }) {
-  const toast = useToast();
-
-  if (!badge) return null;
-
-  const isOpen = badge.variant.includes('open');
-  const isClosed = badge.variant.includes('closed');
-  const sealStatus: StoreSealStatus = isOpen ? 'open' : isClosed ? 'closed' : 'limited';
-  const statusDescription = isOpen
-    ? 'Open — this brand is actively taking orders.'
-    : isClosed
-      ? 'Closed — not taking orders right now.'
-      : 'Limited — custom-only or partially available.';
-  const accessibilityStatus = isOpen ? 'Open' : isClosed ? 'Closed' : 'Limited';
-
-  return (
-    <Pressable
-      onPress={() => toast.info(`Store status: ${statusDescription}`)}
-      hitSlop={tokens.spacing.sm}
-      accessibilityRole="button"
-      accessibilityLabel={`Store ${accessibilityStatus}. Tap to see store status details.`}
-      style={({ pressed }) => [
-        styles.storeStatusBadge,
-        { opacity: pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.94 : 1 }] },
-      ]}
-    >
-      <StoreStatusSeal status={sealStatus} size={SEAL_HEADER_SIZE} label={`Store ${accessibilityStatus}`} active={verified} />
-    </Pressable>
-  );
 }
 
 function HeaderIconButton({
@@ -295,8 +254,6 @@ function BannerHeader({
     fileId: bannerFileId ?? undefined,
     allowSignedFallback: isOwner,
   });
-  const storeStatusBadge = getStoreStatusBadge(badges ?? []);
-  const storeVerified = (badges ?? []).some(({ variant }) => variant === 'brand_verified' || variant === 'store_verified');
 
   return (
     <View style={[styles.bannerWrap, { backgroundColor: theme.colors.surfaceAlt }]}>
@@ -382,7 +339,6 @@ function BannerHeader({
           <AppText variant="brandProfileTitle" tone="inverse" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={styles.bannerNameText}>
             {brandName}
           </AppText>
-          <StoreStatusBadge badge={storeStatusBadge} verified={storeVerified} />
         </View>
       </View>
 
@@ -1318,17 +1274,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-  },
-  // The seal carries its own shape and colour; this is only the tap target.
-  storeStatusBadge: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: tokens.spacing.xs,
-    elevation: 2,
-  },
-  storeStatusEmoji: {
-    fontSize: 12,
-    lineHeight: 14,
   },
   identityRow: {
     flexDirection: 'row',
