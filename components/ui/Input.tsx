@@ -22,6 +22,7 @@ export type InputProps = Omit<TextInputProps, 'style'> & {
   required?: boolean;
   error?: string;
   helperText?: string;
+  reserveFeedbackSpace?: boolean;
   leading?: React.ReactNode;
   /** Custom left padding to clear wider leading elements (e.g. dial codes). */
   leadingWidth?: number;
@@ -56,6 +57,7 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
   required = false,
   error,
   helperText,
+  reserveFeedbackSpace = true,
   leading,
   leadingWidth,
   trailing,
@@ -208,7 +210,7 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
             {helperText}
           </AppText>
         ) : null
-      ) : (
+      ) : reserveFeedbackSpace || error || helperText ? (
         <View style={styles.feedbackRow}>
           {error ? (
             <AppText variant="caption" tone="danger" accessibilityRole="alert">
@@ -220,7 +222,7 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
             </AppText>
           ) : null}
         </View>
-      )}
+      ) : null}
     </View>
   );
 });

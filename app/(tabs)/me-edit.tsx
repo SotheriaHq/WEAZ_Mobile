@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { KeyboardAwareFormScroll } from '@/components/ui/KeyboardAwareFormScroll';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useNavigation } from 'expo-router';
 import type { CountryCode } from 'libphonenumber-js';
 
@@ -32,7 +32,8 @@ import { iso2ForCountryName } from '@/src/utils/phoneCountries';
 import { StableImage } from '@/components/ui/StableImage';
 import { tokens } from '@/src/styles/tokens';
 import { readWarmScreenState } from '@/src/state/screenWarmState';
-import { backOrNavigate, topLevelNavigate } from '@/src/utils/mobileNavigation';
+import { dismissToSource, topLevelNavigate } from '@/src/utils/mobileNavigation';
+import { jumpToIslandTabRoot } from '@/src/navigation/islandTabStack';
 import { MuseLoader } from '@/components/ui/MuseLoader';
 
 /**
@@ -155,7 +156,11 @@ function MeEditScreen() {
   const toast = useToast();
   const navigation = useNavigation();
   const params = useLocalSearchParams<{ from?: string | string[] }>();
-  const returnHref = useMemo(() => resolveReturnHref(params.from), [params.from]);
+  const returnHref = useMemo(() => resolveReturnHref(params.from) ?? '/(tabs)/me', [params.from]);
+  const returnToOrigin = useCallback(() => {
+    if (returnHref === '/settings') dismissToSource('/settings');
+    else if (!jumpToIslandTabRoot('me')) topLevelNavigate('/(tabs)/me');
+  }, [returnHref]);
 
   const initialProfile = useMemo(
     () =>
@@ -332,7 +337,7 @@ function MeEditScreen() {
       // A hardware/gesture back pops the same cross-group boundary the header
       // button does, so it needs the same redirect — otherwise Android's back
       // still drops the user on Runway however carefully the header behaves.
-      const mustRedirect = Boolean(returnHref && isPop);
+      const mustRedirect = isPop;
 
       if (!hasPendingWork && !mustRedirect) {
         return;
@@ -347,14 +352,7 @@ function MeEditScreen() {
           return;
         }
         if (mustRedirect) {
-          try {
-            (navigation as any).navigate('me');
-          } catch {}
-          if (router.canGoBack()) {
-            router.back();
-          } else {
-            topLevelNavigate(returnHref as never);
-          }
+          returnToOrigin();
           return;
         }
         navigation.dispatch(event.data.action);
@@ -362,7 +360,7 @@ function MeEditScreen() {
     });
 
     return unsubscribe;
-  }, [navigation, persistOnExit, returnHref]);
+  }, [navigation, persistOnExit, returnToOrigin]);
 
   const handleBack = useCallback(async () => {
     if (isNavigatingAwayRef.current) {
@@ -375,25 +373,8 @@ function MeEditScreen() {
       isNavigatingAwayRef.current = false;
       return;
     }
-    // Edit Info lives inside the (tabs) group. Entering it from a ROOT screen
-    // (Settings) crosses navigator groups, and popping that crossing lands on
-    // the tab group's initial route — Runway — not on the screen the user came
-    // from. Settings has many entries and users move between them, so the
-    // caller states where back belongs and we honour it verbatim.
-    if (returnHref) {
-      try {
-        (navigation as any).navigate('me');
-      } catch {}
-      if (router.canGoBack()) {
-        router.back();
-      } else {
-        topLevelNavigate(returnHref as never);
-      }
-      return;
-    }
-    // No stated origin: back out to the Me profile rather than the default tab.
-    backOrNavigate('/(tabs)/me');
-  }, [navigation, persistOnExit, returnHref]);
+    returnToOrigin();
+  }, [persistOnExit, returnToOrigin]);
 
   const { pick: pickScoped } = useScopedMediaPicker({ actorId: user?.id, flowId: 'me-edit-avatar', subjectId: user?.id });
 

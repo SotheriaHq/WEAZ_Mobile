@@ -78,6 +78,8 @@ jobs:
       - name: Shopper Orders and pending Reviews tabs
         run: node scripts/test-orders-review-tabs.cjs
 
+      - name: Edit info field and return navigation
+        run: node scripts/test-edit-info-phone.cjs
       - name: Custom order measurement snapshot
         run: node scripts/test-order-measurement-snapshot.cjs
 
