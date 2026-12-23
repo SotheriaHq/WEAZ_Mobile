@@ -1,6 +1,6 @@
 import { SettingsSectionHeading } from './SettingsSectionHeading';
 import React from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, Switch, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { AppBackButton } from '@/components/ui/AppBackButton';
 import { AppText } from '@/components/ui/AppText';
@@ -93,7 +93,9 @@ export function SettingsToggleRow({
   return (
     <Pressable
       accessibilityRole="switch"
-      accessibilityState={{ checked: value, disabled: isDisabled }}
+      accessibilityLabel={title}
+      accessibilityHint={description}
+      accessibilityState={{ checked: value, disabled: isDisabled, busy }}
       disabled={isDisabled}
       onPress={() => onChange(!value)}
       style={({ pressed }) => [
@@ -111,29 +113,16 @@ export function SettingsToggleRow({
           </AppText>
         ) : null}
       </View>
-      <View
-        style={[
-          styles.switchTrack,
-          {
-            backgroundColor: value ? theme.colors.primary : theme.colors.surfaceAlt,
-            borderColor: value ? theme.colors.primary : theme.colors.border,
-          },
-        ]}
-      >
-        <View
-          style={[
-            styles.switchThumb,
-            {
-              backgroundColor: theme.colors.textInverse,
-              transform: [{ translateX: value ? 18 : 0 }],
-            },
-          ]}
+      <View style={styles.switchSlot} pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <Switch
+          accessible={false}
+          value={value}
+          disabled={isDisabled}
+          trackColor={{ false: theme.colors.surfaceAlt, true: theme.colors.primary }}
+          thumbColor={Platform.OS === 'android' ? (value ? theme.colors.surface : theme.colors.textMuted) : undefined}
+          ios_backgroundColor={theme.colors.surfaceAlt}
         />
-        {busy ? (
-          <View style={styles.switchBusy} pointerEvents="none">
-            <MuseLoader size={20} />
-          </View>
-        ) : null}
+        {busy ? <View style={styles.switchBusy}><MuseLoader size={20} /></View> : null}
       </View>
     </Pressable>
   );
@@ -274,18 +263,9 @@ const styles = StyleSheet.create({
     minWidth: 0,
     gap: tokens.spacing.xs,
   },
-  switchTrack: {
-    width: 48,
-    height: 30,
-    borderRadius: 15,
-    borderWidth: 2,
-    padding: 3,
+  switchSlot: {
+    flexShrink: 0,
     justifyContent: 'center',
-  },
-  switchThumb: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
   },
   switchBusy: {
     ...StyleSheet.absoluteFill,
