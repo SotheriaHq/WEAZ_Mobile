@@ -12,6 +12,7 @@ import { tokens } from '@/src/styles/tokens';
 import AruMark from '@/src/brand/AruMark';
 import { FloatingLabelInput } from '@/components/auth/FloatingLabelInput';
 import { Button } from '@/components/ui/Button';
+import { InlineNavLink } from '@/components/ui/InlineNavLink';
 import { AppText } from '@/components/ui/AppText';
 
 import { env } from '@/src/config/env';
@@ -145,18 +146,10 @@ export default function ForgotPasswordScreen() {
                   textStyle={styles.primaryButtonText}
                 />
 
-                <Button
-                  title="Send another link"
-                  variant="ghost"
-                  size="xs"
-                  onPress={() => setSent(false)}
-                  style={styles.secondaryButton}
-                />
+                <InlineNavLink label="Send another link" onPress={() => setSent(false)} wrap style={styles.secondaryLink} />
               </View>
             ) : (
               <View>
-                <AppText variant="captionBold" tone="muted" style={styles.sectionLabel}>ACCOUNT EMAIL</AppText>
-
                 <FloatingLabelInput
                   label="Email address"
                   icon="📧"
@@ -180,19 +173,13 @@ export default function ForgotPasswordScreen() {
                   textStyle={styles.primaryButtonText}
                 />
 
-                <Button
-                  title="Back to login"
-                  variant="ghost"
-                  size="xs"
-                  onPress={() => router.replace('/login' as any)}
-                  style={styles.secondaryButton}
-                />
+                <InlineNavLink label="Back to login" direction="back" onPress={() => router.replace('/login' as any)} wrap style={styles.secondaryLink} />
               </View>
             )}
-            <Button
-              title="Need help with account access? Opens website"
-              variant="ghost"
-              size="sm"
+            <InlineNavLink
+              label="Need help with account access? Opens website"
+              wrap
+              style={styles.secondaryLink}
               disabled={submitting}
               onPress={async () => {
                 try {
@@ -201,7 +188,6 @@ export default function ForgotPasswordScreen() {
                   toast.error('Unable to open the account help page. Please try again.');
                 }
               }}
-              fullWidth
             />
           </View>
         </View>
@@ -215,7 +201,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    flexGrow: 1,
     paddingHorizontal: 24,
     // `flex-end` pushed the whole form against the bottom of the screen and left
     // a large dead gap above the logo. Login and signup both anchor to the top;
@@ -274,11 +259,6 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
     paddingHorizontal: 24,
   },
-  sectionLabel: {
-    marginBottom: 12,
-    letterSpacing: 2.5,
-    textTransform: 'uppercase',
-  },
   successBlock: {
     gap: 16,
   },
@@ -296,8 +276,11 @@ const styles = StyleSheet.create({
     letterSpacing: 2.5,
     textTransform: 'uppercase',
   },
-  secondaryButton: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 4,
+  secondaryLink: {
+    alignSelf: 'stretch',
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingVertical: 6,
+    marginTop: 4,
   },
 });

@@ -13,6 +13,7 @@ import { tokens } from '@/src/styles/tokens';
 import AruMark from '@/src/brand/AruMark';
 import { FloatingLabelInput } from '@/components/auth/FloatingLabelInput';
 import { Button } from '@/components/ui/Button';
+import { InlineNavLink } from '@/components/ui/InlineNavLink';
 import { AppText } from '@/components/ui/AppText';
 
 const PASSWORD_MIN_LENGTH = 12;
@@ -126,13 +127,7 @@ export default function ResetPasswordScreen() {
           textStyle={styles.primaryButtonText}
           testID="reset-password-request-new-link"
         />
-        <Button
-          title="Back to login"
-          variant="ghost"
-          size="xs"
-          onPress={goToLogin}
-          style={styles.secondaryButton}
-        />
+        <InlineNavLink label="Back to login" direction="back" onPress={goToLogin} wrap style={styles.secondaryLink} />
       </View>
     </View>
   );
@@ -145,7 +140,7 @@ export default function ResetPasswordScreen() {
           Your password may already be updated. Try signing in with your new password. If that does not work, request a new reset link.
         </AppText>
         <Button title="Sign in" onPress={goToLogin} size="lg" fullWidth style={styles.primaryButton} />
-        <Button title="Request new link" onPress={goToForgotPassword} variant="ghost" size="xs" style={styles.secondaryButton} />
+        <InlineNavLink label="Request new link" onPress={goToForgotPassword} wrap style={styles.secondaryLink} />
       </View>
     </View>
   );
@@ -224,7 +219,7 @@ export default function ResetPasswordScreen() {
           <AppText variant="caption" tone="danger">
             {submitError}
           </AppText>
-          <Button title="Request new link" variant="ghost" size="sm" onPress={goToForgotPassword} />
+          <InlineNavLink label="Request new link" onPress={goToForgotPassword} wrap style={styles.secondaryLink} />
         </View>
       ) : null}
 
@@ -240,13 +235,7 @@ export default function ResetPasswordScreen() {
         testID="reset-password-submit"
       />
 
-      <Button
-        title="Back to login"
-        variant="ghost"
-        size="xs"
-        onPress={goToLogin}
-        style={styles.secondaryButton}
-      />
+      <InlineNavLink label="Back to login" direction="back" onPress={goToLogin} wrap style={styles.secondaryLink} />
     </View>
   );
 
@@ -269,7 +258,7 @@ export default function ResetPasswordScreen() {
         bottomOffset={tokens.spacing['2xl']}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 36 },
+          { paddingTop: insets.top + 12, paddingBottom: Math.max(insets.bottom, 24) + 40 },
         ]}
       >
         <View style={styles.logoRow}>
@@ -311,15 +300,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    flexGrow: 1,
     paddingHorizontal: 24,
-    justifyContent: 'flex-end',
+    justifyContent: 'flex-start',
   },
   logoRow: {
     alignSelf: 'flex-start',
   },
   spacer: {
-    minHeight: 120,
+    minHeight: 40,
   },
   headlineBlock: {
     marginBottom: 20,
@@ -392,9 +380,11 @@ const styles = StyleSheet.create({
     letterSpacing: 2.5,
     textTransform: 'uppercase',
   },
-  secondaryButton: {
-    alignSelf: 'flex-start',
-    marginTop: tokens.spacing.sm,
-    paddingHorizontal: 4,
+  secondaryLink: {
+    alignSelf: 'stretch',
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingVertical: 6,
+    marginTop: 4,
   },
 });
