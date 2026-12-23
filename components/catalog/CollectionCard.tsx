@@ -1,3 +1,4 @@
+import { getCatalogOwnerCardLayout } from '@/src/utils/catalogOwnerCardPresentation';
 import React, { useEffect, useMemo, useState } from 'react';
 import { formatMoneyRange } from '@/src/utils/money';
 import { Animated, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -72,20 +73,32 @@ const compactCount = (value?: number | null): string => {
  * and meta lines where `metadataPanel` puts them, so the content lands in
  * exactly the space the skeleton was holding.
  */
-export const CollectionCardSkeleton = ({ width = 180 }: { width?: number }) => {
+export const CollectionCardSkeleton = ({ width = 180, isOwner = false }: { width?: number; isOwner?: boolean }) => {
   const { theme } = useTheme();
-  const imageHeight = Math.round(width * 1.58);
+  const ownerLayout = getCatalogOwnerCardLayout(width);
+  const imageHeight = isOwner ? ownerLayout.imageHeight : Math.round(width * 1.58);
+  const cardHeight = isOwner ? ownerLayout.cardHeight : imageHeight;
+  const placeholder = (
+    <View style={styles.metadataPanel}>
+      <Skeleton width="72%" height={14} borderRadius={tokens.radius.sm} />
+      <Skeleton width="46%" height={11} borderRadius={tokens.radius.sm} />
+    </View>
+  );
 
   return (
-    <View style={[styles.card, { width, height: imageHeight, backgroundColor: theme.colors.surface }]}>
+    <View style={[styles.card, { width, height: cardHeight, backgroundColor: theme.colors.surface }]}>
       <View style={[styles.cardClip, { backgroundColor: theme.colors.surfaceAlt }]}>
-        <Skeleton width="100%" height="100%" borderRadius={0} style={StyleSheet.absoluteFill} />
-        <View style={[styles.metadataGradient, styles.skeletonMeta]}>
-          <View style={styles.metadataPanel}>
-            <Skeleton width="72%" height={14} borderRadius={tokens.radius.sm} />
-            <Skeleton width="46%" height={11} borderRadius={tokens.radius.sm} />
-          </View>
-        </View>
+        {isOwner ? (
+          <>
+            <Skeleton width="100%" height={imageHeight} borderRadius={0} />
+            <View style={[styles.ownerMetadataFooter, {height:ownerLayout.footerHeight,backgroundColor:theme.colors.surface}]}>{placeholder}</View>
+          </>
+        ) : (
+          <>
+            <Skeleton width="100%" height="100%" borderRadius={0} style={StyleSheet.absoluteFill} />
+            <View style={[styles.metadataGradient, styles.skeletonMeta]}>{placeholder}</View>
+          </>
+        )}
       </View>
     </View>
   );
@@ -121,7 +134,10 @@ export const CollectionCard = React.memo(function CollectionCard({
   const scale = React.useRef(new Animated.Value(1)).current;
 
   const width = Math.round(cardWidth ?? (screenWidth - tokens.spacing.lg * 2 - tokens.spacing.md) / 2);
-  const imageHeight = Math.round(width * 1.58);
+  const ownerLayout = getCatalogOwnerCardLayout(width);
+  const ownerTextBelow = isOwner && !collection.clientStatus;
+  const cardHeight = isOwner ? ownerLayout.cardHeight : Math.round(width * 1.58);
+  const imageHeight = ownerTextBelow ? ownerLayout.imageHeight : cardHeight;
   const allowPrivateMediaFallback =
     isOwner ||
     isDraft ||
@@ -240,6 +256,139 @@ export const CollectionCard = React.memo(function CollectionCard({
     (coverLoading || renewingCoverKey === coverKey || (Boolean(coverUri) && !coverPainted));
   const showUnavailable = !hasCoverSource || imageFailed || (!coverUri && !showCoverSkeleton);
 
+  const metadataContent = (
+<View style={styles.metadataPanel}>
+              {collection.clientStatus ? (
+                <View style={styles.clientStatusBlock}>
+                  {isClientPublishing ? (
+                    <View style={styles.clientCookingRow}>
+                      <CircularProgress
+                        progress={clientProgress ?? 0.01}
+                        size={42}
+                        color={theme.colors.primary}
+                        trackColor={tokens.tintLight(0.28)}
+                      />
+                      <View style={styles.clientCookingCopy}>
+                        <AppText variant="badgeLabel" tone="primary" numberOfLines={1}>
+                          design cooking{cookingDots}
+                        </AppText>
+                        <AppText variant="captionBold" tone="inverse" numberOfLines={1}>
+                          {clientProgressPercent == null ? 'Starting upload' : `${clientProgressPercent}%`}
+                        </AppText>
+                        {collection.clientStatusMessage ? (
+                          <AppText variant="caption" tone="inverse" numberOfLines={1}>
+                            {collection.clientStatusMessage}
+                          </AppText>
+                        ) : null}
+                      </View>
+                    </View>
+                  ) : (
+                    <>
+                      <View style={styles.statusPill}>
+                        <LiquidGlassFill glassRole="stage" borderRadius={tokens.radius.full} />
+                        <AppText variant="badgeLabel" tone="danger" numberOfLines={1}>
+                          {isDraft ? 'DRAFT SAVE FAILED' : 'PUBLISH FAILED'}
+                        </AppText>
+                      </View>
+                      <AppText variant="caption" tone="inverse" numberOfLines={2}>
+                        {clientFailureReason}
+                      </AppText>
+                      <View style={styles.clientActionRow}>
+                        {onClientRetry ? (
+                          <Pressable
+                            onPress={() => onClientRetry(collection)}
+                            style={({ pressed }) => [styles.clientActionButton, pressed ? styles.clientActionPressed : null]}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Retry or edit ${displayTitle}`}
+                          >
+                            <LiquidGlassFill glassRole="stage" borderRadius={tokens.radius.full} />
+                            <AppText variant="captionBold" tone="inverse">Retry / Edit</AppText>
+                          </Pressable>
+                        ) : null}
+                        {onClientDismiss ? (
+                          <Pressable
+                            onPress={() => onClientDismiss(collection)}
+                            style={({ pressed }) => [styles.clientActionButton, pressed ? styles.clientActionPressed : null]}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Dismiss failed upload ${displayTitle}`}
+                          >
+                            <LiquidGlassFill glassRole="stage" borderRadius={tokens.radius.full} />
+                            <AppText variant="captionBold" tone="inverse">Dismiss</AppText>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    </>
+                  )}
+                </View>
+              ) : isDraft && !statusIsImplied ? (
+                // Suppressed on the Drafts tab: the heading has already said it,
+                // so the chip only restates where the user is standing.
+                <View style={[styles.statusPill, ownerTextBelow && {backgroundColor:theme.colors.surfaceAlt}]}>
+                  {!ownerTextBelow && <LiquidGlassFill glassRole="stage" borderRadius={tokens.radius.full} />}
+                  <AppText variant="badgeLabel" tone="primary" numberOfLines={1}>
+                    DRAFT
+                  </AppText>
+                </View>
+              ) : isOwner && reviewStatusLabel && !statusIsImplied ? (
+                <Pressable
+                  onPress={needsReviewDecision ? () => setReviewDecisionOpen(true) : undefined}
+                  style={[styles.statusPill, ownerTextBelow && {backgroundColor:theme.colors.surfaceAlt}]}
+                  accessibilityRole={needsReviewDecision ? 'button' : undefined}
+                  accessibilityLabel={needsReviewDecision ? `View ${reviewStatusLabel} feedback` : reviewStatusLabel}
+                >
+                  {!ownerTextBelow && <LiquidGlassFill glassRole="stage" borderRadius={tokens.radius.full} />}
+                  <AppText
+                    variant="badgeLabel"
+                    tone={backendStatus === 'CHANGES_REQUESTED' ? 'primary' : backendStatus === 'REJECTED' ? 'danger' : 'primary'}
+                    numberOfLines={1}
+                  >
+                    {reviewStatusLabel.toUpperCase()}
+                  </AppText>
+                </Pressable>
+              ) : null}
+
+              <AppText variant="smallBold" tone={ownerTextBelow ? "default" : "inverse"} numberOfLines={ownerTextBelow ? 1 : 2}>
+                {displayTitle}
+              </AppText>
+              {/*
+                No brand name here. Every card in this grid belongs to the brand
+                whose catalog the viewer is already inside, so repeating it once
+                per tile is noise in the one place where space is tightest.
+              */}
+              {/*
+                Price leads, angle count trails.
+
+                Price is the decision; the angle count is reassurance about how
+                much of the garment you get to inspect. Reading order should
+                match that, and it puts the count in the bottom-right corner
+                where it reads as a quiet stamp rather than a headline.
+              */}
+              {!isMinimalCard ? (
+                <View style={styles.cardMetaRow}>
+                  <AppText variant="moneySmall" tone="itemPrice" onDarkStage={!ownerTextBelow} style={ownerTextBelow ? styles.ownerPriceText : styles.priceText}>
+                    {priceLabel}
+                  </AppText>
+                  <AppText variant="captionBold" tone={ownerTextBelow ? "muted" : "inverse"} style={styles.angleCountText}>
+                    {pieceCount} {countLabel}
+                  </AppText>
+                </View>
+              ) : null}
+              {!isMinimalCard ? (
+                <View style={styles.socialStatsRow}>
+                  <SocialMetric onDarkStage={!ownerTextBelow} emoji={'\u2665'} value={likeCountLabel} label="likes" onPress={onLike ? () => onLike(collection.id) : undefined} />
+                  <SocialMetric
+                    onDarkStage={!ownerTextBelow}
+                    emoji={'\uD83D\uDCAC'}
+                    value={commentCountLabel}
+                    label="comments"
+                    onPress={onComment ? () => onComment(collection.id) : undefined}
+                  />
+                  <SocialMetric onDarkStage={!ownerTextBelow} emoji={'\uD83E\uDDF5'} value={threadCountLabel} label="threads" />
+                </View>
+              ) : null}
+            </View>
+  );
+
   return (
     <>
     <Animated.View
@@ -253,7 +402,7 @@ export const CollectionCard = React.memo(function CollectionCard({
           // Android, elevation + overflow:hidden on the same view drops child
           // layers, which is what made draft cards render as gray slivers. The
           // rounded clipping is delegated to the inner cardClip view below.
-          height: imageHeight,
+          height: cardHeight,
           backgroundColor: theme.colors.surface,
           opacity: disabled ? 0.82 : 1,
           transform: [{ scale }],
@@ -381,143 +530,17 @@ export const CollectionCard = React.memo(function CollectionCard({
             </View>
           ) : null}
 
-          <LinearGradient
-            colors={['transparent', theme.colors.backdropStrong] as [string, string]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 0, y: 1 }}
-            style={styles.metadataGradient}
-          >
-            <View style={styles.metadataPanel}>
-              {collection.clientStatus ? (
-                <View style={styles.clientStatusBlock}>
-                  {isClientPublishing ? (
-                    <View style={styles.clientCookingRow}>
-                      <CircularProgress
-                        progress={clientProgress ?? 0.01}
-                        size={42}
-                        color={theme.colors.primary}
-                        trackColor={tokens.tintLight(0.28)}
-                      />
-                      <View style={styles.clientCookingCopy}>
-                        <AppText variant="badgeLabel" tone="primary" numberOfLines={1}>
-                          design cooking{cookingDots}
-                        </AppText>
-                        <AppText variant="captionBold" tone="inverse" numberOfLines={1}>
-                          {clientProgressPercent == null ? 'Starting upload' : `${clientProgressPercent}%`}
-                        </AppText>
-                        {collection.clientStatusMessage ? (
-                          <AppText variant="caption" tone="inverse" numberOfLines={1}>
-                            {collection.clientStatusMessage}
-                          </AppText>
-                        ) : null}
-                      </View>
-                    </View>
-                  ) : (
-                    <>
-                      <View style={styles.statusPill}>
-                        <LiquidGlassFill glassRole="stage" borderRadius={tokens.radius.full} />
-                        <AppText variant="badgeLabel" tone="danger" numberOfLines={1}>
-                          {isDraft ? 'DRAFT SAVE FAILED' : 'PUBLISH FAILED'}
-                        </AppText>
-                      </View>
-                      <AppText variant="caption" tone="inverse" numberOfLines={2}>
-                        {clientFailureReason}
-                      </AppText>
-                      <View style={styles.clientActionRow}>
-                        {onClientRetry ? (
-                          <Pressable
-                            onPress={() => onClientRetry(collection)}
-                            style={({ pressed }) => [styles.clientActionButton, pressed ? styles.clientActionPressed : null]}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Retry or edit ${displayTitle}`}
-                          >
-                            <LiquidGlassFill glassRole="stage" borderRadius={tokens.radius.full} />
-                            <AppText variant="captionBold" tone="inverse">Retry / Edit</AppText>
-                          </Pressable>
-                        ) : null}
-                        {onClientDismiss ? (
-                          <Pressable
-                            onPress={() => onClientDismiss(collection)}
-                            style={({ pressed }) => [styles.clientActionButton, pressed ? styles.clientActionPressed : null]}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Dismiss failed upload ${displayTitle}`}
-                          >
-                            <LiquidGlassFill glassRole="stage" borderRadius={tokens.radius.full} />
-                            <AppText variant="captionBold" tone="inverse">Dismiss</AppText>
-                          </Pressable>
-                        ) : null}
-                      </View>
-                    </>
-                  )}
-                </View>
-              ) : isDraft && !statusIsImplied ? (
-                // Suppressed on the Drafts tab: the heading has already said it,
-                // so the chip only restates where the user is standing.
-                <View style={styles.statusPill}>
-                  <LiquidGlassFill glassRole="stage" borderRadius={tokens.radius.full} />
-                  <AppText variant="badgeLabel" tone="primary" numberOfLines={1}>
-                    DRAFT
-                  </AppText>
-                </View>
-              ) : isOwner && reviewStatusLabel && !statusIsImplied ? (
-                <Pressable
-                  onPress={needsReviewDecision ? () => setReviewDecisionOpen(true) : undefined}
-                  style={styles.statusPill}
-                  accessibilityRole={needsReviewDecision ? 'button' : undefined}
-                  accessibilityLabel={needsReviewDecision ? `View ${reviewStatusLabel} feedback` : reviewStatusLabel}
-                >
-                  <LiquidGlassFill glassRole="stage" borderRadius={tokens.radius.full} />
-                  <AppText
-                    variant="badgeLabel"
-                    tone={backendStatus === 'CHANGES_REQUESTED' ? 'primary' : backendStatus === 'REJECTED' ? 'danger' : 'primary'}
-                    numberOfLines={1}
-                  >
-                    {reviewStatusLabel.toUpperCase()}
-                  </AppText>
-                </Pressable>
-              ) : null}
-
-              <AppText variant="smallBold" tone="inverse" numberOfLines={2}>
-                {displayTitle}
-              </AppText>
-              {/*
-                No brand name here. Every card in this grid belongs to the brand
-                whose catalog the viewer is already inside, so repeating it once
-                per tile is noise in the one place where space is tightest.
-              */}
-              {/*
-                Price leads, angle count trails.
-
-                Price is the decision; the angle count is reassurance about how
-                much of the garment you get to inspect. Reading order should
-                match that, and it puts the count in the bottom-right corner
-                where it reads as a quiet stamp rather than a headline.
-              */}
-              {!isMinimalCard ? (
-                <View style={styles.cardMetaRow}>
-                  <AppText variant="moneySmall" tone="itemPrice" onDarkStage style={styles.priceText}>
-                    {priceLabel}
-                  </AppText>
-                  <AppText variant="captionBold" tone="inverse" style={styles.angleCountText}>
-                    {pieceCount} {countLabel}
-                  </AppText>
-                </View>
-              ) : null}
-              {!isMinimalCard ? (
-                <View style={styles.socialStatsRow}>
-                  <SocialMetric emoji={'\u2665'} value={likeCountLabel} label="likes" onPress={onLike ? () => onLike(collection.id) : undefined} />
-                  <SocialMetric
-                    emoji={'\uD83D\uDCAC'}
-                    value={commentCountLabel}
-                    label="comments"
-                    onPress={onComment ? () => onComment(collection.id) : undefined}
-                  />
-                  <SocialMetric emoji={'\uD83E\uDDF5'} value={threadCountLabel} label="threads" />
-                </View>
-              ) : null}
-            </View>
-          </LinearGradient>
+          {!ownerTextBelow && (
+            <LinearGradient colors={['transparent', theme.colors.backdropStrong] as [string, string]} start={{x:0,y:0}} end={{x:0,y:1}} style={styles.metadataGradient}>
+              {metadataContent}
+            </LinearGradient>
+          )}
         </View>
+        {ownerTextBelow && (
+          <View testID="owner-card-metadata-below" style={[styles.ownerMetadataFooter,{height:ownerLayout.footerHeight,backgroundColor:theme.colors.surface}]}>
+            {metadataContent}
+          </View>
+        )}
       </Pressable>
       </View>
     </Animated.View>
@@ -609,13 +632,13 @@ function ImageFallback({ title }: { title: string }) {
   );
 }
 
-function SocialMetric({ emoji, value, label, onPress }: { emoji: string; value: string; label: string; onPress?: () => void }) {
+function SocialMetric({ emoji, value, label, onPress, onDarkStage = true }: { emoji: string; value: string; label: string; onPress?: () => void; onDarkStage?: boolean }) {
   const content = (
     <View style={styles.socialMetricContent}>
-      <AppText variant="caption" tone="inverse">
+      <AppText variant="caption" tone={onDarkStage ? "inverse" : "muted"}>
         {emoji}
       </AppText>
-      <AppText variant="captionBold" tone="inverse" numberOfLines={1}>
+      <AppText variant="captionBold" tone={onDarkStage ? "inverse" : "default"} numberOfLines={1}>
         {value}
       </AppText>
     </View>
@@ -624,7 +647,7 @@ function SocialMetric({ emoji, value, label, onPress }: { emoji: string; value: 
   if (!onPress) {
     return (
       <View style={styles.socialMetric} accessibilityLabel={`${value} ${label}`}>
-        <LiquidGlassFill glassRole="stageGhost" borderRadius={tokens.radius.full} />
+        {onDarkStage && <LiquidGlassFill glassRole="stageGhost" borderRadius={tokens.radius.full} />}
         {content}
       </View>
     );
@@ -638,7 +661,7 @@ function SocialMetric({ emoji, value, label, onPress }: { emoji: string; value: 
       accessibilityRole="button"
       accessibilityLabel={`${value} ${label}`}
     >
-      <LiquidGlassFill glassRole="stageGhost" borderRadius={tokens.radius.full} />
+      {onDarkStage && <LiquidGlassFill glassRole="stageGhost" borderRadius={tokens.radius.full} />}
       {content}
     </Pressable>
   );
@@ -739,6 +762,11 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     paddingTop: tokens.spacing.xl,
   },
+  ownerMetadataFooter: {
+    justifyContent: 'center',
+    paddingTop: tokens.spacing.xs,
+  },
+  ownerPriceText: { maxWidth: '100%' },
   metadataPanel: {
     gap: tokens.spacing.xs,
     paddingHorizontal: tokens.spacing.md,

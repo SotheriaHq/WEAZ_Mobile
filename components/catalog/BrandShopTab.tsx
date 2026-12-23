@@ -20,6 +20,7 @@ import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import { LiquidGlassFill } from '@/components/ui/LiquidGlassFill';
 import { Chip } from '@/components/ui/Chip';
+import { getOwnerCatalogAvailabilityLabel } from '@/src/utils/catalogOwnerCardPresentation';
 import { UnifiedProductCard } from '@/components/commerce/UnifiedProductCard';
 import { SkeletonProductCard } from '@/components/ui/Skeleton';
 import { InlineCardGrid } from '@/components/catalog/InlineCardGrid';
@@ -137,6 +138,7 @@ function ProductCard({
   pulseStatus,
   onPress,
   onWishlistPress,
+  isOwner = false,
 }: {
   product: StoreProduct;
   width: number;
@@ -148,6 +150,7 @@ function ProductCard({
   onPress: () => void;
   /** Save to wishlist from the card. Absent on the brand's own products. */
   onWishlistPress?: () => void;
+  isOwner?: boolean;
 }) {
   const { theme } = useTheme();
   const stock = getTotalStock(product);
@@ -160,6 +163,7 @@ function ProductCard({
   const typeLabel = isOutOfStock
     ? 'Out'
     : discountLabel ?? (product.customOrderEnabled ? 'Custom' : 'Product');
+  const ownerAvailabilityLabel = getOwnerCatalogAvailabilityLabel({stock,customOrderEnabled:product.customOrderEnabled,acceptsOrders:product.acceptsOrders,discountLabel});
   const metaLabel = product.categoryName ?? (product.customOrderEnabled ? 'Custom-ready' : 'Ready to wear');
 
   /*
@@ -180,11 +184,11 @@ function ProductCard({
       mediaSrc={product.coverImage}
       mediaFileId={product.coverImageId}
       allowSignedFallback={false}
-      typeLabel={typeLabel}
+      typeLabel={isOwner ? ownerAvailabilityLabel : typeLabel}
       metaLabel={wishlisted ? 'Wishlist' : metaLabel}
-      actionLabel={BAG_IT_LABEL}
-      actionBusy={busy}
-      actionDisabled={pulseStatus === 'disabled' || product.acceptsOrders === false}
+      actionLabel={isOwner ? 'Edit' : BAG_IT_LABEL}
+      actionBusy={!isOwner && busy}
+      actionDisabled={!isOwner && (pulseStatus === 'disabled' || product.acceptsOrders === false)}
       bagStatus={pulseStatus}
       bagMode={customBagged && !standardBagged ? 'custom' : 'standard'}
       onActionPress={onPress}
@@ -957,6 +961,7 @@ export function BrandShopTab({
               product={item}
               width={cardWidth}
               wishlisted={Boolean(wishlistByProductId[item.id])}
+              isOwner={isOwner}
               onWishlistPress={isOwner ? undefined : () => toggleProductWishlist(item.id)}
               standardBagged={Boolean(cartByProductId[item.id])}
               customBagged={Boolean(customBagByProductId[item.id])}
@@ -996,7 +1001,8 @@ export function BrandShopTab({
                   product={item}
                   width={width}
                   wishlisted={Boolean(wishlistByProductId[item.id])}
-                  onWishlistPress={isOwner ? undefined : () => toggleProductWishlist(item.id)}
+                  isOwner={isOwner}
+              onWishlistPress={isOwner ? undefined : () => toggleProductWishlist(item.id)}
                   standardBagged={Boolean(cartByProductId[item.id])}
                   customBagged={Boolean(customBagByProductId[item.id])}
                   busy={Boolean(busyByProductId[item.id] || loadingByProductId[item.id])}

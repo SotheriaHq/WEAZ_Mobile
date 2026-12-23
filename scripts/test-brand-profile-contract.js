@@ -613,6 +613,31 @@ async function main() {
     'the store status badge is not pushed when that variant is already there',
   );
 
+  const ownerCardPresentationPath = path.join(repoRoot, 'src','utils','catalogOwnerCardPresentation.ts');
+  const ownerCardModule = {exports:{}};
+  vm.runInNewContext(compile(ownerCardPresentationPath), {module:ownerCardModule,exports:ownerCardModule.exports,require:createScriptRequire({repoRoot})}, {filename:ownerCardPresentationPath});
+  const {getCatalogOwnerCardLayout,getOwnerCatalogAvailabilityLabel} = ownerCardModule.exports;
+  for (const width of [140,180,260]) {
+    const geometry=getCatalogOwnerCardLayout(width);
+    assert.equal(geometry.imageHeight,Math.round(width*1.25));
+    assert.equal(geometry.cardHeight,geometry.imageHeight+geometry.footerHeight);
+    assert.ok(geometry.footerHeight>=84);
+  }
+  assert.equal(getOwnerCatalogAvailabilityLabel({stock:5,acceptsOrders:false}), '⏸️ Orders off');
+  assert.equal(getOwnerCatalogAvailabilityLabel({stock:0,customOrderEnabled:false}), '⚠️ Out');
+  assert.equal(getOwnerCatalogAvailabilityLabel({stock:0,customOrderEnabled:true}), '📐 Custom');
+  assert.equal(getOwnerCatalogAvailabilityLabel({stock:2,discountLabel:'-20%'}), '-20%');
+  assert.equal(getOwnerCatalogAvailabilityLabel({stock:3}), '🛍️ In stock');
+  assert.match(catalogCoverSource,/ownerTextBelow = isOwner && !collection\.clientStatus/);
+  assert.match(catalogCoverSource,/testID="owner-card-metadata-below"/);
+  assert.match(catalogCoverSource,/onDarkStage=\{!ownerTextBelow\}/);
+  const shopSource=fs.readFileSync(path.join(repoRoot,'components','catalog','BrandShopTab.tsx'),'utf8');
+  assert.match(shopSource,/actionLabel=\{isOwner \? 'Edit' : BAG_IT_LABEL\}/);
+  assert.match(shopSource,/actionDisabled=\{!isOwner &&/);
+  const gridSource=fs.readFileSync(path.join(repoRoot,'components','catalog','CollectionsGrid.tsx'),'utf8');
+  assert.match(gridSource,/CollectionCardSkeleton[^\n]+isOwner=\{isOwner\}/);
+  assert.match(gridSource,/estimatedCardHeight=\{isOwner \? getCatalogOwnerCardLayout/);
+
   console.log('Brand profile contract tests passed.');
 }
 
