@@ -17,7 +17,7 @@ const expectMatches = (file, pattern, message) => {
 // The prop assertions below are anchored to "bare JSX prop on its own line" so
 // they describe the actual list config and are not satisfied (or tripped) by the
 // same words appearing in the explanatory comments above the props.
-const bareProp = (name) => new RegExp(`\\n\\s+${name}\\s*\\n`);
+const bareProp = (name) => new RegExp(`\n\\s+${name}\\s*\n`);
 
 // `MarketFeedScreen.tsx` is a deprecated re-export shim; the real screen (and the
 // only place these props live) is RunwayFeedScreen.
@@ -176,6 +176,23 @@ const policy = { exports: {} };
 new Function('exports', 'module', compiled)(policy.exports, policy);
 const { deepStrictEqual, strictEqual } = require('node:assert');
 const { feedSkeletonPhase, reconcileFeedItems, mergeRunwayRefreshIntent } = policy.exports;
+expectIncludes(feedScreen, 'style={[styles.alwaysPrice, { bottom: bottomClearance + tokens.spacing.sm }]}', 'Price lives outside the hidden detail overlay');
+expectIncludes(feedScreen, 'description={item.collectionDescription ?? item.description}', 'Detail overlay retains description');
+expectIncludes(feedScreen, 'tags={item.tags}', 'Detail overlay retains tags');
+const feedSource = read(feedScreen);
+const priceStart = feedSource.indexOf('const formatFeedPrice =');
+const priceEnd = feedSource.indexOf('\n};', priceStart) + 3;
+const priceSource = feedSource.slice(priceStart, priceEnd);
+const priceCompiled = ts.transpileModule(priceSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+const formatPriceFixture = new Function('formatFeedAmount', priceCompiled + '\nreturn formatFeedPrice;')(n => String(n));
+strictEqual(formatPriceFixture({ minPrice: 0, maxPrice: NaN }), null);
+strictEqual(formatPriceFixture({ minPrice: 1000, maxPrice: 1000 }), '1000');
+strictEqual(formatPriceFixture({ minPrice: 1000, maxPrice: 2000 }), '1000 – 2000');
+strictEqual(formatPriceFixture({ minPrice: 1000 }), 'From 1000');
+strictEqual(formatPriceFixture({ maxPrice: 2000 }), 'Up to 2000');
+strictEqual(formatPriceFixture({ minPrice: 1000, maxPrice: 2000, saleMinPrice: 500, saleMaxPrice: 800 }), '500 – 800');
+strictEqual(formatPriceFixture({ minPrice: 2000, maxPrice: 1000 }), null);
+strictEqual(formatPriceFixture({ minPrice: 1000, maxPrice: 1000, saleMinPrice: 500, saleMaxPrice: 800, saleEndAt: '2000-01-01T00:00:00Z' }), '1000');
 strictEqual(feedSkeletonPhase(false, false), 'hidden', 'warm mount never paints a skeleton');
 strictEqual(feedSkeletonPhase(false, true), 'block', 'cold mount shows one skeleton');
 strictEqual(feedSkeletonPhase(true, false), 'fade', 'only a genuine blocking skeleton can fade out');
