@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   FlatList,
   Pressable,
-  ScrollView,
   Share,
   StyleSheet,
   View,
@@ -22,6 +21,7 @@ import Animated, {
   interpolate,
   runOnJS,
   useAnimatedStyle,
+  useAnimatedScrollHandler,
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
@@ -30,6 +30,7 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { classifyMetadataDrag, metadataSnapTarget, type MetadataDragSurface } from '@/src/features/market/metadataSheetGesture';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { BagPulseIcon } from '@/components/ui/BagPulseIcon';
@@ -134,7 +135,6 @@ const ACTION_KIND_SHARE = 'share';
 const COLLAPSED_SHEET_HEIGHT = 40;
 const IN_BAG_PILL_GLASS_SIZE = { width: 152, height: 30 } as const;
 /** dp/ms past which a release counts as a fling rather than a position. */
-const SHEET_FLING_VELOCITY = 400;
 /** Emoji-only dock actions — the sheet is chrome over media, not a toolbar. */
 /*
   Direct messages take the envelope, which is already the Inbox tab's own mark.
@@ -595,51 +595,100 @@ export function MarketCommerceViewer({
 
   const dragOrigin = useSharedValue(0);
   const dragging = useSharedValue(false);
+  const sheetBodyOffset = useSharedValue(0);
+  const sheetTargetExpanded = useSharedValue(false);
+  const touchOrigin = useSharedValue({ x: 0, y: 0, offset: 0, expanded: false });
+  const ignoreHandleTapUntil = useSharedValue(0);
   const animateSheet = useCallback(
     (expand: boolean, velocity = 0) => {
       sheetExpandedRef.current = expand;
+      sheetTargetExpanded.value = expand;
       setSheetExpanded(expand);
       if (expand) setSheetBodyMounted(true);
       sheetProgress.value = withSpring(expand ? 1 : 0, { ...SHEET_SPRING, velocity });
     },
-    [sheetProgress],
+    [sheetProgress, sheetTargetExpanded],
   );
 
   const toggleSheet = useCallback(() => {
+    if (Date.now() < ignoreHandleTapUntil.value) return;
     animateSheet(!sheetExpandedRef.current);
-  }, [animateSheet]);
+  }, [animateSheet, ignoreHandleTapUntil]);
 
   const collapseSheet = useCallback(() => {
     if (sheetExpandedRef.current) animateSheet(false);
   }, [animateSheet]);
 
   const restoreSheet = useCallback(() => animateSheet(sheetExpandedRef.current), [animateSheet]);
+  const onSheetBodyScroll = useAnimatedScrollHandler((event) => {
+    sheetBodyOffset.value = Math.max(0, event.contentOffset.y);
+  });
 
-  const sheetPan = useMemo(() => Gesture.Pan()
-    .activeOffsetY([-8, 8])
-    .failOffsetX([-12, 12])
-    .maxPointers(1)
-    .onStart(({ translationY }) => {
-      dragging.value = true;
-      cancelAnimation(sheetProgress);
-      const travel = Math.max(1, expandedSheetHeight - COLLAPSED_SHEET_HEIGHT);
-      dragOrigin.value = sheetProgress.value + translationY / travel;
-      runOnJS(setSheetBodyMounted)(true);
-    })
-    .onUpdate(({ translationY }) => {
-      const travel = Math.max(1, expandedSheetHeight - COLLAPSED_SHEET_HEIGHT);
-      sheetProgress.value = Math.min(1, Math.max(0, dragOrigin.value - translationY / travel));
-    })
-    .onEnd(({ velocityY }) => {
-      const travel = Math.max(1, expandedSheetHeight - COLLAPSED_SHEET_HEIGHT);
-      const target = velocityY < -SHEET_FLING_VELOCITY ? true
-        : velocityY > SHEET_FLING_VELOCITY ? false : sheetProgress.value >= 0.5;
-      runOnJS(animateSheet)(target, -velocityY / travel);
-    })
-    .onFinalize((_event, success) => {
-      if (!success && dragging.value) runOnJS(restoreSheet)();
-      dragging.value = false;
-    }), [animateSheet, dragOrigin, dragging, expandedSheetHeight, sheetProgress, restoreSheet]);
+  const sheetGesture = useMemo(() => {
+    const panFor = (surface: MetadataDragSurface) => Gesture.Pan()
+      .manualActivation(true)
+      .maxPointers(1)
+      .cancelsTouchesInView(true)
+      .onTouchesDown((event, manager) => {
+        'worklet';
+        const start = event.allTouches[0];
+        if (!start || event.allTouches.length !== 1) {
+          manager.fail();
+          return;
+        }
+        const expanded = sheetTargetExpanded.value;
+        const offset = sheetBodyOffset.value;
+        if (surface === 'body' && (!expanded || offset > 1)) {
+          manager.fail();
+          return;
+        }
+        touchOrigin.value = { x: start.absoluteX, y: start.absoluteY, offset, expanded };
+      })
+      .onTouchesMove((event, manager) => {
+        'worklet';
+        if (dragging.value) return;
+        const point = event.allTouches[0];
+        if (!point || event.allTouches.length !== 1) {
+          manager.fail();
+          return;
+        }
+        const start = touchOrigin.value;
+        const decision = classifyMetadataDrag(surface, start.expanded, start.offset, point.absoluteX - start.x, point.absoluteY - start.y);
+        if (decision === 'claim') manager.activate();
+        else if (decision === 'fail') manager.fail();
+      })
+      .onStart(({ translationY }) => {
+        'worklet';
+        dragging.value = true;
+        if (surface === 'handle') ignoreHandleTapUntil.value = Date.now() + 200;
+        cancelAnimation(sheetProgress);
+        const travel = Math.max(1, expandedSheetHeight - COLLAPSED_SHEET_HEIGHT);
+        dragOrigin.value = sheetProgress.value + translationY / travel;
+        runOnJS(setSheetBodyMounted)(true);
+      })
+      .onUpdate(({ translationY }) => {
+        'worklet';
+        const travel = Math.max(1, expandedSheetHeight - COLLAPSED_SHEET_HEIGHT);
+        sheetProgress.value = Math.min(1, Math.max(0, dragOrigin.value - translationY / travel));
+      })
+      .onEnd(({ translationY, velocityY }) => {
+        'worklet';
+        const travel = Math.max(1, expandedSheetHeight - COLLAPSED_SHEET_HEIGHT);
+        const target = metadataSnapTarget(touchOrigin.value.expanded, translationY, velocityY, travel);
+        if (surface === 'handle') ignoreHandleTapUntil.value = Date.now() + 150;
+        runOnJS(animateSheet)(target, -velocityY / travel);
+      })
+      .onFinalize((_event, success) => {
+        'worklet';
+        if (!success && dragging.value) runOnJS(restoreSheet)();
+        dragging.value = false;
+      });
+
+    const handle = panFor('handle');
+    const body = panFor('body');
+    const scroll = Gesture.Native().simultaneousWithExternalGesture(body);
+    return { handle, body, scroll };
+  }, [animateSheet, dragOrigin, dragging, expandedSheetHeight, ignoreHandleTapUntil, restoreSheet, sheetBodyOffset, sheetProgress, sheetTargetExpanded, touchOrigin]);
 
   const sheetAnimatedStyle = useAnimatedStyle(() => ({
     height: interpolate(sheetProgress.value, [0, 1], [COLLAPSED_SHEET_HEIGHT, expandedSheetHeight]),
@@ -1417,11 +1466,7 @@ export function MarketCommerceViewer({
           />
         </Animated.View>
 
-        {/* The drag lives on the grab strip, NOT the whole panel. Claiming
-            vertical gestures across the panel would steal every scroll from the
-            details ScrollView once expanded. Collapsed, the strip *is* the whole
-            visible sheet, so a swipe anywhere on it still opens it. */}
-        <GestureDetector gesture={sheetPan}>
+        <GestureDetector gesture={sheetGesture.handle}>
         <View collapsable={false}>
           <Pressable
             onPress={toggleSheet}
@@ -1429,7 +1474,7 @@ export function MarketCommerceViewer({
             style={styles.sheetHandleWrap}
             accessibilityRole="button"
             accessibilityLabel={sheetExpanded ? 'Collapse details' : 'Expand details'}
-            accessibilityHint="Swipe up or down to change the details panel"
+            accessibilityHint={sheetExpanded ? 'Swipe down to collapse, or double-tap' : 'Swipe up to expand, or double-tap'}
             accessibilityState={{ expanded: sheetExpanded }}
           >
             <View
@@ -1452,7 +1497,9 @@ export function MarketCommerceViewer({
         </GestureDetector>
 
         {sheetBodyMounted ? (
+          <GestureDetector gesture={sheetGesture.body}>
           <Animated.View
+            collapsable={false}
             style={[styles.sheetBody, sheetBodyAnimatedStyle]}
             pointerEvents={sheetExpanded ? 'auto' : 'none'}
             accessibilityElementsHidden={!sheetExpanded}
@@ -1466,6 +1513,7 @@ export function MarketCommerceViewer({
             </View>
             {renderSheetBody()}
           </Animated.View>
+          </GestureDetector>
         ) : null}
       </Animated.View>
 
@@ -1488,7 +1536,12 @@ export function MarketCommerceViewer({
   );
 
   const renderSheetBody = () => (
-        <ScrollView
+        <GestureDetector gesture={sheetGesture.scroll}>
+        <Animated.ScrollView
+          onScroll={onSheetBodyScroll}
+          scrollEventThrottle={16}
+          bounces={false}
+          overScrollMode="never"
           showsVerticalScrollIndicator={true}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.sheetContent}
@@ -1721,7 +1774,8 @@ export function MarketCommerceViewer({
               />
             </View>
           ) : null}
-        </ScrollView>
+        </Animated.ScrollView>
+        </GestureDetector>
   );
 
   return (
