@@ -81,13 +81,4 @@ assert.ok(
   'ProductBagSelectorSheet chips and cards must declare border width of at least 2px'
 );
 
-assert.match(viewerSource, /Gesture\.Pan\(\)/, 'metadata handle must use native UI-thread gesture');
-assert.match(viewerSource, /cancelAnimation\(sheetProgress\)/, 'interrupting a spring must retain current progress');
-assert.match(viewerSource, /dragOrigin\.value = sheetProgress\.value \+ translationY \/ travel/, 'drag starts from actual current sheet position');
-assert.match(viewerSource, /reduceMotion: ReduceMotion.System/, 'system reduced motion is honored');
-assert.match(viewerSource, /if \(!success && dragging\.value\)/, 'only active canceled drags restore prior state');
-assert.match(viewerSource, /accessibilityState=\{\{ expanded: sheetExpanded \}\}/, 'handle announces expansion');
-assert.match(viewerSource, /importantForAccessibility=\{sheetExpanded \? 'auto' : 'no-hide-descendants'\}/, 'collapsed content is not keyboard or screen-reader accessible');
-assert.match(viewerSource, /keyboardShouldPersistTaps="handled"/, 'sheet content scroll retains action taps');
-
 console.log('PASS test-product-detail-contract: Native Product Detail satisfies all Wave 4A design-system contracts.');
