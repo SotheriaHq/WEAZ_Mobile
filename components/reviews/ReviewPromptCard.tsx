@@ -25,8 +25,8 @@ export default function ReviewPromptCard({ prompt, onReview, onSkip, skipping = 
         </AppText>
       </View>
       <View style={styles.actions}>
-        <Button title="Write review" variant="brand" size="sm" onPress={() => onReview(prompt)} />
-        <Button title="Skip" size="sm" variant="secondary" loading={skipping} onPress={() => onSkip(prompt)} />
+        <Button title="Write review" variant="brand" size="sm" style={styles.action} onPress={() => onReview(prompt)} />
+        <Button title="Skip" size="sm" variant="secondary" style={styles.action} loading={skipping} onPress={() => onSkip(prompt)} />
       </View>
     </Card>
   );
@@ -38,6 +38,10 @@ const styles = StyleSheet.create({
   },
   copy: {
     gap: tokens.spacing.xs,
+  },
+  action: {
+    flex: 1,
+    minWidth: 44,
   },
   actions: {
     flexDirection: 'row',

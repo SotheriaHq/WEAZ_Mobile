@@ -147,7 +147,7 @@ export const OrderListRow = memo(function OrderListRow({
       onPress={onPress}
       onPressIn={onPressIn}
       accessibilityRole="button"
-      accessibilityLabel={`Open ${order.title}, ${statusLabel}${countdown ? `, ${countdown.label}` : ''}`}
+      accessibilityLabel={`Open ${order.title}, ${order.kind === 'STANDARD' ? 'Standard' : 'Custom'} order, ${formatMoney(order.amount, order.currency)}, ${statusLabel}${countdown ? `, ${countdown.label}` : ''}`}
       style={({ pressed }) => [
         styles.row,
         isCard
@@ -180,21 +180,16 @@ export const OrderListRow = memo(function OrderListRow({
             </View>
           }
         />
-        {/* The kind reads off the cover, so the row needs no pill for it. */}
-        <View style={[styles.kindTag, { backgroundColor: theme.colors.backdropStrong }]}>
-          <AppText variant="small" tone="inverse">
-            {order.kind === 'STANDARD' ? 'Standard' : 'Custom'}
-          </AppText>
-        </View>
       </View>
 
       <View style={styles.copy}>
         <AppText variant="bodyBold">
           {order.title}
         </AppText>
-        <AppText variant="captionRegular" tone="muted">
-          {order.brandName}
-        </AppText>
+        <View style={styles.metadataLine}>
+          <AppText variant="captionRegular" tone="muted">{order.brandName}</AppText>
+          <AppText variant="captionBold" tone="muted">{order.kind === 'STANDARD' ? 'Standard' : 'Custom'}</AppText>
+        </View>
         <View style={styles.statusLine}>
           <View style={[styles.statusDot, { backgroundColor: dotColor }]} />
           <AppText variant="small" tone={textTone}>
@@ -212,17 +207,10 @@ export const OrderListRow = memo(function OrderListRow({
           needs the width to say so in words.
         */}
         {order.queue?.lane ? <OrderQueueBadge queue={order.queue} /> : <OrderScheduleBadge schedule={order.schedule} />}
-      </View>
-
-      <View style={styles.amount}>
-        <AppText variant="money">
-          {formatMoney(order.amount, order.currency)}
-        </AppText>
-        {countLabel ? (
-          <AppText variant="small" tone="muted">
-            {countLabel}
-          </AppText>
-        ) : null}
+        <View style={styles.amount}>
+          <AppText variant="money" tone="itemPrice">{formatMoney(order.amount, order.currency)}</AppText>
+          {countLabel ? <AppText variant="small" tone="muted">{countLabel}</AppText> : null}
+        </View>
       </View>
     </Pressable>
   );
@@ -235,7 +223,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spacing.md,
   },
   row: {
-    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: tokens.spacing.md,
@@ -255,20 +242,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  kindTag: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-    alignItems: 'center',
-  },
   copy: {
     flex: 1,
-    flexBasis: 140,
     minWidth: 0,
     gap: 2,
+  },
+  metadataLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: tokens.spacing.xs,
   },
   statusLine: {
     flexDirection: 'row',
@@ -283,9 +266,11 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   amount: {
-    alignItems: 'flex-end',
-    flexShrink: 1,
-    gap: 2,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: tokens.spacing.xs,
   },
 });
 

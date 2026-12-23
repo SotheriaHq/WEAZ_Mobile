@@ -47,6 +47,7 @@ import { MuseLoader } from '@/components/ui/MuseLoader';
  */
 type StatusFilter = 'all' | 'pending' | 'held' | 'active' | 'completed' | 'cancelled';
 type KindFilter = 'all' | 'STANDARD' | 'CUSTOM';
+type OrdersSection = 'orders' | 'reviews';
 
 const KIND_FILTERS: Array<{ key: KindFilter; label: string }> = [
   { key: 'all', label: 'All orders' },
@@ -168,16 +169,27 @@ export default function OrdersScreen() {
   const completedKind: KindFilter | null = statusParam === 'completed'
     ? kind === 'custom' ? 'CUSTOM' : kind === 'standard' ? 'STANDARD' : null
     : null;
+  const [section, setSection] = useState<OrdersSection>('orders');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(completedKind ? 'completed' : 'all');
   const [kindFilter, setKindFilter] = useState<KindFilter>(completedKind ?? 'all');
   useEffect(() => {
     if (!completedKind) return;
+    setSection('orders');
     setKindFilter(completedKind);
     setStatusFilter('completed');
     setSearch('');
   }, [completedKind]);
   const [reviewPrompts, setReviewPrompts] = useState<ReviewPromptDto[]>([]);
+  const [reviewOwner, setReviewOwner] = useState<string | null>(null);
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewError, setReviewError] = useState(false);
+  const reviewRequest = useRef(0);
+  const sessionOwner = status === 'authenticated' ? user?.id ?? null : null;
+  const sessionOwnerRef = useRef(sessionOwner);
+  sessionOwnerRef.current = sessionOwner;
+  const visibleReviewPrompts = reviewOwner === sessionOwner && sessionOwner !== null ? reviewPrompts : [];
+  const reviewCount = reviewOwner === sessionOwner && sessionOwner !== null && !reviewError ? reviewPrompts.length : null;
   const [activeReviewPrompt, setActiveReviewPrompt] = useState<ReviewPromptDto | null>(null);
   const [skippingPromptId, setSkippingPromptId] = useState<string | null>(null);
 
@@ -267,44 +279,69 @@ export default function OrdersScreen() {
   const orderViewabilityConfig = useRef({ itemVisiblePercentThreshold: 60 }).current;
 
   const loadReviewPrompts = useCallback(async () => {
-    if (status !== 'authenticated') {
-      setReviewPrompts([]);
-      return;
-    }
+    if (!sessionOwner) return;
+    const generation = ++reviewRequest.current;
+    setReviewLoading(true);
+    setReviewError(false);
     try {
       const prompts = await reviewApi.listReviewPrompts();
+      if (generation !== reviewRequest.current || sessionOwnerRef.current !== sessionOwner) return;
       setReviewPrompts(prompts);
+      setReviewOwner(sessionOwner);
     } catch (nextError) {
+      if (generation !== reviewRequest.current || sessionOwnerRef.current !== sessionOwner) return;
+      setReviewError(true);
       const responseStatus = (nextError as { status?: number })?.status;
       if (responseStatus !== 401 && responseStatus !== 403) {
         toast.error('Could not load review prompts.');
       }
+    } finally {
+      if (generation === reviewRequest.current && sessionOwnerRef.current === sessionOwner) setReviewLoading(false);
     }
-  }, [status, toast]);
+  }, [sessionOwner, toast]);
+
+  useEffect(() => {
+    setSection('orders');
+    setReviewOwner(null);
+    setReviewPrompts([]);
+    setActiveReviewPrompt(null);
+    setSkippingPromptId(null);
+    setReviewError(false);
+    setReviewLoading(false);
+  }, [sessionOwner]);
 
   useEffect(() => {
     void loadReviewPrompts();
+    return () => { reviewRequest.current += 1; };
   }, [loadReviewPrompts]);
 
   const submitPromptReview = useCallback(async (payload: SubmitReviewPayload) => {
     const saved = await reviewApi.submitReview(payload);
+    if (sessionOwnerRef.current !== sessionOwner) return;
+    reviewRequest.current += 1;
+    setReviewLoading(false);
     setReviewPrompts((current) => current.filter((prompt) => prompt.id !== payload.promptId));
     setActiveReviewPrompt(null);
     toast.success(saved.status === 'PENDING_MODERATION' ? 'Review submitted for moderation.' : 'Review submitted.');
-  }, [toast]);
+    void loadReviewPrompts();
+  }, [sessionOwner, toast, loadReviewPrompts]);
 
   const skipPrompt = useCallback(async (prompt: ReviewPromptDto) => {
     setSkippingPromptId(prompt.id);
     try {
       await reviewApi.skipReviewPrompt(prompt.id);
+      if (sessionOwnerRef.current !== sessionOwner) return;
+      reviewRequest.current += 1;
+      setReviewLoading(false);
       setReviewPrompts((current) => current.filter((item) => item.id !== prompt.id));
       toast.success('Review prompt skipped.');
+      void loadReviewPrompts();
     } catch (nextError) {
-      toast.error('Could not skip review prompt. Please try again.');
+      if (sessionOwnerRef.current === sessionOwner) toast.error('Could not skip review prompt. Please try again.');
     } finally {
-      setSkippingPromptId(null);
+      if (sessionOwnerRef.current === sessionOwner) setSkippingPromptId(null);
     }
-  }, [toast]);
+  }, [sessionOwner, toast, loadReviewPrompts]);
 
   const filteredItems = useMemo(
     () =>
@@ -387,7 +424,56 @@ export default function OrdersScreen() {
     <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]} edges={['top']}>
       <Header wrapText title="My Orders" subtitle="Standard and custom order history" left={<AppBackButton fallbackHref="/(tabs)/me" />} />
 
+      <SegmentedTabs<OrdersSection>
+        items={[{ key: 'orders', label: 'Orders' }, { key: 'reviews', label: 'Reviews', count: reviewCount }]}
+        value={section}
+        onChange={setSection}
+        style={styles.sectionTabs}
+      />
+      {section === 'reviews' ? (
+        <FlatList
+          key="reviews"
+          style={styles.list}
+          data={visibleReviewPrompts}
+          keyExtractor={(prompt) => prompt.id}
+          initialNumToRender={6}
+          maxToRenderPerBatch={6}
+          windowSize={5}
+          renderItem={({ item: prompt }) => (
+            <ReviewPromptCard
+              prompt={prompt}
+              onReview={setActiveReviewPrompt}
+              onSkip={(item) => void skipPrompt(item)}
+              skipping={skippingPromptId === prompt.id}
+            />
+          )}
+          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
+          refreshControl={
+            <RefreshControl refreshing={reviewLoading} onRefresh={() => void loadReviewPrompts()} tintColor={theme.colors.primary} />
+          }
+          ListHeaderComponent={
+            <View style={styles.headerStack}>
+              <AppText variant="bodyBold">Reviews waiting for you</AppText>
+              <AppText variant="captionRegular" tone="muted">
+                These prompts are optional and only appear after completed purchases.
+              </AppText>
+              {reviewError && visibleReviewPrompts.length > 0 ? (
+                <AppText variant="captionRegular" tone="muted">Could not refresh reviews. Pull down to try again.</AppText>
+              ) : null}
+            </View>
+          }
+          ListEmptyComponent={
+            reviewError ? (
+              <ScreenState kind="server" title="Unable to load reviews" message="Please try again." actionLabel="Retry" onAction={() => void loadReviewPrompts()} />
+            ) : reviewLoading || reviewOwner !== sessionOwner ? <MuseLoader /> : (
+              <ScreenState kind="empty" title="No reviews waiting" message="Optional review prompts appear after completed purchases." />
+            )
+          }
+        />
+      ) : (
       <FlatList
+        key="orders"
+        style={styles.list}
         showsVerticalScrollIndicator={false}
         data={filteredItems}
         keyExtractor={(item) => item.id}
@@ -424,24 +510,6 @@ export default function OrdersScreen() {
         ListHeaderComponent={
           <View style={styles.headerStack}>
             <Button title="Payment history and status" variant="secondary" onPress={() => drillDownPush({ pathname: '/payment-history' } as never)} />
-            {reviewPrompts.length > 0 ? (
-              <View style={styles.promptStack}>
-                <AppText variant="bodyBold">Reviews waiting for you</AppText>
-                <AppText variant="captionRegular" tone="muted">
-                  These prompts are optional and only appear after completed purchases.
-                </AppText>
-                {reviewPrompts.map((prompt) => (
-                  <ReviewPromptCard
-                    key={prompt.id}
-                    prompt={prompt}
-                    onReview={setActiveReviewPrompt}
-                    onSkip={(item) => void skipPrompt(item)}
-                    skipping={skippingPromptId === prompt.id}
-                  />
-                ))}
-              </View>
-            ) : null}
-
             {/* Counts ARE the status filter. A number reads faster than a word,
                 and a second control saying the same thing is a second control to
                 keep in sync. Square, divided by hairlines, one band. */}
@@ -525,10 +593,11 @@ export default function OrdersScreen() {
           </View>
         }
       />
+      )}
       <ReviewFormSheet
-        visible={Boolean(activeReviewPrompt)}
+        visible={Boolean(activeReviewPrompt) && reviewOwner === sessionOwner && sessionOwner !== null}
         mode="create"
-        prompt={activeReviewPrompt}
+        prompt={reviewOwner === sessionOwner ? activeReviewPrompt : null}
         onClose={() => setActiveReviewPrompt(null)}
         onSubmit={(payload) => submitPromptReview(payload as SubmitReviewPayload)}
       />
@@ -560,10 +629,11 @@ const styles = StyleSheet.create({
   headerStack: {
     gap: tokens.spacing.md,
   },
-  promptStack: {
-    flexBasis: '100%',
-    gap: tokens.spacing.sm,
-    marginBottom: tokens.spacing.sm,
+  sectionTabs: {
+    marginHorizontal: tokens.spacing.md,
+  },
+  list: {
+    flex: 1,
   },
   /**
    * A BAND, not a row of cards. Five counts that belong to one history read as
