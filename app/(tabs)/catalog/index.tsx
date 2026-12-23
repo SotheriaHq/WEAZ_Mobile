@@ -60,7 +60,7 @@ import { resolveBannerImageSource, resolveProfileImageSource } from '@/src/utils
 import { BrandShopTab } from '@/components/catalog/BrandShopTab';
 import { BrandReviewsTab } from '@/components/catalog/BrandReviewsTab';
 import EmailVerificationNotice from '@/components/auth/EmailVerificationNotice';
-import { getBrandBadges, getStoreStatusBadge } from '@/components/catalog/ProfileBadge';
+import { getBrandBadges, resolveStoreTabAvailability } from '@/components/catalog/ProfileBadge';
 import { resolveCatalogVerificationBadges } from '@/src/utils/catalogVerificationBadge';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
@@ -2258,10 +2258,7 @@ function CatalogScreenContent() {
   }, [activeListFetching, hasCachedCatalogContent, profileQuery.isFetching]);
 
   // Tab configuration — UI labels only; keys stay Collections for routing/state.
-  const storeBadge = getStoreStatusBadge(effectiveProfile?.storeStatus, effectiveProfile?.isStoreOpen, true);
-  const storeAvailability = storeBadge
-    ? storeBadge.variant.includes('open') ? 'Open' as const : storeBadge.variant.includes('closed') ? 'Closed' as const : 'Limited' as const
-    : undefined;
+  const storeAvailability = resolveStoreTabAvailability(effectiveProfile?.storeStatus, effectiveProfile?.isStoreOpen);
   const tabs = [
     { key: 'Collections', label: isOwner ? 'My Content' : 'Content' },
     { key: 'Shop', label: 'Shop', availability: storeAvailability },
