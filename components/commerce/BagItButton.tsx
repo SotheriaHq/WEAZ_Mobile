@@ -6,7 +6,6 @@ import { BagPulseIcon, type BagPulseStatus } from '@/components/ui/BagPulseIcon'
 import { BAG_IT_LABEL } from '@/src/constants/bagging';
 import { bagHeartbeatScale, useBagHeartbeat } from '@/src/features/bagging/bagHeartbeat';
 import { tokens } from '@/src/styles/tokens';
-import { useTheme } from '@/src/theme/ThemeProvider';
 
 type BagItButtonProps = {
   onPress?: () => void | Promise<unknown>;
@@ -44,13 +43,11 @@ export const BagItButton = memo(function BagItButton({
   mode = 'standard',
   accessibilityLabel,
 }: BagItButtonProps) {
-  const { theme } = useTheme();
   const live = !disabled && !busy && Boolean(onPress);
   const beating = useBagHeartbeat(live);
 
   return (
-    <Animated.View style={beating ? { transform: [{ scale: bagHeartbeatScale }] } : null}>
-      <Button
+    <Button
         title={label}
         size="xs"
         variant="ghost"
@@ -58,8 +55,9 @@ export const BagItButton = memo(function BagItButton({
         loading={busy}
         onPress={onPress}
         accessibilityLabel={accessibilityLabel ?? label}
-        style={[styles.pill, { backgroundColor: theme.colors.primarySoft }]}
+        style={styles.pill}
         left={
+          <Animated.View style={beating ? { transform: [{ scale: bagHeartbeatScale }] } : null}>
           <BagPulseIcon
             status={disabled ? 'disabled' : 'not_bagged'}
             context="multi_card"
@@ -68,9 +66,9 @@ export const BagItButton = memo(function BagItButton({
             surface="bare"
             animated={false}
           />
+          </Animated.View>
         }
       />
-    </Animated.View>
   );
 });
 
@@ -92,6 +90,7 @@ const styles = StyleSheet.create({
     */
     height: tokens.button.xs.height,
     borderWidth: 0,
+    backgroundColor: 'transparent',
     borderRadius: tokens.radius.full,
     paddingHorizontal: tokens.spacing.sm,
   },
