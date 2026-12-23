@@ -164,9 +164,19 @@ expectIncludes(threadAction, 'Math.round(turns.value) + (threaded ? 1 : -1)', 'O
 expectIncludes(feedScreen, 'surface="bare"', 'Runway bag uses only its glyph');
 expectIncludes(feedScreen, 'animated={!reduceMotion}', 'Runway bag respects reduced motion');
 expectIncludes(feedScreen, 'style={styles.railBagButton} accessibilityRole="button"', 'Runway bare bag preserves accessible touch target');
-expectIncludes(feedScreen, 'style={styles.railCommentsLabel}', 'Comments label gets a readable centered slot');
+expectIncludes(feedScreen, 'style={[styles.railCommentsLabel, { textShadowColor: railTextHalo(scheme) }]}', 'Comments label gets a readable centered slot and scheme-specific halo');
 expectIncludes(feedScreen, '        stacked\n        onPress={handleThreadActionPress}', 'Runway count belongs below its thread emoji');
 expectIncludes(threadAction, 'style={stacked ? styles.countBlockStacked : styles.countBlock}', 'Other placements keep their original styling');
+expectIncludes(threadAction, 'stacked ? styles.bareDisc : styles.disc', 'Only the Runway Thread glyph is bare');
+expectMatches(threadAction, /\{!stacked \? \([\s\S]{0,350}<LiquidGlassFill/, 'Non-Runway thread glass is preserved but never on stacked Runway thread');
+expectNotMatches(feedScreen, /<IconButton\b/, 'Clip and comments must not render generic glass button plates');
+expectIncludes(feedScreen, 'accessibilityState={{ selected: saved, disabled: busy, busy }}', 'Clip preserves selected, disabled and busy accessibility');
+expectIncludes(feedScreen, 'accessibilityLabel={`Open ${comments}`}', 'Comments exposes full count in the action label');
+expectMatches(feedScreen, /railBareButton: \{\s*width: 44,\s*height: 44,[\s\S]{0,140}backgroundColor: 'transparent'/, 'Bare actions keep 44pt target with transparent surface');
+expectIncludes(feedScreen, "scheme === 'dark' ? tokens.scrim(0.95) : tokens.themes.light.colors.textInverse", 'Rail label halo contrasts in both schemes');
+const commentsSection = read(feedScreen).split('const FeedCommentsAction =')[1].split('const FeedActionRail =')[0];
+if (/numberOfLines=\{|ellipsizeMode=/.test(commentsSection)) failures.push('Comments count must wrap rather than truncate');
+if (!commentsSection.includes('tone="default"')) failures.push('Comments uses active scheme readable text instead of inverse white on light stage');
 expectIncludes(threadAction, "countStacked: {\n    width: 68,\n    textAlign: 'center'", 'Stacked thread label is centered in a fixed slot');
 expectNotMatches('components/ui/BagPulseIcon.tsx', /styles\.ring|ringOpacity/, 'No bag glyph paints a ring');
 const ts = require('typescript');
@@ -176,6 +186,47 @@ const policy = { exports: {} };
 new Function('exports', 'module', compiled)(policy.exports, policy);
 const { deepStrictEqual, strictEqual } = require('node:assert');
 const { feedSkeletonPhase, reconcileFeedItems, mergeRunwayRefreshIntent } = policy.exports;
+const railActionsSource = read(feedScreen).split('const FeedSaveLookAction =')[1].split('const FeedActionRail =')[0];
+const railActionsCompiled = ts.transpileModule('const FeedSaveLookAction =' + railActionsSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React },
+}).outputText;
+let railScheme = 'light';
+const makeElement = (type, props, ...children) => ({ type, props: props || {}, children });
+const mockReact = { memo: component => component, createElement: makeElement };
+const mockStyles = { railItem: 'railItem', railBareButton: 'railBareButton', railBarePressed: 'railBarePressed', railBareDisabled: 'railBareDisabled', railCountLabel: 'railCountLabel', railCommentsLabel: 'railCommentsLabel' };
+const railActions = new Function('React','useTheme','useAruMicroBounce','useCallback','View','QuickPressable','Reanimated','AruIcon','AppText','styles','railTextHalo','clipActionLabel',
+  railActionsCompiled + '\nreturn { FeedSaveLookAction, FeedCommentsAction };')(
+  mockReact, () => ({ scheme: railScheme }), () => ({ animatedStyle: {}, triggerBounce: () => {} }), fn => fn, 'View', 'QuickPressable', { View: 'AnimatedView' }, 'AruIcon', 'AppText', mockStyles,
+  scheme => scheme === 'dark' ? 'dark-halo' : 'light-halo', saved => saved ? 'Clipped' : 'Clip',
+);
+for (const scheme of ['light', 'dark']) {
+  railScheme = scheme;
+  let calls = 0;
+  const label = '12.5K comments';
+  const commentsTree = railActions.FeedCommentsAction({ comments: label, onPress: () => { calls += 1; } });
+  const [commentButton, commentText] = commentsTree.children;
+  strictEqual(commentButton.type, 'QuickPressable');
+  strictEqual(commentButton.props.accessibilityLabel, 'Open ' + label);
+  strictEqual(commentText.children[0], label);
+  strictEqual(commentText.props.tone, 'default');
+  strictEqual(commentText.props.numberOfLines, undefined);
+  strictEqual(commentText.props.style[1].textShadowColor, scheme + '-halo');
+  commentButton.props.onPress();
+  strictEqual(calls, 1);
+  const item = { id: 'synthetic' };
+  for (const saved of [false, true]) {
+    const clipTree = railActions.FeedSaveLookAction({item, saved, busy: true, onPress: received => { strictEqual(received, item); calls += 1; }});
+    const [clipButton, clipText] = clipTree.children;
+    strictEqual(clipButton.type, 'QuickPressable');
+    strictEqual(clipButton.props.disabled, true);
+    strictEqual(clipButton.props.accessibilityState.selected, saved);
+    strictEqual(clipButton.children[0].children[0].props.active, saved);
+    strictEqual(clipText.children[0], saved ? 'Clipped' : 'Clip');
+  }
+  const enabled = railActions.FeedSaveLookAction({item, saved: false, busy: false, onPress: received => { strictEqual(received, item); calls += 1; }});
+  enabled.children[0].props.onPress();
+  strictEqual(calls, 2);
+}
 expectIncludes(feedScreen, 'style={[styles.alwaysPrice, { bottom: bottomClearance + tokens.spacing.sm }]}', 'Price lives outside the hidden detail overlay');
 expectIncludes(feedScreen, 'description={item.collectionDescription ?? item.description}', 'Detail overlay retains description');
 expectIncludes(feedScreen, 'tags={item.tags}', 'Detail overlay retains tags');
