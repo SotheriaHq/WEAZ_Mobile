@@ -31,6 +31,7 @@ interface Tab {
   key: string;
   label: string;
   badge?: number;
+  availability?: 'Open' | 'Closed' | 'Limited';
 }
 
 interface TabsProps {
@@ -96,8 +97,16 @@ function TabItem({ tab, tabIndex, activeTab, swipeProgress, handlePress, handleT
         pressed && { opacity: 0.7 },
       ]}
       accessibilityRole="tab"
+      accessibilityLabel={tab.availability ? `${tab.label}, store ${tab.availability.toLowerCase()}` : tab.label}
       accessibilityState={{ selected: isActiveReact }}
     >
+      {tab.availability ? (
+        <View
+          importantForAccessibility="no"
+          style={{ width: 8, height: 8, borderRadius: 4, marginRight: 5,
+            backgroundColor: tab.availability === 'Open' ? '#22a06b' : tab.availability === 'Closed' ? '#d45965' : '#cf8a26' }}
+        />
+      ) : null}
       <Animated.Text
         style={[
           styles.tabLabel,
