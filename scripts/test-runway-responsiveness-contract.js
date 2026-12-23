@@ -161,6 +161,14 @@ expectIncludes(threadAction, 'accessibilityValue={{ text: countLabel }}', 'Scree
 expectNotMatches(threadAction, /<Animated\.View style=\{styles\.countBlock/, 'Thread count must not animate');
 expectIncludes(threadAction, 'Math.round(turns.value) + (threaded ? 1 : -1)', 'Only the spool winds in either direction');
 
+expectIncludes(feedScreen, 'surface="bare"', 'Runway bag uses only its glyph');
+expectIncludes(feedScreen, 'animated={!reduceMotion}', 'Runway bag respects reduced motion');
+expectIncludes(feedScreen, 'style={styles.railBagButton} accessibilityRole="button"', 'Runway bare bag preserves accessible touch target');
+expectIncludes(feedScreen, 'style={styles.railCommentsLabel}', 'Comments label gets a readable centered slot');
+expectIncludes(feedScreen, '        stacked\n        onPress={handleThreadActionPress}', 'Runway count belongs below its thread emoji');
+expectIncludes(threadAction, 'style={stacked ? styles.countBlockStacked : styles.countBlock}', 'Other placements keep their original styling');
+expectIncludes(threadAction, "countStacked: {\n    width: 68,\n    textAlign: 'center'", 'Stacked thread label is centered in a fixed slot');
+expectIncludes('components/ui/BagPulseIcon.tsx', "!(bare && context === 'rail')", 'Bare Runway bag does not paint a ring');
 const ts = require('typescript');
 const helper = 'src/features/feed/utils/runwayRefreshPolicy.ts';
 const compiled = ts.transpileModule(read(helper), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
