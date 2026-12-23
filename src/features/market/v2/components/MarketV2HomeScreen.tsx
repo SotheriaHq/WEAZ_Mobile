@@ -593,7 +593,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
             accessibilityState={{ selected: applied.length > 0 }}
             accessibilityLabel="Sort and filter the Market"
           >
-            <LiquidGlassFill glassRole="solidBrandAction" borderRadius={tokens.radius.md} />
             <AruIcon name="sort-filter" size={18} active={applied.length > 0} />
             {applied.length > 0 ? <View pointerEvents="none" style={[styles.appliedFilterMark, { backgroundColor: theme.colors.primary }]} /> : null}
           </QuickPressable>
