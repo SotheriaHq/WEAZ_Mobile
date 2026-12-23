@@ -401,3 +401,32 @@ if (!fs.existsSync(backendNormalizer)) {
     `measurement catalog contract passed (${backendAliases.length} backend aliases verified)`,
   );
 }
+
+{
+  const guide = loadTsModule(path.join(projectRoot,'src/data/measurementGuideData.ts')).MEASUREMENT_GUIDES;
+  const layout = loadTsModule(path.join(projectRoot,'src/features/sizing/guideWorkspaceLayout.ts'));
+  const figure = fs.readFileSync(path.join(projectRoot,'components/sizing/GuideMeasurementFigure.tsx'),'utf8');
+  const MarkRegistry = JSON.parse(figure.match(/GUIDE_MEASUREMENT_MARKS: Record<string, GuideMark> = (\{[\s\S]*?\});\n/)[1]);
+  assert.strictEqual(guide.length,38);
+  assert.deepStrictEqual(Object.keys(MarkRegistry).sort(),guide.map(p=>p.key).sort());
+  assert.strictEqual(MarkRegistry.CROTCH_RISE.kind,'path');
+  assert.strictEqual(MarkRegistry.ELBOW.pose,'bent');
+  assert.strictEqual(MarkRegistry.JACKET_LENGTH.v,'back');
+  assert.deepStrictEqual(guide.filter(p=>layout.guideRegionsPointMatches(p,'inseam')).map(p=>p.key),['INSEAM']);
+  for(const available of [360,440,520,650,740]){
+    const low=layout.guidePanelHeight(available,false),high=layout.guidePanelHeight(available,true);
+    assert.ok(low<=high&&low>0);
+    assert.ok(available-high>=Math.min(165,available*0.34),'expanded sheet must leave a prominent stage');
+  }
+  const workspace=fs.readFileSync(path.join(projectRoot,'components/sizing/MeasurementGuideWorkspace.tsx'),'utf8');
+  assert.match(workspace,/Gesture\.Pan\(\)/);
+  assert.match(workspace,/accessibilityState=\{\{expanded\}\}/);
+  assert.match(workspace,/ref=\{pointList\}[\s\S]*?nestedScrollEnabled showsVerticalScrollIndicator/);
+  assert.match(workspace,/ref=\{instructionScroll\}[\s\S]*?nestedScrollEnabled showsVerticalScrollIndicator/);
+  assert.match(figure,/viewBox="65 16 270 590"/);
+  assert.match(figure,/vectorEffect="non-scaling-stroke"/);
+  const route=fs.readFileSync(path.join(projectRoot,'app/(tabs)/charts.tsx'),'utf8');
+  assert.match(route,/<MeasurementGuideWorkspace unit=\{unit\}/);
+  assert.match(route,/ProfileApi\.getSizeFit\(\)/);
+  console.log('38-point measurement guide, sheet geometry and independent scrolling contract passed');
+}

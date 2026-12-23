@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect, type Href } from 'expo-router';
 
 import { MeasurementSilhouette } from '@/components/sizing/MeasurementSilhouette';
+import { MeasurementGuideWorkspace } from '@/components/sizing/MeasurementGuideWorkspace';
 import { AppText } from '@/components/ui/AppText';
 import { LiquidGlassFill } from '@/components/ui/LiquidGlassFill';
 import { Button } from '@/components/ui/Button';
@@ -90,6 +91,7 @@ export default function ChartsScreen() {
   const { width: windowWidth } = useWindowDimensions();
   const authenticated = status === 'authenticated';
 
+  const [screenMode, setScreenMode] = useState<'guide' | 'charts'>('guide');
   const [chartId, setChartId] = useState(() => defaultChartIdFor(user?.gender));
   const [unit, setUnit] = useState<LengthUnitPreference>('CM');
   const unitChosenRef = useRef(false);
@@ -164,7 +166,18 @@ export default function ChartsScreen() {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]} edges={['top']}>
+      <View style={[styles.guideModeBar, { backgroundColor: theme.colors.surface }]}>
+        {(['guide','charts'] as const).map(mode => (
+          <Pressable key={mode} accessibilityRole="tab" accessibilityState={{selected:screenMode===mode}} onPress={()=>setScreenMode(mode)} style={[styles.guideModeTab,screenMode===mode&&{backgroundColor:theme.colors.primarySoft}]}>
+            <AppText variant="smallBold" tone={screenMode===mode?'primary':'secondary'}>{mode==='guide'?'Measurement guide':'Size charts'}</AppText>
+          </Pressable>
+        ))}
+      </View>
+      <View style={[styles.guideContainer, {paddingBottom:standardScreenBottomPadding,display:screenMode==='guide'?'flex':'none'}]}>
+        <MeasurementGuideWorkspace unit={unit} onUnitChange={next=>{unitChosenRef.current=true;setUnit(next)}} />
+      </View>
       <ScrollView
+        style={{display:screenMode==='charts'?'flex':'none'}}
         contentContainerStyle={[styles.content, { paddingBottom: standardScreenBottomPadding }]}
         showsVerticalScrollIndicator={false}
       >
@@ -579,6 +592,9 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
+  guideModeBar:{flexDirection:'row',marginHorizontal:8,marginTop:3,marginBottom:3,padding:3,borderRadius:10,gap:3},
+  guideModeTab:{flex:1,minHeight:40,alignItems:'center',justifyContent:'center',borderRadius:8},
+  guideContainer:{flex:1,minHeight:0},
   content: {
     paddingHorizontal: tokens.spacing.lg,
     paddingTop: tokens.spacing.lg,
