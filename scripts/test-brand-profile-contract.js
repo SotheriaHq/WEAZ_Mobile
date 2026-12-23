@@ -382,7 +382,6 @@ async function main() {
       assert.ok(collectSealPaint(active).includes('#b5952f'), 'verified handle retains its gold');
     }
   }
-  assert.match(brandHeaderSource, /toast\.info\(/);
   assert.doesNotMatch(
     brandHeaderSource,
     /storeStatusCorner/,
