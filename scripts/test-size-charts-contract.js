@@ -120,7 +120,12 @@ check('the old size guide still resolves, and Settings points at Charts', () => 
 });
 
 check('charts and fittings link both ways, and charts re-read on focus', () => {
-  const charts = read('app/(tabs)/charts.tsx');
+  const guide = read('app/(tabs)/charts.tsx');
+  assert.match(guide,/MeasurementGuideWorkspace/);
+  assert.doesNotMatch(guide,/screenMode|MeasurementSilhouette|<ScrollView/);
+  assert.match(guide,/size-chart-reference/);
+  const charts = read('app/size-chart-reference.tsx');
+  assert.match(charts,/Back to measurement guide/);
   assert.match(charts, /useFocusEffect/, 'returning from fittings must refresh where you land');
   assert.match(charts, /pathname: '\/fittings', params: \{ from: 'charts' \}/);
   assert.match(charts, /MeasurementSilhouette/);

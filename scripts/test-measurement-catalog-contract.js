@@ -423,10 +423,92 @@ if (!fs.existsSync(backendNormalizer)) {
   assert.match(workspace,/accessibilityState=\{\{expanded\}\}/);
   assert.match(workspace,/ref=\{pointList\}[\s\S]*?nestedScrollEnabled showsVerticalScrollIndicator/);
   assert.match(workspace,/ref=\{instructionScroll\}[\s\S]*?nestedScrollEnabled showsVerticalScrollIndicator/);
-  assert.match(figure,/viewBox="65 16 270 590"/);
+  assert.match(figure,/viewBox="65 8 270 608"/);
+  for (const mark of Object.values(MarkRegistry)) {
+    const points = mark.kind === 'path' ? mark.ends : mark.kind === 'ring' ? [[mark.xy[0],mark.xy[1]-mark.xy[3]],[mark.xy[0],mark.xy[1]+mark.xy[3]]] : [[mark.xy[0],mark.xy[1]],[mark.xy[2],mark.xy[3]]];
+    for(const [x,y] of points) assert.ok(x-8>=65&&x+8<=335&&y-8>=8&&y+8<=616, 'full tape endpoints stay inside figure viewBox');
+  }
   assert.match(figure,/vectorEffect="non-scaling-stroke"/);
   const route=fs.readFileSync(path.join(projectRoot,'app/(tabs)/charts.tsx'),'utf8');
   assert.match(route,/<MeasurementGuideWorkspace unit=\{unit\}/);
   assert.match(route,/ProfileApi\.getSizeFit\(\)/);
+  assert.doesNotMatch(route,/screenMode|guideModeBar|<ScrollView|MeasurementSilhouette/);
+  assert.match(route,/pathname: '\/size-chart-reference'/);
+
+  const workspacePath = path.join(projectRoot,'components/sizing/MeasurementGuideWorkspace.tsx');
+  const compiledWorkspace = ts.transpileModule(fs.readFileSync(workspacePath,'utf8'), {
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.React,esModuleInterop:true},
+  }).outputText;
+
+  function fixture(width,available,fontScale) {
+    let slot=0;
+    let referenceOpened=0;
+    const state=['ALL','','CHEST_BUST','front','finder',false,available];
+    const ReactMock={
+      createElement:(type,props,...children)=>({type,props:{...props,children}}),
+      Fragment:'Fragment',
+      useState:initial=>{const pos=slot++;if(state[pos]===undefined)state[pos]=typeof initial==='function'?initial():initial;return [state[pos],update=>{state[pos]=typeof update==='function'?update(state[pos]):update;}];},
+      useRef:current=>({current}),
+      useMemo:fn=>fn(),
+      useEffect:()=>{},
+      useCallback:fn=>fn,
+    };
+    const pan={};for(const key of ['activeOffsetY','failOffsetX','maxPointers','onStart','onUpdate','onEnd','onFinalize'])pan[key]=()=>pan;
+    const colors={bg:'#fff',surface:'#eee',primary:'#663399',primarySoft:'#eee',textMuted:'#666',text:'#111'};
+    const fakeModule={exports:{}};
+    const requireMock=request=>{
+      if(request==='react')return {__esModule:true,default:ReactMock,...ReactMock};
+      if(request==='react-native')return {View:'View',Pressable:'Pressable',ScrollView:'ScrollView',TextInput:'TextInput',StyleSheet:{create:x=>x},useWindowDimensions:()=>({width,fontScale})};
+      if(request==='react-native-gesture-handler')return {Gesture:{Pan:()=>pan},GestureDetector:'GestureDetector'};
+      if(request==='react-native-reanimated')return {__esModule:true,default:{View:'AnimatedView'},cancelAnimation:()=>{},ReduceMotion:{System:'system'},runOnJS:x=>x,useAnimatedStyle:fn=>fn(),useSharedValue:value=>({value}),withSpring:value=>value};
+      if(request==='@/components/ui/AppText')return {AppText:'AppText'};
+      if(request==='@/src/theme/ThemeProvider')return {useTheme:()=>({theme:{colors}})};
+      if(request==='@/src/data/measurementGuideData')return {MEASUREMENT_GUIDES:guide};
+      if(request==='@/src/features/sizing/guideWorkspaceLayout')return layout;
+      if(request==='./GuideMeasurementFigure')return {GUIDE_MEASUREMENT_MARKS:MarkRegistry,GuideMeasurementFigure:'GuideMeasurementFigure'};
+      throw new Error('Unexpected workspace fixture require: '+request);
+    };
+    new Function('exports','require','module',compiledWorkspace)(fakeModule.exports,requireMock,fakeModule);
+    const render=()=>{slot=0;return fakeModule.exports.MeasurementGuideWorkspace({unit:'CM',onUnitChange:()=>{},onOpenReference:()=>referenceOpened++});};
+    const nodes=node=>Array.isArray(node)?node.flatMap(nodes):node&&typeof node==='object'?[node,...nodes(node.props?.children??[])]:[];
+    const textOf=node=>Array.isArray(node)?node.map(textOf).join(''):typeof node==='string'||typeof node==='number'?String(node):node&&typeof node==='object'?textOf(node.props?.children??[]):'';
+    const button=(tree,label)=>nodes(tree).find(node=>node.type==='Pressable'&&textOf(node)===label);
+    let tree=render();
+    const pointScroll=nodes(tree).find(node=>node.props?.accessibilityLabel==='Measurement points list');
+    const guideScroll=nodes(tree).find(node=>node.props?.accessibilityLabel==='Complete measurement instructions');
+    assert.ok(pointScroll&&guideScroll&&pointScroll.props.nestedScrollEnabled&&guideScroll.props.nestedScrollEnabled);
+    const compact=layout.guideUsesCompactScroll(available,width,fontScale);
+    assert.equal(nodes(pointScroll).some(node=>node.props?.accessibilityLabel==='Search measurement points'),compact,'compact finder scroll includes its controls');
+    assert.equal(nodes(guideScroll).some(node=>textOf(node)==='Full Chest / Bust'),compact,'compact instructions scroll includes its heading');
+    const longPoint=guide.find(point=>point.key==='BUST_POINT_TO_BUST_POINT');
+    const longButton=button(tree,longPoint.label);
+    assert.ok(longButton,'long point remains selectable at every width/font scale');
+    assert.ok(nodes(longButton).every(node=>node.props?.numberOfLines===undefined),'measurement point label does not truncate');
+    button(tree,'Height').props.onPress();
+    tree=render();
+    let figureNode=nodes(tree).find(node=>node.type==='GuideMeasurementFigure');
+    assert.equal(figureNode.props.pointKey,'HEIGHT');
+    assert.equal(figureNode.props.view,'front');
+    assert.equal(state[4],'guide','explicit point selection opens its detailed description in place');
+    assert.ok(textOf(nodes(tree).find(node=>node.props?.accessibilityLabel==='Complete measurement instructions')).includes(guide.find(point=>point.key==='HEIGHT').summary));
+    button(tree,'Find point').props.onPress();
+    tree=render();
+    button(tree,'Armhole (Armscye)').props.onPress();
+    tree=render();
+    figureNode=nodes(tree).find(node=>node.type==='GuideMeasurementFigure');
+    assert.equal(figureNode.props.pointKey,'ARMHOLE');
+    assert.equal(figureNode.props.view,'side','side measurement automatically changes focused image');
+    nodes(tree).find(node=>node.props?.accessibilityLabel==='Open size conversion charts and fitting reference').props.onPress();
+    assert.equal(referenceOpened,1,'small contextual reference action remains accessible');
+  }
+  for (const width of [320,360,390,430]) {
+    for (const height of [360,520,690]) {
+      for (const fontScale of [1,1.3,2]) {
+        fixture(width,height,fontScale);
+        assert.ok(height-layout.guidePanelHeight(height,true)>=height*0.48-1,'expanded sheet protects at least 48% full-body stage');
+      }
+    }
+  }
+  console.log('36 responsive native guide fixtures preserve selection, detailed in-place instructions, body view and scrolling controls');
   console.log('38-point measurement guide, sheet geometry and independent scrolling contract passed');
 }

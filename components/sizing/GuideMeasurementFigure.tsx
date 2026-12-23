@@ -622,7 +622,7 @@ export const GuideMeasurementFigure = memo(function GuideMeasurementFigure({ lab
     }
   }
   return (
-    <Svg width="100%" height="100%" viewBox="65 16 270 590" preserveAspectRatio="xMidYMid meet" accessibilityRole="image" accessibilityLabel={`${label}, ${view} view${shown ? '' : `, tape guide shown in ${mark?.v} view`}`}>
+    <Svg width="100%" height="100%" viewBox="65 8 270 608" preserveAspectRatio="xMidYMid meet" accessibilityRole="image" accessibilityLabel={`${label}, ${view} view${shown ? '' : `, tape guide shown in ${mark?.v} view`}`}>
       <G>
         {FIGURES[view].filter(part => !part.pose || part.pose === (bent ? 'bent' : 'straight')).map((part,index) => {
           const fill = part.style==='skin' ? palette.skin : part.style==='wear' ? palette.wear : part.style==='legwear' ? palette.legs : 'none';
