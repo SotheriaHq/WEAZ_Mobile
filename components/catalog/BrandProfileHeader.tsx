@@ -15,7 +15,8 @@ import { Button } from '@/components/ui/Button';
 import { Skeleton, SkeletonText } from '@/components/ui/Skeleton';
 import { StableImage } from '@/components/ui/StableImage';
 import { ContactMarker } from '@/components/ui/PlatformMark';
-import { BrandBadgeRail, type ProfileBadgeModel } from '@/components/catalog/ProfileBadge';
+import { BrandBadgeRail, ProfileBadge, type ProfileBadgeModel } from '@/components/catalog/ProfileBadge';
+import { catalogNameVerificationBadge, catalogSecondaryBadges } from '@/src/utils/catalogVerificationBadge';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
 import { tokens } from '@/src/styles/tokens';
 import { parseBrandOutboundLink } from '@/src/utils/socialLinks';
@@ -249,6 +250,7 @@ function BannerHeader({
     blurTargetRef,
     onTargetLayout: handleBannerBackdropLayout,
   } = useLiquidGlassBlurTarget();
+  const nameVerification = catalogNameVerificationBadge(badges ?? []);
   const resolvedBanner = useResolvedImageUri({
     src: bannerUrl,
     fileId: bannerFileId ?? undefined,
@@ -339,6 +341,9 @@ function BannerHeader({
           <AppText variant="brandProfileTitle" tone="inverse" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={styles.bannerNameText}>
             {brandName}
           </AppText>
+          {nameVerification ? <View style={styles.bannerVerificationSeal}>
+            <ProfileBadge badge={nameVerification} />
+          </View> : null}
         </View>
       </View>
 
@@ -576,7 +581,7 @@ function SideBrandMetaBlock({
   isOwner?: boolean;
   onEditProfile?: () => void;
 }) {
-  const secondaryBadges = badges.filter((badge) => !badge.variant.startsWith('store_'));
+  const secondaryBadges = catalogSecondaryBadges(badges);
   const handle = username?.trim().replace(/^@+/, '') || '';
   const locationLabel = location?.trim() || '';
 
@@ -1250,6 +1255,7 @@ const styles = StyleSheet.create({
     borderWidth: 0,
     backgroundColor: 'transparent',
   },
+  bannerVerificationSeal: { flexShrink: 0, alignSelf: 'center' },
   bannerNameText: {
     fontSize: 28,
     lineHeight: 33,

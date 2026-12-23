@@ -126,3 +126,37 @@ assert.match(read('components/catalog/CollectionsGrid.tsx'), /<InlineCardGrid/, 
 assert.match(read('components/catalog/BrandShopTab.tsx'), /<InlineCardGrid/, 'the Shop tab is bounded');
 
 console.log('catalog bounded height contract: all checks passed');
+
+const measurementFile = 'src/features/catalog/catalogPagerLayout.ts';
+const measureModule = { exports: {} };
+vm.runInNewContext(ts.transpileModule(read(measurementFile),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{module:measureModule,exports:measureModule.exports});
+const pager = measureModule.exports;
+const visitorA = pager.catalogMeasurementScope('brand-a','visitor',360);
+const visitorB = pager.catalogMeasurementScope('brand-b','visitor',360);
+const rotated = pager.catalogMeasurementScope('brand-b','visitor',640);
+let measurements = {scope:visitorA,values:{}};
+measurements = pager.recordCatalogPageHeight(measurements,visitorA,visitorA,'Collections:Public',180);
+assert.equal(pager.catalogPagerHeight(pager.catalogPageHeights(measurements,visitorA)['Collections:Public'],undefined,500,false),180,'meaningful short empty page has no phantom height');
+assert.equal(pager.catalogPagePlaceholderHeight(180,500),undefined,'real measurement removes placeholder');
+assert.equal(pager.catalogPagePlaceholderHeight(undefined,500),500,'only unmeasured shell gets estimate');
+assert.equal(pager.catalogPageHeights(measurements,visitorB)['Collections:Public'],undefined,'new brand never inherits a short measured page');
+const prior = measurements;
+measurements = pager.recordCatalogPageHeight(measurements,visitorB,visitorA,'Collections:Public',180);
+assert.equal(measurements,prior,'late previous-brand layout cannot overwrite current scope');
+measurements = pager.recordCatalogPageHeight(measurements,visitorB,visitorB,'Collections:Public',920);
+assert.equal(pager.catalogPageHeights(measurements,visitorB)['Collections:Public'],920,'new longer content can reach its bottom');
+measurements = pager.recordCatalogPageHeight(measurements,visitorB,visitorB,'Shop',700);
+assert.equal(pager.catalogPagerHeight(700,920,500,true),920,'horizontal transition does not clamp vertical content');
+assert.equal(pager.catalogPagerHeight(700,920,500,false),700,'settled tab uses its own natural height');
+assert.equal(pager.catalogPageHeights(measurements,rotated)['Shop'],undefined,'width changes remeasure cards');
+assert.equal(pager.catalogPagerIndex(720,360,3),2);
+assert.equal(pager.catalogPagerIndex(361,360,3),1);
+assert.equal(pager.catalogPagerIndex(-100,360,3),0);
+assert.equal(pager.catalogPagerIndex(2000,360,3),2);
+assert.match(catalog,/ref=\{outerScrollRef\}\s*nestedScrollEnabled/,'outer parent participates in Android nested vertical scroll');
+assert.match(catalog,/horizontal\s*pagingEnabled\s*nestedScrollEnabled\s*directionalLockEnabled/,'horizontal paging remains directionally constrained');
+assert.match(catalog,/tabPageContent\} onLayout=\{\(event\) => handleTabPageLayout\(`Collections:\$\{visibilityFilter\}`, event\)\}/,'measure the real inner content, never the shell minimum');
+assert.match(catalog,/onScrollEndDrag=\{handleTabPagerScrollEndDrag\}/);
+assert.match(catalog,/setTimeout\(\(\) => finishPager\(lastPagerIndexRef\.current\), 220\)/,'low-velocity drag without momentum settles');
+assert.doesNotMatch(catalog,/setTabHeights\(\{\}\)/,'scope is explicit, not an asynchronous clear');
+console.log('Scoped visitor pager heights, preserved horizontal tabs and nested scroll contracts passed');

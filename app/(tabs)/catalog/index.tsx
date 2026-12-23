@@ -62,6 +62,7 @@ import { BrandReviewsTab } from '@/components/catalog/BrandReviewsTab';
 import EmailVerificationNotice from '@/components/auth/EmailVerificationNotice';
 import { getBrandBadges, resolveStoreTabAvailability } from '@/components/catalog/ProfileBadge';
 import { resolveCatalogVerificationBadges } from '@/src/utils/catalogVerificationBadge';
+import { catalogMeasurementScope, catalogPageHeights, recordCatalogPageHeight, catalogPagePlaceholderHeight, catalogPagerHeight, catalogPagerIndex, type CatalogPageMeasurements } from '@/src/features/catalog/catalogPagerLayout';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -628,19 +629,11 @@ function CatalogScreenContent() {
   const [shareActionsOpen, setShareActionsOpen] = useState(false);
   const createAnchorRef = useRef<View | null>(null);
   const [brandQrOpen, setBrandQrOpen] = useState(false);
-  // Keyed by a page identity string, not just TabType: the Collections page's
-  // height depends on the active visibility (Public vs Drafts vs Ã¢â‚¬Â¦), so each
-  // visibility caches its own measured height. Sharing one Collections height
-  // across visibilities left a stale/taller value behind, which is what created
-  // the blank scroll space below the last card after switching to Drafts.
-  const [tabHeights, setTabHeights] = useState<Record<string, number>>({});
-  /*
-    Read by `unmeasuredPageMinHeight`, which runs in the JSX far below the
-    point where `listInitialLoading` is computed. A ref rather than the value
-    itself only because of that ordering — it is assigned during the same
-    render, before any call site reads it.
-  */
-  const listInitialLoadingRef = useRef(false);
+  const measurementScope = catalogMeasurementScope(targetBrandId, profileViewerScope, containerWidth);
+  const measurementScopeRef = useRef(measurementScope);
+  measurementScopeRef.current = measurementScope;
+  const [pageMeasurements, setPageMeasurements] = useState<CatalogPageMeasurements>(() => ({scope: measurementScope, values: {}}));
+  const tabHeights = catalogPageHeights(pageMeasurements, measurementScope);
   const tabPagerRef = useRef<Animated.ScrollView>(null);
   const outerScrollRef = useRef<ScrollView>(null);
   const scrollYRef = useRef<number>(initialCatalogUiStateRef.current?.scrollY ?? 0);
@@ -649,7 +642,8 @@ function CatalogScreenContent() {
   const programmaticScrollTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const activeTabRef = useRef(visualActiveTab);
   const visibilityFilterRef = useRef(visibilityFilter);
-  const hasInitialScrolledRef = useRef(false);
+  const lastPagerScopeRef = useRef('');
+  const lastPagerIndexRef = useRef(TAB_ORDER.indexOf(visualActiveTab));
 
   /*
     The card a notification pointed at (owner, Nov 2026).
@@ -696,60 +690,13 @@ function CatalogScreenContent() {
 
   const completedTaskRefreshKeyRef = useRef<string | null>(null);
   const tabSwipeProgress = useSharedValue(TAB_ORDER.indexOf(visualActiveTab));
+  const pagerRoundedIndex = useSharedValue(TAB_ORDER.indexOf(visualActiveTab));
 
   const estimatedPagerHeight = Math.max(360, Math.round(windowHeight * 0.6));
-
-  /**
-   * Placeholder height for a tab page that has not been measured yet — and only
-   * until then.
-   *
-   * This used to be applied unconditionally as `minHeight` on every page, which
-   * meant `onLayout` could never report anything below 60% of the window: an
-   * empty catalogue measured as tall as a full one, the pager inherited that
-   * height, and the outer ScrollView always had more content than viewport. That
-   * is why an empty catalogue still scrolled. Dropping the floor once a real
-   * measurement exists lets the page size to its content; the outer ScrollView
-   * takes over on its own as soon as the content genuinely outgrows the screen,
-   * so nothing is clipped at the top end.
-   */
-  const unmeasuredPageMinHeight = useCallback(
-    (key: string) =>
-      tabHeights[key] === undefined || listInitialLoadingRef.current
-        ? estimatedPagerHeight
-        : undefined,
-    [estimatedPagerHeight, tabHeights],
-  );
-
-  /*
-    A measured height belongs to ONE brand's content.
-
-    This screen is deliberately reused across brands — the island navigates
-    rather than pushes, so tapping a second brand from the Runway re-renders
-    the mounted instance with a new `brandId`. `tabHeights` did not take part
-    in that: it kept the previous brand's measurements under identical keys
-    ("Collections:Public", "Shop", "Reviews").
-
-    So arriving at a brand with more content than the last one sized the pager
-    to the PREVIOUS brand's shorter page. The outer ScrollView then had no more
-    content than viewport and refused to scroll at all — the reported "page is
-    stuck until I pull to refresh", which worked because refreshing re-rendered
-    the grid and finally produced a corrected `onLayout`.
-
-    Clearing on brand change makes every page unmeasured again, which restores
-    the `estimatedPagerHeight` floor for the first frames and lets the real
-    measurement arrive against the right content.
-  */
-  useEffect(() => {
-    setTabHeights({});
-  }, [targetBrandId]);
+  const unmeasuredPageMinHeight = (key: string) => catalogPagePlaceholderHeight(tabHeights[key], estimatedPagerHeight);
   const visualTabKey = visualActiveTab === 'Collections' ? `Collections:${visibilityFilter}` : visualActiveTab;
   const dataTabKey = dataActiveTab === 'Collections' ? `Collections:${visibilityFilter}` : dataActiveTab;
-  const targetHeight = tabHeights[visualTabKey];
-  const currentHeight = tabHeights[dataTabKey];
-
-  const activeTabPagerHeight = isTabTransitioning
-    ? Math.max(currentHeight ?? estimatedPagerHeight, targetHeight ?? estimatedPagerHeight, estimatedPagerHeight)
-    : (targetHeight ?? currentHeight ?? estimatedPagerHeight);
+  const activeTabPagerHeight = catalogPagerHeight(tabHeights[visualTabKey], tabHeights[dataTabKey], estimatedPagerHeight, isTabTransitioning);
 
   const [mountedTabs, setMountedTabs] = useState<Set<TabType>>(
     () => new Set<TabType>(routeProductId ? ['Collections', 'Shop'] : [visualActiveTab]),
@@ -1238,14 +1185,20 @@ function CatalogScreenContent() {
   );
 
   useEffect(() => {
-    if (containerWidth > 0 && !hasInitialScrolledRef.current) {
-      hasInitialScrolledRef.current = true;
-      const idx = TAB_ORDER.indexOf(activeTabRef.current);
-      if (idx > 0) {
-        tabPagerRef.current?.scrollTo({ x: idx * containerWidth, animated: false });
-      }
-    }
-  }, [containerWidth]);
+    if (containerWidth <= 0 || lastPagerScopeRef.current === measurementScope) return;
+    lastPagerScopeRef.current = measurementScope;
+    clearTimeout(programmaticScrollTimeout.current);
+    isProgrammaticScrollRef.current = false;
+    setIsTabTransitioning(false);
+    const index = Math.max(0, TAB_ORDER.indexOf(activeTabRef.current));
+    setDataActiveTab(TAB_ORDER[index]);
+    lastPagerIndexRef.current = index;
+    tabSwipeProgress.value = index;
+    pagerRoundedIndex.value = index;
+    tabPagerRef.current?.scrollTo({ x: index * containerWidth, animated: false });
+  }, [containerWidth, measurementScope, pagerRoundedIndex, tabSwipeProgress]);
+
+  useEffect(() => () => clearTimeout(programmaticScrollTimeout.current), []);
 
   // Refresh
   const handleRefresh = async () => {
@@ -1262,16 +1215,17 @@ function CatalogScreenContent() {
     }
   };
 
-  const settleTransition = useCallback((nextTab: TabType) => {
+  const finishPager = useCallback((index: number) => {
+    clearTimeout(programmaticScrollTimeout.current);
+    isProgrammaticScrollRef.current = false;
+    const nextTab = TAB_ORDER[index];
+    if (nextTab) {
+      lastPagerIndexRef.current = index;
+      activeTabRef.current = nextTab;
+      setVisualActiveTab(nextTab);
+      React.startTransition(() => setDataActiveTab(nextTab));
+    }
     setIsTabTransitioning(false);
-
-    // Clamp scroll offset safely if the new tab is shorter and outer scroll is beyond it
-    requestAnimationFrame(() => {
-      if (outerScrollRef.current) {
-        // Safe height strategy natively handles preventing clamps mid-swipe.
-        // Once settled, if outer offset is visually disconnected, it can be nudged here.
-      }
-    });
   }, []);
 
   const handleMainTabChange = useCallback(
@@ -1283,27 +1237,22 @@ function CatalogScreenContent() {
       isProgrammaticScrollRef.current = true;
       setIsTabTransitioning(true);
       clearTimeout(programmaticScrollTimeout.current);
-      programmaticScrollTimeout.current = setTimeout(() => {
-        isProgrammaticScrollRef.current = false;
-        settleTransition(nextTab);
-      }, 500);
-
+      activeTabRef.current = nextTab;
+      lastPagerIndexRef.current = index;
+      programmaticScrollTimeout.current = setTimeout(() => finishPager(index), 650);
       setVisualActiveTab(nextTab);
-      React.startTransition(() => {
-        setDataActiveTab(nextTab);
-      });
-
-      if (containerWidth > 0) {
-        tabPagerRef.current?.scrollTo({ x: index * containerWidth, animated: true });
-      }
+      React.startTransition(() => setDataActiveTab(nextTab));
+      if (containerWidth > 0) tabPagerRef.current?.scrollTo({ x: index * containerWidth, animated: true });
     },
-    [containerWidth, settleTransition],
+    [containerWidth, finishPager],
   );
 
   const handlePageChangeSync = useCallback((nextIndex: number) => {
+    lastPagerIndexRef.current = nextIndex;
     if (!isProgrammaticScrollRef.current) {
       const nextTab = TAB_ORDER[nextIndex];
       if (nextTab && nextTab !== activeTabRef.current) {
+        activeTabRef.current = nextTab;
         setVisualActiveTab(nextTab);
         setIsTabTransitioning(true);
       }
@@ -1315,52 +1264,43 @@ function CatalogScreenContent() {
       if (containerWidth <= 0) return;
       const progress = event.contentOffset.x / containerWidth;
       tabSwipeProgress.value = progress;
-      const nextIndex = Math.max(0, Math.min(2, Math.round(progress)));
-      runOnJS(handlePageChangeSync)(nextIndex);
-    },
-  }, [containerWidth, handlePageChangeSync, tabSwipeProgress]);
-
-  const handleTabPagerMomentumEnd = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      isProgrammaticScrollRef.current = false;
-      clearTimeout(programmaticScrollTimeout.current);
-      if (containerWidth <= 0) return;
-
-      const progress = event.nativeEvent.contentOffset.x / containerWidth;
       const nextIndex = Math.max(0, Math.min(TAB_ORDER.length - 1, Math.round(progress)));
-      const nextTab = TAB_ORDER[nextIndex];
-
-      if (nextTab) {
-        if (nextTab !== activeTabRef.current) {
-          setVisualActiveTab(nextTab);
-        }
-        React.startTransition(() => {
-          setDataActiveTab(nextTab);
-        });
-        settleTransition(nextTab);
+      if (nextIndex !== pagerRoundedIndex.value) {
+        pagerRoundedIndex.value = nextIndex;
+        runOnJS(handlePageChangeSync)(nextIndex);
       }
     },
-    [containerWidth, settleTransition],
-  );
+  }, [containerWidth, handlePageChangeSync, tabSwipeProgress, pagerRoundedIndex]);
 
-  const handleTabPagerScrollEndDrag = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      // If the user drags and releases without momentum, it will not fire momentumEnd.
-      if (!event.nativeEvent.velocity || (event.nativeEvent.velocity.x === 0 && event.nativeEvent.velocity.y === 0)) {
-        handleTabPagerMomentumEnd(event);
-      }
-    },
-    [handleTabPagerMomentumEnd],
-  );
+  const handleTabPagerBeginDrag = useCallback(() => {
+    clearTimeout(programmaticScrollTimeout.current);
+    isProgrammaticScrollRef.current = false;
+    setIsTabTransitioning(true);
+  }, []);
+
+  const handleTabPagerMomentumBegin = useCallback(() => {
+    clearTimeout(programmaticScrollTimeout.current);
+    programmaticScrollTimeout.current = setTimeout(() => finishPager(lastPagerIndexRef.current), 1000);
+  }, [finishPager]);
+
+  const handleTabPagerMomentumEnd = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (containerWidth > 0) finishPager(catalogPagerIndex(event.nativeEvent.contentOffset.x, containerWidth, TAB_ORDER.length));
+  }, [containerWidth, finishPager]);
+
+  const handleTabPagerScrollEndDrag = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    clearTimeout(programmaticScrollTimeout.current);
+    if (containerWidth <= 0) return;
+    const index = catalogPagerIndex(event.nativeEvent.contentOffset.x, containerWidth, TAB_ORDER.length);
+    lastPagerIndexRef.current = index;
+    // Android may complete a low-velocity page drag without a momentum event.
+    // Let native paging finish before reconciling the selection/height.
+    programmaticScrollTimeout.current = setTimeout(() => finishPager(lastPagerIndexRef.current), 220);
+  }, [containerWidth, finishPager]);
 
   const handleTabPageLayout = useCallback((key: string, event: LayoutChangeEvent) => {
-    const height = Math.ceil(event.nativeEvent.layout.height);
-    if (height <= 0) return;
-
-    setTabHeights((current) => (
-      current[key] === height ? current : { ...current, [key]: height }
-    ));
-  }, []);
+    const height = event.nativeEvent.layout.height;
+    setPageMeasurements(current => recordCatalogPageHeight(current, measurementScopeRef.current, measurementScope, key, height));
+  }, [measurementScope]);
 
   // Track the outer vertical scroll offset (cheap ref write Ã¢â‚¬â€ no re-render) and
   // persist it to warm UI state when scrolling settles, so a warm return can
@@ -2188,7 +2128,6 @@ function CatalogScreenContent() {
     An already-settled empty catalogue still gets no floor, which is what keeps
     the blank-scroll-space fix intact.
   */
-  listInitialLoadingRef.current = listInitialLoading;
   const activeListFetching = visibilityFilter === 'Drafts'
     ? draftsQuery.isFetching
     : visibilityFilter === 'Needs Attention'
@@ -2555,6 +2494,7 @@ function CatalogScreenContent() {
 
       <ScrollView
         ref={outerScrollRef}
+        nestedScrollEnabled
         style={styles.scrollView}
         scrollIndicatorInsets={{ bottom: overlayScrollPadding }}
         contentContainerStyle={[
@@ -2679,16 +2619,19 @@ function CatalogScreenContent() {
           horizontal
           pagingEnabled
           nestedScrollEnabled
+          directionalLockEnabled
+          removeClippedSubviews={false}
           showsHorizontalScrollIndicator={false}
           scrollEventThrottle={16}
           onScroll={handleTabPagerScroll}
+          onScrollBeginDrag={handleTabPagerBeginDrag}
+          onMomentumScrollBegin={handleTabPagerMomentumBegin}
           onMomentumScrollEnd={handleTabPagerMomentumEnd}
           onScrollEndDrag={handleTabPagerScrollEndDrag}
           style={[styles.tabPager, { height: activeTabPagerHeight }]}
           contentContainerStyle={styles.tabPagerContent}
         >
           <View
-            onLayout={(event) => handleTabPageLayout(`Collections:${visibilityFilter}`, event)}
             style={[
               styles.tabPage,
               {
@@ -2697,6 +2640,7 @@ function CatalogScreenContent() {
               },
             ]}
           >
+            <View key={`${measurementScope}:Collections:${visibilityFilter}`} collapsable={false} style={styles.tabPageContent} onLayout={(event) => handleTabPageLayout(`Collections:${visibilityFilter}`, event)}>
               {isOwner ? (
                 <View style={styles.catalogControls}>
                   <VisibilityFilter
@@ -2794,15 +2738,16 @@ function CatalogScreenContent() {
                   />
                 }
               />
+            </View>
           </View>
 
           <View
-            onLayout={(event) => handleTabPageLayout('Shop', event)}
             style={[
               styles.tabPage,
               { width: Math.max(containerWidth, 1), minHeight: unmeasuredPageMinHeight('Shop') },
             ]}
           >
+            <View key={`${measurementScope}:Shop`} collapsable={false} style={styles.tabPageContent} onLayout={(isOwner && storeSetupComplete === false) || (shouldMountShopTab && containerWidth > 0 && canonicalStoreBrandId) ? event => handleTabPageLayout('Shop', event) : undefined}>
             {/*
               A brand that has not finished store setup has no store to show, so
               the Shop tab rendered an empty product grid — indistinguishable
@@ -2829,21 +2774,23 @@ function CatalogScreenContent() {
                 enabled={dataActiveTab === 'Shop' || Boolean(routeProductId)}
               />
             ) : null}
+            </View>
           </View>
 
           <View
-            onLayout={(event) => handleTabPageLayout('Reviews', event)}
             style={[
               styles.tabPage,
               { width: Math.max(containerWidth, 1), minHeight: unmeasuredPageMinHeight('Reviews') },
             ]}
           >
+            <View key={`${measurementScope}:Reviews`} collapsable={false} style={styles.tabPageContent} onLayout={shouldMountReviewsTab && canonicalStoreBrandId ? event => handleTabPageLayout('Reviews', event) : undefined}>
             {/* Reviews stays lazy until first activation to keep catalogue shell-first. */}
             {shouldMountReviewsTab && canonicalStoreBrandId ? (
               <BrandReviewsTab key={profileViewerScope} brandId={canonicalStoreBrandId} enabled={dataActiveTab === 'Reviews'} />
             ) : (
               <View style={styles.tabContent} />
             )}
+            </View>
           </View>
         </Animated.ScrollView>
       </ScrollView>
@@ -3008,6 +2955,13 @@ const styles = StyleSheet.create({
   },
   tabPage: {
     overflow: 'visible',
+    alignSelf: 'flex-start',
+    flexShrink: 0,
+  },
+  tabPageContent: {
+    width: '100%',
+    alignSelf: 'flex-start',
+    flexShrink: 0,
   },
   tabContent: {
     paddingVertical: tokens.spacing.lg,

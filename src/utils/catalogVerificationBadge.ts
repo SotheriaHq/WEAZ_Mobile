@@ -22,3 +22,11 @@ export function resolveCatalogVerificationBadges(profile?: BadgeProfile | null) 
     storeVerified: eligible && verification === 'APPROVED',
   };
 }
+
+export function catalogNameVerificationBadge<T extends { variant: string }>(badges: readonly T[]): T | undefined {
+  return badges.find(badge => badge.variant === 'brand_verified') ?? badges.find(badge => badge.variant === 'store_verified');
+}
+
+export function catalogSecondaryBadges<T extends { variant: string }>(badges: readonly T[]): T[] {
+  return badges.filter(badge => badge.variant !== 'brand_verified' && !badge.variant.startsWith('store_'));
+}
