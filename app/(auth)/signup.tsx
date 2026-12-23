@@ -469,7 +469,7 @@ export default function SignupScreen() {
 
           <View style={styles.formInner}>
             {/* Account type selector */}
-            <AppText variant="caption" tone="muted" style={styles.sectionLabel}>I AM A...</AppText>
+            <AppText variant="bodyBold" style={styles.sectionLabel}>Choose your account type</AppText>
             <AccountTypeSelector
               value={userType}
               disabled={authFlow.busy || submitting || googleSubmitting}
