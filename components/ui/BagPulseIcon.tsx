@@ -124,7 +124,7 @@ export function BagPulseIcon({
 
   return (
     <View style={[styles.wrap, { width: size, height: size }, style]} pointerEvents="none">
-      <Animated.View
+      {!(bare && context === 'rail') && <Animated.View
         style={[
           styles.ring,
           {
@@ -134,7 +134,7 @@ export function BagPulseIcon({
             transform: [{ scale: ringScale }],
           },
         ]}
-      />
+      />}
       <Animated.View
         style={[
           styles.iconWrap,

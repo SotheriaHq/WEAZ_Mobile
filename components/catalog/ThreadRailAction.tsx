@@ -17,6 +17,7 @@ import { tokens } from '@/src/styles/tokens';
 type ThreadRailActionProps = {
   threaded: boolean;
   count: string;
+  stacked?: boolean;
   onPress: () => void;
 };
 
@@ -48,6 +49,7 @@ const ACTIVE_TIMING = { duration: 200, easing: Easing.out(Easing.cubic) };
 export default function ThreadRailAction({
   threaded,
   count,
+  stacked = false,
   onPress,
 }: ThreadRailActionProps) {
   const [reduceMotion, setReduceMotion] = useState(false);
@@ -168,8 +170,8 @@ export default function ThreadRailAction({
           </Animated.View>
         </Animated.View>
       </Pressable>
-      <View style={styles.countBlock} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        <AppText variant="navLabel" tone="inverse" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={styles.count}>
+      <View style={stacked ? styles.countBlockStacked : styles.countBlock} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <AppText variant="navLabel" tone="inverse" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.count, stacked && styles.countStacked]}>
           {countLabel}
         </AppText>
       </View>
@@ -227,6 +229,15 @@ const styles = StyleSheet.create({
     bottom: 0,
     width: 86,
     justifyContent: 'center',
+  },
+  countBlockStacked: {
+    width: 68,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countStacked: {
+    width: 68,
+    textAlign: 'center',
   },
   count: {
     textAlign: 'right',
