@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
-  PanResponder,
   Pressable,
   ScrollView,
   Share,
@@ -16,7 +15,10 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  cancelAnimation,
+  ReduceMotion,
   interpolate,
   runOnJS,
   useAnimatedStyle,
@@ -132,7 +134,7 @@ const ACTION_KIND_SHARE = 'share';
 const COLLAPSED_SHEET_HEIGHT = 40;
 const IN_BAG_PILL_GLASS_SIZE = { width: 152, height: 30 } as const;
 /** dp/ms past which a release counts as a fling rather than a position. */
-const SHEET_FLING_VELOCITY = 0.4;
+const SHEET_FLING_VELOCITY = 400;
 /** Emoji-only dock actions — the sheet is chrome over media, not a toolbar. */
 /*
   Direct messages take the envelope, which is already the Inbox tab's own mark.
@@ -162,6 +164,7 @@ const SHEET_SPRING = {
   stiffness: 220,
   mass: 0.85,
   overshootClamping: true,
+  reduceMotion: ReduceMotion.System,
 } as const;
 
 const shouldLogViewerTiming = () =>
@@ -590,21 +593,14 @@ export function MarketCommerceViewer({
   const sheetExpandedRef = useRef(sheetExpanded);
   sheetExpandedRef.current = sheetExpanded;
 
+  const dragOrigin = useSharedValue(0);
+  const dragging = useSharedValue(false);
   const animateSheet = useCallback(
-    (expand: boolean) => {
+    (expand: boolean, velocity = 0) => {
+      sheetExpandedRef.current = expand;
       setSheetExpanded(expand);
       if (expand) setSheetBodyMounted(true);
-      // Spring tracks the finger better than a fixed 280ms curve — withTiming
-      // felt like a second, delayed motion after the swipe released.
-      sheetProgress.value = withSpring(
-        expand ? 1 : 0,
-        SHEET_SPRING,
-        (finished) => {
-          // Keep the body mounted for the whole collapse so the closing frames
-          // animate real content instead of an empty box.
-          if (finished && !expand) runOnJS(setSheetBodyMounted)(false);
-        },
-      );
+      sheetProgress.value = withSpring(expand ? 1 : 0, { ...SHEET_SPRING, velocity });
     },
     [sheetProgress],
   );
@@ -617,32 +613,33 @@ export function MarketCommerceViewer({
     if (sheetExpandedRef.current) animateSheet(false);
   }, [animateSheet]);
 
-  const sheetPan = useMemo(
-    () =>
-      PanResponder.create({
-        // Vertical intent only, and only past the tap slop — otherwise this
-        // swallows taps on the handle and horizontal swipes on the media pager.
-        onMoveShouldSetPanResponder: (_event, gesture) =>
-          Math.abs(gesture.dy) > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
-        onPanResponderMove: (_event, gesture) => {
-          const base = sheetExpandedRef.current ? 1 : 0;
-          const travel = Math.max(1, expandedSheetHeight - COLLAPSED_SHEET_HEIGHT);
-          // Upward drag (negative dy) opens.
-          const next = base - gesture.dy / travel;
-          sheetProgress.value = Math.min(1, Math.max(0, next));
-        },
-        onPanResponderRelease: (_event, gesture) => {
-          const flungOpen = gesture.vy < -SHEET_FLING_VELOCITY;
-          const flungShut = gesture.vy > SHEET_FLING_VELOCITY;
-          if (flungOpen) return animateSheet(true);
-          if (flungShut) return animateSheet(false);
-          // No decisive fling: settle to whichever end the sheet is nearer.
-          animateSheet(sheetProgress.value >= 0.5);
-        },
-        onPanResponderTerminate: () => animateSheet(sheetExpandedRef.current),
-      }),
-    [animateSheet, expandedSheetHeight, sheetProgress],
-  );
+  const restoreSheet = useCallback(() => animateSheet(sheetExpandedRef.current), [animateSheet]);
+
+  const sheetPan = useMemo(() => Gesture.Pan()
+    .activeOffsetY([-8, 8])
+    .failOffsetX([-12, 12])
+    .maxPointers(1)
+    .onStart(({ translationY }) => {
+      dragging.value = true;
+      cancelAnimation(sheetProgress);
+      const travel = Math.max(1, expandedSheetHeight - COLLAPSED_SHEET_HEIGHT);
+      dragOrigin.value = sheetProgress.value + translationY / travel;
+      runOnJS(setSheetBodyMounted)(true);
+    })
+    .onUpdate(({ translationY }) => {
+      const travel = Math.max(1, expandedSheetHeight - COLLAPSED_SHEET_HEIGHT);
+      sheetProgress.value = Math.min(1, Math.max(0, dragOrigin.value - translationY / travel));
+    })
+    .onEnd(({ velocityY }) => {
+      const travel = Math.max(1, expandedSheetHeight - COLLAPSED_SHEET_HEIGHT);
+      const target = velocityY < -SHEET_FLING_VELOCITY ? true
+        : velocityY > SHEET_FLING_VELOCITY ? false : sheetProgress.value >= 0.5;
+      runOnJS(animateSheet)(target, -velocityY / travel);
+    })
+    .onFinalize((_event, success) => {
+      if (!success && dragging.value) runOnJS(restoreSheet)();
+      dragging.value = false;
+    }), [animateSheet, dragOrigin, dragging, expandedSheetHeight, sheetProgress, restoreSheet]);
 
   const sheetAnimatedStyle = useAnimatedStyle(() => ({
     height: interpolate(sheetProgress.value, [0, 1], [COLLAPSED_SHEET_HEIGHT, expandedSheetHeight]),
@@ -1424,7 +1421,8 @@ export function MarketCommerceViewer({
             vertical gestures across the panel would steal every scroll from the
             details ScrollView once expanded. Collapsed, the strip *is* the whole
             visible sheet, so a swipe anywhere on it still opens it. */}
-        <View {...sheetPan.panHandlers}>
+        <GestureDetector gesture={sheetPan}>
+        <View collapsable={false}>
           <Pressable
             onPress={toggleSheet}
             hitSlop={12}
@@ -1432,6 +1430,7 @@ export function MarketCommerceViewer({
             accessibilityRole="button"
             accessibilityLabel={sheetExpanded ? 'Collapse details' : 'Expand details'}
             accessibilityHint="Swipe up or down to change the details panel"
+            accessibilityState={{ expanded: sheetExpanded }}
           >
             <View
               style={[
@@ -1450,9 +1449,15 @@ export function MarketCommerceViewer({
             </Animated.View>
           </Pressable>
         </View>
+        </GestureDetector>
 
         {sheetBodyMounted ? (
-          <Animated.View style={[styles.sheetBody, sheetBodyAnimatedStyle]}>
+          <Animated.View
+            style={[styles.sheetBody, sheetBodyAnimatedStyle]}
+            pointerEvents={sheetExpanded ? 'auto' : 'none'}
+            accessibilityElementsHidden={!sheetExpanded}
+            importantForAccessibility={sheetExpanded ? 'auto' : 'no-hide-descendants'}
+          >
             <View style={styles.sheetActionRow}>
               {renderWishlistAction('sheet')}
               {renderCommentsAction('sheet')}
@@ -1484,7 +1489,8 @@ export function MarketCommerceViewer({
 
   const renderSheetBody = () => (
         <ScrollView
-          showsVerticalScrollIndicator={false}
+          showsVerticalScrollIndicator={true}
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.sheetContent}
         >
           <View style={styles.sheetTitleRow}>
