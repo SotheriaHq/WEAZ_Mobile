@@ -78,6 +78,9 @@ jobs:
       - name: Shopper Orders and pending Reviews tabs
         run: node scripts/test-orders-review-tabs.cjs
 
+      - name: Custom order measurement snapshot
+        run: node scripts/test-order-measurement-snapshot.cjs
+
       - name: Standard order checkout receipt
         run: node scripts/test-standard-order-checkout-receipt.cjs
 

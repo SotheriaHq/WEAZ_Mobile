@@ -573,7 +573,7 @@ export default function BuyerOrderDetailScreen() {
       .map(([key, value]) => ({
         key,
         label: formatMeasurementLabel(key),
-        value: `${value} in`,
+        value: String(value),
       }));
   }, [order]);
 
@@ -852,22 +852,25 @@ export default function BuyerOrderDetailScreen() {
                 cutting to.
               */}
               {measurementTiles.length > 0 ? (
-                <View style={styles.measurementGrid}>
-                  {measurementTiles.map((entry) => (
-                    <View
-                      key={entry.key}
-                      style={[
-                        styles.measurementTile,
-                        { backgroundColor: theme.colors.surfaceAlt, borderColor: theme.colors.border },
-                      ]}
-                    >
-                      <AppText variant="statLabel" tone="muted">
-                        {entry.label.toUpperCase()}
-                      </AppText>
-                      <AppText variant="bodyBold">{entry.value}</AppText>
-                    </View>
-                  ))}
-                </View>
+                <>
+                  <AppText variant="captionRegular" tone="muted">Units were not recorded for this order.</AppText>
+                  <View style={styles.measurementGrid}>
+                    {measurementTiles.map((entry) => (
+                      <View
+                        key={entry.key}
+                        style={[
+                          styles.measurementTile,
+                          { backgroundColor: theme.colors.surfaceAlt, borderColor: theme.colors.border },
+                        ]}
+                      >
+                        <AppText variant="statLabel" tone="muted">
+                          {entry.label.toUpperCase()}
+                        </AppText>
+                        <AppText variant="bodyBold">{entry.value}</AppText>
+                      </View>
+                    ))}
+                  </View>
+                </>
               ) : (
                 <AppText variant="body" tone="muted">
                   No measurement values are stored on this order.
