@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { CountryCode } from 'libphonenumber-js';
 
 import { AppSelectSheet, type SelectSheetOption } from '@/components/ui/AppSelectSheet';
@@ -10,7 +10,6 @@ import {
   PHONE_COUNTRIES,
   checkPhoneCompleteness,
   formatAsYouType,
-  getCountryInitials,
   getDialCode,
   getExampleNationalNumber,
   getPhoneCountry,
@@ -18,33 +17,6 @@ import {
 } from '@/src/utils/phoneCountries';
 import { tokens } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
-
-/**
- * Phone entry with an explicit country and a derived dial code.
- *
- * Native had no such control: every phone field was a bare `TextInput` with a
- * `+234 800 000 0000` placeholder, validated against a single hardcoded default
- * country. Two things went wrong with that. A non-Nigerian user had no way to
- * say which country their number belonged to, and a Nigerian who typed their
- * number the way it is printed (0803…, 11 digits) got no guidance about the
- * trunk zero that has to be dropped once a country code is attached.
- *
- * ## The picker names a COUNTRY; the field shows the code. Never both.
- *
- * Web shipped this showing "🇳🇬 +234" on the trigger with "+234" printed again
- * two millimetres to its right inside the input. Repeating it is not just noise:
- * it reads as two separate inputs, and a reader shown a code twice reasonably
- * wonders whether they are meant to type it a third time. The country is the
- * only thing the picker says; the code appears exactly once, where it applies.
- *
- * ## Why the trigger is narrow and shows the code
- *
- * On a phone there is no room for "United Arab Emirates" beside a number field,
- * and a truncated country name is a country name you cannot read. The trigger
- * carries the flag and the dial code — both short, both unambiguous — and the
- * full name lives in the open list, which is always browsable and searchable by
- * name, ISO code or dial code.
- */
 
 export type PhoneNumberFieldProps = {
   label?: string;
@@ -77,6 +49,8 @@ export function PhoneNumberField({
   testID,
 }: PhoneNumberFieldProps) {
   const { theme } = useTheme();
+  const { width, fontScale } = useWindowDimensions();
+  const pickerWidth = Math.min(Math.max(90, Math.round(90 * fontScale)), Math.max(90, Math.round(width * 0.37)));
   const initial = useMemo(
     () => splitE164(value, defaultCountry),
     // Seeded once; the field owns its state after mount so a remote profile
@@ -156,19 +130,15 @@ export function PhoneNumberField({
           round leaves about 200px to type a phone number into.
         */}
         <SelectField
-          label={label}
+          label={selected ? `Country code: ${selected.name}` : 'Country code'}
           hideLabel
-          value={
-            selected
-              ? `${selected.flag ? `${selected.flag} ` : ''}${getCountryInitials(iso2)}`
-              : getCountryInitials(iso2)
-          }
+          value={`${selected?.flag ? `${selected.flag} ` : ''}${getDialCode(iso2)}`}
           placeholder="Code"
           variant="default"
           compact
           disabled={disabled}
           onPress={() => setPickerOpen(true)}
-          containerStyle={styles.picker}
+          containerStyle={[styles.picker, { width: pickerWidth }]}
           testID={testID ? `${testID}-country` : undefined}
         />
 
@@ -176,21 +146,13 @@ export function PhoneNumberField({
           label={label}
           hideLabel
           required={required}
+          reserveFeedbackSpace={false}
           value={formatAsYouType(nationalNumber, iso2)}
           placeholder={placeholder}
           keyboardType="phone-pad"
           textContentType="telephoneNumber"
           autoComplete="tel"
           editable={!disabled}
-          leading={
-            <View style={styles.dialCodeRow}>
-              <AppText variant="bodyBold" tone="secondary" style={styles.dialCodeText}>
-                {getDialCode(iso2)}
-              </AppText>
-              <View style={[styles.dialCodeDivider, { backgroundColor: theme.colors.border }]} />
-            </View>
-          }
-          leadingWidth={Math.max(54, 16 + getDialCode(iso2).length * 10 + 14)}
           onChangeText={(next) => {
             // Keep only digits in state; formatting is a view concern. The
             // leading trunk zero survives typing and is stripped at validation,
@@ -259,28 +221,11 @@ const styles = StyleSheet.create({
     gap: tokens.spacing.sm,
   },
   picker: {
-    // Sized for flag plus 3-letter country initials (e.g. 🇳🇬 NGN) and chevron.
-    width: 90,
     flexShrink: 0,
   },
   number: {
     flex: 1,
     minWidth: 0,
-  },
-  dialCodeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spacing.sm,
-  },
-  dialCodeText: {
-    fontFamily: tokens.fontFamily.semiBold,
-  },
-  dialCodeDivider: {
-    width: StyleSheet.hairlineWidth,
-    height: 20,
-  },
-  message: {
-    marginTop: tokens.spacing.xs,
   },
   rule: {
     height: StyleSheet.hairlineWidth,

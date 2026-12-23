@@ -1391,7 +1391,7 @@ function BuyerProfileContent() {
           lines rather than truncating on the narrowest handsets.
         */}
         <View style={styles.actionRow}>
-          <ProfileAction emoji="✏️" label="Edit info" accent="secondary" onPress={() => drillDownPush('/(tabs)/me-edit' as any)} />
+          <ProfileAction emoji="✏️" label="Edit info" accent="secondary" onPress={() => drillDownPush({ pathname: '/(tabs)/me-edit', params: { from: '/(tabs)/me' } } as never)} />
           <ProfileAction emoji="📏" icon="charts" label="My fittings" accent="success" onPress={handleOpenFittings} />
           <ProfileAction emoji="📦" icon="orders" label="Orders" accent="primary" onPress={() => setActiveTab('Orders')} />
           <ProfileAction emoji="⭐" icon="reviews" label="Reviews" accent="warning" onPress={() => drillDownPush('/reviews' as any)} />
