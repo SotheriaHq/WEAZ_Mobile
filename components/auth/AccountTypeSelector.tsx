@@ -72,6 +72,7 @@ function TypeCard({ type, selected, disabled, onSelect, emoji, title }: TypeCard
           >
             {title}
           </AppText>
+          <AppText variant="captionBold" accessibilityElementsHidden importantForAccessibility="no" style={{ opacity: selected ? 1 : 0 }}>✓</AppText>
         </View>
       </Pressable>
     </Animated.View>
@@ -120,18 +121,19 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: tokens.radius.lg,
     overflow: 'hidden',
-    height: 72,
+    minHeight: 48,
+    paddingVertical: tokens.spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: tokens.spacing.lg,
+    paddingHorizontal: tokens.spacing.sm,
     gap: tokens.spacing.sm,
   },
   cardEmoji: {
-    fontSize: 24,
+    fontSize: 17,
   },
   cardTitle: {
-    letterSpacing: 1,
-    textTransform: 'uppercase',
+    flexShrink: 1,
+    fontWeight: '600',
   },
 });
