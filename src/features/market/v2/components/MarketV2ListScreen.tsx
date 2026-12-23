@@ -445,9 +445,8 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
             accessibilityState={{ selected: applied.length > 0 }}
             accessibilityLabel={`Sort and filter ${title}`}
           >
-            <LiquidGlassFill glassRole="solidBrandAction" borderRadius={tokens.radius.md} />
-            <AruIcon theme="dark" onBrand name="sort-filter" size={18} active={applied.length > 0} />
-            {applied.length > 0 ? <View pointerEvents="none" style={styles.appliedFilterMark} /> : null}
+            <AruIcon name="sort-filter" size={18} active={applied.length > 0} />
+            {applied.length > 0 ? <View pointerEvents="none" style={[styles.appliedFilterMark, { backgroundColor: theme.colors.primary }]} /> : null}
           </QuickPressable>
         ) : null}
       </View>
@@ -512,18 +511,12 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
       <AppText variant="small" tone="muted">
         {state.moreError.message}
       </AppText>
-      <Button title="Try again" variant="secondary" size="sm" onPress={() => void list.more()} />
+      <Button title="Try again" variant="secondary" size="sm" onPress={() => void (state.moreError?.kind === 'invalid-cursor' ? list.refresh() : list.more())} />
     </View>
-  ) : state.phase === 'ready' && state.items.length && !state.hasNextPage && (state.capped || (!isCatalogue && productList)) ? (
-    <View style={styles.state}>{state.capped ? <AppText variant="smallBold" tone="muted">That is a lot of pieces. Add a filter to narrow them down.</AppText> : null}
-      {!isCatalogue && productList ? (
-        <Button
-          title="Browse the whole Market"
-          variant="secondary"
-          size="sm"
-          onPress={() => openMarketV2Catalogue('Market', state.filters)}
-        />
-      ) : null}
+  ) : state.phase === 'ready' && state.items.length > 0 && !state.hasNextPage && !isCatalogue && productList ? (
+    <View style={styles.state}>
+      <Button title="Browse the whole Market" variant="secondary" size="sm"
+        onPress={() => openMarketV2Catalogue('All Pieces', state.filters, state.sort)} />
     </View>
   ) : null;
 
@@ -601,7 +594,7 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
 });
 
 const styles = StyleSheet.create({
-  appliedFilterMark: { position: 'absolute', right: 6, top: 6, width: 5, height: 5, borderRadius: 3, backgroundColor: 'white' },
+  appliedFilterMark: { position: 'absolute', right: 6, top: 6, width: 5, height: 5, borderRadius: 3 },
   root: {
     flex: 1,
   },
