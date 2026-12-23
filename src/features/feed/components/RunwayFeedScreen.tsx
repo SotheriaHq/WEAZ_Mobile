@@ -29,7 +29,6 @@ import { useShopperOnlyAction } from '@/src/features/bagging/useShopperOnlyActio
 import { useAuthAction } from '@/src/hooks/useAuthAction';
 import { useAppStateListener } from '@/src/hooks/useAppStateListener';
 import { AruIcon } from '@/components/icons/AruIcon';
-import { IconButton } from '@/components/ui/IconButton';
 import { Button } from '@/components/ui/Button';
 import { NewDropBadge } from '@/components/ui/NewDropBadge';
 import { SocialProofPill } from '@/components/ui/SocialProofPill';
@@ -150,6 +149,8 @@ const toCompactCount = (value: number | null | undefined) => {
 
 /** How long chrome stays up after a tap before it bows out on its own. */
 const META_OVERLAY_AUTO_HIDE_MS = 6000;
+
+const railTextHalo = (scheme: 'light' | 'dark') => scheme === 'dark' ? tokens.scrim(0.95) : tokens.themes.light.colors.textInverse;
 
 const formatMetricCountLabel = (
   value: number | null | undefined,
@@ -426,6 +427,7 @@ type FeedBagActionProps = {
 const FeedBagAction = React.memo(function FeedBagAction({ item }: FeedBagActionProps) {
   const { bagSource, loadingByProductId } = useMobileBagging();
   const reduceMotion = useReduceMotion();
+  const { scheme } = useTheme();
   const sourceId = item.collectionId;
   const loadingKey = `DESIGN:${sourceId}`;
   const isLoading = Boolean(loadingByProductId[loadingKey]);
@@ -478,7 +480,7 @@ const FeedBagAction = React.memo(function FeedBagAction({ item }: FeedBagActionP
           animated={!reduceMotion}
         />
       </QuickPressable>
-      <AppText variant="captionBold" tone="inverse" style={styles.railCountLabel}>{BAG_IT_LABEL}</AppText>
+      <AppText variant="captionBold" tone="default" style={[styles.railCountLabel, { textShadowColor: railTextHalo(scheme) }]}>{BAG_IT_LABEL}</AppText>
     </View>
   );
 });
@@ -496,7 +498,7 @@ const FeedSaveLookAction = React.memo(function FeedSaveLookAction({
   busy,
   onPress,
 }: FeedSaveLookActionProps) {
-  const { theme } = useTheme();
+  const { scheme } = useTheme();
   const clipBounce = useAruMicroBounce();
   const handlePress = useCallback(() => {
     clipBounce.triggerBounce();
@@ -505,25 +507,20 @@ const FeedSaveLookAction = React.memo(function FeedSaveLookAction({
 
   return (
     <View style={styles.railItem}>
-      <IconButton
-        size={44}
+      <QuickPressable
         onPress={handlePress}
         disabled={busy}
-        style={
-          saved
-            ? {
-                backgroundColor: theme.colors.primary,
-                borderColor: theme.colors.primary,
-                borderWidth: 2,
-              }
-            : undefined
-        }
+        hitSlop={4}
+        style={({ pressed }) => [styles.railBareButton, pressed && styles.railBarePressed, busy && styles.railBareDisabled]}
+        accessibilityRole="button"
+        accessibilityLabel={clipActionLabel(saved)}
+        accessibilityState={{ selected: saved, disabled: busy, busy }}
       >
         <Reanimated.View style={clipBounce.animatedStyle}>
           <AruIcon name="clip" size={20} active={saved} theme="dark" />
         </Reanimated.View>
-      </IconButton>
-      <AppText variant="captionBold" tone="inverse" style={styles.railCountLabel} numberOfLines={1}>
+      </QuickPressable>
+      <AppText variant="captionBold" tone="default" style={[styles.railCountLabel, { textShadowColor: railTextHalo(scheme) }]} numberOfLines={1}>
         {clipActionLabel(saved)}
       </AppText>
     </View>
@@ -537,6 +534,7 @@ const FeedCommentsAction = React.memo(function FeedCommentsAction({
   comments: string;
   onPress: () => void;
 }) {
+  const { scheme } = useTheme();
   const commentsBounce = useAruMicroBounce();
   const handlePress = useCallback(() => {
     commentsBounce.triggerBounce();
@@ -545,18 +543,15 @@ const FeedCommentsAction = React.memo(function FeedCommentsAction({
 
   return (
     <View style={styles.railItem}>
-      <IconButton size={44} onPress={handlePress}>
+      <QuickPressable onPress={handlePress} hitSlop={4} style={({ pressed }) => [styles.railBareButton, pressed && styles.railBarePressed]} accessibilityRole="button" accessibilityLabel={`Open ${comments}`}>
         <Reanimated.View style={commentsBounce.animatedStyle}>
           <AruIcon name="comments-chat" size={20} theme="dark" />
         </Reanimated.View>
-      </IconButton>
+      </QuickPressable>
       <AppText
         variant="captionBold"
-        tone="inverse"
-        style={styles.railCommentsLabel}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.7}
+        tone="default"
+        style={[styles.railCommentsLabel, { textShadowColor: railTextHalo(scheme) }]}
       >
         {comments}
       </AppText>
@@ -3201,20 +3196,29 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     overflow: 'visible',
   },
+  railBareButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+    overflow: 'visible',
+  },
+  railBarePressed: { opacity: 0.8 },
+  railBareDisabled: { opacity: 0.5 },
   railCommentsLabel: {
     width: 68,
+    alignSelf: 'center',
     textAlign: 'center',
     fontVariant: ['tabular-nums'],
-    textShadowColor: tokens.scrim(0.95),
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 2,
   },
   railCountLabel: {
     width: 56,
     textAlign: 'center',
-    textShadowColor: tokens.scrim(0.55),
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 2,
   },
   meta: {
     // Full-bleed so the gradient has no visible left/right termination. The
