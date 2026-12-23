@@ -1,6 +1,6 @@
 import { env } from '@/src/config/env';
 
-type Result = { verified?: boolean; message?: string };
+type Result = { verified?: boolean; message?: string; browserContinuation?: '/admin' };
 
 async function submitEmailConfirmation(token: string): Promise<Result> {
   const abort = new AbortController();

@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { KeyboardAwareFormScroll } from '@/components/ui/KeyboardAwareFormScroll';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { env } from '@/src/config/env';
+import { adminEmailContinuationUrl } from '@/src/auth/adminEmailContinuation';
 import { useAuth } from '@/src/auth/AuthContext';
 import { confirmEmailFromAppLink } from '@/src/auth/confirmEmailFromAppLink';
 import { spendEmailVerificationToken } from '@/src/auth/pendingEmailVerification';
@@ -34,6 +36,8 @@ export default function VerifyEmailScreen() {
 
   const token = useMemo(() => firstParamValue(params.token).trim(), [params.token]);
   const [state, setState] = useState<VerifyEmailState>('verifying');
+  const [adminContinuation, setAdminContinuation] = useState(false);
+  const [browserError, setBrowserError] = useState(false);
   const confirmedToken = useRef<string | null>(null);
   const [message, setMessage] = useState('Verifying your email address...');
   /**
@@ -88,9 +92,12 @@ export default function VerifyEmailScreen() {
       started = true;
       setState('verifying');
       setRetryable(false);
+      setAdminContinuation(false);
+      setBrowserError(false);
       void confirmEmailFromAppLink(token).then((result) => {
         if (!mounted) return;
         confirmedToken.current = token;
+        setAdminContinuation(result.browserContinuation === '/admin');
         setMessage(result.message || 'Your email has been verified.');
         setState('success');
       }).catch((error: unknown) => {
@@ -133,6 +140,8 @@ export default function VerifyEmailScreen() {
     const verifyToken = async () => {
       setState('verifying');
       setRetryable(false);
+      setAdminContinuation(false);
+      setBrowserError(false);
       setMessage('Verifying your email address...');
 
       /*
@@ -146,6 +155,7 @@ export default function VerifyEmailScreen() {
         if (isAuthenticated) {
           await validateToken({ forceRefresh: true }).catch(() => false);
         }
+        setAdminContinuation(outcome.browserContinuation === '/admin');
         setState('success');
         setMessage(outcome.message);
         return;
@@ -198,20 +208,27 @@ export default function VerifyEmailScreen() {
   const renderSuccess = () => (
     <View style={[styles.formInner, { backgroundColor: theme.colors.surface }]}>
       <View style={styles.stateBlock}>
-        <AppText variant="title">Email verified</AppText>
+        <AppText variant="title">{adminContinuation ? 'Admin email verified' : 'Email verified'}</AppText>
         <AppText variant="body" tone="muted">
-          {message}
+          {adminContinuation ? 'Return to ARU Admin in your browser to finish setting up verification. Your app sign-in has not changed.' : message}
         </AppText>
         {isAuthenticated ? (
           <AppText variant="caption" tone="muted">Your current sign-in was not changed. If you verified a different address, sign in with that address separately.</AppText>
         ) : null}
-        <Button
+        {adminContinuation ? <>
+          <Button title="Open ARU Admin in browser" fullWidth onPress={async () => {
+            const url = adminEmailContinuationUrl('/admin', env.webAppUrl);
+            if (!url) { setBrowserError(true); return; }
+            try { await Linking.openURL(url); } catch { setBrowserError(true); }
+          }} testID="verify-admin-email-browser" />
+          {browserError && <AppText accessibilityRole="alert" tone="danger">Open ARU Admin in your browser to continue.</AppText>}
+        </> : <Button
           title={isAuthenticated ? 'Continue in ARu' : 'Sign in'}
           disabled={status === 'loading'}
           onPress={() => router.replace(destinationAfterVerification)}
           fullWidth
           testID="verify-email-continue"
-        />
+        />}
       </View>
     </View>
   );
