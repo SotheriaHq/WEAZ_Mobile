@@ -147,9 +147,9 @@ export function resolveStoreTabAvailability(
   isStoreOpen?: boolean | null,
 ): 'Open' | 'Closed' | 'Limited' | undefined {
   const normalized = String(status ?? '').trim().toUpperCase();
-  if (normalized === 'OPEN' || normalized === 'ACTIVE') return 'Open';
   if (normalized === 'CLOSED') return 'Closed';
   if (['LIMITED', 'PENDING_VERIFICATION', 'UNAVAILABLE', 'CUSTOM_ONLY'].includes(normalized)) return 'Limited';
+  if (normalized === 'OPEN' || normalized === 'ACTIVE') return isStoreOpen === false ? 'Closed' : 'Open';
   if (isStoreOpen === true) return 'Open';
   if (isStoreOpen === false) return 'Closed';
   return undefined;

@@ -432,6 +432,30 @@ async function main() {
     vm.runInNewContext(compile(file), sandbox, { filename: file });
     return sandbox.module.exports;
   };
+  const { catalogNameVerificationBadge, catalogSecondaryBadges } = loadPolicyModule('src/utils/catalogVerificationBadge.ts');
+  const withStore = [{variant:'brand_verified',accessibilityLabel:'Verified brand'}, {variant:'store_open_verified',accessibilityLabel:'Verified store open'}];
+  assert.equal(catalogNameVerificationBadge(withStore).variant, 'brand_verified');
+  assert.equal(catalogSecondaryBadges(withStore).length, 0, 'no duplicate seal or availability under the location');
+  assert.equal(catalogNameVerificationBadge([{variant:'store_verified',accessibilityLabel:'Verified store'}]).accessibilityLabel, 'Verified store');
+  assert.equal(catalogNameVerificationBadge([{variant:'store_open_unverified'}]), undefined, 'open is not verification');
+  assert.equal(catalogNameVerificationBadge([{variant:'pending_verification'}]), undefined, 'pending is not verification');
+  assert.match(brandHeaderSource, /styles\.bannerNameRow[\s\S]{0,420}<ProfileBadge badge=\{nameVerification\}/, 'identity seal is in the actual name row');
+  assert.match(brandHeaderSource, /catalogSecondaryBadges\(badges\)/, 'secondary rail excludes identity and availability duplicates');
+  const statusRequire = createScriptRequire({repoRoot,mocks:{
+    react: { __esModule:true, default:renderReact, ...renderReact },
+    'react-native': { View:'View', StyleSheet:{create:s=>s} },
+    '@/components/icons/AruIcon': {AruIcon:()=>null},
+    '@/components/ui/AppBadge': {AppBadge:()=>null,getStoreBadgeModel:()=>({})},
+    '@/components/ui/VerifiedSeal': {VerifiedSeal:()=>null,EmailVerifiedTick:()=>null,SEAL_HEADER_SIZE:24},
+    '@/src/styles/tokens': {tokens:{spacing:{xs:4,sm:8}}},
+  }});
+  const { resolveStoreTabAvailability } = statusRequire('@/components/catalog/ProfileBadge');
+  assert.equal(resolveStoreTabAvailability('OPEN', true), 'Open');
+  assert.equal(resolveStoreTabAvailability('OPEN', false), 'Closed', 'explicit closed cannot show green');
+  assert.equal(resolveStoreTabAvailability('CLOSED', true), 'Closed');
+  assert.equal(resolveStoreTabAvailability('PENDING_VERIFICATION', true), 'Limited');
+  assert.equal(resolveStoreTabAvailability(undefined, undefined), undefined, 'unknown never invents a green dot');
+
   const { warmReadDisposition } = loadPolicyModule('src/query/warmReadPolicy.ts');
   const { refreshCatalogQueries } = loadPolicyModule('src/query/catalogFreshness.ts');
   const { stripCatalogSnapshotCapabilities } = loadPolicyModule('src/query/catalogSnapshotPolicy.ts');
