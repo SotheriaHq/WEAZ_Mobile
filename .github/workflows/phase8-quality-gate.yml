@@ -75,6 +75,9 @@ jobs:
       - name: Shopper payment review mounted feedback
         run: node scripts/test-payment-review-feedback.cjs
 
+      - name: Shopper Orders and pending Reviews tabs
+        run: node scripts/test-orders-review-tabs.cjs
+
       - name: Standard order checkout receipt
         run: node scripts/test-standard-order-checkout-receipt.cjs
 
