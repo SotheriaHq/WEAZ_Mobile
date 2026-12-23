@@ -13,6 +13,7 @@ import { Header } from '@/components/ui/Header';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { SettingsSectionHeading } from '@/components/settings/SettingsSectionHeading';
+import { SettingsToggleRow } from '@/components/settings/SettingsPrimitives';
 
 /** The section label each tab opens with ("Order preferences" carries its own). */
 const SUBSCRIPTION_TAB_HEADINGS = {
@@ -554,27 +555,14 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
                       {queue.data.counts.IN_DELIVERY} /{' '}
                       {queue.data.capacity.inDelivery ?? 'Unlimited'}
                     </AppText>
-                    <View style={styles.preferenceRow}>
-                      <AppText variant="bodyBold">Paid Queue Jumps:</AppText>
-                      <AppBadge
-                        tone={queue.data.queueJumpEnabled ? 'success' : 'muted'}
-                        label={queue.data.queueJumpEnabled ? 'Enabled' : 'Disabled'}
-                      />
-                    </View>
-                    <AppText variant="caption">
-                      Paid queue jumps allow shoppers to pay a 20% expedited priority fee. Available on Aru and Igwe tiers.
-                    </AppText>
-                    <Button
-                      title={
-                        queue.data.queueJumpEnabled
-                          ? 'Disable Paid Jumps'
-                          : 'Enable Paid Jumps'
-                      }
-                      variant="secondary"
-                      disabled={busy || !queue.data.capacity.queueJumpAllowed}
-                      onPress={() =>
+                    <SettingsToggleRow
+                      title="Paid Queue Jumps"
+                      description="Shoppers can pay a 20% expedited priority fee. Available on Aru and Igwe tiers."
+                      value={queue.data.queueJumpEnabled}
+                      disabled={!owner || !queue.data.capacity.queueJumpAllowed}
+                      busy={busy}
+                      onChange={(enabled) =>
                         void run(async () => {
-                          const enabled = !queue.data.queueJumpEnabled;
                           if (
                             !(await confirmed(
                               enabled
