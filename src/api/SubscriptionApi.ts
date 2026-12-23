@@ -1,3 +1,4 @@
+import type { PaymentBreakdown } from '@/src/features/checkout/actualPaymentBreakdown';
 import { apiClient } from './httpClient';
 import { LEGAL_PAGE_VERSION } from '@/src/legal/legalDocuments';
 import { assertSubscriptionQuoteFresh, timeSubscriptionQuote, type SubscriptionQuoteClock } from './subscriptionQuote';
@@ -50,6 +51,7 @@ export type SubscriptionHistoryItem = Partial<Subscription> & {
   id: string;
   createdAt: string;
   amountNgn?: number;
+  paymentBreakdown?: PaymentBreakdown | null;
   currency?: string;
   reference?: string;
   periodStart?: string;
@@ -79,6 +81,7 @@ export const SubscriptionApi = {
         reference: string;
         status: string;
         amountNgn: number;
+        paymentBreakdown?: PaymentBreakdown | null;
         authorizationUrl?: string;
       }>;
       /** The server's clock when this was read. */

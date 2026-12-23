@@ -1,3 +1,4 @@
+import { BuyerPaymentFigures } from '@/components/orders/BuyerPaymentFigures';
 import { CustomOrderQueueApi } from '@/src/api/CustomOrderQueueApi';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
@@ -1137,11 +1138,18 @@ function SubscriptionSettingsContent({ reference }: { reference?: string }) {
                           label={item.status || 'RECORD'}
                         />
                       </View>
-                      <AppText variant="body" tone="primary" style={{ marginTop: 2 }}>
-                        {money(
-                          item.amountNgn ?? item.lockedMonthlyPriceNgn ?? 0,
-                        )}
-                      </AppText>
+                      {tab === 'payments' ? (
+                        <BuyerPaymentFigures item={{
+                          amount: item.amountNgn,
+                          currency: item.currency ?? 'NGN',
+                          status: item.status,
+                          paymentBreakdown: item.paymentBreakdown,
+                        }} />
+                      ) : (
+                        <AppText variant="body" tone="primary" style={{ marginTop: 2 }}>
+                          {money(item.amountNgn ?? item.lockedMonthlyPriceNgn ?? 0)}
+                        </AppText>
+                      )}
                       <AppText variant="caption">
                         {date(item.periodStart ?? item.currentPeriodStart)} —{' '}
                         {date(item.periodEnd ?? item.currentPeriodEnd)}

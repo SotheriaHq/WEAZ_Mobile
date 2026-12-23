@@ -1,3 +1,4 @@
+import { BuyerPaymentFigures } from '@/components/orders/BuyerPaymentFigures';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { canLaunchHostedPayment, isHostedPaymentAction } from './paymentLaunchAuthority';
 import { AppState, ScrollView, StyleSheet, View } from 'react-native';
@@ -336,14 +337,16 @@ export function MobilePaymentScreen() {
                 Reference: {reference}
               </AppText>
             ) : null}
-            {amountLabel ? (
+            {resolvedStatus === 'PAID' && (verifyResult ?? attempt) ? (
+              <BuyerPaymentFigures item={{
+                amount: verifyResult?.amount ?? attempt?.summary?.grandTotal,
+                currency: verifyResult?.currency ?? attempt?.currency,
+                paymentBreakdown: verifyResult?.paymentBreakdown ?? attempt?.paymentBreakdown,
+                status: resolvedStatus,
+              }} wholeCheckout={attempt?.subjectType === 'UNIFIED_CHECKOUT'} />
+            ) : amountLabel ? (
               <AppText variant="subtitle">Order total: {amountLabel}</AppText>
             ) : null}
-            {resolvedStatus === 'PAID' && attempt?.currency === 'NGN' && attempt.providerFeeBreakdown && attempt.providerFeeBreakdown.grossMinor === attempt.providerFeeBreakdown.orderNetMinor + attempt.providerFeeBreakdown.feeMinor ? <>
-              <AppText variant="body">Payment processing fee: {new Intl.NumberFormat('en-NG', {style:'currency', currency:'NGN', maximumFractionDigits:2}).format(attempt.providerFeeBreakdown.feeMinor / 100)}</AppText>
-              <AppText variant="bodyBold">Amount paid: {new Intl.NumberFormat('en-NG', {style:'currency', currency:'NGN', maximumFractionDigits:2}).format(attempt.providerFeeBreakdown.grossMinor / 100)}</AppText>
-              <AppText variant="caption" tone="muted">Refund eligibility and any deductions are shown in the applicable order refund process.</AppText>
-            </> : null}
             <AppText variant="bodyBold" tone={statusTone(resolvedStatus)}>
               {resolvedStatus ?? state.toUpperCase()}
             </AppText>

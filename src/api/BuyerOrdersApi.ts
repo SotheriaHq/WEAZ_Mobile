@@ -1,3 +1,4 @@
+import type { PaymentBreakdown } from '@/src/features/checkout/actualPaymentBreakdown';
 import { acceptQueueSnapshot, clearQueueSnapshots } from '@/src/features/orders/queueSnapshotStore';
 import { CustomOrderQueueApi, type QueuePresenter } from './CustomOrderQueueApi';
 import { syncQueueClock } from '@/src/features/orders/queueClock';
@@ -777,6 +778,7 @@ export interface BuyerCustomPaymentAttempt {
   currency: string;
   scope?: 'CHECKOUT' | 'ORDER';
   underReview?: boolean;
+  paymentBreakdown?: PaymentBreakdown | null;
   processingFee?: number;
   totalCharged?: number;
 }

@@ -1,3 +1,4 @@
+import type { PaymentBreakdown } from '@/src/features/checkout/actualPaymentBreakdown';
 import { apiClient } from '@/src/api/httpClient';
 
 export type PaymentAttemptStatus =
@@ -162,6 +163,7 @@ export interface PaymentVerifyResult {
   reference: string;
   amount: number;
   currency: string;
+  paymentBreakdown?: PaymentBreakdown | null;
   providerFeeBreakdown?: { orderNetMinor: number; feeMinor: number; grossMinor: number };
   settlementCurrency: string;
   settlementAmount: number;
@@ -189,6 +191,7 @@ export interface PaymentAttemptSummary {
   paymentMethod: PaymentMethodType;
   status: PaymentAttemptStatus;
   currency: string;
+  paymentBreakdown?: PaymentBreakdown | null;
   providerFeeBreakdown?: { orderNetMinor: number; feeMinor: number; grossMinor: number };
   settlementCurrency: string;
   settlementAmount: number;
@@ -228,6 +231,7 @@ export interface BuyerPaymentHistoryItem {
   status: string;
   state: 'CHECKING' | 'ACTION_REQUIRED' | 'CAPTURED_AWAITING_ORDER' | 'ORDER_READY' | 'FAILED' | 'CANCELLED' | 'EXPIRED' | 'REVIEW' | 'REFUNDED';
   amount: number;
+  paymentBreakdown?: PaymentBreakdown | null;
   processingFee?: number;
   totalCharged?: number;
   currency: string;
