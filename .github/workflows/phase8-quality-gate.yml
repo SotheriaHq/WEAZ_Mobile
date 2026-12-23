@@ -58,6 +58,8 @@ jobs:
       # hid SIGN IN, Google and Create account behind an invisible tap target.
       - name: Sign-in actions stay visible
         run: npm run test:auth-actions-visible
+      - name: Password recovery compact layout
+        run: node scripts/test-password-recovery-layout.cjs
 
       - name: Scoped image picking and media completion
         run: |
