@@ -253,6 +253,18 @@ check('native item price uses readable themed ink; previous price is neutral and
   assert.match(saved, /<UnifiedProductCard[\s\S]*?priceLabel=\{typeof item.price/);
 });
 
+check('native metadata handle tracks current UI progress with accessible collapse and scroll', () => {
+  const viewerSource = read(mobileRoot, 'src/features/market/components/MarketCommerceViewer.tsx');
+  assert.match(viewerSource, /Gesture\.Pan\(\)/, 'metadata handle must use native UI-thread gesture');
+  assert.match(viewerSource, /cancelAnimation\(sheetProgress\)/, 'interrupting a spring must retain current progress');
+  assert.match(viewerSource, /dragOrigin\.value = sheetProgress\.value \+ translationY \/ travel/, 'drag starts from actual current sheet position');
+  assert.match(viewerSource, /reduceMotion: ReduceMotion.System/, 'system reduced motion is honored');
+  assert.match(viewerSource, /if \(!success && dragging\.value\)/, 'only active canceled drags restore prior state');
+  assert.match(viewerSource, /accessibilityState=\{\{ expanded: sheetExpanded \}\}/, 'handle announces expansion');
+  assert.match(viewerSource, /importantForAccessibility=\{sheetExpanded \? 'auto' : 'no-hide-descendants'\}/, 'collapsed content is not keyboard or screen-reader accessible');
+  assert.match(viewerSource, /keyboardShouldPersistTaps="handled"/, 'sheet content scroll retains action taps');
+});
+
 if (failures > 0) {
   console.error(`\n${failures} market presentation check(s) failed.`);
   process.exit(1);
