@@ -206,6 +206,11 @@ jobs:
       # (web, in the WebView), the Shop tab and Market. The cross-repo half
       # skips here because the web repo is not checked out in this job; the
       # native rules (bounded heartbeat, inline strips) still run.
+      - name: Native Market entry, gestures and full pagination
+        run: |
+          node scripts/test-market-v2-native-contract.js
+          node --test scripts/test-market-v2-full-pagination.cjs
+
       - name: Market presentation contract
         run: npm run test:market-presentation-contract
 

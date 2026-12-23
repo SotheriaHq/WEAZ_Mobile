@@ -57,7 +57,7 @@ type CardProps = {
 };
 
 /** A product or a Runway design: the one product card, with Bag It and Clip. */
-const MarketV2PieceCard = memo(function MarketV2PieceCard({ item, position, rowKey, width, height, wrapTitle, context }: CardProps) {
+const MarketV2PieceCard = memo(function MarketV2PieceCard({ item, position, rowKey, width, height, context }: CardProps) {
   const { onOpen, onBag, onClip, isClipped, busy, canBag, ownBrandId, mediaPending } = context;
   const clipped = isClipped(item);
   const soldOut = isMarketV2SoldOut(item);
@@ -89,7 +89,7 @@ const MarketV2PieceCard = memo(function MarketV2PieceCard({ item, position, rowK
       mediaFileId={item.media?.fileId ?? null}
       mediaPending={pending}
       imageCacheKey={marketV2ImageCacheKey(item.media)}
-      wrapTitle={wrapTitle}
+      wrapTitle
       newDropItemId={item.entityType === 'PRODUCT' ? item.id : undefined}
       newDropCreatedAt={item.createdAt}
       analyticsSourceScreen="market"

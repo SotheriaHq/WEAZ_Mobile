@@ -19,7 +19,6 @@ import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { FilterChip } from '@/components/ui/FilterChip';
 import { LiquidGlassFill } from '@/components/ui/LiquidGlassFill';
-import { MuseLoader } from '@/components/ui/MuseLoader';
 import { QuickPressable } from '@/components/ui/QuickPressable';
 import { ScreenState } from '@/components/ui/ScreenState';
 import { getMarketV2Catalog, getMarketV2Page } from '@/src/api/MarketV2Api';
@@ -44,7 +43,6 @@ import { navPerf } from '@/src/utils/navPerf';
 import {
   MARKET_V2_AUDIENCE_LABELS,
   MARKET_V2_LIST_LIMIT,
-  chunkMarketV2Rows,
   classifyMarketV2Error,
   createMarketV2HomeSnapshot,
   describeMarketV2Filters,
@@ -68,7 +66,7 @@ import {
 } from '../marketV2Contract';
 import { MarketV2ImpressionTracker } from '../marketV2Impressions';
 import { MarketV2ListController } from '../marketV2List';
-import { openMarketV2Item, openMarketV2Section } from '../marketV2Navigation';
+import { openMarketV2Catalogue, openMarketV2Item, openMarketV2Section } from '../marketV2Navigation';
 import {
   formatMarketV2Price,
   marketV2GuestSessionFor,
@@ -80,10 +78,9 @@ import {
   useLatest,
   type MarketV2SignalContext,
 } from '../marketV2Runtime';
-import { MarketV2Card, type MarketV2CardContext } from './MarketV2Cards';
+import type { MarketV2CardContext } from './MarketV2Cards';
 import { MarketV2FilterSheet } from './MarketV2FilterSheet';
 import {
-  MARKET_V2_CARD_GAP,
   MARKET_V2_SIDE_PADDING,
   MARKET_V2_VIEWABILITY,
   MarketV2Hero,
@@ -190,12 +187,6 @@ type Row =
   | { key: string; type: 'section'; section: MarketV2Section; skipFirst: boolean }
   | { key: string; type: 'sections-loading' }
   | { key: string; type: 'sections-error'; error: MarketV2ErrorInfo }
-  | { key: string; type: 'catalogue-header' }
-  | { key: string; type: 'grid'; items: MarketV2Item[]; start: number }
-  | { key: string; type: 'catalogue-loading' }
-  | { key: string; type: 'catalogue-empty' }
-  | { key: string; type: 'catalogue-error'; error: MarketV2ErrorInfo }
-  | { key: string; type: 'catalogue-end' }
   | { key: string; type: 'market-empty' };
 
 const MarketV2HomeBody = memo(function MarketV2HomeBody({
@@ -387,24 +378,15 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
       const lead = section.items[0];
       if (lead) next.set(`hero:${section.key}|${marketV2ItemKey(lead)}`, lead);
     }
-    for (const item of listState.items) next.set(`${CATALOGUE_KEY}|${marketV2ItemKey(item)}`, item);
     itemsByKey.current = next;
-  }, [listState.items, sectionsState.sections]);
+  }, [sectionsState.sections]);
 
   const viewedSections = useRef(new Set<string>());
   const onViewableRows = useRef(({ changed }: { changed: ViewToken[] }) => {
     for (const token of changed) {
       const row = token.item as Row | null;
       if (!row) continue;
-      if (row.type === 'grid') {
-        if (token.isViewable) {
-          tracker.setRowCards(
-            row.key,
-            row.items.map((item, index) => ({ key: marketV2ItemKey(item), position: row.start + index })),
-          );
-        }
-        tracker.setRowVisible(row.key, token.isViewable);
-      } else if (row.type === 'section' || row.type === 'hero') {
+      if (row.type === 'section' || row.type === 'hero') {
         if (row.type === 'hero') {
           const lead = row.section.items[0];
           if (token.isViewable && lead) {
@@ -431,11 +413,10 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
     () =>
       sectionsState.sections
         .flatMap((section) => section.items)
-        .concat(listState.items)
         .filter((item) => item.entityType === 'DESIGN')
         .map((item) => item.id)
         .slice(0, 50),
-    [listState.items, sectionsState.sections],
+    [sectionsState.sections],
   );
   const isClipped = useMarketV2Clips(viewerKey, signedIn, deferredReady && listState.phase === 'ready', designIds);
 
@@ -502,12 +483,10 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
       surface: 'MARKET_HOME',
       sectionKey: section.key,
     });
-    openMarketV2Section(section.key, filtersRef.current);
-  }, [filtersRef]);
+    openMarketV2Section(section.key, filtersRef.current, sortRef.current);
+  }, [filtersRef, sortRef]);
 
   // ── Rows ─────────────────────────────────────────────────────────────
-  const columns = width >= 720 ? 3 : 2;
-  const gridCardWidth = Math.floor((width - MARKET_V2_SIDE_PADDING * 2 - MARKET_V2_CARD_GAP * (columns - 1)) / columns);
   const rows = useMemo<Row[]>(() => {
     const result: Row[] = [];
     const { sections } = sectionsState;
@@ -522,29 +501,14 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
         result.push({ key: section.key, type: 'section', section, skipFirst: hero });
       }
     });
-    if (sectionsState.phase === 'error' && sectionsState.error && !sections.length && listState.items.length) {
-      result.push({ key: 'sections-error', type: 'sections-error', error: sectionsState.error });
-    }
-    const empty = listState.phase === 'ready' && !listState.items.length;
-    if (empty && !sections.length && !hasMarketV2Filters(listState.filters)) {
+    const failure = sectionsState.error ?? listState.error;
+    if (failure && !sections.length) {
+      result.push({ key: 'sections-error', type: 'sections-error', error: failure });
+    } else if (!sections.length && listState.phase === 'ready' && !listState.items.length && !hasMarketV2Filters(listState.filters)) {
       result.push({ key: 'market-empty', type: 'market-empty' });
-      return result;
-    }
-    if (listState.fallbackCopy) result.push({ key: 'catalogue-header', type: 'catalogue-header' });
-    if (listState.phase === 'loading' || listState.phase === 'idle') {
-      result.push({ key: 'catalogue-loading', type: 'catalogue-loading' });
-    } else if (listState.phase === 'error' && listState.error) {
-      result.push({ key: 'catalogue-error', type: 'catalogue-error', error: listState.error });
-    } else if (empty) {
-      result.push({ key: 'catalogue-empty', type: 'catalogue-empty' });
-    } else {
-      chunkMarketV2Rows(listState.items, columns).forEach((items, index) => {
-        result.push({ key: `grid:${items.map(marketV2ItemKey).join('|')}`, type: 'grid', items, start: index * columns });
-      });
-      if (listState.capped && !listState.hasNextPage && !listState.restored) result.push({ key: 'catalogue-end', type: 'catalogue-end' });
     }
     return result;
-  }, [columns, listState.error, listState.filters, listState.hasNextPage, listState.items, listState.phase, listState.restored, listState.capped, listState.fallbackCopy, sectionsState]);
+  }, [listState.error, listState.filters, listState.items.length, listState.phase, sectionsState]);
 
   const retry = useCallback(() => void load(filtersRef.current, sortRef.current), [filtersRef, load, sortRef]);
 
@@ -574,65 +538,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
               <Button title="Try again" variant="secondary" size="sm" onPress={retry} />
             </View>
           );
-        case 'catalogue-header':
-          return (
-            <View style={styles.catalogueHeader}>
-              {listState.fallbackCopy ? (
-                <AppText variant="caption" tone="muted">
-                  {listState.fallbackCopy}
-                </AppText>
-              ) : null}
-            </View>
-          );
-        case 'grid':
-          return (
-            <View style={styles.gridRow}>
-              {row.items.map((item, index) => (
-                <MarketV2Card
-                  key={marketV2ItemKey(item)}
-                  item={item}
-                  rowKey={CATALOGUE_KEY}
-                  position={row.start + index}
-                  width={gridCardWidth}
-                  context={cardContext}
-                />
-              ))}
-            </View>
-          );
-        case 'catalogue-loading':
-          return (
-            <View style={styles.inlineState}>
-              <MuseLoader size={20} />
-            </View>
-          );
-        case 'catalogue-error':
-          return (
-            <ScreenState
-              compact
-              kind={row.error.kind === 'offline' || row.error.kind === 'timeout' ? 'offline' : 'server'}
-              message={row.error.message}
-              onAction={retry}
-            />
-          );
-        case 'catalogue-empty':
-          return (
-            <ScreenState
-              compact
-              kind="noResults"
-              title="No pieces match"
-              message="Remove a filter, or clear them all to see the whole Market."
-              actionLabel="Clear all filters"
-              onAction={() => applyFilters({}, sortRef.current)}
-            />
-          );
-        case 'catalogue-end':
-          return (
-            <View style={styles.inlineState}>
-              <AppText variant="smallBold" tone="muted">
-                That is a lot of pieces. Add a filter to narrow them down.
-              </AppText>
-            </View>
-          );
         case 'market-empty':
         default:
           return (
@@ -647,11 +552,11 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
             />
           );
       }
-  }, [applyFilters, cardContext, gridCardWidth, listState.capped, listState.fallbackCopy, listState.items.length, onViewAll, retry, tracker, width]);
+  }, [cardContext, onViewAll, retry, tracker, width]);
 
   const renderRow = useCallback(
     ({ item: row }: { item: Row }) => (
-      <View style={row.type === 'grid' ? styles.gridSpacing : row.type === 'catalogue-header' ? styles.headerSpacing : styles.sectionSpacing}>
+      <View style={styles.sectionSpacing}>
         {renderRowContent(row)}
       </View>
     ),
@@ -679,8 +584,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
             accessibilityRole="button"
             accessibilityLabel="Search the Market"
           >
-            <LiquidGlassFill glassRole="solidBrandAction" borderRadius={tokens.radius.md} />
-            <AruIcon theme="dark" onBrand name="search" size={18} />
+            <AruIcon name="search" size={18} />
           </QuickPressable>
           <QuickPressable
             onPress={() => setSheetOpen(true)}
@@ -689,9 +593,8 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
             accessibilityState={{ selected: applied.length > 0 }}
             accessibilityLabel="Sort and filter the Market"
           >
-            <LiquidGlassFill glassRole="solidBrandAction" borderRadius={tokens.radius.md} />
-            <AruIcon theme="dark" onBrand name="sort-filter" size={18} active={applied.length > 0} />
-            {applied.length > 0 ? <View pointerEvents="none" style={styles.appliedFilterMark} /> : null}
+            <AruIcon name="sort-filter" size={18} active={applied.length > 0} />
+            {applied.length > 0 ? <View pointerEvents="none" style={[styles.appliedFilterMark, { backgroundColor: theme.colors.primary }]} /> : null}
           </QuickPressable>
         </View>
       </View>
@@ -717,6 +620,8 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
         </ScrollView>
       ) : null}
 
+      <Button title="All Pieces" variant="secondary" size="sm"
+        onPress={() => openMarketV2Catalogue('All Pieces', filtersRef.current, sortRef.current)} />
       {listState.notice ? (
         <View style={styles.notice} accessibilityLiveRegion="polite">
           <LiquidGlassFill glassRole="brandSoft" borderRadius={tokens.radius.full} />
@@ -753,8 +658,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
     if (!loadingShell) navPerf.dataReady('tabs→market');
   }, [loadingShell]);
 
-  const onEndReached = useCallback(() => void list.more(), [list]);
-
   return (
     <View style={[styles.root, { backgroundColor: theme.colors.surface, paddingTop: insets.top }]}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
@@ -763,25 +666,9 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
         keyExtractor={(row) => row.key}
         renderItem={renderRow}
         ListHeaderComponent={header}
-        ListFooterComponent={
-          listState.loadingMore ? (
-            <View style={styles.inlineState}>
-              <MuseLoader size={20} />
-            </View>
-          ) : listState.moreError ? (
-            <View style={styles.inlineState}>
-              <AppText variant="small" tone="muted">
-                {listState.moreError.message}
-              </AppText>
-              <Button title="Try again" variant="secondary" size="sm" onPress={onEndReached} />
-            </View>
-          ) : null
-        }
         contentContainerStyle={[styles.content, { paddingBottom: standardScreenBottomPadding + tokens.spacing.md }]}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.primary} />}
-        onEndReached={onEndReached}
-        onEndReachedThreshold={0.6}
         viewabilityConfig={MARKET_V2_VIEWABILITY}
         onViewableItemsChanged={onViewableRows}
         initialNumToRender={3}
@@ -800,6 +687,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
         facetsError={stableFacets ? null : listState.error}
         onRetryFacets={retry}
         onClose={() => setSheetOpen(false)}
+        onSearch={() => drillDownPush({ pathname: '/search', params: { type: 'product' } } as never)}
         onApply={(filters, sort) => {
           setSheetOpen(false);
           applySort(filters, sort);
@@ -810,7 +698,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
 });
 
 const styles = StyleSheet.create({
-  appliedFilterMark: { position: 'absolute', right: 6, top: 6, width: 5, height: 5, borderRadius: 3, backgroundColor: 'white' },
+  appliedFilterMark: { position: 'absolute', right: 6, top: 6, width: 5, height: 5, borderRadius: 3 },
   root: {
     flex: 1,
   },
@@ -819,12 +707,6 @@ const styles = StyleSheet.create({
   },
   sectionSpacing: {
     marginBottom: tokens.spacing['3xl'],
-  },
-  headerSpacing: {
-    marginBottom: tokens.spacing.md,
-  },
-  gridSpacing: {
-    marginBottom: MARKET_V2_CARD_GAP,
   },
   headerStack: {
     paddingHorizontal: MARKET_V2_SIDE_PADDING,
@@ -880,15 +762,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: tokens.spacing.sm,
-  },
-  catalogueHeader: {
-    paddingHorizontal: MARKET_V2_SIDE_PADDING,
-    gap: tokens.spacing.xs,
-  },
-  gridRow: {
-    flexDirection: 'row',
-    gap: MARKET_V2_CARD_GAP,
-    paddingHorizontal: MARKET_V2_SIDE_PADDING,
   },
   inlineState: {
     minHeight: 72,

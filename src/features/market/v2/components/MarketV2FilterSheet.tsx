@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { AppBottomSheet } from '@/components/ui/AppBottomSheet';
 import { AppText } from '@/components/ui/AppText';
@@ -46,6 +46,7 @@ type Props = {
   /** Filters this surface fixes (a category page keeps its category). */
   fixed?: Partial<Record<MarketV2ListFilterKey, true>>;
   onClose: () => void;
+  onSearch?: () => void;
   onApply: (filters: MarketV2Filters, sort: MarketV2Sort | null) => void;
 };
 
@@ -94,6 +95,7 @@ export function MarketV2FilterSheet({
   fixed,
   onClose,
   onApply,
+  onSearch,
 }: Props) {
   const [draft, setDraft] = useState(filters);
   const [draftSort, setDraftSort] = useState(sort);
@@ -206,25 +208,24 @@ export function MarketV2FilterSheet({
     <AppBottomSheet
       visible={visible}
       title="Sort and filter"
-      placement={Platform.OS === 'android' ? 'right' : 'bottom'}
-      swipeDownFromHeader
+      placement="bottom"
       onClose={onClose}
       showCloseButton
       footer={
-        <View style={[styles.footer, Platform.OS === 'android' && styles.drawerStack]}>
+        <View style={styles.footer}>
           <Button
             title="Clear all"
             variant="secondary"
             size="md"
             disabled={!canClearDraft}
             onPress={clearDraft}
-            style={Platform.OS === 'android' ? undefined : styles.footerButton}
+            style={styles.footerButton}
           />
-          <Button title="Show pieces" size="md" disabled={Boolean(priceError)} onPress={apply} style={Platform.OS === 'android' ? undefined : styles.footerButton} />
+          <Button title="Show pieces" size="md" disabled={Boolean(priceError)} onPress={apply} style={styles.footerButton} />
         </View>
       }
     >
-      <View style={[styles.draftActionsRow, Platform.OS === 'android' && styles.drawerDraftActions]}>
+      <View style={styles.draftActionsRow}>
         <AppText variant="caption" tone="muted">
           Changes apply when you tap Show pieces
         </AppText>
@@ -235,6 +236,63 @@ export function MarketV2FilterSheet({
           {limitNote}
         </AppText>
       ) : null}
+
+      {onSearch ? (
+        <Button title="Search the Market" variant="ghost" size="sm" onPress={() => {
+          onClose();
+          requestAnimationFrame(onSearch);
+        }} />
+      ) : null}
+
+      <View style={styles.section}>
+        <AppText variant="subtitle" accessibilityRole="header">
+          Price
+        </AppText>
+        {facets?.price?.bands.length ? (
+          <View style={styles.wrap}>
+            {facets.price.bands.map((band) => {
+              const selected = min === band.min && max === band.max;
+              return (
+                <FilterChip
+                  key={`${band.min}-${band.max}`}
+                  label={`${formatPrice(band.min)} to ${formatPrice(band.max)}`}
+                  count={band.count}
+                  selected={selected}
+                  onPress={() => {
+                    setMinText(selected ? '' : String(band.min));
+                    setMaxText(selected ? '' : String(band.max));
+                  }}
+                />
+              );
+            })}
+          </View>
+        ) : null}
+        <View style={styles.priceRow}>
+          <Input
+            label="Minimum price"
+            hideLabel
+            keyboardType="numeric"
+            value={minText}
+            onChangeText={setMinText}
+            placeholder={facets?.price ? `From ${formatPrice(facets.price.min)}` : 'Min'}
+            containerStyle={styles.priceInput}
+          />
+          <Input
+            label="Maximum price"
+            hideLabel
+            keyboardType="numeric"
+            value={maxText}
+            onChangeText={setMaxText}
+            placeholder={facets?.price ? `Up to ${formatPrice(facets.price.max)}` : 'Max'}
+            containerStyle={styles.priceInput}
+          />
+        </View>
+        {priceError ? (
+          <AppText variant="smallBold" tone="danger">
+            {priceError}
+          </AppText>
+        ) : null}
+      </View>
 
       {sortOptions.length > 1 ? (
         <Section title="Sort">
@@ -374,55 +432,6 @@ export function MarketV2FilterSheet({
         </Section>
       ))}
 
-      <View style={styles.section}>
-        <AppText variant="subtitle" accessibilityRole="header">
-          Price
-        </AppText>
-        {facets?.price?.bands.length ? (
-          <View style={styles.wrap}>
-            {facets.price.bands.map((band) => {
-              const selected = min === band.min && max === band.max;
-              return (
-                <FilterChip
-                  key={`${band.min}-${band.max}`}
-                  label={`${formatPrice(band.min)} to ${formatPrice(band.max)}`}
-                  count={band.count}
-                  selected={selected}
-                  onPress={() => {
-                    setMinText(selected ? '' : String(band.min));
-                    setMaxText(selected ? '' : String(band.max));
-                  }}
-                />
-              );
-            })}
-          </View>
-        ) : null}
-        <View style={[styles.priceRow, Platform.OS === 'android' && styles.drawerStack]}>
-          <Input
-            label="Minimum price"
-            hideLabel
-            keyboardType="numeric"
-            value={minText}
-            onChangeText={setMinText}
-            placeholder={facets?.price ? `From ${formatPrice(facets.price.min)}` : 'Min'}
-            containerStyle={Platform.OS === 'android' ? undefined : styles.priceInput}
-          />
-          <Input
-            label="Maximum price"
-            hideLabel
-            keyboardType="numeric"
-            value={maxText}
-            onChangeText={setMaxText}
-            placeholder={facets?.price ? `Up to ${formatPrice(facets.price.max)}` : 'Max'}
-            containerStyle={Platform.OS === 'android' ? undefined : styles.priceInput}
-          />
-        </View>
-        {priceError ? (
-          <AppText variant="smallBold" tone="danger">
-            {priceError}
-          </AppText>
-        ) : null}
-      </View>
     </AppBottomSheet>
   );
 }
@@ -458,13 +467,6 @@ const styles = StyleSheet.create({
   footer: {
     flexDirection: 'row',
     gap: tokens.spacing.sm,
-  },
-  drawerStack: {
-    flexDirection: 'column',
-  },
-  drawerDraftActions: {
-    flexDirection: 'column',
-    alignItems: 'flex-start',
   },
   footerButton: {
     flex: 1,

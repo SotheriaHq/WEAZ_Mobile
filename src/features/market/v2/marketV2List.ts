@@ -28,9 +28,6 @@ import {
   type MarketV2Sort,
 } from './marketV2Contract';
 
-/** Pages kept in memory for one list. Past it the list asks for filters instead. */
-export const MARKET_V2_LIST_ITEM_CAP = 480;
-
 export type MarketV2ListFetch<P extends MarketV2ListPage = MarketV2ListPage> = (
   request: MarketV2ListRequest,
   signal: AbortSignal,
@@ -58,8 +55,6 @@ export type MarketV2ListState = {
   facets: MarketV2Facets | null;
   /** Shown from a saved copy; it cannot page until a refresh lands. */
   restored: boolean;
-  /** The list stopped at the memory cap, not at the end of the results. */
-  capped: boolean;
   savedAt: number | null;
 };
 
@@ -98,7 +93,6 @@ const initialState = (filters: MarketV2Filters, sort: MarketV2Sort | null): Mark
   fallbackCopy: null,
   facets: null,
   restored: false,
-  capped: false,
   savedAt: null,
 });
 
@@ -111,6 +105,7 @@ export class MarketV2ListController<P extends MarketV2ListPage = MarketV2ListPag
   private state: MarketV2ListState;
   private readonly listeners = new Set<() => void>();
   private cursor: string | null = null;
+  private readonly seenCursors = new Set<string>();
   private guest: string | null = null;
   private generation = 0;
   private controller: AbortController | null = null;
@@ -160,6 +155,7 @@ export class MarketV2ListController<P extends MarketV2ListPage = MarketV2ListPag
     savedAt: number;
   }) {
     this.cursor = null;
+    this.seenCursors.clear();
     this.set({
       phase: 'ready',
       items: content.items,
@@ -179,6 +175,7 @@ export class MarketV2ListController<P extends MarketV2ListPage = MarketV2ListPag
   async load(filters: MarketV2Filters, sort: MarketV2Sort | null, notice: string | null = null): Promise<MarketV2LoadOutcome> {
     const token = this.begin();
     this.cursor = null;
+    this.seenCursors.clear();
     this.guest = this.options.guestSession();
     this.set({
       phase: this.state.items.length ? 'ready' : 'loading',
@@ -274,18 +271,21 @@ export class MarketV2ListController<P extends MarketV2ListPage = MarketV2ListPag
   private accept(page: P, mode: 'reset' | 'append', notice: string | null) {
     const merged = mergeMarketV2Page(this.state.items, page, mode);
     const replaced = mode === 'reset' || merged.reanchored;
-    const capped = merged.items.length >= MARKET_V2_LIST_ITEM_CAP;
-    this.cursor = capped ? null : page.nextCursor;
+    if (replaced) this.seenCursors.clear();
+    const cursorRepeated = Boolean(page.nextCursor && this.seenCursors.has(page.nextCursor));
+    this.cursor = page.hasNextPage && !cursorRepeated ? page.nextCursor : null;
+    if (this.cursor) this.seenCursors.add(this.cursor);
     const firstPage = replaced;
     const sortMenu = retainMarketV2SortMenu(this.state.sortMenu, page.availableSorts, firstPage);
     this.set({
       phase: 'ready',
       pending: mode === 'append' ? this.state.pending : false,
-      items: capped ? merged.items.slice(0, MARKET_V2_LIST_ITEM_CAP) : merged.items,
-      hasNextPage: !capped && page.hasNextPage && Boolean(page.nextCursor),
-      capped: capped && page.hasNextPage,
+      items: merged.items,
+      hasNextPage: Boolean(this.cursor),
       loadingMore: false,
-      moreError: null,
+      moreError: cursorRepeated && page.hasNextPage
+        ? { kind: 'invalid-cursor', message: 'This list could not continue. Refresh to try again.' }
+        : null,
       error: null,
       restored: false,
       savedAt: this.options.now(),

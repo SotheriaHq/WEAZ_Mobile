@@ -23,12 +23,12 @@ export function openMarketV2Section(sectionKey: string, filters: MarketV2Filters
 }
 
 /** The whole catalogue as a page, preset with filters (a category chip, a style tile). */
-export function openMarketV2Catalogue(title: string, filters: MarketV2Filters) {
+export function openMarketV2Catalogue(title: string, filters: MarketV2Filters, sort: MarketV2Sort | null = null) {
   navPerf.tap('market→section');
   navPerf.navigationCalled();
   drillDownPush({
     pathname: '/market-section',
-    params: { catalogue: '1', title, filters: encodeMarketV2FilterParam(filters) },
+    params: { catalogue: '1', title, filters: encodeMarketV2FilterParam(filters), ...(sort ? { sort } : {}) },
   } as never);
 }
 

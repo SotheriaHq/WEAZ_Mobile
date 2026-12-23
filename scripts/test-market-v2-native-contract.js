@@ -30,11 +30,11 @@ const ROOT = path.join(MOBILE, '..');
 const BACKEND = path.join(ROOT, 'bthreadly');
 const WEB = path.join(ROOT, 'fthreadly');
 
-// The Android drawer contract is local and must run without sibling repos.
+// The Android Market sheet contract is local and must run without sibling repos.
 {
   const sheetSource = fs.readFileSync(path.join(MOBILE, 'src/features/market/v2/components/MarketV2FilterSheet.tsx'), 'utf8');
   const sheetShell = fs.readFileSync(path.join(MOBILE, 'components/ui/AppBottomSheet.tsx'), 'utf8');
-  assert.match(sheetSource, /placement=\{Platform\.OS === 'android' \? 'right' : 'bottom'\}/);
+  assert.match(sheetSource, /placement="bottom"/);
   assert.match(sheetShell, /placement = 'bottom'/, 'unrelated sheets keep their default placement');
   assert.match(sheetShell, /rightDrawer \? \[\{ translateX:/, 'right drawer moves on the horizontal axis');
   assert.match(sheetShell, /rightDrawer \? gestureState\.dx : gestureState\.dy/, 'dismiss gesture follows the same axis');
@@ -42,6 +42,8 @@ const WEB = path.join(ROOT, 'fthreadly');
   assert.match(sheetShell, /rightDrawer \? drawerWidth : Math\.max/, 'drawer exits by its measured responsive width');
   assert.match(sheetSource, /onPress=\{clearDraft\}/);
   assert.match(sheetSource, /onPress=\{apply\}/);
+  assert.ok(sheetSource.indexOf('Price\n') < sheetSource.indexOf('<Section title="Sort">'));
+  assert.match(sheetShell, /bodyScrollYRef\.current <= 1\s*&&\s*gestureState\.dy > 3\s*&&\s*gestureState\.dy > Math\.abs\(gestureState\.dx\)/);
   assert.match(sheetShell, /windowWidth < 400 \|\| fontScale > 1\.2 \? 0\.6 : 0\.5/);
   const home = fs.readFileSync(path.join(MOBILE, 'src/features/market/v2/components/MarketV2HomeScreen.tsx'), 'utf8');
   const list = fs.readFileSync(path.join(MOBILE, 'src/features/market/v2/components/MarketV2ListScreen.tsx'), 'utf8');
@@ -49,6 +51,8 @@ const WEB = path.join(ROOT, 'fthreadly');
   assert.match(home, /\{displayedApplied\.map\(/);
   assert.match(home, /selected=\{selectedAudience\.includes\(audience\)\}/);
   assert.match(home, /\{applied\.length \? \(/, 'Clear all remains available for quick filters alone');
+  assert.match(home, /openMarketV2Catalogue\('All Pieces', filtersRef\.current, sortRef\.current\)/);
+  assert.doesNotMatch(home, /onEndReached=|type: 'grid'|glassRole="solidBrandAction"/);
   assert.match(list, /\{applied\.map\(/, 'list has no quick row and retains its applied chips');
   console.log('Android Market drawer and quick-chip contract passed');
 }
@@ -310,7 +314,11 @@ check('Market home removes inline search & redundant category bar, and sheet kee
   const filterChipSource = fs.readFileSync(path.join(MOBILE, 'components/ui/FilterChip.tsx'), 'utf8');
 
   assert.doesNotMatch(homeSource, /styles\.searchEntry/, 'inline Market header search bar removed');
-  assert.doesNotMatch(homeSource, /openMarketV2Catalogue/, 'redundant category chip row removed from Market header');
+  assert.match(homeSource, /openMarketV2Catalogue\('All Pieces', filtersRef\.current, sortRef\.current\)/);
+  assert.doesNotMatch(homeSource, /onEndReached=|type: 'grid'/);
+  assert.doesNotMatch(homeSource, /glassRole="solidBrandAction"/);
+  assert.ok(sheetSource.indexOf('Price\n') < sheetSource.indexOf('<Section title="Sort">'));
+  assert.match(fs.readFileSync(path.join(MOBILE, 'components/ui/AppBottomSheet.tsx'), 'utf8'), /gestureState\.dy > Math\.abs\(gestureState\.dx\)/);
   assert.match(homeSource, /pathname:\s*'\/search',\s*params:\s*\{\s*type:\s*'product'\s*\}/, 'standalone search routes to /search?type=product');
   assert.match(sheetSource, /title="Clear all"/, 'filter sheet includes Clear all');
   assert.match(sheetSource, /onPress=\{clearDraft\}/, 'Clear all modifies draft only');
