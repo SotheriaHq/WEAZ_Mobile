@@ -125,8 +125,11 @@ check('native: the bag mark is the shopping-bags emoji', () => {
 check('native: Bag It always goes through the shared button and mark', () => {
   const button = read(mobileRoot, 'components/commerce/BagItButton.tsx');
   assert.match(button, /<BagPulseIcon/, 'the button shows the shared mark');
-  assert.match(button, /animated=\{false\}/, 'the mark is still; the button carries the beat');
+  assert.match(button, /animated=\{false\}/, 'the shared heartbeat drives the mark wrapper');
   assert.match(button, /<Button\b/, 'the shared Button supplies the single-fire guard');
+  assert.ok(button.indexOf('left={') < button.indexOf('<Animated.View'), 'only the glyph wrapper beats');
+  const mark = read(mobileRoot, 'components/ui/BagPulseIcon.tsx');
+  assert.doesNotMatch(mark, /styles\.ring|ringOpacity/, 'no mark paints a ring');
   const card = read(mobileRoot, 'components/commerce/UnifiedProductCard.tsx');
   assert.match(card, /<BagItButton/, 'the product card uses the shared button');
   assert.doesNotMatch(card, /<BlurView/, 'no blurred copy panel over the photograph');
