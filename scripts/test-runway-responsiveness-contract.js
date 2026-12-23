@@ -168,7 +168,7 @@ expectIncludes(feedScreen, 'style={styles.railCommentsLabel}', 'Comments label g
 expectIncludes(feedScreen, '        stacked\n        onPress={handleThreadActionPress}', 'Runway count belongs below its thread emoji');
 expectIncludes(threadAction, 'style={stacked ? styles.countBlockStacked : styles.countBlock}', 'Other placements keep their original styling');
 expectIncludes(threadAction, "countStacked: {\n    width: 68,\n    textAlign: 'center'", 'Stacked thread label is centered in a fixed slot');
-expectIncludes('components/ui/BagPulseIcon.tsx', "!(bare && context === 'rail')", 'Bare Runway bag does not paint a ring');
+expectNotMatches('components/ui/BagPulseIcon.tsx', /styles\.ring|ringOpacity/, 'No bag glyph paints a ring');
 const ts = require('typescript');
 const helper = 'src/features/feed/utils/runwayRefreshPolicy.ts';
 const compiled = ts.transpileModule(read(helper), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;

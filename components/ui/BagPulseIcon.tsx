@@ -2,8 +2,6 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { AruIcon } from '@/components/icons/AruIcon';
-import { tokens } from '@/src/styles/tokens';
-import { useTheme } from '@/src/theme/ThemeProvider';
 
 export type BagPulseStatus =
   | 'not_bagged'
@@ -58,10 +56,8 @@ export function BagPulseIcon({
   surface = 'filled',
   animated = true,
 }: Props) {
-  const { theme } = useTheme();
   const pulse = useRef(new Animated.Value(0)).current;
   const maxScale = useMemo(() => resolveScale(status, context), [context, status]);
-  const shapeRadius = Math.max(tokens.radius.md, size / 3);
 
   useEffect(() => {
     if (status === 'disabled' || !animated) {
@@ -108,51 +104,24 @@ export function BagPulseIcon({
     inputRange: [0, 1],
     outputRange: [1, maxScale],
   });
-  const ringOpacity = pulse.interpolate({
-    inputRange: [0, 1],
-    outputRange: [status === 'disabled' ? 0.08 : 0.18, status === 'disabled' ? 0.02 : 0],
-  });
-  const ringScale = pulse.interpolate({
-    inputRange: [0, 1],
-    outputRange: [1, context === 'multi' || context === 'multi_card' ? 1.24 : 1.46],
-  });
 
   const active = status === 'currently_bagged' || status === 'bagging';
-  const previouslyBagged = status === 'previously_bagged';
   const bare = surface === 'bare';
-  const glyphSize = Math.max(14, Math.round(size * (bare ? 0.88 : 0.62)));
+  const glyphSize = Math.max(14, Math.round(size * (bare ? 0.88 : 0.78)));
 
   return (
     <View style={[styles.wrap, { width: size, height: size }, style]} pointerEvents="none">
-      {!(bare && context === 'rail') && <Animated.View
-        style={[
-          styles.ring,
-          {
-            borderRadius: shapeRadius,
-            backgroundColor: theme.colors.primary,
-            opacity: ringOpacity,
-            transform: [{ scale: ringScale }],
-          },
-        ]}
-      />}
+
       <Animated.View
         style={[
           styles.iconWrap,
           {
             width: size,
             height: size,
-            borderRadius: shapeRadius,
-            backgroundColor: bare
-              ? 'transparent'
-              : active
-                ? theme.colors.primary
-                : previouslyBagged
-                  ? theme.colors.primarySoft
-                  : theme.colors.surfaceOverlay,
+            backgroundColor: 'transparent',
             opacity: status === 'disabled' ? 0.52 : 1,
             transform: [{ scale }],
           },
-          bare && styles.iconWrapBare,
         ]}
       >
         <AruIcon
@@ -172,26 +141,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'visible',
   },
-  ring: {
-    ...StyleSheet.absoluteFill,
-  },
   iconWrap: {
     alignItems: 'center',
     justifyContent: 'center',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.14,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  iconWrapBare: {
-    // No plate means no plate shadow — the glyph carries its own below.
-    shadowOpacity: 0,
-    elevation: 0,
-  },
-  bareGlyph: {
-    textShadowColor: tokens.scrim(0.9),
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 6,
   },
 });
 

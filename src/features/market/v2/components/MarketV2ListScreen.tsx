@@ -514,13 +514,8 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
       </AppText>
       <Button title="Try again" variant="secondary" size="sm" onPress={() => void list.more()} />
     </View>
-  ) : state.phase === 'ready' && state.items.length && !state.hasNextPage ? (
-    <View style={styles.state}>
-      <AppText variant="smallBold" tone="muted">
-        {state.capped
-          ? 'That is a lot of pieces. Add a filter to narrow them down.'
-          : `You've seen all ${state.items.length} ${state.items.length === 1 ? 'piece' : 'pieces'}.`}
-      </AppText>
+  ) : state.phase === 'ready' && state.items.length && !state.hasNextPage && (state.capped || (!isCatalogue && productList)) ? (
+    <View style={styles.state}>{state.capped ? <AppText variant="smallBold" tone="muted">That is a lot of pieces. Add a filter to narrow them down.</AppText> : null}
       {!isCatalogue && productList ? (
         <Button
           title="Browse the whole Market"

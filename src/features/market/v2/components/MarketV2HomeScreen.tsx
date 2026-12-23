@@ -530,7 +530,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
       result.push({ key: 'market-empty', type: 'market-empty' });
       return result;
     }
-    result.push({ key: 'catalogue-header', type: 'catalogue-header' });
+    if (listState.fallbackCopy) result.push({ key: 'catalogue-header', type: 'catalogue-header' });
     if (listState.phase === 'loading' || listState.phase === 'idle') {
       result.push({ key: 'catalogue-loading', type: 'catalogue-loading' });
     } else if (listState.phase === 'error' && listState.error) {
@@ -541,10 +541,10 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
       chunkMarketV2Rows(listState.items, columns).forEach((items, index) => {
         result.push({ key: `grid:${items.map(marketV2ItemKey).join('|')}`, type: 'grid', items, start: index * columns });
       });
-      if (!listState.hasNextPage && !listState.restored) result.push({ key: 'catalogue-end', type: 'catalogue-end' });
+      if (listState.capped && !listState.hasNextPage && !listState.restored) result.push({ key: 'catalogue-end', type: 'catalogue-end' });
     }
     return result;
-  }, [columns, listState.error, listState.filters, listState.hasNextPage, listState.items, listState.phase, listState.restored, sectionsState]);
+  }, [columns, listState.error, listState.filters, listState.hasNextPage, listState.items, listState.phase, listState.restored, listState.capped, listState.fallbackCopy, sectionsState]);
 
   const retry = useCallback(() => void load(filtersRef.current, sortRef.current), [filtersRef, load, sortRef]);
 
@@ -577,9 +577,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
         case 'catalogue-header':
           return (
             <View style={styles.catalogueHeader}>
-              <AppText variant="subtitle" accessibilityRole="header">
-                All pieces
-              </AppText>
               {listState.fallbackCopy ? (
                 <AppText variant="caption" tone="muted">
                   {listState.fallbackCopy}
@@ -632,9 +629,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
           return (
             <View style={styles.inlineState}>
               <AppText variant="smallBold" tone="muted">
-                {listState.capped
-                  ? 'That is a lot of pieces. Add a filter to narrow them down.'
-                  : `You've seen all ${listState.items.length} ${listState.items.length === 1 ? 'piece' : 'pieces'}.`}
+                That is a lot of pieces. Add a filter to narrow them down.
               </AppText>
             </View>
           );
