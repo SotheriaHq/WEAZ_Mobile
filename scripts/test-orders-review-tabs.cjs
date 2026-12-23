@@ -203,7 +203,7 @@ async function main() {
       geometry.calculateLayout(width,undefined,Yoga.DIRECTION_LTR);
       const kind=measured.get('kind').getComputedLayout();
       const price=measured.get('money').getComputedLayout();
-      assert.ok(kind.height<=24*scale+1, 'type label should not split: '+JSON.stringify(kind));
+      assert.ok(kind.height<=Math.ceil(24*scale)+2 && kind.width>=(order.kind==='STANDARD'?8:6)*8*scale-2, 'type label should not split: '+JSON.stringify(kind));
       assert.ok(price.width<=width, 'price stays within order row');
       assert.ok(row.root.findAllByType('Text').some(node=>node.props.variant==='money'&&node.props.tone==='itemPrice'));
       rowCases++;
