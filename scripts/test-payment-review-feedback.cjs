@@ -10,7 +10,8 @@ globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 const root=path.resolve(__dirname,'..');
 const reference='TH-UC-review-fixture';
 const review={reference,gateway:'PAYSTACK',subjectType:'UNIFIED_CHECKOUT',state:'REVIEW',status:'PROCESSING',amount:97500,currency:'NGN',orderCount:0,createdAt:'2026-01-01',updatedAt:'2026-01-01'};
-let reads=0,verifies=0,rows=[review,review,{...review,state:'ORDER_READY',status:'PAID',orderCount:1,updatedAt:'2026-01-02',processingFee:1586.30,totalCharged:99086.30}];
+const reviewDebit={...review,paymentBreakdown:{scope:'PAYMENT',currency:'NGN',transactionNetMinor:9750000,processingFeeMinor:null,totalDebitedMinor:10000000,differenceMinor:250000,evidence:'REVIEW'}};
+let reads=0,verifies=0,rows=[review,reviewDebit,{...review,state:'ORDER_READY',status:'PAID',orderCount:1,updatedAt:'2026-01-02',paymentBreakdown:{scope:'PAYMENT',currency:'NGN',transactionNetMinor:9750000,processingFeeMinor:158630,totalDebitedMinor:9908630,differenceMinor:null,evidence:'VERIFIED'}}];
 const routerCalls=[];
 const paymentApi={
   getBuyerPaymentStatus:async(ref,signal)=>{assert.equal(ref,reference);assert(signal instanceof AbortSignal);reads++;return rows.shift()||review;},
@@ -20,8 +21,8 @@ const paymentApi={
 };
 const mockRouter={replace:route=>routerCalls.push(route),push:route=>routerCalls.push(route)};
 const useFocusEffect=cb=>React.useEffect(cb,[cb]);
-const paidAttempt={id:'paid',reference:'TH-UC-paid-fixture',status:'PAID',scope:'CHECKOUT',amount:97500,currency:'NGN',processingFee:1586.30,totalCharged:99086.30};
-let attemptRows=[ [paidAttempt], new Error('unavailable'), [] ];
+const paidAttempt={id:'paid',reference:'TH-UC-paid-fixture',status:'PAID',scope:'CHECKOUT',amount:97500,currency:'NGN',paymentBreakdown:{scope:'PAYMENT',currency:'NGN',transactionNetMinor:9750000,processingFeeMinor:158630,totalDebitedMinor:9908630,differenceMinor:null,evidence:'VERIFIED'}};
+let attemptRows=[ [paidAttempt, {...paidAttempt,id:'refunded',reference:'refund-reference',status:'REFUNDED',paymentBreakdown:{...paidAttempt.paymentBreakdown,processingFeeMinor:0,totalDebitedMinor:9750000}}], new Error('unavailable'), [] ];
 const attemptReads=[];
 const mocks={
   '@/src/api/BuyerOrdersApi':{BuyerOrdersApi:{listCustomPaymentAttempts:async(orderId,signal)=>{assert(signal instanceof AbortSignal);attemptReads.push(orderId);const next=attemptRows.shift();if(next instanceof Error)throw next;return next;}}},
@@ -42,6 +43,7 @@ function load(relative){
   vm.runInNewContext(code,{module,exports:module.exports,AbortController,AbortSignal,Date,Intl,URLSearchParams,require(name){
     if(name in mocks)return mocks[name];
     if(name==='@/components/orders/BuyerPaymentFigures')return load('components/orders/BuyerPaymentFigures.tsx');
+    if(name==='@/src/features/checkout/actualPaymentBreakdown')return load('src/features/checkout/actualPaymentBreakdown.ts');
     if(name==='@/src/utils/money')return load('src/utils/money.ts');
     if(name==='./paymentReviewPresentation'||name==='@/src/features/checkout/paymentReviewPresentation')return load('src/features/checkout/paymentReviewPresentation.ts');
     return require(name);
@@ -64,7 +66,7 @@ const click=async(renderer,title)=>{const b=buttons(renderer).find(n=>n.props.ti
   assert(!buttons(renderer).some(n=>n.props.title==='Open my orders'||n.props.title==='Verify again'));
   assert(!text(renderer).includes('discrepancy'));assert.equal(reads,1);
   await click(renderer,'Refresh status');assert.equal(reads,2);
-  assert.match(text(renderer),/Still under review/);assert.equal(verifies,0);
+  assert.match(text(renderer),/Still under review/);assert.match(text(renderer),/100,000.00/);assert.match(text(renderer),/Actual processing fee is not available/);assert(!text(renderer).includes('2,500.00'));assert.equal(verifies,0);
   await click(renderer,'Back to payment history');assert.equal(routerCalls.at(-1),'/payment-history');
   await click(renderer,'Refresh status');assert.equal(reads,3);
   assert.match(text(renderer),/Payment confirmed; order ready/);
@@ -78,12 +80,19 @@ const click=async(renderer,title)=>{const b=buttons(renderer).find(n=>n.props.ti
   await act(async()=>{renderer=Renderer.create(React.createElement(CustomHistory,{orderId:'first'}));await Promise.resolve();});
   assert.match(text(renderer),/TH-UC-paid-fixture/);
   assert.match(text(renderer),/97,500.00/);assert.match(text(renderer),/1,586.30/);assert.match(text(renderer),/99,086.30/);
-  assert.match(text(renderer),/entire checkout/);
+  assert.match(text(renderer),/entire checkout/);assert.match(text(renderer),/Original total charged/);assert.match(text(renderer),/₦0.00/);
   await act(async()=>{renderer.update(React.createElement(CustomHistory,{orderId:'second'}));await Promise.resolve();});
   assert.match(text(renderer),/Payment attempts could not be loaded/);
   assert(!text(renderer).includes('TH-UC-paid-fixture'));assert(!text(renderer).includes('No payment attempts yet'));
   await click(renderer,'Retry');assert.match(text(renderer),/No payment attempts yet/);
   assert.deepEqual(attemptReads,['first','second','second']);
+  await act(async()=>renderer.unmount());
+  const Figures=load('components/orders/BuyerPaymentFigures.tsx').BuyerPaymentFigures;
+  const billing={amount:3000,currency:'NGN',status:'PAID',paymentBreakdown:{scope:'PAYMENT',currency:'NGN',transactionNetMinor:300000,processingFeeMinor:null,totalDebitedMinor:300000,differenceMinor:null,evidence:'VERIFIED'}};
+  await act(async()=>{renderer=Renderer.create(React.createElement(Figures,{item:billing}));});
+  assert.match(text(renderer),/Total charged/);assert.match(text(renderer),/3,000.00/);
+  assert.match(text(renderer),/Actual processing fee is not available/);
+  assert(!text(renderer).includes('₦0.00'));
   await act(async()=>renderer.unmount());
   console.log('Mounted native review status and history passed: neutral copy, read-only refresh with unchanged and changed state, safe history exit, actual order-link guard, no provider verification.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

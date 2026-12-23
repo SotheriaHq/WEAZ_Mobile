@@ -101,7 +101,7 @@ assertNotIncludes(paymentScreen, 'markPaid', 'payment screen must not mark paid 
 assertIncludes(paymentScreen, 'approvedHostedPaymentUrl(summary.authorizationUrl)', 'payment screen validates destination before opening');
 assertIncludes(paymentScreen, 'verifyCustomOrderByReference', 'payment screen routes custom-order references');
 assertIncludes(paymentScreen, 'AUTO_VERIFY_MAX_ATTEMPTS', 'payment screen bounds automatic checks');
-assertIncludes(paymentScreen, 'attempt.providerFeeBreakdown.grossMinor', 'paid receipt uses verified amount');
+assertIncludes(paymentScreen, 'verifyResult?.paymentBreakdown ?? attempt?.paymentBreakdown', 'paid receipt uses canonical backend evidence');
 
 const subscriptionsScreen = read('app/settings/subscriptions.tsx');
 assertIncludes(subscriptionsScreen, 'approvedHostedPaymentUrl(payment.authorizationUrl)', 'subscription payment destination validated');
