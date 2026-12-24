@@ -668,6 +668,10 @@ async function main() {
   const sharedInput = fs.readFileSync(path.join(repoRoot,'components','ui','Input.tsx'),'utf8');
   assert.match(sharedInput, /isUnderline && restingUnderline && rest\.editable !== false \? StyleSheet\.hairlineWidth/);
   assert.match(sharedInput, /!isPlain \? \(/, 'underline variants must not render the perimeter field ring');
+  assert.match(editProfileSource,/toPayload\(resolvedDraft, baseline\)/);
+  assert.match(editProfileSource,/countryChanged \|\| stateChanged \|\| cityChanged/);
+  assert.match(editProfileSource,/Change brand country\?/);
+  assert.match(editProfileSource,/normalizeField\(value\) === normalizeField\(form\.brandCountry\)\) return/);
   console.log('Brand profile contract tests passed.');
 }
 
