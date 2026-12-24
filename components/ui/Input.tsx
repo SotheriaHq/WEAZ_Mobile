@@ -36,6 +36,7 @@ export type InputProps = Omit<TextInputProps, 'style'> & {
    *   the placeholder carries the hint and the label sits above.
    */
   variant?: 'default' | 'bare' | 'underline';
+  restingUnderline?: boolean;
   /**
    * `comfortable` — a form field: 52pt tall, or 104 when multiline.
    * `compact` — a field inside another control, where the control around it
@@ -63,6 +64,7 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
   trailing,
   containerStyle,
   variant = 'default',
+  restingUnderline = false,
   density = 'comfortable',
   multiline,
   onFocus,
@@ -84,7 +86,7 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
     : isFocused
       ? theme.colors.primary
       : theme.colors.border;
-  const activeBorderWidth = isFocused || hasError ? 2 : 0;
+  const activeBorderWidth = isFocused || hasError ? 2 : isUnderline && restingUnderline && rest.editable !== false ? StyleSheet.hairlineWidth : 0;
   const floats = floatingLabel && !hideLabel && !isPlain && !leading && !trailing && density === 'comfortable';
   const [uncontrolledValue, setUncontrolledValue] = React.useState(rest.defaultValue ?? '');
   const hasValue = Boolean((rest.value ?? uncontrolledValue).length);
