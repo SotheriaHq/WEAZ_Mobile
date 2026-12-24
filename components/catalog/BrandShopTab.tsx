@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
 
 import { drillDownPush } from '@/src/utils/mobileNavigation';
 import { useQuery } from '@tanstack/react-query';
@@ -18,13 +17,11 @@ import {
 import { LoaderBlock } from '@/components/ui/AppLoader';
 import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
-import { LiquidGlassFill } from '@/components/ui/LiquidGlassFill';
 import { Chip } from '@/components/ui/Chip';
 import { getOwnerCatalogAvailabilityLabel } from '@/src/utils/catalogOwnerCardPresentation';
 import { UnifiedProductCard } from '@/components/commerce/UnifiedProductCard';
 import { SkeletonProductCard } from '@/components/ui/Skeleton';
 import { InlineCardGrid } from '@/components/catalog/InlineCardGrid';
-import { AppSelectSheet } from '@/components/ui/AppSelectSheet';
 import { AppBottomSheet } from '@/components/ui/AppBottomSheet';
 import { Button } from '@/components/ui/Button';
 import { BagPulseIcon, type BagPulseStatus } from '@/components/ui/BagPulseIcon';
@@ -222,57 +219,9 @@ function RailChip({
       accessibilityRole="button"
       accessibilityState={{ selected }}
     >
-      <AppText variant={selected ? 'captionBold' : 'captionRegular'} tone={selected ? 'primary' : 'secondary'} numberOfLines={1}>
+      <AppText variant={selected ? 'captionBold' : 'captionRegular'} tone={selected ? 'primary' : 'secondary'}>
         {label}
       </AppText>
-    </Pressable>
-  );
-}
-
-function SelectorTrigger({
-  icon,
-  label,
-  value,
-  active,
-  onPress,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  active: boolean;
-  onPress: () => void;
-}) {
-  const { theme } = useTheme();
-
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${label}: ${value}`}
-      style={({ pressed }) => [
-        styles.selectorTrigger,
-        {
-          borderColor: 'transparent',
-          backgroundColor: 'transparent',
-        },
-        pressed && { opacity: 0.78 },
-      ]}
-    >
-      <LiquidGlassFill glassRole={active ? 'brandSoft' : 'control'} inset={2} borderRadius={12} />
-      {typeof icon === 'string' ? (
-        <AppText variant="captionRegular" tone="muted">{icon}</AppText>
-      ) : (
-        icon
-      )}
-      <AppText
-        variant="captionBold"
-        tone={active ? 'primary' : 'secondary'}
-        numberOfLines={1}
-        style={styles.selectorTriggerLabel}
-      >
-        {label}: {value}
-      </AppText>
-      <AppText variant="captionRegular" tone="muted">▾</AppText>
     </Pressable>
   );
 }
@@ -308,8 +257,6 @@ export function BrandShopTab({
   const [selectedSort, setSelectedSort] = useState<SortKey>('newest');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedFilter, setSelectedFilter] = useState<FilterKey>('all');
-  const [categorySheetOpen, setCategorySheetOpen] = useState(false);
-  const [sortSheetOpen, setSortSheetOpen] = useState(false);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [priceMin, setPriceMin] = useState('');
   const [priceMax, setPriceMax] = useState('');
@@ -788,11 +735,9 @@ export function BrandShopTab({
     selectedSizes.length +
     selectedColors.length;
 
-  const hasActiveProductFilters = Boolean(
-    query.trim() ||
-      selectedCategory !== 'all' ||
-      activeFilterCount > 0,
-  );
+  const activeSheetCount =
+    activeFilterCount + (query.trim() ? 1 : 0) + (selectedSort !== 'newest' ? 1 : 0);
+  const hasActiveProductFilters = selectedCategory !== 'all' || activeSheetCount > 0;
 
   const clearProductFilters = useCallback(() => {
     setQuery('');
@@ -861,57 +806,36 @@ export function BrandShopTab({
     });
   }
 
-  const activeSortLabel = SORT_OPTIONS.find((option) => option.key === selectedSort)?.label ?? 'Newest';
-
   const listHeader = (
     <>
       {headerComponent}
       <View style={styles.controlPanel}>
-        <Input
-          label="Search products or categories"
-          hideLabel
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search products or categories"
-          leading={<AruIcon name="search" size={16} />}
-        />
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          <RailChip
-            label={selectedCategory === 'all' ? 'All categories' : selectedCategory}
-            selected={selectedCategory !== 'all'}
-            onPress={() => setCategorySheetOpen(true)}
-          />
-          {categoryOptions.slice(0, 5).map((category) => {
-            const selected = selectedCategory === category;
-            const label = category === 'all' ? 'All' : category;
-            return (
-              <RailChip
-                key={`cat-${category}`}
-                label={label}
-                selected={selected}
-                onPress={() => setSelectedCategory(category)}
-              />
-            );
-          })}
+        <ScrollView
+          testID="brand-shop-category-strip"
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.categoryRail}
+          contentContainerStyle={styles.chipRow}
+        >
+          {categoryOptions.map((category) => (
+            <RailChip
+              key={`cat-${category}`}
+              label={category === 'all' ? 'All' : category}
+              selected={selectedCategory === category}
+              onPress={() => setSelectedCategory(category)}
+            />
+          ))}
         </ScrollView>
-
-        <View style={styles.selectorRow}>
-          <SelectorTrigger
-            icon="↕"
-            label="Sort"
-            value={activeSortLabel}
-            active={selectedSort !== 'newest'}
-            onPress={() => setSortSheetOpen(true)}
-          />
-          <SelectorTrigger
-            icon={<AruIcon name="sort-filter" size={15} active={activeFilterCount > 0} />}
-            label="Filter"
-            value={activeFilterCount > 0 ? `${activeFilterCount} active` : 'All'}
-            active={activeFilterCount > 0}
-            onPress={() => setFilterSheetOpen(true)}
-          />
-        </View>
+        <Pressable
+          testID="brand-shop-filter-trigger"
+          accessibilityRole="button"
+          accessibilityLabel={activeSheetCount > 0 ? `Search, sort and filter shop, ${activeSheetCount} active` : 'Search, sort and filter shop'}
+          accessibilityState={{ selected: activeSheetCount > 0, expanded: filterSheetOpen }}
+          onPress={() => setFilterSheetOpen(true)}
+          style={({ pressed }) => [styles.filterTrigger, pressed && { opacity: 0.72 }]}
+        >
+          <AruIcon name="sort-filter" size={22} active={activeSheetCount > 0} />
+        </Pressable>
       </View>
     </>
   );
@@ -1202,33 +1126,10 @@ export function BrandShopTab({
         )}
       </AppBottomSheet>
 
-      <AppSelectSheet
-        visible={categorySheetOpen}
-        title="Categories"
-        subtitle="Filter products instantly by category."
-        options={categoryOptions.map((category) => ({
-          value: category,
-          label: category === 'all' ? 'All categories' : category,
-        }))}
-        value={selectedCategory}
-        onChange={setSelectedCategory}
-        onClose={() => setCategorySheetOpen(false)}
-      />
-
-      <AppSelectSheet
-        visible={sortSheetOpen}
-        title="Sort"
-        subtitle="Choose how products are ordered."
-        options={SORT_OPTIONS.map((option) => ({ value: option.key, label: option.label }))}
-        value={selectedSort}
-        onChange={(value) => setSelectedSort(value as SortKey)}
-        onClose={() => setSortSheetOpen(false)}
-      />
-
       <AppBottomSheet
         visible={filterSheetOpen}
-        title="Filter"
-        subtitle="Refine by availability, price, size and colour."
+        title="Search, sort and filter"
+        placement="bottom"
         onClose={() => setFilterSheetOpen(false)}
         onDone={() => setFilterSheetOpen(false)}
         doneLabel="Done"
@@ -1241,25 +1142,27 @@ export function BrandShopTab({
           />
         }
       >
+        <Input
+          label="Search products or categories"
+          hideLabel
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search products or categories"
+          leading={<AruIcon name="search" size={16} />}
+        />
         <View style={styles.filterSection}>
-          <AppText variant="bodyBold">Availability</AppText>
+          <AppText variant="bodyBold">Sort by</AppText>
           <View style={styles.filterChipWrap}>
-            {/* "In bag" and "Wishlist" are buyer state. The owner of the shop
-                has neither, and offering them reads as a shopping affordance on
-                the seller's own store. */}
-            {FILTER_OPTIONS.filter(
-              (option) => !isOwner || (option.key !== 'bagged' && option.key !== 'saved'),
-            ).map((option) => (
+            {SORT_OPTIONS.map((option) => (
               <Chip
                 key={option.key}
                 label={option.label}
-                selected={selectedFilter === option.key}
-                onPress={() => setSelectedFilter(option.key)}
+                selected={selectedSort === option.key}
+                onPress={() => setSelectedSort(option.key)}
               />
             ))}
           </View>
         </View>
-
         <View style={styles.filterSection}>
           <AppText variant="bodyBold">Price range</AppText>
           <View style={styles.priceRow}>
@@ -1282,6 +1185,25 @@ export function BrandShopTab({
               keyboardType="number-pad"
               containerStyle={styles.priceInput}
             />
+          </View>
+        </View>
+
+        <View style={styles.filterSection}>
+          <AppText variant="bodyBold">Availability</AppText>
+          <View style={styles.filterChipWrap}>
+            {/* "In bag" and "Wishlist" are buyer state. The owner of the shop
+                has neither, and offering them reads as a shopping affordance on
+                the seller's own store. */}
+            {FILTER_OPTIONS.filter(
+              (option) => !isOwner || (option.key !== 'bagged' && option.key !== 'saved'),
+            ).map((option) => (
+              <Chip
+                key={option.key}
+                label={option.label}
+                selected={selectedFilter === option.key}
+                onPress={() => setSelectedFilter(option.key)}
+              />
+            ))}
           </View>
         </View>
 
@@ -1353,61 +1275,35 @@ const styles = StyleSheet.create({
   },
   controlPanel: {
     marginHorizontal: 16,
-    marginTop: 8,
-    borderRadius: 16,
-    paddingVertical: 8,
-    gap: 8,
-  },
-  panelTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  panelSubtitle: {
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  searchBox: {
-    borderWidth: 2,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    marginTop: 4,
+    marginBottom: 4,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: tokens.spacing.sm,
+  },
+  categoryRail: {
+    flex: 1,
+    minWidth: 0,
   },
   chipRow: {
     gap: tokens.spacing.md,
-    paddingRight: 4,
+    alignItems: 'center',
   },
   railChip: {
-    minHeight: 34,
-    maxWidth: 180,
+    minHeight: 44,
+    minWidth: 44,
     paddingHorizontal: tokens.spacing.xs,
-    paddingTop: tokens.spacing.xs,
-    paddingBottom: tokens.spacing.sm,
     borderBottomWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
-  selectorRow: {
-    flexDirection: 'row',
-    gap: tokens.spacing.sm,
-    marginTop: 2,
-  },
-  selectorTrigger: {
-    overflow: 'hidden',
-    flex: 1,
-    flexDirection: 'row',
+  filterTrigger: {
+    width: 48,
+    height: 48,
+    flexShrink: 0,
     alignItems: 'center',
-    gap: 4,
-    borderWidth: 2,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  selectorTriggerLabel: {
-    flex: 1,
+    justifyContent: 'center',
   },
   filterSection: {
     gap: tokens.spacing.sm,
