@@ -56,6 +56,7 @@ function parseColorMock(input) {
 function createPhase3Harness(initialOS = 'android', initialVersion = 36) {
   const mockPlatform = { OS: initialOS, Version: initialVersion };
   let currentScheme = 'light';
+  let windowWidth = 412;
   let nativeAvailable = true;
   let supportsRuntimeShader = true;
   let supportsRenderEffectBlur = true;
@@ -359,10 +360,10 @@ function createPhase3Harness(initialOS = 'android', initialVersion = 36) {
             islandWidth: 380,
           }),
           useScreenChrome: () => ({
-            windowWidth: 412,
+            windowWidth,
             insets: { top: 28, right: 0, bottom: 24, left: 0 },
             immersiveOverlayBottomClearance: 108,
-            islandLayout: { bottomOffset: 16, sideOffset: 16, islandWidth: 380 },
+            islandLayout: { bottomOffset: 16, sideOffset: 16, islandWidth: Math.min(windowWidth - 32, 420) },
           }),
         };
       }
@@ -494,6 +495,7 @@ function createPhase3Harness(initialOS = 'android', initialVersion = 36) {
       mockPlatform.OS = OS;
       mockPlatform.Version = Version;
     },
+    setWindowWidth: (width) => { windowWidth = width; },
     setScheme: (scheme) => {
       currentScheme = scheme;
     },
@@ -981,6 +983,60 @@ async function runTests() {
     await renderer.act(async () => marketTab.props.onPress());
     assert.equal(selectedKey, 'market');
     await renderer.act(async () => tree.unmount());
+  }
+
+  // Shared fixed shopper and scrolling Studio docks use the same anchored unread count.
+  {
+    const { buildNativeIslandItems, buildStudioIslandItems } = harness.loadTs('src/navigation/nativeIslandConfig.ts');
+    for (const scheme of ['light', 'dark']) {
+      harness.setScheme(scheme);
+      for (const width of [320, 390, 412]) {
+        harness.setWindowWidth(width);
+        for (const kind of ['shopper', 'brand', 'studio']) {
+          const studio = kind === 'studio';
+          const label = studio ? 'Messages' : 'Inbox';
+          const key = studio ? 'messages' : 'inbox';
+          const itemsFor = count => studio
+            ? buildStudioIslandItems({ activeKey: key, messagesBadge: count, storeSetupComplete: true })
+            : buildNativeIslandItems({ activeKey: key, isBrand: kind === 'brand', canShop: true, profileLabel: 'Me', profileIcon: '👤', bagBadge: 2, inboxBadge: count });
+          assert.equal(itemsFor(0).find(item => item.key === key).icon, studio ? 'comments-chat' : 'inbox');
+          let selectedKey = null;
+          let tree;
+          const renderNav = count => React.createElement(NativeIslandBottomNav, { items: itemsFor(count), onSelect: item => { selectedKey = item.key; } });
+          await renderer.act(async () => { tree = renderer.create(renderNav(0), { createNodeMock }); });
+          for (const count of [0, 1, 69, 123]) {
+            await renderer.act(async () => tree.update(renderNav(count)));
+            const json = tree.toJSON();
+            const tab = collectNodes(json, n => n.type === 'Pressable' && n.props?.accessibilityLabel === (count ? `${label}, ${count} unread` : label))[0];
+            assert.ok(tab, `${scheme}/${width}/${kind}: message tab owns full count`);
+            const slot = collectNodes(tab, n => n.props?.testID === 'island-inline-unread-count')[0];
+            assert.ok(slot);
+            assert.equal(flattenStyle(slot.props.style).width, 27);
+            assert.equal(flattenStyle(slot.props.style).position, undefined);
+            assert.equal(slot.props.importantForAccessibility, 'no-hide-descendants');
+            const row = collectNodes(tab, n => n.children?.includes(slot))[0];
+            assert.equal(flattenStyle(row.props.style).flexDirection, 'row');
+            assert.equal(flattenStyle(row.props.style).gap, 1);
+            const unreadText = collectNodes(slot, n => n.type === 'AppText');
+            assert.equal(unreadText.length, count ? 1 : 0);
+            if (count) {
+              assert.equal(unreadText[0].props.tone, 'primary');
+              assert.equal(unreadText[0].children.join(''), count > 99 ? '99+' : String(count));
+            }
+            const bag = collectNodes(json, n => n.type === 'Pressable' && n.props?.accessibilityLabel === 'Bag')[0];
+            if (kind === 'shopper') {
+              assert.ok(bag);
+              assert.ok(collectNodes(bag, n => flattenStyle(n.props?.style).backgroundColor === tokens.themes[scheme].colors.badgeRed).length);
+              assert.equal(collectNodes(bag, n => n.props?.testID === 'island-inline-unread-count').length, 0);
+            }
+            await renderer.act(async () => tab.props.onPress());
+            assert.equal(selectedKey, key);
+          }
+          await renderer.act(async () => tree.unmount());
+        }
+      }
+    }
+    harness.setWindowWidth(412);
   }
 
   // 5b. Strong Lens island: with a backdrop target the Android island refracts
