@@ -153,6 +153,10 @@ export default function SizingSettingsScreen() {
       setSizeFit((current) => ({ ...(current ?? {}), ...patch }));
       try {
         const updated = await ProfileApi.updateSizeFitSettings(patch);
+        if (patch.requireUpdateEveryDays !== undefined &&
+            updated?.requireUpdateEveryDays !== patch.requireUpdateEveryDays) {
+          throw new Error('Could not confirm the saved reminder frequency.');
+        }
         setSizeFit((current) => ({ ...(current ?? {}), ...(updated ?? {}) }));
         toast.success('Sizing setting saved.');
       } catch (error) {
@@ -247,7 +251,15 @@ export default function SizingSettingsScreen() {
   const fitPreference = sizeFit?.fitPreference ?? 'REGULAR';
   const preferredSizingRegion = sizeFit?.preferredSizingRegion ?? 'NG_WEST_AFRICA';
   const autoSizeRecommendation = sizeFit?.autoSizeRecommendation ?? 'ASK_EVERY_TIME';
-  const requireUpdateEveryDays = sizeFit?.requireUpdateEveryDays ?? 30;
+  const requireUpdateEveryDays = sizeFit?.requireUpdateEveryDays ?? 14;
+  const cadenceOptions = Number.isInteger(requireUpdateEveryDays) &&
+    requireUpdateEveryDays >= 14 && requireUpdateEveryDays <= 90 &&
+    !UPDATE_CADENCE_OPTIONS.some((option) => option.value === requireUpdateEveryDays)
+    ? [...UPDATE_CADENCE_OPTIONS, {
+        value: requireUpdateEveryDays,
+        title: `Every ${requireUpdateEveryDays} days`,
+      }].sort((left, right) => left.value - right.value)
+    : UPDATE_CADENCE_OPTIONS;
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]} edges={['top']}>
@@ -387,7 +399,7 @@ export default function SizingSettingsScreen() {
 
         {renderOptions({
           title: 'Measurement refresh cadence',
-          options: UPDATE_CADENCE_OPTIONS,
+          options: cadenceOptions,
           currentValue: requireUpdateEveryDays,
           settingKey: 'requireUpdateEveryDays',
           buildPatch: (value) => ({ requireUpdateEveryDays: value }),
