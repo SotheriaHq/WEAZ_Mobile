@@ -56,7 +56,6 @@ import {
   isStudioIslandPath,
   mapPathnameToIslandKey,
   mapPathnameToStudioIslandKey,
-  type AnyIslandKey,
   type NativeIslandKey,
 } from '@/src/navigation/nativeIslandConfig';
 import { withNavigationLock, releaseNavigationLock } from '@/src/utils/mobileNavigation';
@@ -157,17 +156,6 @@ function getIslandNavFlow(item: NativeIslandNavItem, isBrand: boolean, isAuthent
 }
 
 export default function TabLayout() {
-  /*
-    First, so the measurement covers this whole render.
-
-    This component is the prime suspect for T1->T3 and has to be able to clear
-    itself or be convicted. It holds `optimisticActiveKey` in state AND renders
-    the `<Tabs>` navigator with all ten screens, so every island press sets
-    state on the owner of the navigator — in the same batch as the navigation
-    dispatch, which expo-router forces synchronous. If that is where the time
-    goes, this label carries it. If it does not, the number says so and the
-    suspicion is dropped rather than acted on.
-  */
   useCommitCost('TabShell');
   const { theme } = useTheme();
   const { status, sessionSettled, token, user } = useAuth();
@@ -210,7 +198,6 @@ export default function TabLayout() {
   const pendingRouteFrameRef = useRef<number | null>(null);
   const tabNavigationRef = useRef<HiddenTabNavigation | null>(null);
   const preloadedTabNamesRef = useRef<Set<string>>(new Set());
-  const [optimisticActiveKey, setOptimisticActiveKey] = useState<AnyIslandKey | null>(null);
   /*
     Every input this component reads, compared against the last render.
 
@@ -244,14 +231,7 @@ export default function TabLayout() {
     notifReady: notificationCountReady,
     msgReady: messageCountReady,
     storeSetupComplete,
-    optimisticActiveKey,
   });
-  // Pathname a prediction was made from. Island presses no longer predict
-  // (the chip paints from the island's UI-thread `pressedKey`), so this and
-  // `optimisticActiveKey` stay null; the retirement effects below are kept as
-  // the guard for any future caller that sets one.
-  const optimisticFromPathnameRef = useRef<string | null>(null);
-  const optimisticExpiryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Latest pathname, readable from stable callbacks without making them churn.
   const pathnameRef = useRef(pathname);
   pathnameRef.current = pathname;
@@ -341,7 +321,7 @@ export default function TabLayout() {
   }, [inStudioIsland, pathname, studioRouteKeyParam]);
   const displayedActiveKey = bagFlow?.isMyBagOpen && !inStudioIsland
     ? NATIVE_ISLAND_KEYS.bag
-    : optimisticActiveKey ?? activeIslandKey;
+    : activeIslandKey;
   const hideIslandForFocusedFlow =
     FOCUSED_CATALOG_FLOW.test(pathname) ||
     (inStudioIsland && isStudioFocusedFlow(studioRouteKeyParam));
@@ -624,11 +604,6 @@ export default function TabLayout() {
     [canOpenProfileMenu, navigateToProfile, scheduleRouteAfterFrame, sessionSettled],
   );
 
-  const clearSelectionState = useCallback(() => {
-    optimisticFromPathnameRef.current = null;
-    setOptimisticActiveKey(null);
-  }, []);
-
   /*
     Two docks, both kept mounted once used.
 
@@ -906,63 +881,6 @@ export default function TabLayout() {
       studioRouteKeyParam,
     ],
   );
-
-  /*
-    Retire the prediction once the route has actually moved.
-
-    This used to clear ONLY on `resolved === optimisticActiveKey` — i.e. only
-    when the guess came true. A guess that came out wrong was never retired, so
-    the stale chip kept outranking the real one for the rest of the session.
-
-    That is not a corner case. Tap Me with an expired session: the prediction
-    says `profile`, the screen resolves to the guest state, and its "Back to
-    Runway" lands on `designs`. Runway is on screen with Me still lit, and
-    every later navigation stays wrong too, because nothing clears it.
-
-    A prediction is pending only while the route has not moved. Once `pathname`
-    differs from where the guess was made, the answer is in — whether or not it
-    is the answer we predicted.
-  */
-  useEffect(() => {
-    if (!optimisticActiveKey) return;
-    const resolved = inStudioIsland
-      ? mapPathnameToStudioIslandKey(pathname, studioRouteKeyParam)
-      : mapPathnameToIslandKey(pathname);
-    if (resolved === optimisticActiveKey) {
-      clearSelectionState();
-      return;
-    }
-    const predictedFrom = optimisticFromPathnameRef.current;
-    if (predictedFrom !== null && pathname !== predictedFrom) {
-      clearSelectionState();
-    }
-  }, [clearSelectionState, inStudioIsland, optimisticActiveKey, pathname, studioRouteKeyParam]);
-
-  /*
-    Backstop for a navigation that never happens at all — bounced by a guard,
-    swallowed by the navigation lock, or landing back on the route it started
-    from. Those leave the route unmoved, so the check above cannot fire, and
-    the chip would stay wrong indefinitely.
-
-    The window is deliberately far longer than any real tab mount (a cold lazy
-    scene can take seconds) so this never cuts a legitimate prediction short.
-    It only exists so that "wrong forever" is not reachable.
-  */
-  useEffect(() => {
-    if (!optimisticActiveKey) return undefined;
-    optimisticExpiryRef.current = setTimeout(clearSelectionState, 5000);
-    return () => {
-      if (optimisticExpiryRef.current === null) return;
-      clearTimeout(optimisticExpiryRef.current);
-      optimisticExpiryRef.current = null;
-    };
-  }, [clearSelectionState, optimisticActiveKey]);
-
-  useEffect(() => {
-    if (optimisticActiveKey === NATIVE_ISLAND_KEYS.bag && bagFlow?.isMyBagOpen === false) {
-      clearSelectionState();
-    }
-  }, [bagFlow?.isMyBagOpen, clearSelectionState, optimisticActiveKey]);
 
   /*
     A count is blanked only when it belongs to somebody else.

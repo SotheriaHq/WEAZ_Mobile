@@ -18,7 +18,6 @@ import {
 } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import Animated, {
-  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   type SharedValue,
@@ -78,23 +77,6 @@ const SCROLL_DOCK_HOLD_SLOP_PX = 4;
 
 /** Press-in and press both fire for one tap. Ignore the second. */
 const COMMIT_DEDUPE_MS = 400;
-/**
- * How long the UI-thread pressed key may outlive its press.
- *
- * The shared value exists only to bridge the gap until React's `focused`
- * catches up, so it must be given back. Without a bound it is never cleared
- * when a press leads nowhere — a navigation the central guard ignores as a
- * duplicate or a same-target tap changes no item, so the confirmation effect
- * below never re-runs and the chip stays lit for the rest of the session. That
- * is the "two chips active at once" report: a stale pressed key on one chip and
- * a real `focused` on another.
- *
- * Clearing is safe whenever it fires: if the press did arrive, `focused` is
- * already carrying the highlight and dropping the shared key changes nothing.
- * 1200ms comfortably covers the 345-428ms shell render measured on device.
- */
-const PRESSED_KEY_MAX_MS = 1200;
-
 /*
   No transition between chip states (owner, 30 Nov 2026: the island animation
   "seem to make it shaky and weird when the user presses on link. if we cannot
@@ -170,7 +152,7 @@ type NativeIslandBottomNavProps = {
   every one of those re-rendered all six chips with their animated styles,
   AppText nodes and avatar image, though only the chip leaving and the chip
   arriving change `focused`. Every prop is a primitive or the stable
-  `pressedKey` shared value, so the default shallow compare is exact.
+  `selectedRouteKey` shared value, so the default shallow compare is exact.
 */
 function isMessagingTab(key: string) {
   return key === 'inbox' || key === 'messages';
@@ -187,19 +169,17 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
   emoji,
   icon,
   avatarUri,
-  focused,
   badge,
   inlineUnread = false,
   compact,
   itemKey,
-  pressedKey,
+  selectedRouteKey,
   showPill = true,
 }: {
   label: string;
   emoji: string;
   icon?: AruIconLookupName;
   avatarUri?: string | null;
-  focused: boolean;
   badge?: number;
   inlineUnread?: boolean;
   compact?: boolean;
@@ -208,22 +188,8 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
    * `IslandActiveIndicator` moves between chips instead of each chip fading.
    */
   showPill?: boolean;
-  /** This chip's identity, compared against `pressedKey` on the UI thread. */
   itemKey?: string;
-  /**
-   * The key the user last pressed, written straight to the UI thread.
-   *
-   * `focused` arrives through React, and React cannot deliver it before the
-   * destination's own render. Measured, that commit landed with `screen_mount`,
-   * so a pill that waited for `focused` did "press, then active" together with
-   * the screen. The shared value is written in the press handler and the UI
-   * thread reads `.value` directly — optional chaining here is not a shared
-   * value subscription, so the style would only rebuild when `focused` changed.
-   *
-   * While a press is set, it is the ONLY active key. ORing it with `focused`
-   * lit the chip being left and the chip being pressed at the same time.
-   */
-  pressedKey: SharedValue<string | null>;
+  selectedRouteKey: SharedValue<string | null>;
 }) {
   const { theme } = useTheme();
   const lensHalo = React.useContext(IslandLensHaloContext);
@@ -253,69 +219,16 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
     cannot change. Removing it also returns 2dp of inner height, which is what
     pays for the glyph scale below.
 
-    `focused` stays in every condition so the chip is correct once React catches
-    up, and so a chip that was never pressed — deep link, back, restored route —
-    still lights. The shared value only ever makes it EARLIER.
   */
   const activeGlass = theme.colors.navActiveGlass;
-  /*
-    `focused` reaches the worklets as a shared value, not as a dependency.
-
-    With `focused` in the dependency lists, every press rebuilt the four
-    animated styles of both chips whose focus changed — new worklets, new
-    mappers — inside the same commit that shows the destination screen
-    (`Island:self` 20-60ms twice per press, 2026-10-20). Written in a layout
-    effect, it lands before the dock's passive effect hands `pressedKey` back,
-    so the chip never flickers between the two sources.
-  */
-  const focusedValue = useSharedValue(focused);
-  React.useLayoutEffect(() => {
-    focusedValue.value = focused;
-  }, [focused, focusedValue]);
-  /*
-    Opacity, not a colour interpolation.
-
-    Fading a translucent fill in and out is one GPU property on a layer that is
-    always mounted, so there is no colour maths on the UI thread and nothing
-    structural moves. Interpolating `backgroundColor` from `'transparent'`
-    instead would have travelled through transparent BLACK and dirtied the
-    lilac on the way in.
-  */
   const pillStyle = useAnimatedStyle(() => {
-    const pressed = pressedKey.value;
-    const isActive = pressed != null ? pressed === itemKey : focusedValue.value;
+    const isActive = selectedRouteKey.value === itemKey;
     return {
       backgroundColor: activeGlass,
       opacity: isActive ? 1 : 0,
     };
-  }, [activeGlass, focusedValue, itemKey, pressedKey]);
+  }, [activeGlass, itemKey, selectedRouteKey]);
 
-  /*
-    The glyph and the label brighten on the UI thread too.
-
-    Moving only the chip's fill was a half fix, and the device capture showed
-    exactly what that feels like. The chip tinted within a frame while the
-    emoji stayed at 0.76 and the label at 0.9 until React committed — and the
-    tab shell that owns `focused` does not re-render until 345-428ms after the
-    tap (measured: T2 `path_changed` lands there, while the destination screen
-    mounts at 22-60ms). So a press lit the pill immediately and then the icon
-    snapped brighter a third of a second later, which reads as "press, pause,
-    active" however fast the pill itself was.
-
-    Same `isActive` expression as the pill, same shared value, so the glyph,
-    the label brightness, and the label hue land on one frame. The inactive
-    glyph values are the previous literals, kept per-glyph: an avatar sat at
-    0.82 and an emoji at 0.76.
-
-    AppText resolves colour from variant/tone only and `sanitizeStyle` strips
-    a colour override, so the hue cannot be animated on one text node. Two
-    tones are mounted and crossfaded by opacity. The press is the only thing
-    that decides which one is visible.
-
-    Opacity only — nothing structural. The note above still applies: toggling
-    `borderWidth`, `shadow*` or `fontSize` on focus re-clips the chip and blanks
-    the glyph. These wrappers are always present and only their alpha changes.
-  */
   const inactiveGlyphOpacity = avatarUri ? 0.82 : icon ? 1 : 0.76;
   /*
     The selected glyph is slightly larger. `transform`, never `fontSize`.
@@ -331,25 +244,22 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
     and much past 1.12 it clips against the pill at this chip height.
   */
   const glyphStyle = useAnimatedStyle(() => {
-    const pressed = pressedKey.value;
-    const isActive = pressed != null ? pressed === itemKey : focusedValue.value;
+    const isActive = selectedRouteKey.value === itemKey;
     return {
       opacity: isActive ? 1 : inactiveGlyphOpacity,
       transform: [{ scale: isActive ? ACTIVE_GLYPH_SCALE : 1 }],
     };
-  }, [focusedValue, inactiveGlyphOpacity, itemKey, pressedKey]);
+  }, [inactiveGlyphOpacity, itemKey, selectedRouteKey]);
 
   const activeLabelStyle = useAnimatedStyle(() => {
-    const pressed = pressedKey.value;
-    const isActive = pressed != null ? pressed === itemKey : focusedValue.value;
+    const isActive = selectedRouteKey.value === itemKey;
     return { opacity: isActive ? 1 : 0 };
-  }, [focusedValue, itemKey, pressedKey]);
+  }, [itemKey, selectedRouteKey]);
 
   const inactiveLabelStyle = useAnimatedStyle(() => {
-    const pressed = pressedKey.value;
-    const isActive = pressed != null ? pressed === itemKey : focusedValue.value;
+    const isActive = selectedRouteKey.value === itemKey;
     return { opacity: isActive ? 0 : 1 };
-  }, [focusedValue, itemKey, pressedKey]);
+  }, [itemKey, selectedRouteKey]);
 
   /*
     The active route's label grows a little with its emoji, so the pair reads
@@ -357,10 +267,9 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
     touch less than the glyph because the label nearly fills the chip.
   */
   const labelScaleStyle = useAnimatedStyle(() => {
-    const pressed = pressedKey.value;
-    const isActive = pressed != null ? pressed === itemKey : focusedValue.value;
+    const isActive = selectedRouteKey.value === itemKey;
     return { transform: [{ scale: isActive ? ACTIVE_LABEL_SCALE : 1 }] };
-  }, [focusedValue, itemKey, pressedKey]);
+  }, [itemKey, selectedRouteKey]);
 
   // Static now: the chip's box never changes, and the only animated thing
   // inside it is the frosted fill below.
@@ -438,6 +347,7 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
               </Animated.View>
               <Animated.View
                 pointerEvents="none"
+                testID="island-active-label"
                 style={[styles.tabLabelActive, activeLabelStyle]}
               >
                 <AppText
@@ -505,38 +415,22 @@ function useDockMeasure(handlersRef: React.MutableRefObject<DockHandlers>, itemK
   return { itemRef, onItemLayout };
 }
 
-/**
- * The island's active indicator: ONE brand-tinted Strong Lens droplet that
- * sits behind whichever chip is pressed or active, instead of each chip fading
- * its own pill in and out (which read as the selection jumping).
- *
- * Position is set on the UI thread: it follows `pressedKey` at touch-down, so
- * it lands on the pressed chip on the next frame even while JS is busy
- * mounting the destination. It does not glide. Until React settles, a chip of
- * another width is matched with `scaleX`; the glass then re-renders at the
- * exact width once, so no layout or SVG work happens per frame.
- */
 const IslandActiveIndicator = React.memo(function IslandActiveIndicator({
   frames,
   framesTick,
   getFrame,
-  pressedKey,
+  selectedRouteKey,
   settledKey,
 }: {
   frames: SharedValue<Record<string, ChipFrame>>;
   /** Bumped when a frame is measured, so the glass re-sizes to the settled chip. */
   framesTick: number;
   getFrame: (key: string) => ChipFrame | undefined;
-  pressedKey: SharedValue<string | null>;
+  selectedRouteKey: SharedValue<string | null>;
   settledKey: string | null;
 }) {
   const { theme, scheme } = useTheme();
   const glass = glassRoleProps('brandSoft', theme.colors, scheme);
-  const settled = useSharedValue<string | null>(settledKey);
-  React.useLayoutEffect(() => {
-    settled.value = settledKey;
-  }, [settledKey, settled]);
-
   // Crisp glass geometry at the settled chip's exact size (JS, once per change).
   const settledFrame = settledKey ? getFrame(settledKey) : undefined;
   void framesTick;
@@ -547,64 +441,25 @@ const IslandActiveIndicator = React.memo(function IslandActiveIndicator({
     if (glassW > 0) baseWidth.value = glassW;
   }, [glassW, baseWidth]);
 
-  const x = useSharedValue(0);
-  const y = useSharedValue(0);
-  const w = useSharedValue(0);
-  const h = useSharedValue(0);
-  const visible = useSharedValue(0);
-
-  /*
-    ONE source of position, on the UI thread. It follows the press at
-    touch-down (`pressedKey`), the route once it settles (`settled`) and fresh
-    measurements (`frames`), so it lands on the next frame whatever JS is
-    doing. It snaps: no glide and no width morph (see the note on chip states
-    above). It writes only when the TARGET changes, so the route confirming
-    the same tab, or a re-measure to the same spot, does nothing.
-  */
-  useAnimatedReaction(
-    () => {
-      const key = pressedKey.value ?? settled.value;
-      const frame = key ? frames.value[key] : undefined;
-      return frame ? [frame.x, frame.y, frame.w, frame.h] : null;
-    },
-    (next, previous) => {
-      if (!next) {
-        visible.value = 0;
-        return;
-      }
-      if (
-        previous &&
-        Math.abs(previous[0] - next[0]) < 0.5 &&
-        Math.abs(previous[1] - next[1]) < 0.5 &&
-        Math.abs(previous[2] - next[2]) < 0.5 &&
-        Math.abs(previous[3] - next[3]) < 0.5
-      ) {
-        return;
-      }
-      x.value = next[0];
-      y.value = next[1];
-      w.value = next[2];
-      h.value = next[3];
-      visible.value = 1;
-    },
-  );
-
   const indicatorStyle = useAnimatedStyle(() => {
-    const base = baseWidth.value > 0 ? baseWidth.value : Math.max(w.value, 1);
+    const key = selectedRouteKey.value;
+    const frame = key ? frames.value[key] : undefined;
+    if (!frame) return { opacity: 0 };
+    const base = baseWidth.value > 0 ? baseWidth.value : Math.max(frame.w, 1);
     return {
-      opacity: visible.value,
-      top: y.value,
-      height: h.value,
+      opacity: 1,
+      top: frame.y,
+      height: frame.h,
       width: base,
       transform: [
-        { translateX: x.value + (w.value - base) / 2 },
-        { scaleX: w.value > 0 ? w.value / base : 1 },
+        { translateX: frame.x + (frame.w - base) / 2 },
+        { scaleX: frame.w > 0 ? frame.w / base : 1 },
       ],
     };
   });
 
   return (
-    <Animated.View pointerEvents="none" style={[styles.activeIndicator, indicatorStyle]}>
+    <Animated.View testID="island-active-indicator" pointerEvents="none" style={[styles.activeIndicator, indicatorStyle]}>
       {glassW > 0 && glassH > 0 ? (
         // Plain Strong Lens glass behind the labels (no refraction of the tab):
         // the active route reads from the glass plus its lifted emoji/label.
@@ -636,13 +491,13 @@ const FixedDockButton = React.memo(
     item,
     focused,
     compact,
-    pressedKey,
+    selectedRouteKey,
     handlersRef,
   }: {
     item: NativeIslandNavItem;
     focused: boolean;
     compact: boolean;
-    pressedKey: SharedValue<string | null>;
+    selectedRouteKey: SharedValue<string | null>;
     handlersRef: React.MutableRefObject<DockHandlers>;
   }) {
     const itemKey = item.key;
@@ -651,24 +506,10 @@ const FixedDockButton = React.memo(
     const routeFromTouchDown = React.useCallback(() => {
       handlersRef.current.pressIn(item);
     }, [handlersRef, item]);
-    /*
-      Touch-down is recognised on the UI thread, and the pill is lit THERE.
-
-      It used to be a Pressable `onPressIn`, i.e. a JavaScript handler, and that
-      put two waits in front of the pill. The touch itself queued behind any
-      JS work in progress (touchQueueMs up to 523ms, 2026-10-19). And the
-      shared-value write inside the handler is batched by Reanimated with
-      `queueMicrotask`, so it reached the UI thread only after the same JS task
-      had rendered the navigation — the pill and the screen arrived together,
-      after the finger had lifted. This worklet writes `pressedKey` on the UI
-      thread at touch-down, so the pill paints on the next frame whatever the
-      JS thread is doing; the route follows as soon as JS is free.
-    */
     const tap = useTapGesture({
       enabled: !disabled,
       onBegin: () => {
         'worklet';
-        pressedKey.value = itemKey;
         scheduleOnRN(routeFromTouchDown);
       },
     });
@@ -693,9 +534,8 @@ const FixedDockButton = React.memo(
             emoji={item.emoji}
             icon={item.icon}
             avatarUri={item.avatarUri}
-            focused={focused}
             itemKey={item.disabled ? undefined : item.key}
-            pressedKey={pressedKey}
+            selectedRouteKey={selectedRouteKey}
             badge={item.badge}
             inlineUnread={isMessagingTab(item.key)}
             compact={compact}
@@ -708,7 +548,7 @@ const FixedDockButton = React.memo(
   (prev, next) =>
     prev.focused === next.focused &&
     prev.compact === next.compact &&
-    prev.pressedKey === next.pressedKey &&
+    prev.selectedRouteKey === next.selectedRouteKey &&
     prev.handlersRef === next.handlersRef &&
     prev.item.key === next.item.key &&
     prev.item.label === next.item.label &&
@@ -871,113 +711,29 @@ function NativeIslandBottomNavImpl({
   // `items.length >= 6` branch) and was simply unreachable.
   const scrollableDock = items.length > 6;
   const compact = !scrollableDock && (items.length >= 6 || windowWidth < 380);
-  /*
-    `pressedItemKey` used to live here. It was write-only — set on press-in,
-    cleared on press-out, cleared again on a swipe-cancel, and read by nothing:
-    not a style, not a render branch, not a dependency array. The pill paints
-    from the UI-thread `pressedKey` shared value below, which is what made the
-    React copy redundant.
-
-    It was not free. `onPressOut` was wired to its setter on both pressables, so
-    every finger-lift committed a fresh render of the whole dock to store a
-    value no one consumed — on a thread whose saturation is the latency being
-    investigated. Removed rather than left in looking load-bearing.
-  */
-  const [immediateActiveKey, setImmediateActiveKey] = React.useState<string | null>(null);
-  const [immediateActiveNavFlow, setImmediateActiveNavFlow] = React.useState<string | null>(null);
-  /**
-   * The pressed key, on the UI thread.
-   *
-   * Written synchronously in the press handler so the pill can paint without
-   * waiting for a React commit it would otherwise share with the destination's
-   * render. See the note on `pressedKey` in `NativeIslandTabIcon`.
-   */
-  const pressedKey = useSharedValue<string | null>(null);
-  const pressedKeyResetRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The dock has exactly one selection authority: the visible route supplied
+  // by the shell. Every visual layer reads the same UI-thread key. Gestures
+  // request a route; they must never paint a different route as selected.
+  const settledKey = hidden ? null : items.find((item) => item.active && !item.disabled)?.key ?? null;
+  const selectedRouteKey = useSharedValue<string | null>(settledKey);
+  React.useLayoutEffect(() => {
+    selectedRouteKey.value = settledKey;
+  }, [selectedRouteKey, settledKey]);
   const lastCommitRef = React.useRef<{ key: string; at: number } | null>(null);
-
+  const settledNavFlow = items.find((candidate) => candidate.key === settledKey)?.navFlow;
   React.useEffect(() => {
-    if (!immediateActiveKey || !immediateActiveNavFlow) return;
-    navPerf.activeIndicatorVisible(immediateActiveNavFlow);
-  }, [immediateActiveKey, immediateActiveNavFlow]);
+    if (settledKey && settledNavFlow) navPerf.activeIndicatorVisible(settledNavFlow);
+  }, [settledKey, settledNavFlow]);
 
-  React.useEffect(() => {
-    if (!immediateActiveKey) return;
-    const confirmed = items.some((item) => item.key === immediateActiveKey && item.active);
-    const stillExists = items.some((item) => item.key === immediateActiveKey);
-    if (confirmed || !stillExists) {
-      setImmediateActiveKey(null);
-      setImmediateActiveNavFlow(null);
-    }
-  }, [immediateActiveKey, items]);
-
-  // Hand the UI-thread key back as soon as React's own `active` agrees, so the
-  // pill is only ever painted from one source of truth at a time. Reading
-  // `.value` here does not subscribe, which is fine: `items` changing IS the
-  // signal that the authoritative state moved.
-  React.useEffect(() => {
-    const pressed = pressedKey.value;
-    if (!pressed) return;
-    const confirmed = items.some((item) => item.key === pressed && item.active);
-    const stillExists = items.some((item) => item.key === pressed);
-    if (confirmed || !stillExists) {
-      pressedKey.value = null;
-      if (pressedKeyResetRef.current) {
-        clearTimeout(pressedKeyResetRef.current);
-        pressedKeyResetRef.current = null;
-      }
-    }
-  }, [items, pressedKey]);
-
-  React.useEffect(() => {
-    return () => {
-      if (pressedKeyResetRef.current) clearTimeout(pressedKeyResetRef.current);
-    };
-  }, []);
-
-  const paintCandidate = React.useCallback((item: NativeIslandNavItem) => {
+  const recordPress = React.useCallback((item: NativeIslandNavItem) => {
     const navFlow = item.navFlow ?? item.key;
     const targetRoute = item.targetRoute ?? undefined;
-    // First, and outside React: this is the write the pill actually paints
-    // from. Everything below it is bookkeeping that may take a commit to land.
-    pressedKey.value = item.key;
-    // Bounded, so a press that leads nowhere cannot leave the chip lit. See
-    // `PRESSED_KEY_MAX_MS`.
-    if (pressedKeyResetRef.current) clearTimeout(pressedKeyResetRef.current);
-    pressedKeyResetRef.current = setTimeout(() => {
-      pressedKeyResetRef.current = null;
-      if (pressedKey.value === item.key) {
-        pressedKey.value = null;
-        navPerf.mark('optimistic_active_expired', item.key);
-      }
-      // Drop the React override with the shared value. A press that never
-      // becomes `item.active` must not keep a second chip lit.
-      setImmediateActiveKey((current) => (current === item.key ? null : current));
-      setImmediateActiveNavFlow((current) => (current === navFlow ? null : current));
-    }, PRESSED_KEY_MAX_MS);
-    // No React state here any more. `pressedKey` above already paints the
-    // pill, glyph and label on the UI thread; mirroring it into
-    // `immediateActiveKey` forced a full dock commit on press and another to
-    // clear it — two renders per tap (25-100ms each on the A17) competing with
-    // the destination screen for the JS thread, for no pixel the shared value
-    // had not drawn.
     navPerf.tapPressIn(navFlow, { target: targetRoute });
-    navPerf.optimisticActiveSet(navFlow, { target: targetRoute });
     navPerf.tap(navFlow);
     navPerf.pressedFeedbackVisible(navFlow);
     navPerf.activeIndicatorIntent(navFlow);
-    // The pill reads `pressedKey` on the UI thread, written above. This is
-    // that paint, not the later React commit of `immediateActiveKey`.
-    navPerf.activeIndicatorVisible(navFlow);
-  }, [pressedKey]);
+  }, []);
 
-  /**
-   * Pill and route in the same turn.
-   *
-   * Painting the pill and waiting a frame for the route left Me lit while
-   * Runway was still the screen. On a busy feed that frame did not come for
-   * seconds. The highlight and the jump have to be one commit.
-   */
   const commitSelection = React.useCallback(
     (item: NativeIslandNavItem) => {
       const now = Date.now();
@@ -992,44 +748,14 @@ function NativeIslandBottomNavImpl({
 
   const handleFixedPressIn = React.useCallback(
     (item: NativeIslandNavItem, event?: GestureResponderEvent) => {
-      // First statement in the handler, deliberately: it reads the clock, so
-      // every line above it would be counted as queueing that JS actually
-      // spent. The flow does not exist yet, so the reading is recorded a few
-      // lines down once `paintCandidate` has opened it.
       const queuedMs = perfTouchQueueMs(event?.nativeEvent?.timestamp);
-      // `paintCandidate` writes `pressedKey` before anything else, and the pill
-      // reads that on the UI thread, so the highlight no longer depends on this
-      // commit at all.
-      //
-      // This previously wrapped `commitSelection` in a React transition to keep
-      // the pill out of the navigation's commit. That cannot work: expo-router
-      // holds route state in a `useSyncExternalStore`, and React forces
-      // external-store updates to sync to avoid tearing, so the navigation
-      // render is never deferred. The measurement said so plainly — the pill
-      // landed within a few ms of `screen_mount` on every single flow — and the
-      // indirection is removed rather than left in looking load-bearing.
-      paintCandidate(item);
+      recordPress(item);
       perfRecordTouchQueue(queuedMs);
-      /*
-        Timed, because its duration is the latency being investigated.
-
-        `commitSelection` runs the navigation dispatch, and expo-router holds
-        route state in a `useSyncExternalStore`, which React must update
-        synchronously to avoid tearing. So the navigator's re-render and the
-        destination's first render happen INSIDE this call, before the handler
-        returns. There is no gesture-handler in this project, so a touch is
-        observable only from JavaScript — which means the next press cannot be
-        seen until this returns. This number is that blind window.
-
-        Nothing in the T0-T10 spine can measure it: T0 is recorded inside the
-        handler, so the spine starts after the queueing delay has been paid and
-        ends before the block it causes.
-      */
       measurePressHandler(() => {
         commitSelection(item);
       });
     },
-    [commitSelection, paintCandidate],
+    [commitSelection, recordPress],
   );
 
   const handleFixedPress = React.useCallback(
@@ -1122,13 +848,6 @@ function NativeIslandBottomNavImpl({
     measure: measureDockItem,
   };
 
-  // One key. `item.active` is the route; `immediateActiveKey` is the press
-  // that has not been confirmed yet. ORing them lit both chips.
-  const settledKey =
-    immediateActiveKey ??
-    items.find((item) => item.active && !item.disabled)?.key ??
-    null;
-
   if (items.length === 0) {
     return null;
   }
@@ -1138,7 +857,7 @@ function NativeIslandBottomNavImpl({
       frames={chipFrames}
       framesTick={chipFramesTick}
       getFrame={getChipFrame}
-      pressedKey={pressedKey}
+      selectedRouteKey={selectedRouteKey}
       settledKey={settledKey}
     />
   );
@@ -1150,7 +869,7 @@ function NativeIslandBottomNavImpl({
           item={item}
           focused={item.key === settledKey && !item.disabled}
           compact={compact}
-          pressedKey={pressedKey}
+          selectedRouteKey={selectedRouteKey}
           handlersRef={dockHandlersRef}
         />
       ));
@@ -1211,7 +930,7 @@ function NativeIslandBottomNavImpl({
                       key={item.key}
                       item={item}
                       focused={item.key === settledKey && !item.disabled}
-                      pressedKey={pressedKey}
+                      selectedRouteKey={selectedRouteKey}
                       handlersRef={dockHandlersRef}
                     />
                   ))}
@@ -1236,12 +955,12 @@ const ScrollDockButton = React.memo(
   function ScrollDockButton({
     item,
     focused,
-    pressedKey,
+    selectedRouteKey,
     handlersRef,
   }: {
     item: NativeIslandNavItem;
     focused: boolean;
-    pressedKey: SharedValue<string | null>;
+    selectedRouteKey: SharedValue<string | null>;
     handlersRef: React.MutableRefObject<DockHandlers>;
   }) {
     const itemKey = item.key;
@@ -1260,10 +979,8 @@ const ScrollDockButton = React.memo(
         so the chip opens while the finger is still down;
       - tap: released within TAP_SLOP_PX, for a press quicker than the hold.
 
-      A finger that drifts fails both and the row just scrolls. Nothing is
-      lit until one of them succeeds, so a swipe no longer flashes the pill
-      on the chip it started from. The pill is painted in the worklet, on the
-      next frame, whatever the JS thread is doing; the route follows.
+      A finger that drifts fails both and the row just scrolls. A successful
+      gesture requests a route; the selected visible route alone paints the pill.
     */
     const hold = useLongPressGesture({
       enabled: !disabled,
@@ -1271,7 +988,6 @@ const ScrollDockButton = React.memo(
       maxDistance: SCROLL_DOCK_HOLD_SLOP_PX,
       onActivate: () => {
         'worklet';
-        pressedKey.value = itemKey;
         scheduleOnRN(routeFromGesture);
       },
     });
@@ -1280,7 +996,6 @@ const ScrollDockButton = React.memo(
       maxDistance: TAP_SLOP_PX,
       onActivate: () => {
         'worklet';
-        pressedKey.value = itemKey;
         scheduleOnRN(routeFromGesture);
       },
     });
@@ -1315,9 +1030,8 @@ const ScrollDockButton = React.memo(
             emoji={item.emoji}
             icon={item.icon}
             avatarUri={item.avatarUri}
-            focused={focused}
             itemKey={item.disabled ? undefined : item.key}
-            pressedKey={pressedKey}
+            selectedRouteKey={selectedRouteKey}
             badge={item.badge}
             inlineUnread={isMessagingTab(item.key)}
             compact={false}
@@ -1329,7 +1043,7 @@ const ScrollDockButton = React.memo(
   },
   (prev, next) =>
     prev.focused === next.focused &&
-    prev.pressedKey === next.pressedKey &&
+    prev.selectedRouteKey === next.selectedRouteKey &&
     prev.handlersRef === next.handlersRef &&
     sameDockItem(prev.item, next.item),
 );

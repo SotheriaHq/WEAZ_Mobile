@@ -1041,9 +1041,9 @@ async function runTests() {
     2,
     'Both docks turn off the per-chip crossfading pill',
   );
-  assert.match(islandSource, /pressedKey\.value \?\? settled\.value/, 'Indicator follows the press on the UI thread at touch-down');
+  assert.match(islandSource, /const key = selectedRouteKey\.value/, 'Indicator follows only the selected visible route');
   // Owner, 30 Nov 2026: the glide read as shaky, so the droplet snaps.
-  assert.match(islandSource, /x\.value = next\[0\];/, 'Indicator lands on the pressed chip at once');
+  assert.match(islandSource, /translateX: frame\.x/, 'Indicator uses the selected route frame without a glide');
   assert.doesNotMatch(islandSource, /withSpring\(/, 'Indicator no longer glides');
   assert.match(islandSource, /glassRoleProps\('brandSoft'/, 'Indicator is brand-tinted Strong Lens glass from the role map');
   assert.equal((islandSource.match(/\{activeIndicator\}/g) || []).length, 2, 'Indicator mounts in both docks');
