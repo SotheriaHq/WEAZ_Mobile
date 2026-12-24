@@ -283,7 +283,7 @@ export default function CreateDesignPreviewScreen() {
             <View style={styles.actionButton}>
               <Button
                 title="← Edit"
-                variant="outline"
+                variant="neutralOutline"
                 disabled={isSaving}
                 onPress={() => router.replace('/catalog/create-design/composer' as any)}
                 fullWidth
@@ -292,7 +292,7 @@ export default function CreateDesignPreviewScreen() {
             <View style={styles.actionButton}>
               <Button
                 title={saveState.action === 'draft' ? 'Saving…' : 'Save Draft'}
-                variant="secondary"
+                variant="neutralOutline"
                 loading={saveState.action === 'draft'}
                 disabled={!canSaveDraft || isSaving}
                 onPress={() => void save('draft')}
@@ -363,7 +363,7 @@ export default function CreateDesignPreviewScreen() {
           <View style={styles.modalActions}>
             <Button
               title="Cancel"
-              variant="outline"
+              variant="neutralOutline"
               size="md"
               style={styles.modalActionButton}
               onPress={() => {

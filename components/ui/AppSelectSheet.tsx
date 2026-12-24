@@ -527,6 +527,7 @@ export function AppMultiSelectSheet({
         />
         <Button
           title="Add"
+          variant="neutralOutline"
           size="sm"
           disabled={
             !isValidTagValue(normalizedCustomTag) ||
@@ -570,7 +571,7 @@ function SelectSheetState({
           <Button
             title="Retry"
             size="sm"
-            variant="secondary"
+            variant="neutralOutline"
             onPress={onRetry}
           />
         ) : null}

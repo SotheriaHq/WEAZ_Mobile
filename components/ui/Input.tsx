@@ -76,17 +76,14 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
   const isBare = variant === 'bare';
   const isUnderline = variant === 'underline';
   const isPlain = isBare || isUnderline;
-  // A field that looks identical whether or not the caret is in it gives the
-  // user nothing to read the form by. Focus now moves the border to the brand
-  // colour and thickens it, which is the difference between "a box" and "the
-  // box I am typing in".
   const [isFocused, setIsFocused] = React.useState(false);
   const activeBorderColor = hasError
     ? theme.colors.danger
     : isFocused
       ? theme.colors.primary
       : theme.colors.border;
-  const activeBorderWidth = isFocused || hasError ? 2 : isUnderline && restingUnderline && rest.editable !== false ? StyleSheet.hairlineWidth : 0;
+  const showsFocus = isFocused && rest.editable !== false;
+  const activeBorderWidth = showsFocus || hasError ? 2 : isUnderline && restingUnderline && rest.editable !== false ? StyleSheet.hairlineWidth : 0;
   const floats = floatingLabel && !hideLabel && !isPlain && !leading && !trailing && density === 'comfortable';
   const [uncontrolledValue, setUncontrolledValue] = React.useState(rest.defaultValue ?? '');
   const hasValue = Boolean((rest.value ?? uncontrolledValue).length);
@@ -127,7 +124,7 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
             minHeight: fieldMinHeight,
             ...(isCompact && multiline ? { maxHeight: COMPACT_MULTILINE_MAX_HEIGHT } : null),
             backgroundColor: isPlain ? 'transparent' : theme.colors.surfaceRecessed,
-            borderColor: isBare ? 'transparent' : activeBorderColor,
+            borderColor: 'transparent',
             borderWidth: 0,
             ...(isUnderline ? { paddingBottom: 2 - activeBorderWidth } : null),
             ...(isUnderline
@@ -137,8 +134,11 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
         ]}
       >
         {leading ? <View style={styles.leading}>{leading}</View> : null}
-        {!isPlain ? (
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fieldRing, { borderColor: activeBorderColor, borderWidth: activeBorderWidth || StyleSheet.hairlineWidth }]} />
+        {!isPlain && hasError ? (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fieldRing, { borderColor: theme.colors.danger, borderWidth: 2 }]} />
+        ) : null}
+        {!isPlain && showsFocus && !hasError ? (
+          <View pointerEvents="none" style={[styles.focusRule, { backgroundColor: theme.colors.primary }]} />
         ) : null}
         <TextInput
           ref={ref}
@@ -187,6 +187,7 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
               lineHeight: tokens.typography.body.lineHeight,
             },
           ]}
+          underlineColorAndroid="transparent"
           placeholderTextColor={theme.colors.textPlaceholder ?? theme.colors.textSecondary}
         />
         {floats ? (
@@ -251,6 +252,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   fieldRing: { borderRadius: tokens.radius.md, zIndex: 1 },
+  focusRule: { position: 'absolute', bottom: 0, left: tokens.spacing.sm, right: tokens.spacing.sm, height: 2, borderRadius: 1, zIndex: 2 },
   floatingLabel: {
     position: 'absolute',
     top: 6,
