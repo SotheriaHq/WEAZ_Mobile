@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Redirect, router, useGlobalSearchParams, usePathname, useIsFocused } from 'expo-router';
+import { Redirect, router, useLocalSearchParams, useIsFocused } from 'expo-router';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { MuseLoader } from '@/components/ui/MuseLoader';
@@ -15,11 +15,12 @@ import { tokens } from '@/src/styles/tokens';
 export function StudioSetupGate({ children }: { children: React.ReactNode }) {
   const { user, status } = useAuth();
   const setup = useStoreSetupStatus();
-  const params = useGlobalSearchParams<{ routeKey?: string | string[] }>();
-  const pathname = usePathname();
+  const params = useLocalSearchParams<{ routeKey?: string | string[] }>();
   const focused = useIsFocused();
   const routeParam = Array.isArray(params.routeKey) ? params.routeKey[0] : params.routeKey;
-  const route = pathname.endsWith('/finance') ? 'finance' : pathname.endsWith('/staff') ? 'staff' : routeParam;
+  // The gate wraps only the WebView route. Other tabs’ global route params
+  // must not re-evaluate (or unmount) a hidden, already-authorized Studio.
+  const route = routeParam;
   const { theme } = useTheme();
   const workspace = hasActiveBrandMembership(user);
   const decision = resolveStudioSetupAccess(route ?? 'overview', setup.isSetupComplete);

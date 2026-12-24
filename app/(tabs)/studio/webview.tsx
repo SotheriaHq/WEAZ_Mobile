@@ -311,6 +311,8 @@ const STORE_SETUP_EXEMPT_ROUTES = new Set<StudioRouteKey>(['setup', 'essentials'
 
 type StudioWebViewEventName =
   | 'route-open'
+  | 'handoff-start'
+  | 'handoff-reused'
   | 'handoff-failed'
   | 'load-failed'
   | 'external-link-opened'
@@ -322,6 +324,7 @@ type StudioWebViewEventName =
   | 'silent-reload'
   | 'auth-retry'
   | 'page-unresponsive'
+  | 'renderer-terminated'
   | 'page-ready';
 
 function sanitizeUrlForTelemetry(url: string): string {
@@ -399,12 +402,14 @@ function StudioWebViewContent() {
   const currentStudioScopeRef = useRef(studioScope);
   currentStudioScopeRef.current = studioScope;
   const documentStudioScopeRef = useRef<string | null>(null);
+  const documentRetryKeyRef = useRef<number | null>(null);
   const { scheme, theme } = useTheme();
   const toast = useToast();
   const insets = useSafeAreaInsets();
   const { standardScreenBottomPadding, islandLayout } = useScreenChrome();
   const webViewRef = useRef<WebView>(null);
   const deferredProfileSetupRef = useRef<{ scope: string; message: NativeMessage } | null>(null);
+  const deferredSetupCompleteRef = useRef<string | null>(null);
   const phoneVerification = useRef<{ controller: AbortController; requestId: string; parentSessionId: string } | null>(null);
   useEffect(() => () => phoneVerification.current?.controller.abort(), []);
   const [canGoBack, setCanGoBack] = useState(false);
@@ -412,6 +417,7 @@ function StudioWebViewContent() {
   const [webUrl, setWebUrl] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState('Studio could not load.');
   const [retryKey, setRetryKey] = useState(0);
+  const rendererHandledGenerationRef = useRef<number | null>(null);
   const [profileMenuVisible, setProfileMenuVisible] = useState(false);
   const [bioModalData, setBioModalData] = useState<{
     title: string;
@@ -488,6 +494,17 @@ function StudioWebViewContent() {
   // new handoff or remount the WebView — that re-downloaded the whole web bundle
   // on every Dashboard↔Store↔Staff switch.
   const sessionEstablishedRef = useRef(false);
+  const handoffFlightRef = useRef<{
+    scope: string;
+    generation: number;
+    entryRoute: StudioRouteKey;
+    params: { productId?: string; orderId?: string };
+    promise: ReturnType<typeof StudioApi.createHandoff>;
+    startedAt: number;
+  } | null>(null);
+  const rendererDeadRef = useRef(false);
+  const bootStartedAtRef = useRef<number | null>(null);
+
   const lastInjectedRouteRef = useRef<string | null>(null);
   const pendingRouteRef = useRef<{
     routeKey: StudioRouteKey;
@@ -498,8 +515,14 @@ function StudioWebViewContent() {
     if (documentStudioScopeRef.current === studioScope) return;
     phoneVerification.current?.controller.abort();
     sessionEstablishedRef.current = false;
+    handoffFlightRef.current = null;
+    bootStartedAtRef.current = null;
+    rendererDeadRef.current = false;
+    rendererHandledGenerationRef.current = null;
     documentStudioScopeRef.current = null;
+    documentRetryKeyRef.current = null;
     deferredProfileSetupRef.current = null;
+    deferredSetupCompleteRef.current = null;
     lastInjectedRouteRef.current = null;
     pendingRouteRef.current = null;
     webPositionRef.current = null; visitBaseRef.current = 0; visitMovedRef.current = false;
@@ -575,6 +598,14 @@ function StudioWebViewContent() {
 
   const retry = useCallback(() => {
     sessionEstablishedRef.current = false;
+    handoffFlightRef.current = null;
+    bootStartedAtRef.current = null;
+    rendererDeadRef.current = false;
+    documentStudioScopeRef.current = null;
+    documentRetryKeyRef.current = null;
+    deferredProfileSetupRef.current = null;
+    deferredSetupCompleteRef.current = null;
+    phoneVerification.current?.controller.abort();
     lastInjectedRouteRef.current = null;
     pendingRouteRef.current = null;
     webPositionRef.current = null;
@@ -736,6 +767,10 @@ function StudioWebViewContent() {
         return;
       }
 
+      // A failed/dead document is never implicitly reused or re-booted by a
+      // route/focus re-render. Retry and bounded renderer recovery own that.
+      if (loadStateRef.current === 'error') return;
+
       // A web notification updates native chrome only. Re-injecting it is a
       // feedback loop when React/native deliver consecutive reports in batches.
       if (sessionEstablishedRef.current && reportedRouteSignature ===
@@ -750,47 +785,70 @@ function StudioWebViewContent() {
 
       // Shell still booting: remember the latest island target and apply it
       // when READY arrives. Never stack a second handoff.
-      if (sessionEstablishedRef.current && loadStateRef.current !== 'error') {
+      if (sessionEstablishedRef.current) {
         pendingRouteRef.current = { routeKey: resolvedRouteKey, productId, orderId };
         return;
       }
 
-      // Cold boot only: hand the decoded-bitmap cache back to the system before
-      // a whole browser engine starts in a second process. On the A17 the
-      // renderer was killed for memory while Runway/Market bitmaps sat in RAM.
-      // Disk cache is untouched, so returning to a feed re-decodes, not
-      // re-downloads.
-      // Not for a background warm: the brand is looking at their profile, and
-      // dropping its decoded images would flicker the very screen on display.
-      if (isFocusedRef.current) {
-        void ExpoImage.clearMemoryCache().catch(() => undefined);
-      }
-
       try {
-        // Establish the web session through the allowlisted Studio entry, then
-        // navigate to settings inside the authenticated SPA.
-        const settingsEntry = ['storeProfile', 'privateDesignAccess', 'payoutSettings'].includes(resolvedRouteKey);
-        const entryRoute = settingsEntry ? 'overview' : resolvedRouteKey;
-        if (settingsEntry) pendingRouteRef.current = { routeKey: resolvedRouteKey };
-        const intendedPath = buildStudioPath(entryRoute, { productId, orderId });
-        const handoff = await StudioApi.createHandoff(intendedPath);
-        if (!mounted || currentStudioScopeRef.current !== studioScope || getApiSecurityIdentity() !== nativeIdentity) return;
+        const requested = { routeKey: resolvedRouteKey, productId, orderId };
+        // Validate the latest route even while a previous authorized handoff
+        // is in flight; a missing id must not silently fall back to that page.
+        buildStudioPath(resolvedRouteKey, { productId, orderId });
+        let flight = handoffFlightRef.current;
+        if (!flight || flight.scope !== studioScope || flight.generation !== retryKey ||
+          resolveStudioSetupAccess(flight.entryRoute, setupCompleteRef.current) !== 'allow') {
+          // Cold boot only: release decoded bitmap memory on visible entry
+          // (disk bytes are untouched). A hidden warm must not flicker the
+          // owner's current profile, nor clear again when that warm is tapped.
+          if (isFocusedRef.current) {
+            void ExpoImage.clearMemoryCache().catch(() => undefined);
+          }
+          const settingsEntry = ['storeProfile', 'privateDesignAccess', 'payoutSettings'].includes(resolvedRouteKey);
+          const entryRoute = settingsEntry ? 'overview' : resolvedRouteKey;
+          const params = { productId, orderId };
+          const intendedPath = buildStudioPath(entryRoute, params);
+          const startedAt = Date.now();
+          trackStudioWebViewEvent('handoff-start', { routeKey: entryRoute, foreground: isFocusedRef.current });
+          flight = { scope: studioScope, generation: retryKey, entryRoute, params, startedAt,
+            promise: StudioApi.createHandoff(intendedPath) };
+          handoffFlightRef.current = flight;
+        } else {
+          trackStudioWebViewEvent('handoff-reused', { routeKey: flight.entryRoute, foreground: isFocusedRef.current });
+        }
+        // Focus/route/setup reports can re-run this effect during the request.
+        // Await the SAME scoped handoff; do not issue another one-use code.
+        const entrySignature = getStudioRouteSignature(flight.entryRoute, flight.params);
+        pendingRouteRef.current = getStudioRouteSignature(resolvedRouteKey, { productId, orderId }) === entrySignature
+          ? null : requested;
+        const handoff = await flight.promise;
+        if (!mounted || handoffFlightRef.current !== flight || currentStudioScopeRef.current !== studioScope || getApiSecurityIdentity() !== nativeIdentity) return;
+        // The handoff authorizes only its original allowlisted entry. The
+        // latest destination is applied by the authenticated SPA on READY.
+        if (resolveStudioSetupAccess(flight.entryRoute, setupCompleteRef.current) !== 'allow') {
+          handoffFlightRef.current = null;
+          return;
+        }
+        handoffFlightRef.current = null;
+        bootStartedAtRef.current = flight.startedAt;
         documentStudioScopeRef.current = studioScope;
+        documentRetryKeyRef.current = retryKey;
         sessionEstablishedRef.current = true;
         sessionBootedForRef.current = sessionOwnerNowRef.current;
-        lastInjectedRouteRef.current = getStudioRouteSignature(entryRoute, { productId, orderId });
+        lastInjectedRouteRef.current = entrySignature;
         setWebUrl(
           buildStudioWebUrl({
-            routeKey: entryRoute,
-            params: { productId, orderId },
+            routeKey: flight.entryRoute,
+            params: flight.params,
             handoffCode: handoff.code,
             theme: schemeRef.current,
           }),
         );
-        trackStudioWebViewEvent('route-open', { routeKey: resolvedRouteKey, cold: true });
+        trackStudioWebViewEvent('route-open', { routeKey: flight.entryRoute, cold: true, handoffMs: Date.now() - flight.startedAt });
         setLoadState('loading');
       } catch (error) {
-        if (!mounted) return;
+        if (!mounted || currentStudioScopeRef.current !== studioScope || getApiSecurityIdentity() !== nativeIdentity) return;
+        handoffFlightRef.current = null;
         sessionEstablishedRef.current = false;
         const message = error instanceof Error ? error.message : '';
         if (message.includes('Missing productId')) {
@@ -843,7 +901,7 @@ function StudioWebViewContent() {
    * so to the user this is just a longer load.
    */
   const recoverStudio = useCallback(
-    (reason: 'ready-timeout' | 'page-unresponsive', detail?: Record<string, number>) => {
+    (reason: 'ready-timeout' | 'page-unresponsive' | 'renderer-terminated', detail?: Record<string, number>) => {
       trackStudioWebViewEvent(reason, { routeKey: resolvedRouteKey, ...detail });
       if (silentReloadsRef.current < MAX_SILENT_RELOADS) {
         silentReloadsRef.current += 1;
@@ -851,11 +909,45 @@ function StudioWebViewContent() {
         retry();
         return;
       }
+      sessionEstablishedRef.current = false;
+      documentStudioScopeRef.current = null;
+      documentRetryKeyRef.current = null;
+      setWebUrl(null);
       setErrorMessage('Studio is taking longer than usual. Check your connection and try again.');
       setLoadState('error');
     },
     [resolvedRouteKey, retry],
   );
+
+  const handleRendererTermination = useCallback(() => {
+    if (documentRetryKeyRef.current !== retryKey || documentStudioScopeRef.current !== studioScope || rendererHandledGenerationRef.current === retryKey) return;
+    rendererHandledGenerationRef.current = retryKey;
+    sessionEstablishedRef.current = false;
+    lastInjectedRouteRef.current = null;
+    if (isFocusedRef.current && AppState.currentState === 'active') {
+      recoverStudio('renderer-terminated');
+    } else {
+      // A reclaimed renderer cannot be revived by assigning another source to
+      // the dead view. Leave the active native tab alone and remount once on return.
+      rendererDeadRef.current = true;
+      documentStudioScopeRef.current = null;
+      documentRetryKeyRef.current = null;
+      setWebUrl(null);
+      setErrorMessage('Studio stopped responding. Retry to reload it.');
+      setLoadState('error');
+    }
+  }, [recoverStudio, retryKey, studioScope]);
+
+  useFocusEffect(useCallback(() => {
+    const recoverDeadRenderer = () => {
+      if (!rendererDeadRef.current || AppState.currentState !== 'active') return;
+      rendererDeadRef.current = false;
+      recoverStudio('renderer-terminated');
+    };
+    recoverDeadRenderer();
+    const subscription = AppState.addEventListener('change', recoverDeadRenderer);
+    return () => subscription.remove();
+  }, [recoverStudio]));
 
   useFocusEffect(useCallback(() => {
     if (!webUrl || loadState !== 'loading') return;
@@ -1011,13 +1103,14 @@ function StudioWebViewContent() {
   }, [islandUnderlayFrame, loadState, resolvedRouteKey, standardScreenBottomPadding]);
 
   const handleNavigationStateChange = useCallback((navState: WebViewNavigation) => {
+    if (documentRetryKeyRef.current !== retryKey || documentStudioScopeRef.current !== studioScope) return;
     setCanGoBack(Boolean(navState.canGoBack));
     webBackPendingRef.current = false;
     lastPageSignalRef.current = Date.now();
     try {
       webViewRef.current?.injectJavaScript(buildStudioThemeBootScript(scheme));
     } catch {}
-  }, [scheme]);
+  }, [scheme, retryKey, studioScope]);
 
   /**
    * `source: 'route-report'` is a NOTIFICATION, not a request.
@@ -1041,6 +1134,10 @@ function StudioWebViewContent() {
     (target: string, source: 'navigation' | 'message' | 'route-report') => {
       const aliasTarget = getTrustedAliasPath(target);
       if (aliasTarget) {
+        if (!isFocusedRef.current) {
+          if (source === 'route-report') lastInjectedRouteRef.current = null;
+          return false;
+        }
         perfMark('studio-webview-tap');
         drillDownPush({
           pathname: '/studio/resolve-alias',
@@ -1060,6 +1157,10 @@ function StudioWebViewContent() {
       }
 
       if (classification.type === 'native') {
+        if (!isFocusedRef.current) {
+          if (source === 'route-report') lastInjectedRouteRef.current = null;
+          return false;
+        }
         trackStudioWebViewEvent('native-route-opened', {
           source,
           path: sanitizePathForTelemetry(classification.path),
@@ -1069,7 +1170,7 @@ function StudioWebViewContent() {
       }
 
       if (classification.type === 'external') {
-        if (source === 'route-report') return false;
+        if (source === 'route-report' || !isFocusedRef.current) return false;
         trackStudioWebViewEvent('external-link-opened', {
           source,
           url: sanitizeUrlForTelemetry(classification.url),
@@ -1084,7 +1185,7 @@ function StudioWebViewContent() {
         reason: classification.reason,
         path: sanitizePathForTelemetry(classification.path),
       });
-      if (source !== 'route-report') {
+      if (source !== 'route-report' && isFocusedRef.current) {
         toast.info('Open this from the ARU app');
       }
       return false;
@@ -1094,13 +1195,14 @@ function StudioWebViewContent() {
 
   const handleShouldStartLoad = useCallback(
     (request: any) => {
+      if (documentRetryKeyRef.current !== retryKey || documentStudioScopeRef.current !== studioScope) return false;
       const url = typeof request?.url === 'string' ? request.url : '';
       if (!url || url === 'about:blank') return true;
       if (request?.isTopFrame === false) return shouldLoadStudioSubFrame(url, trustedOrigins);
 
       return openNavigationTarget(url, 'navigation');
     },
-    [openNavigationTarget, trustedOrigins],
+    [openNavigationTarget, trustedOrigins, retryKey, studioScope],
   );
 
   const flushPendingRoute = useCallback(() => {
@@ -1108,20 +1210,21 @@ function StudioWebViewContent() {
     if (!pending) return;
     pendingRouteRef.current = null;
     requestAnimationFrame(() => {
+      if (documentRetryKeyRef.current !== retryKey || documentStudioScopeRef.current !== studioScope || getApiSecurityIdentity() !== nativeIdentity) return;
       navigateStudioInPlace(
         pending.routeKey,
         { productId: pending.productId, orderId: pending.orderId },
         { record: false },
       );
     });
-  }, [navigateStudioInPlace]);
+  }, [navigateStudioInPlace, retryKey, studioScope, nativeIdentity]);
 
   const handleMessage = useCallback(
     (event: WebViewMessageEvent) => {
       // Queued messages from an old retained document cannot affect the next
       // account/workspace. Ordinary route changes keep the same scope/cache.
       if (currentStudioScopeRef.current !== studioScope || documentStudioScopeRef.current !== studioScope ||
-        getApiSecurityIdentity() !== nativeIdentity) return;
+        documentRetryKeyRef.current !== retryKey || getApiSecurityIdentity() !== nativeIdentity || loadStateRef.current === 'error') return;
       // Any message proves the page is alive, so a pending web Back is answered.
       webBackPendingRef.current = false;
       lastPageSignalRef.current = Date.now();
@@ -1203,8 +1306,10 @@ function StudioWebViewContent() {
           sessionEstablishedRef.current = true;
           flushPendingRoute();
           break;
-        case 'READY':
-          trackStudioWebViewEvent('page-ready', { routeKey: resolvedRouteKey });
+        case 'READY': {
+          const bootStartedAt = bootStartedAtRef.current;
+          bootStartedAtRef.current = null;
+          trackStudioWebViewEvent('page-ready', { routeKey: resolvedRouteKey, ...(bootStartedAt !== null ? { bootMs: Date.now() - bootStartedAt } : {}) });
           // A healthy page earns back its silent reload for the next stall.
           silentReloadsRef.current = 0;
           setLoadState('ready');
@@ -1215,6 +1320,7 @@ function StudioWebViewContent() {
           flushPendingRoute();
           webViewRef.current?.injectJavaScript(STUDIO_POSITION_SCRIPT);
           break;
+        }
         case 'AUTH_REQUIRED':
         case 'HANDOFF_FAILED':
           sessionEstablishedRef.current = false;
@@ -1317,12 +1423,14 @@ function StudioWebViewContent() {
             const report = getStudioRouteReport(message.path);
             if (report) {
               lastInjectedRouteRef.current = report.studioRouteReport;
-              router.setParams(report as never);
+              // Global router params belong to the screen on display, not a
+              // background-prewarmed WebView.
+              if (isFocusedRef.current) router.setParams(report as never);
             }
           }
           break;
         case 'CLOSE':
-          closeStudio();
+          if (isFocusedRef.current) closeStudio();
           break;
         case 'ACTION_COMPLETE':
           /**
@@ -1364,7 +1472,8 @@ function StudioWebViewContent() {
              * Fixing only the cache was never going to be enough: the second
              * condition had no way to clear itself.
              */
-            router.setParams({ routeKey: 'store', studioRouteReport: '' } as never);
+            if (isFocusedRef.current) router.setParams({ routeKey: 'store', studioRouteReport: '' } as never);
+            else deferredSetupCompleteRef.current = studioScope;
           }
           break;
         default:
@@ -1372,8 +1481,17 @@ function StudioWebViewContent() {
       }
     },
     [closeStudio, flushPendingRoute, openNavigationTarget, queryClient, resolvedRouteKey, retry, toast, trustedOrigins,
-      actorId, activeBrandId, studioScope, nativeIdentity],
+      actorId, activeBrandId, studioScope, nativeIdentity, retryKey],
   );
+
+  useEffect(() => {
+    if (!isFocused || !deferredSetupCompleteRef.current) return;
+    const completedScope = deferredSetupCompleteRef.current;
+    deferredSetupCompleteRef.current = null;
+    if (completedScope === studioScope && (resolvedRouteKey === 'setup' || resolvedRouteKey === 'essentials')) {
+      router.setParams({ routeKey: 'store', studioRouteReport: '' } as never);
+    }
+  }, [isFocused, resolvedRouteKey, studioScope]);
 
   useEffect(() => {
     if (!isFocused) return;
@@ -1679,34 +1797,27 @@ function StudioWebViewContent() {
             // GPU layer; on a low-memory phone that is a candidate for the
             // freeze where taps still click but nothing redraws. The default
             // lets the WebView manage its own surfaces.
-            onLoadStart={() => setLoadState((current) => (current === 'ready' ? current : 'loading'))}
+            onLoadStart={() => {
+              if (documentRetryKeyRef.current === retryKey && documentStudioScopeRef.current === studioScope)
+                setLoadState((current) => (current === 'ready' || current === 'error' ? current : 'loading'));
+            }}
             /*
               Android kills a WebView's renderer under memory pressure — the
               device log showed exactly that ("Renderer process crash detected")
               after Studio had sat loading for minutes. Unhandled, the WebView
               stays on screen as a dead surface that takes every tap and does
-              nothing. Hand the user Retry / Close instead.
+              nothing. Use one bounded remount on the visible screen, then Retry.
             */
-            onRenderProcessGone={() => {
-              sessionEstablishedRef.current = false;
-              lastInjectedRouteRef.current = null;
-              setErrorMessage('Studio stopped responding. Retry to reload it.');
-              trackStudioWebViewEvent('load-failed', { routeKey: resolvedRouteKey, reason: 'render-process-gone' });
-              setLoadState('error');
-            }}
-            onContentProcessDidTerminate={() => {
-              sessionEstablishedRef.current = false;
-              lastInjectedRouteRef.current = null;
-              setErrorMessage('Studio stopped responding. Retry to reload it.');
-              trackStudioWebViewEvent('load-failed', { routeKey: resolvedRouteKey, reason: 'content-process-terminated' });
-              setLoadState('error');
-            }}
+            onRenderProcessGone={handleRendererTermination}
+            onContentProcessDidTerminate={handleRendererTermination}
             onError={() => {
+              if (documentRetryKeyRef.current !== retryKey || documentStudioScopeRef.current !== studioScope) return;
               setErrorMessage('Studio could not load. Check your connection and try again.');
               trackStudioWebViewEvent('load-failed', { routeKey: resolvedRouteKey, reason: 'webview-error' });
               setLoadState('error');
             }}
             onHttpError={(event) => {
+              if (documentRetryKeyRef.current !== retryKey || documentStudioScopeRef.current !== studioScope) return;
               if (event.nativeEvent.statusCode >= 500) {
                 setErrorMessage('Studio is temporarily unavailable. Try again shortly.');
                 trackStudioWebViewEvent('load-failed', {
@@ -1734,22 +1845,8 @@ function StudioWebViewContent() {
             accessibilityLabel="Loading Studio"
           >
             <MuseLoader size={84} />
-            {/* Always a way out. The overlay covers the screen and, in the
-                setup flow, the dock is hidden — a slow or stuck load used to
-                leave nothing to press. */}
-            <Pressable
-              onPress={closeStudio}
-              hitSlop={12}
-              accessibilityRole="button"
-              accessibilityLabel="Close Studio"
-              style={({ pressed }) => [
-                styles.loadingClose,
-                { top: insets.top + tokens.spacing.sm },
-                pressed && styles.pressed,
-              ]}
-            >
-              <AppText variant="bodyBold" tone="secondary">✕</AppText>
-            </Pressable>
+            {/* The native header Back and system Back remain available.
+                Do not add a second cancel control inside a required secure transition. */}
           </View>
         ) : null}
 
@@ -1764,7 +1861,7 @@ function StudioWebViewContent() {
                 {/* Retry is the only action. Leaving is what Back and the
                     island already do; a "Close" here read as the way to fix
                     the error, and closing never fixed anything. */}
-                <Button title="Retry" onPress={retry} />
+                <Button title="Retry" onPress={() => { silentReloadsRef.current = 0; retry(); }} />
               </View>
             </View>
           </View>
@@ -1898,17 +1995,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: tokens.spacing.xl,
     paddingBottom: tokens.spacing.xl,
-  },
-  loadingClose: {
-    position: 'absolute',
-    left: tokens.spacing.lg,
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pressed: {
-    opacity: 0.78,
   },
   overlay: {
     ...StyleSheet.absoluteFill,

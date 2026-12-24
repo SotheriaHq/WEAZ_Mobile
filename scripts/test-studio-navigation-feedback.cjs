@@ -81,6 +81,7 @@ function publishMessage(overrides = {}, message = { type: 'ACTION_COMPLETE', act
   const handler = compile(`module.exports = ${messageHandler};`, {
     actorId: user.id, activeBrandId: getActiveBrandId(user), nativeIdentity: 'actor:session:1:User', studioScope: scope,
     currentStudioScopeRef: { current: scope }, documentStudioScopeRef: { current: scope },
+    retryKey: 1, documentRetryKeyRef: { current: 1 }, loadStateRef: {current:'ready'}, isFocusedRef: {current:true}, deferredSetupCompleteRef:{current:null},
     getApiSecurityIdentity: () => 'actor:session:1:User', webBackPendingRef: { current: false }, webPositionRef: { current: null }, visitBaseRef: { current: 0 }, visitMovedRef: { current: false }, lastPageSignalRef: { current: 0 },
     trackStudioWebViewEvent() {}, sanitizePathForTelemetry() {}, queryKeys,
     queryClient: { setQueryData(key, update) { writes.push({ key: Array.from(key), value: update({ isSetupComplete: false }) }); },
@@ -97,6 +98,10 @@ assert.equal(publication.writes[0].value.isSetupComplete, true);
 assert.equal(publication.routes[0].routeKey, 'store');
 assert.equal(publishMessage({ currentStudioScopeRef: { current: 'actor:brand-b:new-session' } }).writes.length, 0,
   'A delayed old-workspace message cannot update the new workspace.');
+assert.equal(publishMessage({ documentRetryKeyRef: { current: 2 } }).writes.length, 0, 'An old remounted renderer cannot update current document state.');
+const hiddenPublication=publishMessage({isFocusedRef:{current:false}});
+assert.equal(hiddenPublication.writes.length,1,'Hidden scoped publication may reconcile server-owned cache');
+assert.equal(hiddenPublication.routes.length,0,'Hidden Studio cannot change visible route params');
 assert.equal(publishMessage({ getApiSecurityIdentity: () => 'other:session:1:User' }).writes.length, 0,
   'A credential change is enforced even before the next React render.');
 assert.match(source, /router\.setParams\(report as never\)/);
@@ -124,4 +129,87 @@ focus.current=true;compile('module.exports = ('+profileReplayEffect+')();',{isFo
 console.log('Actual brand-only browser admission and scoped hidden-profile focus recovery passed');
 
 assert.ok(resetScopeEffect);const abandoned={current:{scope:'workspace-A',message:{type:'PROFILE_SETUP_REQUIRED'}}};
-compile('module.exports = ('+resetScopeEffect+')();',{documentStudioScopeRef:{current:'workspace-A'},studioScope:'workspace-B',phoneVerification:{current:null},deferredProfileSetupRef:abandoned,sessionEstablishedRef:{current:true},lastInjectedRouteRef:{current:'old'},pendingRouteRef:{current:null},webPositionRef:{current:null},visitBaseRef:{current:0},visitMovedRef:{current:false},setWebUrl:()=>{},setCanGoBack:()=>{},setLoadState:()=>{}});assert.equal(abandoned.current,null,'A→B→A must not restore an old profile assessment');
+compile('module.exports = ('+resetScopeEffect+')();',{documentStudioScopeRef:{current:'workspace-A'},documentRetryKeyRef:{current:1},studioScope:'workspace-B',phoneVerification:{current:null},deferredProfileSetupRef:abandoned,deferredSetupCompleteRef:{current:'workspace-A'},sessionEstablishedRef:{current:true},handoffFlightRef:{current:null},bootStartedAtRef:{current:null},rendererDeadRef:{current:false},rendererHandledGenerationRef:{current:1},lastInjectedRouteRef:{current:'old'},pendingRouteRef:{current:null},webPositionRef:{current:null},visitBaseRef:{current:0},visitMovedRef:{current:false},setWebUrl:()=>{},setCanGoBack:()=>{},setLoadState:()=>{}});assert.equal(abandoned.current,null,'A→B→A must not restore an old profile assessment');
+
+// Actual cold effect: a hidden warm, foreground entry, and route changes
+// share one in-flight one-use handoff. Only the existing entry path is used
+// for authentication; the latest authorized destination is pending for READY.
+async function checkHandoffRaces() {
+  function fixture() {
+    const scope='actor:brand-a:actor:session:1:User';
+    const calls=[], urls=[], states=[], failures=[], pending=[];
+    const state={
+      status:'authenticated',invalidRouteKey:false,isStudioEligible:true,hasBrandWorkspace:true,
+      actorId:'actor',nativeIdentity:'actor:session:1:User',getApiSecurityIdentity:()=>state.nativeIdentity,
+      studioScope:scope,currentStudioScopeRef:{current:scope},documentStudioScopeRef:{current:null},documentRetryKeyRef:{current:null},
+      storeSetupComplete:true,setupCompleteRef:{current:true},resolveStudioSetupAccess:(route,complete)=>complete===true||['setup','essentials'].includes(route)?'allow':complete===false?'setup':'check',
+      retryKey:1,sessionEstablishedRef:{current:false},sessionBootedForRef:{current:null},sessionOwnerNowRef:{current:'actor:brand-a'},
+      handoffFlightRef:{current:null},bootStartedAtRef:{current:null},pendingRouteRef:{current:null},lastInjectedRouteRef:{current:null},
+      loadStateRef:{current:'booting'},webViewRef:{current:null},isFocusedRef:{current:false},
+      setupRedirectNotifiedRef:{current:false},reportedRouteSignature:'',
+      buildStudioPath:routes.buildStudioPath,getStudioRouteSignature,
+      StudioApi:{createHandoff(path){calls.push(path);return new Promise((resolve,reject)=>pending.push({resolve,reject}));}},
+      ExpoImage:{clearMemoryCache:async()=>{calls.push('clear-memory');}},
+      schemeRef:{current:'light'},buildStudioWebUrl:({routeKey,params,handoffCode})=>({routeKey,params,handoffCode}),
+      setWebUrl:url=>urls.push(url),setLoadState:value=>{states.push(value);state.loadStateRef.current=value;},
+      setErrorMessage:text=>failures.push(text),trackStudioWebViewEvent(){},navigateStudioInPlace(){},
+      STORE_SETUP_EXEMPT_ROUTES:new Set(['setup','essentials']),toast:{info(){}},router:{replace(){}},
+    };
+    const run=(routeKey,params={})=>compile(`module.exports = (${effect})();`,{...state,resolvedRouteKey:routeKey,productId:params.productId,orderId:params.orderId});
+    return {state,calls,urls,states,failures,pending,run};
+  }
+  const settle=()=>new Promise(resolve=>setImmediate(resolve));
+  const f=fixture();
+  const cancelWarm=f.run('overview');
+  assert.deepEqual(f.calls,['/studio']);
+  cancelWarm(); f.state.isFocusedRef.current=true;
+  const cancelForeground=f.run('store');
+  assert.deepEqual(f.calls,['/studio'],'focus and route changes share the hidden warm without issuing a second code or clearing memory');
+  cancelForeground();
+  f.run('orders');
+  assert.equal(f.state.pendingRouteRef.current.routeKey,'orders');
+  f.pending[0].resolve({code:'test-only',expiresAt:'2099-01-01T00:00:00Z'});
+  await settle();
+  assert.equal(f.urls.length,1);
+  assert.equal(f.urls[0].routeKey,'overview','exchange stays bound to original allowlisted path');
+  assert.equal(f.state.pendingRouteRef.current.routeKey,'orders','latest authorized route waits for READY');
+  assert.equal(f.state.documentRetryKeyRef.current,1);
+  assert.deepEqual(f.states,['loading']);
+
+  const stale=fixture();
+  stale.run('overview');
+  stale.state.currentStudioScopeRef.current='actor:other:another-session';
+  stale.pending[0].resolve({code:'wrong-scope'});
+  await settle();
+  assert.equal(stale.urls.length,0,'a late old-workspace handoff cannot install a WebView');
+
+  const revoked=fixture();
+  revoked.run('overview');
+  revoked.state.setupCompleteRef.current=false;
+  revoked.pending[0].resolve({code:'revoked'});
+  await settle();
+  assert.equal(revoked.urls.length,0,'an unapproved setup capability cannot install the returned handoff');
+
+  const retry=fixture();
+  const cancelOld=retry.run('overview');
+  cancelOld(); retry.state.handoffFlightRef.current=null; retry.state.retryKey=2;
+  retry.run('store');
+  assert.deepEqual(retry.calls,['/studio','/studio?tab=store']);
+  retry.pending[0].resolve({code:'old'});
+  retry.pending[1].resolve({code:'new'});
+  await settle();
+  assert.equal(retry.urls.length,1);
+  assert.equal(retry.urls[0].handoffCode,'new');
+  assert.equal(retry.state.documentRetryKeyRef.current,2);
+
+  const failed=fixture();
+  failed.run('overview');
+  failed.pending[0].reject(new Error('synthetic handoff failure'));
+  await settle();
+  assert.deepEqual(failed.states,['error']);
+  failed.state.isFocusedRef.current=true;
+  failed.run('overview');
+  assert.equal(failed.calls.length,1,'failed handoff requires deliberate retry, not a route/focus churn loop');
+  console.log('Actual Studio handoff race fixtures passed: one warm/foreground/route handoff, latest target, revocation, scope and retry generation isolation.');
+}
+checkHandoffRaces().catch(error=>{console.error(error);process.exitCode=1;});
