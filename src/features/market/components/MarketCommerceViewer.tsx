@@ -72,6 +72,7 @@ import type { SizeRecommendationResponse } from '@/src/api/ProfileApi';
 import { CONFIDENCE_LABELS, SIZING_REGION_LABELS } from '@/src/utils/sizeRecommendation';
 import { isWiezDebugEnabled } from '@/src/features/feed/utils/feedDiagnostics';
 import { backOrNavigate, drillDownPush } from '@/src/utils/mobileNavigation';
+import { hasCompleteMarketDesign, marketDesignPublicBrand, marketDesignPrice } from './marketDesignDetail';
 import MobileMarketSuggestionBlocks from './MobileMarketSuggestionBlocks';
 import { formatMoney } from '@/src/utils/money';
 
@@ -199,16 +200,6 @@ const getTotalStock = (product: Pick<StoreProduct, 'stock' | 'variants'>) => {
     return product.variants.reduce((sum, variant) => sum + Number(variant.stock || 0), 0);
   }
   return Number(product.stock || 0);
-};
-
-const getOwnerName = (owner?: CollectionDetailDto['owner'] | null) => {
-  if (!owner) return null;
-  const name = [
-    owner.brandFullName,
-    owner.username,
-    [owner.firstName, owner.lastName].filter(Boolean).join(' '),
-  ].map(asString).find(Boolean);
-  return name ?? null;
 };
 
 const getCollectionMediaDirectUrl = (media: CollectionDetailMediaDto) =>
@@ -463,10 +454,12 @@ export function MarketCommerceViewer({
     sourceType === 'PRODUCT'
       ? queryClient.getQueryData<StoreProduct>(productCacheKey) ?? null
       : null;
-  const cachedDesign =
-    sourceType === 'DESIGN'
-      ? queryClient.getQueryData<CollectionDetailDto>(designCacheKey) ?? null
-      : null;
+  const cachedDesignCandidate = sourceType === 'DESIGN'
+    ? queryClient.getQueryData<CollectionDetailDto>(designCacheKey) ?? null
+    : null;
+  const cachedDesign = cachedDesignCandidate &&
+    (cachedDesignCandidate.designId ?? cachedDesignCandidate.id) === initialSourceId
+    ? cachedDesignCandidate : null;
 
   const [product, setProduct] = useState<StoreProduct | null>(cachedProduct);
   const [design, setDesign] = useState<CollectionDetailDto | null>(cachedDesign);
@@ -761,12 +754,17 @@ export function MarketCommerceViewer({
         return;
       }
 
+      const knownDesign = queryClient.getQueryData<CollectionDetailDto>(designKey);
+      const needsHydration = !hasCompleteMarketDesign(knownDesign, normalizedSourceId);
       const nextDesign = await queryClient.fetchQuery({
         queryKey: designKey,
-        queryFn: () => brandApi.getCollectionDetail(normalizedSourceId, { scope: 'design' }),
-        staleTime: WIEZ_QUERY_STALE_TIME_MS,
+        queryFn: () => brandApi.getCollectionDetail(normalizedSourceId, {
+          scope: 'design',
+          forceRefresh: needsHydration && Boolean(knownDesign),
+        }),
+        staleTime: needsHydration ? 0 : WIEZ_QUERY_STALE_TIME_MS,
       });
-      if (!nextDesign) {
+      if (!nextDesign || (nextDesign.designId ?? nextDesign.id) !== normalizedSourceId) {
         throw new Error('Design unavailable.');
       }
       setProduct(null);
@@ -863,21 +861,19 @@ export function MarketCommerceViewer({
   const hasPreviewFrame = Boolean(initialMediaUrl || initialMediaFileId);
 
   const title = product?.name ?? design?.title ?? initialTitle ?? 'Market item';
-  const brandName =
-    product?.brandName ??
-    getOwnerName(design?.owner) ??
-    initialBrandName ??
-    'ARU brand';
-  const brandId = product?.brandId ?? initialBrandId ?? design?.owner?.id ?? null;
+  const designBrand = marketDesignPublicBrand(design);
+  const brandName = product?.brandName ?? designBrand.name ?? initialBrandName ?? 'ARU brand';
+  const brandId = sourceType === 'DESIGN' ? designBrand.id : product?.brandId ?? initialBrandId ?? null;
   const description = product?.description ?? design?.description ?? null;
   const productStock = product ? getTotalStock(product) : null;
+  const designPrice = marketDesignPrice(design, formatPrice);
   const priceLabel = product
     ? formatPrice(getProductPrice(product), product.currency)
-    : initialPriceLabel ?? 'Custom quote';
+    : designPrice.current ?? (hasCompleteMarketDesign(design, normalizedSourceId) ? null : initialPriceLabel) ?? 'Custom quote';
   const formerPriceLabel = product && typeof product.compareAtPrice === 'number' &&
     product.compareAtPrice > getProductPrice(product)
     ? formatPrice(product.compareAtPrice, product.currency)
-    : null;
+    : designPrice.former;
   const canMessageBrand = Boolean(brandId);
   const isOwnBrand =
     Boolean(bagStatus?.userState.isOwner) ||
