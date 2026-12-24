@@ -817,6 +817,7 @@ function CatalogScreenContent() {
     {
       ownerId: collectionOwnerId,
       scope: 'all',
+      publicView: true,
       visibility: collectionVisibility,
       status: collectionStatusFilter,
       limit: 80,
@@ -948,6 +949,7 @@ function CatalogScreenContent() {
           ? await refreshBrandCollectionsQuery(queryClient, {
             ownerId: collectionOwnerId,
             scope: 'all',
+            publicView: !isOwner,
             visibility: collectionVisibility,
             status: collectionStatusFilter,
             limit: 80,
