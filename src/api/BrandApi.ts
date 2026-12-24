@@ -971,6 +971,11 @@ export const brandApi = {
   /**
    * Update brand profile
    */
+  async getOwnerBusinessContactPhone(brandId:string, config:SessionRequestConfig) {
+    const response = await apiClient.get(`/brands/${encodeURIComponent(brandId)}/business-contact-phone`,config);
+    return unwrapData<{businessContactPhone:string|null;businessContactPhonePublic:boolean}>(response.data);
+  },
+
   async updateBusinessContactPhone(brandId: string, payload: {businessContactPhone:string|null;businessContactPhonePublic:boolean}, config: SessionRequestConfig) {
     const response = await apiClient.patch(`/brands/${encodeURIComponent(brandId)}/business-contact-phone`, payload, config);
     this.invalidateBrandProfileCache(brandId);
