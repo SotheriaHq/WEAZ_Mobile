@@ -158,7 +158,7 @@ export const UnifiedProductCard = memo(function UnifiedProductCard({
   feedPosition,
   allowSignedFallback = true,
   imageCacheKey,
-  wrapTitle = false,
+  wrapTitle = true,
   mediaPending = false,
   style,
   onPress,
@@ -209,7 +209,7 @@ export const UnifiedProductCard = memo(function UnifiedProductCard({
         {resolvedUri && !mediaFailed && !mediaPending ? (
           <StableImage
             uri={resolvedUri}
-            resizeMode="cover"
+            resizeMode="contain"
             containerStyle={StyleSheet.absoluteFill}
             imageStyle={StyleSheet.absoluteFill}
             fadeDuration={0}
@@ -299,11 +299,11 @@ export const UnifiedProductCard = memo(function UnifiedProductCard({
         </AppText>
         <View style={styles.priceRow}>
           <View style={styles.priceText}>
-            <AppText variant="moneySmall" tone="itemPrice" numberOfLines={1}>
+            <AppText variant="moneySmall" tone="itemPrice">
               {displayPrice}
             </AppText>
             {priceLabel && formerPriceLabel ? (
-              <AppText variant="caption" tone="secondary" numberOfLines={1} style={{ textDecorationLine: 'line-through' }}>
+              <AppText variant="caption" tone="secondary" style={{ textDecorationLine: 'line-through' }}>
                 {formerPriceLabel}
               </AppText>
             ) : null}
