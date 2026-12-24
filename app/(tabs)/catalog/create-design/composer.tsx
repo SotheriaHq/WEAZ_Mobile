@@ -7,6 +7,7 @@ import React, {
 } from 'react';
 import { formatMoneyRange } from '@/src/utils/money';
 import {
+  AppState,
   InteractionManager,
   Platform,
   Pressable,
@@ -24,7 +25,7 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import { drillDownPush } from '@/src/utils/mobileNavigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -77,6 +78,7 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 import {
   AUTO_OPEN_CONSUMED_PARAMS,
   isBlankComposerStart,
+  trackAndroidGalleryReturn,
 } from '@/src/features/design-editor/designComposerEntry';
 import type { DesignEditorMediaSource } from '@/src/features/design-editor/designEditorMediaFlow';
 import { perfMeasure } from '@/src/utils/perf';
@@ -504,7 +506,16 @@ export default function CreateDesignComposerScreen() {
     selectedTags.length,
     missingRequiredMediaSlots,
   ]);
-  const canPreview = missingRequiredFields.length === 0;
+  const [galleryPreview, setGalleryPreview] = useState<{
+    images: readonly (string | null)[];
+    isCurrent: () => boolean;
+  } | null>(null);
+  const galleryPreviewOperation = useRef<object | null>(null);
+  const galleryReturnWatch = useRef<((notify?: boolean) => void) | null>(null);
+  const [preparingGalleryMedia, setPreparingGalleryMedia] = useState(false);
+  const preparingImages = galleryPreview?.isCurrent() ? galleryPreview.images : undefined;
+  const preparingMedia = preparingGalleryMedia || Boolean(preparingImages);
+  const canPreview = missingRequiredFields.length === 0 && !preparingMedia;
 
   const groupedMeasurementPoints = useMemo(() => {
     if (!measurementPoints.length) return [];
@@ -540,9 +551,45 @@ export default function CreateDesignComposerScreen() {
         customOrderFieldErrors.rushTime,
     );
 
+  useFocusEffect(useCallback(() => () => {
+    galleryPreviewOperation.current = null;
+    galleryReturnWatch.current?.(false);
+    galleryReturnWatch.current = null;
+    setGalleryPreview(null);
+    setPreparingGalleryMedia(false);
+  }, []));
+
   const handlePickMedia = useCallback(
     async (source: 'camera' | 'library') => {
-      return pickMedia(source);
+      if (Platform.OS !== 'android' || source !== 'library') return pickMedia(source);
+      if (galleryPreviewOperation.current) return false;
+      const operation = {};
+      galleryPreviewOperation.current = operation;
+      const stop = trackAndroidGalleryReturn({
+        subscribe: (listener) => {
+          const subscription = AppState.addEventListener('change', listener);
+          return () => subscription.remove();
+        },
+        schedule: (callback) => {
+          const timer = setTimeout(callback, 250);
+          return () => clearTimeout(timer);
+        },
+        setWaiting: setPreparingGalleryMedia,
+      });
+      galleryReturnWatch.current = stop;
+      try {
+        return await pickMedia(source, (images, isCurrent) => {
+          if (galleryPreviewOperation.current !== operation || !isCurrent()) return;
+          setGalleryPreview({ images, isCurrent });
+        });
+      } finally {
+        if (galleryPreviewOperation.current === operation) {
+          galleryPreviewOperation.current = null;
+          galleryReturnWatch.current = null;
+          stop();
+          setGalleryPreview(null);
+        }
+      }
     },
     [pickMedia],
   );
@@ -863,7 +910,9 @@ export default function CreateDesignComposerScreen() {
             <ReviewFieldHint feedback={reviewFeedback} focus="media" />
             <View style={styles.sectionTopRow}>
               <View style={styles.sectionTitleCopy}>
-                <AppText variant="bodyBold">Selected media</AppText>
+                <AppText variant="bodyBold" accessibilityLiveRegion="polite">
+                  {preparingMedia ? 'Preparing media…' : 'Selected media'}
+                </AppText>
                 <AppText
                   variant="captionRegular"
                   tone={missingRequiredMediaSlots.length > 0 || assets.length === 0 ? 'danger' : 'muted'}
@@ -879,8 +928,9 @@ export default function CreateDesignComposerScreen() {
                 <Button title="+" size="sm" variant="ghost" onPress={openMediaMenu} />
               </View>
             </View>
-            {assets.length > 0 && (
+            {(assets.length > 0 || preparingImages) && (
               <DesignMediaStrip
+                preparingImages={preparingImages}
                 assets={assets}
                 coverAssetId={coverAssetId}
                 onSetCover={setCoverAssetId}
@@ -1293,7 +1343,7 @@ export default function CreateDesignComposerScreen() {
                   }
                   variant="secondary"
                   loading={saveState.action === 'draft'}
-                  disabled={!canSaveDraft || Boolean(saveState.action)}
+                  disabled={!canSaveDraft || preparingMedia || Boolean(saveState.action)}
                   onPress={() => void save('draft')}
                   fullWidth
                 />
