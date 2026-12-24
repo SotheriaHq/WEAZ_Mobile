@@ -15,12 +15,13 @@ let params = {}, routes = [], scale = 1;
 let viewer = 'buyer-fixture', failed = false, reads = 0, skips = [], submits = [], orderRefreshes = 0;
 let prompts = Array.from({length: 80}, (_,i) => ({id:'prompt-'+i,targetType:'PRODUCT',orderId:'order-'+i,status:'SHOWN'}));
 const orderRows = [{id:'one',kind:'STANDARD',title:'Long garment title',brandName:'Fixture atelier',status:'DELIVERED',paymentStatus:'PAID',createdAt:'2026-01-01',amount:100000,currency:'NGN',itemCount:2},{id:'two',kind:'CUSTOM',title:'Custom garment',brandName:'Fixture atelier',status:'PROCESSING',paymentStatus:'PAID',createdAt:'2026-01-02',amount:999999.99,currency:'NGN',itemCount:3}];
+orderRows.push(...[3,4,5].map(i=>({...orderRows[0],id:'standard-'+i})));
 const toast = {success:()=>{},error:()=>{}};
 const refetch = () => {orderRefreshes++;};
 const list = ({ListHeaderComponent,ListEmptyComponent,renderItem,refreshControl,...props}) => React.createElement('List',{...props,onRefresh:refreshControl?.props.onRefresh},ListHeaderComponent,props.data.length ? props.data.slice(0,props.initialNumToRender||10).map((item,index)=>React.createElement(React.Fragment,{key:item.id},renderItem({item,index}))) : ListEmptyComponent);
 let scheme = 'dark';
 const native = {
-  View: 'View', Pressable: 'Pressable', FlatList:list, RefreshControl:'RefreshControl',
+  View: 'View', Pressable: 'Pressable', ScrollView: 'ScrollView', FlatList:list, RefreshControl:'RefreshControl',
   StyleSheet: { create: value => value, flatten, absoluteFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } },
   Easing: { quad: value => value, out: value => value },
   Animated: {
@@ -41,6 +42,8 @@ function load(file) {
   const localRequire = name => {
     if (name === 'react') return React;
     if (name === 'react-native') return native;
+    if (name === 'react-native-reanimated') return {__esModule:true,default:{View:'AnimatedView',Text:'AnimatedText'},useAnimatedStyle:fn=>fn(),useSharedValue:value=>React.useRef({value}).current,withTiming:value=>value,interpolate:()=>0,Easing:{out:fn=>fn,cubic:value=>value},Extrapolation:{CLAMP:'clamp'}};
+    if (name === '@/components/ui/QuickPressable') return {QuickPressable:'TabPressable'};
     if (name === 'expo-router') return { useLocalSearchParams: () => params };
     if (name === 'react-native-safe-area-context') return { SafeAreaView: 'View', useSafeAreaInsets: () => ({ top: 24, bottom: 24 }) };
     if (name === '@/src/utils/mobileNavigation') return {drillDownPush: route=>routes.push(route),topLevelNavigate: route=>routes.push(route)};
@@ -94,6 +97,7 @@ function load(file) {
 const { tokens } = load(path.join(root, 'src/styles/tokens.ts'));
 const Screen=load(path.join(root,'app/orders/index.tsx')).default;
 const Row=load(path.join(root,'components/orders/OrderListRow.tsx')).OrderListRow;
+const SharedTabs=load(path.join(root,'components/catalog/Tabs.tsx')).Tabs;
 const text = node=>JSON.stringify(node.toJSON(),(key,value)=>key==='_owner'?undefined:value);
 async function main() {
   let screen;
@@ -103,12 +107,29 @@ async function main() {
   const switchTab=async key=>renderer.act(async()=>tabs().props.onChange(key));
   assert.equal(tabs().props.value,'orders');
   assert.equal(tabs().props.items[1].count,80);
-  assert.equal(listProps().data.length,2);
+  assert.equal(listProps().data.length,5);
+  const rail=()=>screen.root.findByProps({testID:'buyer-order-filter-rail'});
+  const railIdentity=rail();
+  const shellHeader=screen.root.findByType('Header');
+  assert.equal(rail().findAllByType('List').length,0);
+  assert.equal(screen.root.findByType('List').findAllByProps({testID:'buyer-order-filter-rail'}).length,0);
+  const listIdentity=screen.root.findByType('List');
+  const filter=async(label)=>renderer.act(async()=>screen.root.findAllByType('Pressable').find(row=>row.props.accessibilityLabel===label).props.onPress());
   assert.match(text(screen),/Loaded/);
   assert.doesNotMatch(text(screen),/Reviews waiting for you|Write review/);
   await renderer.act(async()=>screen.root.findAllByType('Tabs')[1].props.onChange('CUSTOM'));
   assert.equal(listProps().data.length,1);
+  assert.equal(rail(),railIdentity); assert.equal(screen.root.findByType('List'),listIdentity);
+  await filter('Cancelled, 0');
+  assert.equal(listProps().data.length,0);
+  assert.equal(rail(),railIdentity); assert.equal(screen.root.findByType('Header'),shellHeader);
+  await filter('Loaded, 1');
+  assert.equal(listProps().data.length,1);
+  for (const value of ['all','CUSTOM','all','CUSTOM']) await renderer.act(async()=>screen.root.findAllByType('Tabs')[1].props.onChange(value));
+  assert.equal(listProps().data.length,1);
+  assert.equal(rail(),railIdentity); assert.equal(screen.root.findByType('List'),listIdentity);
   await switchTab('reviews');
+  assert.equal(screen.root.findByType('Header'),shellHeader);
   assert.equal(listProps().data.length,80);
   assert.equal(listProps().initialNumToRender,6);
   assert.equal(listProps().windowSize,5);
@@ -209,6 +230,23 @@ async function main() {
       rowCases++;
     } finally {geometry.freeRecursive();await renderer.act(()=>row.unmount());}
   }
+  const sharedItems = [{key:'all',label:'All'},{key:'unread',label:'Unread'},{key:'orders',label:'Orders'}];
+  let shared;
+  const TabHarness=()=>{const [selected,setSelected]=React.useState('all');return React.createElement(SharedTabs,{tabs:sharedItems,activeTab:selected,onTabChange:setSelected,scrollable:true,align:'start'});};
+  await renderer.act(()=>{shared=renderer.create(React.createElement(TabHarness));});
+  const sharedPressables=()=>shared.root.findAllByType('TabPressable');
+  const labelMetrics=()=>shared.root.findAllByType('AnimatedText').map(node=>{const {fontWeight,fontFamily}=flatten(node.props.style);return {fontWeight,fontFamily};});
+  const baseMetrics=labelMetrics();
+  const baseNodes=sharedPressables();
+  await renderer.act(()=>sharedPressables().forEach((node,i)=>node.props.onLayout({nativeEvent:{layout:{x:i*100,width:100}}})));
+  for(const key of ['unread','orders','all','orders','unread']) {
+    await renderer.act(()=>sharedPressables()[sharedItems.findIndex(item=>item.key===key)].props.onPress());
+    assert.deepEqual(labelMetrics(),baseMetrics,'selection must not change label geometry/font metrics');
+    assert.deepEqual(sharedPressables().map(node=>node.props.accessibilityState.selected),sharedItems.map(item=>item.key===key));
+    assert.deepEqual(sharedPressables(),baseNodes);
+  }
+  await renderer.act(()=>shared.unmount());
+  console.log('Native tab shell: mounted 5→1→0, rapid filters, Orders/Reviews return; shared tab label metrics and node identity unchanged on selection.');
   console.log('Order row metadata: '+rowCases+' mounted Yoga layouts, readable type label and bold system-color prices.');
   console.log('Mounted My Orders: 80 pending prompts isolated in Reviews, actual counts, read/skip/submit mock, refresh failure+retry, preserved kind filter, no stale account prompts.');
 }
