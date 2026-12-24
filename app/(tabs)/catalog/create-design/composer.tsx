@@ -917,7 +917,7 @@ export default function CreateDesignComposerScreen() {
             padding="lg"
             style={styles.formCard}
           >
-            <AppText variant="bodyBold" tone="primary" style={styles.sectionHeaderTitle}>
+            <AppText variant="bodyBold" tone="default" style={styles.sectionHeaderTitle}>
               Basic details
             </AppText>
             <View style={styles.copyBlock}>
@@ -962,24 +962,24 @@ export default function CreateDesignComposerScreen() {
               accessibilityRole="button"
               accessibilityLabel={`Categorization section, ${categorizationExpanded ? 'expanded' : 'collapsed'}`}
             >
-              <View style={[styles.accordionIconBadge, { backgroundColor: theme.colors.primarySoft }]}>
+              <View style={[styles.accordionIconBadge, { backgroundColor: 'transparent' }]}>
                 <AppText variant="subtitle">🏷️</AppText>
               </View>
               <View style={styles.accordionHeaderCopy}>
-                <AppText variant="bodyBold" tone="primary" style={styles.sectionHeaderTitle}>
+                <AppText variant="bodyBold" tone="default" style={styles.sectionHeaderTitle}>
                   Categorization
                 </AppText>
                 <AppText variant="captionRegular" tone="muted">
                   Define what this design is and how it should be classified.
                 </AppText>
               </View>
-              <View style={[styles.accordionBadge, { backgroundColor: theme.colors.primarySoft }]}>
-                <AppText variant="captionBold" tone="primary">
+              <View style={[styles.accordionBadge, { backgroundColor: theme.colors.surfaceAlt }]}>
+                <AppText variant="captionBold" tone="secondary">
                   3 fields
                 </AppText>
               </View>
               <View style={styles.accordionChevron}>
-                <AppText variant="subtitle" tone="primary">
+                <AppText variant="subtitle" tone="secondary">
                   {categorizationExpanded ? '⌃' : '⌄'}
                 </AppText>
               </View>
@@ -989,6 +989,7 @@ export default function CreateDesignComposerScreen() {
             {categorizationExpanded ? (
               <View style={styles.accordionBody}>
                 <OptionRow
+                  appearance="neutral"
                   leading="⊞"
                   title="What is it?"
                   required
@@ -998,6 +999,7 @@ export default function CreateDesignComposerScreen() {
                   onPress={() => openCategorySheet('category')}
                 />
                 <OptionRow
+                  appearance="neutral"
                   leading="👕"
                   title="Garment type"
                   required
@@ -1007,6 +1009,7 @@ export default function CreateDesignComposerScreen() {
                   onPress={() => openCategorySheet('subcategory')}
                 />
                 <OptionRow
+                  appearance="neutral"
                   leading="#"
                   title="Hashtags"
                   required
@@ -1060,24 +1063,24 @@ export default function CreateDesignComposerScreen() {
               accessibilityRole="button"
               accessibilityLabel={`Audience and Style section, ${audienceExpanded ? 'expanded' : 'collapsed'}`}
             >
-              <View style={[styles.accordionIconBadge, { backgroundColor: theme.colors.primarySoft }]}>
+              <View style={[styles.accordionIconBadge, { backgroundColor: 'transparent' }]}>
                 <AppText variant="subtitle">👥</AppText>
               </View>
               <View style={styles.accordionHeaderCopy}>
-                <AppText variant="bodyBold" tone="primary" style={styles.sectionHeaderTitle}>
+                <AppText variant="bodyBold" tone="default" style={styles.sectionHeaderTitle}>
                   Audience & Style
                 </AppText>
                 <AppText variant="captionRegular" tone="muted">
                   Who it's for and the style of the design.
                 </AppText>
               </View>
-              <View style={[styles.accordionBadge, { backgroundColor: theme.colors.primarySoft }]}>
-                <AppText variant="captionBold" tone="primary">
+              <View style={[styles.accordionBadge, { backgroundColor: theme.colors.surfaceAlt }]}>
+                <AppText variant="captionBold" tone="secondary">
                   4 fields
                 </AppText>
               </View>
               <View style={styles.accordionChevron}>
-                <AppText variant="subtitle" tone="primary">
+                <AppText variant="subtitle" tone="secondary">
                   {audienceExpanded ? '⌃' : '⌄'}
                 </AppText>
               </View>
@@ -1086,6 +1089,7 @@ export default function CreateDesignComposerScreen() {
             {audienceExpanded ? (
               <View style={styles.accordionBody}>
                 <OptionRow
+                  appearance="neutral"
                   leading="👤"
                   title="Who is it for?"
                   value={audienceLabel}
@@ -1093,6 +1097,7 @@ export default function CreateDesignComposerScreen() {
                   onPress={() => setAudienceOpen(true)}
                 />
                 <OptionRow
+                  appearance="neutral"
                   leading="🎯"
                   title="Age group"
                   value={targetAgeLabel}
@@ -1100,6 +1105,7 @@ export default function CreateDesignComposerScreen() {
                   onPress={() => setAgeGroupOpen(true)}
                 />
                 <OptionRow
+                  appearance="neutral"
                   leading="✨"
                   title="Style details"
                   required
@@ -1117,6 +1123,7 @@ export default function CreateDesignComposerScreen() {
                   onPress={() => setStyleDetailsOpen(true)}
                 />
                 <OptionRow
+                  appearance="neutral"
                   leading="🌍"
                   title="Cultural vibe"
                   value={
@@ -1126,6 +1133,7 @@ export default function CreateDesignComposerScreen() {
                   onPress={() => setHeritageOpen(true)}
                 />
                 <OptionRow
+                  appearance="neutral"
                   leading="📍"
                   title="Where would you wear it?"
                   value={
@@ -1150,24 +1158,24 @@ export default function CreateDesignComposerScreen() {
               accessibilityRole="button"
               accessibilityLabel={`Availability and Pricing section, ${availabilityExpanded ? 'expanded' : 'collapsed'}`}
             >
-              <View style={[styles.accordionIconBadge, { backgroundColor: theme.colors.primarySoft }]}>
+              <View style={[styles.accordionIconBadge, { backgroundColor: 'transparent' }]}>
                 <AppText variant="subtitle">📦</AppText>
               </View>
               <View style={styles.accordionHeaderCopy}>
-                <AppText variant="bodyBold" tone="primary" style={styles.sectionHeaderTitle}>
+                <AppText variant="bodyBold" tone="default" style={styles.sectionHeaderTitle}>
                   Availability & Pricing
                 </AppText>
                 <AppText variant="captionRegular" tone="muted">
                   Set the price, fit, custom orders and visibility.
                 </AppText>
               </View>
-              <View style={[styles.accordionBadge, { backgroundColor: theme.colors.primarySoft }]}>
-                <AppText variant="captionBold" tone="primary">
+              <View style={[styles.accordionBadge, { backgroundColor: theme.colors.surfaceAlt }]}>
+                <AppText variant="captionBold" tone="secondary">
                   4 fields
                 </AppText>
               </View>
               <View style={styles.accordionChevron}>
-                <AppText variant="subtitle" tone="primary">
+                <AppText variant="subtitle" tone="secondary">
                   {availabilityExpanded ? '⌃' : '⌄'}
                 </AppText>
               </View>
@@ -1176,8 +1184,10 @@ export default function CreateDesignComposerScreen() {
             {availabilityExpanded ? (
               <View style={styles.accordionBody}>
                 <OptionRow
+                  appearance="neutral"
                   leading="💰"
                   title="Price"
+                  valueTone="primary"
                   value={formatPriceSummary(form.minPrice, form.maxPrice)}
                   valueState={
                     form.minPrice || form.maxPrice ? 'selected' : 'placeholder'
@@ -1185,6 +1195,7 @@ export default function CreateDesignComposerScreen() {
                   onPress={() => setPriceOpen(true)}
                 />
                 <OptionRow
+                  appearance="neutral"
                   leading="📦"
                   title="Fit preference"
                   value={fitPreferenceLabel}
@@ -1192,6 +1203,7 @@ export default function CreateDesignComposerScreen() {
                   onPress={() => setAvailabilityOpen(true)}
                 />
                 <OptionRow
+                  appearance="neutral"
                   leading="🧵"
                   title="Custom orders"
                   subtitle={
@@ -1205,6 +1217,7 @@ export default function CreateDesignComposerScreen() {
                   onPress={() => setCustomOrdersOpen(true)}
                 />
                 <OptionRow
+                  appearance="neutral"
                   leading="🌍"
                   title="Who can see this?"
                   value={
@@ -1236,7 +1249,7 @@ export default function CreateDesignComposerScreen() {
               <Button
                 title="Retry metadata"
                 size="sm"
-                variant="secondary"
+                variant="neutralOutline"
                 onPress={() => void retryBootstrap()}
               />
             </Card>
@@ -1291,7 +1304,7 @@ export default function CreateDesignComposerScreen() {
                       ? 'Saving draft...'
                       : 'Save draft'
                   }
-                  variant="secondary"
+                  variant="neutralOutline"
                   loading={saveState.action === 'draft'}
                   disabled={!canSaveDraft || Boolean(saveState.action)}
                   onPress={() => void save('draft')}
@@ -1422,7 +1435,7 @@ export default function CreateDesignComposerScreen() {
         footer={
           <View style={styles.sheetActionRow}>
             <View style={styles.actionButton}>
-              <Button title="Cancel" variant="outline" onPress={() => setPriceOpen(false)} fullWidth />
+              <Button title="Cancel" variant="neutralOutline" onPress={() => setPriceOpen(false)} fullWidth />
             </View>
             <View style={styles.actionButton}>
               <Button title="Save" disabled={Boolean(priceError)} onPress={() => setPriceOpen(false)} fullWidth />
@@ -1860,7 +1873,7 @@ export default function CreateDesignComposerScreen() {
           <View style={styles.permissionActions}>
             <Button
               title="Try again"
-              variant="secondary"
+              variant="neutralOutline"
               onPress={() => {
                 const source = permissionIssue?.source;
                 clearPermissionIssue();

@@ -268,3 +268,6 @@ jobs:
 
       - name: Native product detail metadata gestures
         run: node --test scripts/test-metadata-sheet-gesture.cjs
+
+      - name: Native composer focus and action hierarchy
+        run: node --test scripts/test-native-composer-focus.cjs

@@ -667,7 +667,7 @@ async function main() {
   assert.equal((editProfileSource.match(/restingUnderline/g) || []).length, 4);
   const sharedInput = fs.readFileSync(path.join(repoRoot,'components','ui','Input.tsx'),'utf8');
   assert.match(sharedInput, /isUnderline && restingUnderline && rest\.editable !== false \? StyleSheet\.hairlineWidth/);
-  assert.match(sharedInput, /!isPlain \? \(/, 'underline variants must not render the perimeter field ring');
+  assert.match(sharedInput, /!isPlain && hasError \? \(/, 'underline variants must not render the perimeter field ring; default fields render it only for errors');
   console.log('Brand profile contract tests passed.');
 }
 
