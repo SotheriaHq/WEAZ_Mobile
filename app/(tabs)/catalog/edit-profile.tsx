@@ -891,12 +891,17 @@ function BrandProfileEditScreen() {
           </View>
 
           <View style={styles.group}>
+            <AppText variant="captionBold" tone="muted">External social and website links</AppText>
+            <AppText variant="caption" tone="muted">Tap a field to edit your external link.</AppText>
             <Input
               label="Instagram"
               value={form.socialInstagram}
               onChangeText={(value) => updateField({ socialInstagram: value })}
               placeholder="@brand or URL"
               autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              restingUnderline
               containerStyle={styles.group}
               variant="underline"
             />
@@ -907,8 +912,11 @@ function BrandProfileEditScreen() {
               label="Facebook"
               value={form.socialFacebook}
               onChangeText={(value) => updateField({ socialFacebook: value })}
-              placeholder="Profile URL"
+              placeholder="Facebook profile or page URL"
               autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              restingUnderline
               containerStyle={styles.group}
               variant="underline"
             />
@@ -921,6 +929,9 @@ function BrandProfileEditScreen() {
               onChangeText={(value) => updateField({ socialTwitter: value })}
               placeholder="@handle"
               autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              restingUnderline
               containerStyle={styles.group}
               variant="underline"
             />
@@ -928,11 +939,14 @@ function BrandProfileEditScreen() {
 
           <View style={styles.group}>
             <Input
-              label="Website"
+              label="External website"
               value={form.socialWebsite}
               onChangeText={(value) => updateField({ socialWebsite: value })}
-              placeholder="https://"
+              placeholder="https://your-website.com"
               autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              restingUnderline
               containerStyle={styles.group}
               variant="underline"
             />
