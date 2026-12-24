@@ -3,7 +3,7 @@ import { isAxiosError } from 'axios';
 import { verifyEmail } from '@/src/api/AuthApi';
 
 export type EmailVerificationOutcome =
-  | { status: 'verified'; message: string }
+  | { status: 'verified'; message: string; browserContinuation?: '/admin' }
   | { status: 'failed'; message: string; retryable: boolean };
 
 /**
@@ -48,6 +48,7 @@ export function verifyEmailTokenOnce(rawToken: string): Promise<EmailVerificatio
     (response) => ({
       status: 'verified',
       message: response?.message || 'Your email has been verified.',
+      ...(response?.browserContinuation === '/admin' ? { browserContinuation: '/admin' as const } : {}),
     }),
     (error: unknown) => ({
       status: 'failed',

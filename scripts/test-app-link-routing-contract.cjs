@@ -249,3 +249,11 @@ void verificationPostContract().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
+
+const adminEmailContinuation = load('src/auth/adminEmailContinuation.ts', {});
+assert.equal(adminEmailContinuation.adminEmailContinuationUrl('/admin', 'https://weaz.me/email/verify?token=synthetic#ignore'), 'https://weaz.me/admin');
+assert.equal(adminEmailContinuation.adminEmailContinuationUrl('/admin?token=synthetic', 'https://weaz.me'), null);
+assert.equal(adminEmailContinuation.adminEmailContinuationUrl('https://example.test/admin', 'https://weaz.me'), null);
+assert.equal(adminEmailContinuation.adminEmailContinuationUrl('/admin', 'http://weaz.me'), null);
+assert.ok(!appLinkPaths.paths.includes('/admin/verify-email'));
+assert.ok(!appLinkPaths.pathPrefixes.some(prefix => '/admin/verify-email'.startsWith(prefix)));
