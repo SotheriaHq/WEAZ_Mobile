@@ -339,12 +339,17 @@ export function BrandShopTab({
   const brandIdIssue = normalizedBrandId
     ? null
     : 'No active brand ID is available for this store view. Switch to a brand workspace or sign in again.';
+  const isPublishedCatalogProduct = useCallback(
+    (product: StoreProduct) => product.publicationStatus === 'PUBLISHED' && product.brandId === normalizedBrandId,
+    [normalizedBrandId],
+  );
   const productsQuery = useQuery({
-    queryKey: queryKeys.store.brandProducts(normalizedBrandId, { limit: 80, viewerId: user?.id ?? null, owner: isOwner, workspaceId: user?.activeBrandId ?? null }),
-    queryFn: () => {
-      if (!normalizedBrandId) return Promise.resolve(EMPTY_PRODUCTS);
+    queryKey: queryKeys.store.brandProducts(normalizedBrandId, { limit: 80, publicationStatus: 'PUBLISHED', viewerId: user?.id ?? null, owner: isOwner, workspaceId: user?.activeBrandId ?? null }),
+    queryFn: async () => {
+      if (!normalizedBrandId) return EMPTY_PRODUCTS;
       brandShopDevLog('load-products', { brandId: normalizedBrandId, isOwner });
-      return MobileStoreApi.getBrandProducts(normalizedBrandId, 80);
+      const products = await MobileStoreApi.getBrandProducts(normalizedBrandId, 80, 'PUBLISHED');
+      return products.filter(isPublishedCatalogProduct);
     },
     enabled: enabled && Boolean(normalizedBrandId),
     staleTime: WIEZ_QUERY_STALE_TIME_MS,
@@ -595,9 +600,7 @@ export function BrandShopTab({
 
   const openProductDetail = useCallback(
     async (product: StoreProduct) => {
-      // The owner's own product opens in the Studio editor — published or
-      // draft. It used to open the shopper product page (bag it, sizes, price
-      // to pay), which is the wrong screen for the person who sells it.
+      if (!isPublishedCatalogProduct(product)) return;
       if (isOwner) {
         // `from: 'catalog'`: Studio's 👈 brings the brand back here.
         drillDownPush({
@@ -608,7 +611,7 @@ export function BrandShopTab({
       }
       drillDownPush({ pathname: '/products/[productId]', params: { productId: product.id } } as any);
     },
-    [isOwner],
+    [isOwner, isPublishedCatalogProduct],
   );
 
   useEffect(() => {
