@@ -1,6 +1,6 @@
 import { useScopedMediaPicker } from '@/src/hooks/useScopedMediaPicker';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { KeyboardAwareFormScroll } from '@/components/ui/KeyboardAwareFormScroll';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -100,16 +100,19 @@ function formsEqual(a: BrandFormState, b: BrandFormState): boolean {
   );
 }
 
-function toPayload(form: BrandFormState): UpdateBrandProfilePayload {
+function toPayload(form: BrandFormState, baseline: BrandFormState): UpdateBrandProfilePayload {
+  const countryChanged = normalizeField(form.brandCountry) !== normalizeField(baseline.brandCountry);
+  const stateChanged = normalizeField(form.brandState) !== normalizeField(baseline.brandState);
+  const cityChanged = normalizeField(form.brandCity) !== normalizeField(baseline.brandCity);
   return {
     brandFullName: form.brandFullName.trim(),
     brandDescription: form.brandDescription.trim() || undefined,
     businessType: form.businessType.trim() || undefined,
-    brandCity: form.brandCity.trim() || undefined,
+    ...(countryChanged || stateChanged || cityChanged ? { brandCity: form.brandCity.trim() || undefined } : {}),
     // Write key differs from the read key — see UpdateBrandProfilePayload.
     brandStreetAddress: form.streetAddress.trim() || undefined,
-    brandState: form.brandState.trim() || undefined,
-    brandCountry: form.brandCountry.trim() || undefined,
+    ...(countryChanged || stateChanged ? { brandState: form.brandState.trim() || undefined } : {}),
+    ...(countryChanged ? { brandCountry: form.brandCountry.trim() || undefined } : {}),
     brandTags: form.brandTags.slice(0, BRAND_TAG_SELECTION_LIMIT),
     // The API validates every social field with `@IsUrl()`. Our placeholders ask
     // for "@brand" and "@handle", so the raw values were guaranteed 400s.
@@ -397,7 +400,7 @@ function BrandProfileEditScreen() {
 
       setSaveState('saving');
       try {
-        const updated = await brandApi.updateProfile(targetBrandId, toPayload(resolvedDraft));
+        const updated = await brandApi.updateProfile(targetBrandId, toPayload(resolvedDraft, baseline));
 
         /**
          * `updateProfile` PATCHes and then re-reads, and the re-read can come
@@ -971,7 +974,16 @@ function BrandProfileEditScreen() {
         loading={locationLoading && countries.length === 0}
         errorMessage={locationError}
         emptyMessage="No countries available."
-        onChange={(value) => updateField({ brandCountry: value, brandState: '', brandCity: '' })}
+        onChange={(value) => {
+          if (normalizeField(value) === normalizeField(form.brandCountry)) return;
+          const apply = () => updateField({ brandCountry: value, brandState: '', brandCity: '' });
+          if (form.brandCountry.trim()) {
+            Alert.alert('Change brand country?', `Change from ${form.brandCountry} to ${value}? This clears the previous state and city.`, [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Change country', onPress: apply },
+            ]);
+          } else apply();
+        }}
         onClose={() => setLocationSheet(null)}
       />
 
@@ -982,7 +994,7 @@ function BrandProfileEditScreen() {
         value={form.brandState || null}
         loading={locationLoading && states.length === 0}
         emptyMessage="No states available for the selected country."
-        onChange={(value) => updateField({ brandState: value, brandCity: '' })}
+        onChange={(value) => { if (normalizeField(value) !== normalizeField(form.brandState)) updateField({ brandState: value, brandCity: '' }); }}
         onClose={() => setLocationSheet(null)}
       />
 
