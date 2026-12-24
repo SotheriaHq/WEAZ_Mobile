@@ -16,6 +16,7 @@ type Props = {
   subtitle?: string | null;
   value?: string | null;
   valueTone?: 'muted' | 'danger' | 'primary' | 'default';
+  appearance?: 'default' | 'neutral';
   valueState?: 'default' | 'placeholder' | 'selected' | 'error' | 'pending';
   required?: boolean;
   leading?: string | React.ReactNode;
@@ -31,6 +32,7 @@ export function OptionRow({
   subtitle,
   value,
   valueTone = 'muted',
+  appearance = 'default',
   valueState = 'default',
   required = false,
   leading,
@@ -57,12 +59,12 @@ export function OptionRow({
         : resolvedState === 'pending'
           ? 'warning'
           : resolvedState === 'selected'
-            ? 'primary'
+            ? appearance === 'neutral' ? (valueTone === 'primary' ? 'primary' : 'default') : 'primary'
             : 'muted';
 
     const pillBg =
       resolvedState === 'selected'
-        ? theme.colors.primarySoft
+        ? appearance === 'neutral' ? 'transparent' : theme.colors.primarySoft
         : resolvedState === 'error'
           ? theme.colors.disabledSurface
           : theme.colors.surfaceAlt;
@@ -81,7 +83,7 @@ export function OptionRow({
         ]}
       >
         {leading ? (
-          <View style={[styles.leadingWrap, { backgroundColor: theme.colors.primarySoft }]}>
+          <View style={[styles.leadingWrap, { backgroundColor: appearance === 'neutral' ? 'transparent' : theme.colors.primarySoft }]}>
             {typeof leading === 'string' ? (
               <AppText variant="subtitle">{leading}</AppText>
             ) : (
@@ -117,7 +119,7 @@ export function OptionRow({
                 <AppText
                   variant={resolvedState === 'placeholder' ? 'captionRegular' : 'captionBold'}
                   tone={resolvedValueTone}
-                  numberOfLines={1}
+                  numberOfLines={appearance === 'neutral' ? undefined : 1}
                 >
                   {value}
                   {resolvedState === 'selected' ? '  ⌄' : ''}
@@ -134,7 +136,7 @@ export function OptionRow({
   if (!onPress) return renderContent();
 
   return (
-    <Pressable onPress={onPress} disabled={disabled}>
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityState={{ disabled: Boolean(disabled) }}>
       {({ pressed }) => renderContent(pressed)}
     </Pressable>
   );

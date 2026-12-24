@@ -448,6 +448,9 @@ function createPhase3Harness(initialOS = 'android', initialVersion = 36) {
           SkeletonText: (props) => React.createElement('SkeletonText', props),
         };
       }
+      if (request === 'expo-image') {
+        return { Image: (props) => React.createElement('ExpoImage', props) };
+      }
       if (request === '@/components/ui/StableImage') {
         return { StableImage: (props) => React.createElement('StableImage', props) };
       }
@@ -468,6 +471,9 @@ function createPhase3Harness(initialOS = 'android', initialVersion = 36) {
       }
       if (request === '@/components/ui/MuseLoader') {
         return { MuseLoader: (props) => React.createElement('MuseLoader', props) };
+      }
+      if (request === '@/src/hooks/usePublicOwnerMedia') {
+        return { usePublicOwnerMedia: ({ fallbackUri }) => ({uri:fallbackUri??null,cacheKey:null,renderKey:'fixture'}) };
       }
       if (request === '@/src/hooks/useResolvedImageUri') {
         return { useResolvedImageUri: ({ src }) => src ?? null };

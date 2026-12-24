@@ -175,6 +175,7 @@ jobs:
         run: |
           npm run test:brand-profile-contract
           node scripts/test-catalog-scroll-restore.cjs
+          node scripts/test-owner-public-media-cache.cjs
 
       - name: Mounted native Brand Shop search sort and filter
         run: node scripts/test-brand-shop-filter-sheet.cjs
@@ -269,3 +270,9 @@ jobs:
 
       - name: Native product detail metadata gestures
         run: node --test scripts/test-metadata-sheet-gesture.cjs
+
+      - name: Native composer focus and action hierarchy
+        run: node --test scripts/test-native-composer-focus.cjs
+
+      - name: Studio shared avatar
+        run: node scripts/test-studio-avatar-contract.cjs

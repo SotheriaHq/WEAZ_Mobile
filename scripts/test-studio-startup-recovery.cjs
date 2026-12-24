@@ -117,3 +117,86 @@ assert.match(errorPanel[1], /title="Retry"/);
 assert.doesNotMatch(errorPanel[1], /closeStudio|title="Close"/, 'The error panel offers Retry only.');
 
 console.log('Studio startup recovery: focus, background, resume, cleanup, failure and sign-in retry checks passed.');
+
+// Execute native renderer loss/re-entry handlers rather than claiming hidden
+// WebView reloads from a static marker. A dead renderer must be replaced once.
+let terminationHandler, returnRecovery, recoverHandler, hiddenRouteHandler;
+function findRecovery(node) {
+  if (ts.isVariableDeclaration(node)) {
+    const name = node.name.getText(ast);
+    if (node.initializer && ts.isCallExpression(node.initializer)) {
+      if (name === 'handleRendererTermination') terminationHandler = node.initializer.arguments[0].getText(ast);
+      if (name === 'recoverStudio') recoverHandler = node.initializer.arguments[0].getText(ast);
+      if (name === 'openNavigationTarget') hiddenRouteHandler = node.initializer.arguments[0].getText(ast);
+    }
+  }
+  if (ts.isCallExpression(node) && node.expression.getText(ast) === 'useFocusEffect') {
+    const arg = node.arguments[0];
+    if (arg && ts.isCallExpression(arg) && arg.arguments[0]?.getText(ast).includes("if (!rendererDeadRef.current || AppState.currentState")) returnRecovery = arg.arguments[0].getText(ast);
+  }
+  ts.forEachChild(node, findRecovery);
+}
+findRecovery(ast);
+assert.ok(terminationHandler && returnRecovery && recoverHandler && hiddenRouteHandler);
+function loadCallback(fn, variables) {
+  const module={exports:null};
+  vm.runInNewContext(ts.transpileModule(`module.exports = ${fn}`,{compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText,{...variables,module});
+  return module.exports;
+}
+for (const focused of [true,false]) {
+  const recovered=[], errors=[], states=[], urls=[];
+  let resumeListener;
+  const refs={
+    retryKey:1,studioScope:'a:brand:session',documentRetryKeyRef:{current:1},documentStudioScopeRef:{current:'a:brand:session'},
+    rendererHandledGenerationRef:{current:null},sessionEstablishedRef:{current:true},lastInjectedRouteRef:{current:'dashboard'},
+    isFocusedRef:{current:focused},rendererDeadRef:{current:false},
+    AppState:{currentState:'active',addEventListener:(_type,listener)=>{resumeListener=listener;return{remove(){}};}},setWebUrl:url=>urls.push(url),
+    recoverStudio:reason=>recovered.push(reason),setErrorMessage:message=>errors.push(message),setLoadState:state=>states.push(state),
+  };
+  const terminate=loadCallback(terminationHandler,refs);
+  terminate();terminate();
+  assert.equal(refs.sessionEstablishedRef.current,false);
+  if (focused) assert.deepEqual(recovered,['renderer-terminated'],'duplicate renderer events remount at most once');
+  else {
+    assert.deepEqual(recovered,[],'hidden tab must not reload');
+    assert.deepEqual(states,['error']);
+    assert.equal(refs.rendererDeadRef.current,true);
+    assert.deepEqual(urls,[null],'dead native renderer is detached without booting in background');
+    const resume=loadCallback(returnRecovery,refs);
+    refs.AppState.currentState='background';
+    const clean=resume();
+    assert.equal(recovered.length,0);
+    refs.AppState.currentState='active';resumeListener();resumeListener();clean();
+    assert.deepEqual(recovered,['renderer-terminated'],'foreground remount occurs exactly once');
+  }
+  refs.documentRetryKeyRef.current=2;
+  terminate();
+  assert.equal(recovered.length,1,'old renderer cannot terminate current generation');
+}
+const calls=[], clearStates=[];
+const budget={
+  trackStudioWebViewEvent(){},resolvedRouteKey:'overview',silentReloadsRef:{current:0},MAX_SILENT_RELOADS:1,
+  retry:()=>calls.push('retry'),sessionEstablishedRef:{current:true},documentStudioScopeRef:{current:'scope'},
+  documentRetryKeyRef:{current:1},setWebUrl:value=>calls.push(value),setErrorMessage:()=>{},setLoadState:state=>clearStates.push(state),
+};
+const recover=loadCallback(recoverHandler,budget);
+recover('renderer-terminated');recover('renderer-terminated');
+assert.deepEqual(calls,['retry',null],'only one automatic remount; exhausted state discards dead surface and exposes manual Retry');
+assert.equal(budget.documentStudioScopeRef.current,null);
+assert.equal(budget.documentRetryKeyRef.current,null);
+assert.deepEqual(clearStates,['error']);
+
+const navigations=[];
+const navVars={
+  getTrustedAliasPath:target=>target==='alias'?{type:'u',value:'demo'}:null,
+  classifyStudioWebUrl:target=>target==='studio'?{type:'studio'}:target==='native'?{type:'native',path:'/settings',nativeRoute:'/settings'}:{type:'external',url:'https://synthetic.invalid'},
+  trustedOrigins:new Set(),isFocusedRef:{current:false},lastInjectedRouteRef:{current:'overview'},perfMark(){},drillDownPush:target=>navigations.push(target),
+  trackStudioWebViewEvent(){},sanitizePathForTelemetry:value=>value,sanitizeUrlForTelemetry:value=>value,
+  WebBrowser:{openBrowserAsync:async url=>navigations.push(url)},toast:{info:message=>navigations.push(message)},
+};
+const openHidden=loadCallback(hiddenRouteHandler,navVars);
+assert.equal(openHidden('studio','navigation'),true);
+for(const target of ['alias','native','external']) assert.equal(openHidden(target,'route-report'),false);
+assert.deepEqual(navigations,[],'prewarmed hidden content never opens unrelated native screens');
+assert.equal(navVars.lastInjectedRouteRef.current,null,'a hidden native route report leaves foreground route reconciliation eligible');
+console.log('Studio renderer-loss and hidden navigation fixtures passed (bounded foreground remount, stale-event isolation, no background route interruptions).');

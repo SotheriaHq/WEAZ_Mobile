@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,7 +12,9 @@ import { StableImage } from '@/components/ui/StableImage';
 import type { AuthUser } from '@/src/auth/AuthContext';
 import { useAuth } from '@/src/auth/AuthContext';
 import { useAndroidOverlaySystemBars } from '@/src/system/AndroidSystemBars';
-import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
+import { useResolvedImageAsset } from '@/src/hooks/useResolvedImageUri';
+import { getMediaUrlIdentity } from '@/src/utils/mediaUrlPolicy';
+import { getMediaSessionEpoch } from '@/src/utils/mediaUrlSession';
 import { drillDownPush } from '@/src/utils/mobileNavigation';
 import { getActiveBrandId } from '@/src/auth/brandAccess';
 import { env } from '@/src/config/env';
@@ -49,21 +51,86 @@ function getDisplayName(user: AuthUser | null) {
   );
 }
 
+type StudioAvatar = {
+  uri: string | null;
+  initials: string;
+  imageKey: string;
+  onError: () => void;
+};
+
+/** One eager, actor-bound canonical avatar for both Studio header and menu. */
+export function useStudioProfileAvatar(user: AuthUser | null): StudioAvatar {
+  const avatar = resolveProfileImageSource(user);
+  const enabled = Boolean(user?.id);
+  const hasSource = enabled && Boolean(avatar.src || avatar.fileId);
+  const { uri, loading, refreshUri } = useResolvedImageAsset({
+    src: avatar.src, fileId: avatar.fileId, enabled,
+  });
+  const identityKey = [
+    getMediaSessionEpoch(),
+    user?.id ?? 'guest',
+    avatar.fileId ?? '',
+    avatar.src ? getMediaUrlIdentity(avatar.src) : '',
+    user?.profilePhotoUpdatedAt ?? '',
+  ].join(':');
+  const activeKey = useRef<string | null>(identityKey);
+  const retriedKey = useRef<string | null>(null);
+  const [retryGeneration, setRetryGeneration] = useState<{ key: string; count: number } | null>(null);
+  useLayoutEffect(() => { activeKey.current = identityKey; return () => { activeKey.current = null; }; }, [identityKey]);
+
+  const retry = useCallback(() => {
+    if (!hasSource || retriedKey.current === identityKey || activeKey.current !== identityKey) return;
+    retriedKey.current = identityKey;
+    void refreshUri().then(next => {
+      if (next && activeKey.current === identityKey) {
+        setRetryGeneration(previous => ({ key: identityKey, count: previous?.key === identityKey ? previous.count + 1 : 1 }));
+      }
+    }).catch(() => undefined);
+  }, [hasSource, identityKey, refreshUri]);
+
+  // An initial transient resolution error must not leave the header waiting
+  // for the dropdown to launch a second, separately scoped image request.
+  useEffect(() => { if (hasSource && !uri && !loading) retry(); }, [hasSource, uri, loading, retry]);
+  return {
+    uri: enabled ? uri : null,
+    initials: getAvatarFallback(getDisplayName(user), user?.username),
+    imageKey: `${identityKey}:${retryGeneration?.key === identityKey ? retryGeneration.count : 0}`,
+    onError: retry,
+  };
+}
+
+function StudioAvatarImage({ avatar, size }: { avatar: StudioAvatar; size: number }) {
+  const { theme } = useTheme();
+  const dimensions = { width: size, height: size };
+  return (
+    <StableImage
+      key={avatar.imageKey}
+      uri={avatar.uri ?? undefined}
+      resizeMode="cover"
+      fadeDuration={0}
+      containerStyle={dimensions}
+      imageStyle={dimensions}
+      onError={avatar.onError}
+      fallback={
+        <View style={[StyleSheet.absoluteFill, styles.avatarInitialsBg, { backgroundColor: theme.colors.primarySoft }]}>
+          <AppText variant={size >= 44 ? 'subtitle' : 'captionBold'} tone="primary">{avatar.initials}</AppText>
+        </View>
+      }
+    />
+  );
+}
+
 export function StudioHeaderActions({
-  user,
+  avatar,
   onProfilePress,
   compact = false,
 }: {
-  user: AuthUser | null;
+  avatar: StudioAvatar;
   onProfilePress: () => void;
   /** Smaller controls, so they fit beside the title on one header row. */
   compact?: boolean;
 }) {
   const { theme } = useTheme();
-  const displayName = getDisplayName(user);
-  const avatar = resolveProfileImageSource(user);
-  const avatarUri = useResolvedImageUri({ src: avatar.src, fileId: avatar.fileId, enabled: Boolean(user) });
-  const initials = getAvatarFallback(displayName, user?.username);
 
   return (
     <View style={styles.headerActions}>
@@ -79,16 +146,7 @@ export function StudioHeaderActions({
         ]}
         testID="studio-header-profile"
       >
-        <StableImage
-          uri={avatarUri ?? undefined}
-          containerStyle={styles.headerAvatarFill}
-          imageStyle={styles.headerAvatarFill}
-          fallback={
-            <View style={[StyleSheet.absoluteFill, styles.avatarInitialsBg, { backgroundColor: theme.colors.primarySoft }]}>
-              <AppText variant="captionBold" tone="primary">{initials}</AppText>
-            </View>
-          }
-        />
+        <StudioAvatarImage avatar={avatar} size={compact ? 34 : 40} />
       </Pressable>
     </View>
   );
@@ -106,6 +164,7 @@ type StudioMenuItem = {
 export function StudioProfileMenu({
   visible,
   user,
+  avatar,
   topOffset: topOffsetProp,
   onClose,
   onOpenProfile,
@@ -116,6 +175,7 @@ export function StudioProfileMenu({
 }: {
   visible: boolean;
   user: AuthUser | null;
+  avatar: StudioAvatar;
   /** Defaults to sitting just under the Studio header. */
   topOffset?: number;
   onClose: () => void;
@@ -137,9 +197,6 @@ export function StudioProfileMenu({
   const topOffset = topOffsetProp ?? insets.top + STUDIO_HEADER_HEIGHT;
   const displayName = getDisplayName(user);
   const handle = user?.username ? `@${user.username}` : null;
-  const avatar = resolveProfileImageSource(user);
-  const avatarUri = useResolvedImageUri({ src: avatar.src, fileId: avatar.fileId, enabled: visible && Boolean(user) });
-  const initials = getAvatarFallback(displayName, user?.username);
   // Shared with the catalog header's profile menu so the two match. See
   // `getProfileMenuWidth`.
   const menuWidth = getProfileMenuWidth(width);
@@ -225,16 +282,7 @@ export function StudioProfileMenu({
           <View style={[styles.menuPanel, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
             <View style={[styles.menuIdentity, { borderBottomColor: theme.colors.border }]}>
               <View style={[styles.menuAvatar, { backgroundColor: theme.colors.primarySoft }]}>
-                <StableImage
-                  uri={avatarUri ?? undefined}
-                  containerStyle={styles.menuAvatarFill}
-                  imageStyle={styles.menuAvatarFill}
-                  fallback={
-                    <View style={[StyleSheet.absoluteFill, styles.avatarInitialsBg]}>
-                      <AppText variant="subtitle" tone="primary">{initials}</AppText>
-                    </View>
-                  }
-                />
+                <StudioAvatarImage avatar={avatar} size={44} />
               </View>
               <View style={styles.menuIdentityText}>
                 <AppText variant="bodyBold" numberOfLines={2} ellipsizeMode="tail">
@@ -320,7 +368,8 @@ export function StudioProfileMenu({
 export function useStudioProfileMenu(overrides?: {
   onOpenSearch?: () => void;
 }) {
-  const { user, signOut } = useAuth();
+  const { user, status, signOut } = useAuth();
+  const avatar = useStudioProfileAvatar(status === 'authenticated' ? user : null);
   const [visible, setVisible] = useState(false);
 
   const hasBrandWorkspace = Boolean(getActiveBrandId(user));
@@ -363,6 +412,7 @@ export function useStudioProfileMenu(overrides?: {
 
   return {
     user,
+    avatar,
     visible,
     open,
     close,
@@ -384,6 +434,7 @@ const styles = StyleSheet.create({
   headerAvatarButton: {
     width: 40,
     height: 40,
+    flexShrink: 0,
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
@@ -395,10 +446,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
 
-  headerAvatarFill: {
-    width: '100%',
-    height: '100%',
-  },
 
   avatarInitialsBg: {
     alignItems: 'center',
@@ -448,10 +495,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
 
-  menuAvatarFill: {
-    width: '100%',
-    height: '100%',
-  },
 
   menuIdentityText: {
     flex: 1,

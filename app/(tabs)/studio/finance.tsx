@@ -238,7 +238,7 @@ function StudioFinanceContent() {
   const profileMenu = useStudioProfileMenu();
   const studioHeaderRight = (
     <StudioHeaderActions
-      user={profileMenu.user}
+      avatar={profileMenu.avatar}
       onProfilePress={profileMenu.open}
     />
   );
@@ -259,6 +259,7 @@ function StudioFinanceContent() {
       <StudioProfileMenu
         visible={profileMenu.visible}
         user={profileMenu.user}
+        avatar={profileMenu.avatar}
         onClose={profileMenu.close}
         onOpenProfile={profileMenu.openProfile}
         onOpenNotifications={profileMenu.openNotifications}
@@ -286,6 +287,7 @@ function StudioFinanceContent() {
       <StudioProfileMenu
         visible={profileMenu.visible}
         user={profileMenu.user}
+        avatar={profileMenu.avatar}
         onClose={profileMenu.close}
         onOpenProfile={profileMenu.openProfile}
         onOpenNotifications={profileMenu.openNotifications}
@@ -447,6 +449,7 @@ function StudioFinanceContent() {
       <StudioProfileMenu
         visible={profileMenu.visible}
         user={profileMenu.user}
+        avatar={profileMenu.avatar}
         onClose={profileMenu.close}
         onOpenProfile={profileMenu.openProfile}
         onOpenNotifications={profileMenu.openNotifications}
