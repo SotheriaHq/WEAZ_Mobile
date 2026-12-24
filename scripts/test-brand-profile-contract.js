@@ -662,6 +662,12 @@ async function main() {
   assert.match(gridSource,/CollectionCardSkeleton[^\n]+isOwner=\{isOwner\}/);
   assert.match(gridSource,/estimatedCardHeight=\{isOwner \? getCatalogOwnerCardLayout/);
 
+  assert.match(editProfileSource, /External social and website links/);
+  assert.match(editProfileSource, /Facebook profile or page URL/);
+  assert.equal((editProfileSource.match(/restingUnderline/g) || []).length, 4);
+  const sharedInput = fs.readFileSync(path.join(repoRoot,'components','ui','Input.tsx'),'utf8');
+  assert.match(sharedInput, /isUnderline && restingUnderline && rest\.editable !== false \? StyleSheet\.hairlineWidth/);
+  assert.match(sharedInput, /!isPlain \? \(/, 'underline variants must not render the perimeter field ring');
   console.log('Brand profile contract tests passed.');
 }
 
