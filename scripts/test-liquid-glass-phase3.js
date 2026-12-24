@@ -56,6 +56,7 @@ function parseColorMock(input) {
 function createPhase3Harness(initialOS = 'android', initialVersion = 36) {
   const mockPlatform = { OS: initialOS, Version: initialVersion };
   let currentScheme = 'light';
+  let routeFrameHarness = false;
   let windowWidth = 412;
   let nativeAvailable = true;
   let supportsRuntimeShader = true;
@@ -312,8 +313,14 @@ function createPhase3Harness(initialOS = 'android', initialVersion = 36) {
           ZoomIn: { duration: () => ({}) },
           ZoomOut: { duration: () => ({}) },
           interpolateColor: (_val, _range, colors) => colors[0],
-          useAnimatedStyle: (fn) => fn(),
-          useSharedValue: (v) => ({ value: v }),
+          useAnimatedStyle: (fn) => routeFrameHarness
+            ? new Proxy({}, {
+                  ownKeys: () => Object.keys(fn()),
+                  getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }),
+                  get: (_target, key) => fn()[key],
+                })
+            : fn(),
+          useSharedValue: (v) => routeFrameHarness ? React.useRef({ value: v }).current : ({ value: v }),
           // The island's gliding indicator reacts on the UI thread; in the harness
           // it simply runs once so the indicator's frame logic is exercised.
           useAnimatedReaction: (prepare, react) => {
@@ -329,10 +336,11 @@ function createPhase3Harness(initialOS = 'android', initialVersion = 36) {
         return { scheduleOnRN: (fn, ...args) => fn(...args) };
       }
       if (request === 'react-native-gesture-handler') {
-        const mockGesture = () => ({});
+        const mockGesture = options => routeFrameHarness ? options : {};
         return {
-          GestureDetector: ({ children }) => children,
-          useCompetingGestures: mockGesture,
+          GestureDetector: ({ children, gesture }) => routeFrameHarness
+            ? React.createElement('GestureDetector', { gesture }, children) : children,
+          useCompetingGestures: (...gestures) => routeFrameHarness ? gestures : {},
           useLongPressGesture: mockGesture,
           useTapGesture: mockGesture,
         };
@@ -508,6 +516,7 @@ function createPhase3Harness(initialOS = 'android', initialVersion = 36) {
       galleryStatusPayload = payload;
     },
     trackedEvents,
+    enableRouteFrameHarness: () => { routeFrameHarness = true; },
     loadTs: (relativePath) => loadTs(path.join(ROOT, relativePath)),
   };
 }
@@ -983,6 +992,102 @@ async function runTests() {
     await renderer.act(async () => marketTab.props.onPress());
     assert.equal(selectedKey, 'market');
     await renderer.act(async () => tree.unmount());
+  }
+
+  // Mounted route sequence: the real dock receives canonical items from the real
+  // route mapping. UI-thread style callbacks are evaluated against live shared
+  // values after each commit, including an ignored gesture, not frozen snapshots.
+  {
+    const routeHarness = createPhase3Harness('android', 36);
+    routeHarness.enableRouteFrameHarness();
+    const { NativeIslandBottomNav: Dock } = routeHarness.loadTs('components/navigation/NativeIslandBottomNav.tsx');
+    const { buildNativeIslandItems, buildStudioIslandItems, mapPathnameToIslandKey,
+      mapPathnameToStudioIslandKey, isStudioIslandPath } = routeHarness.loadTs('src/navigation/nativeIslandConfig.ts');
+    for (const kind of ['brand', 'shopper', 'guest']) {
+      let tree;
+      const presses = [];
+      const slots = new Map();
+      const mockMeasuredNode = element => ({
+        _mockType: element.type,
+        measureLayout: (_layer, success) => {
+          const label = element.props.accessibilityLabel;
+          if (!slots.has(label)) slots.set(label, slots.size * 60);
+          success(slots.get(label), 0, 60, 56);
+        },
+      });
+      const make = (pathname, routeKey, surface, bagOpen = false) => {
+        const studio = isStudioIslandPath(pathname, surface);
+        const shopperItems = buildNativeIslandItems({ activeKey: studio ? null : bagOpen ? 'bag' : mapPathnameToIslandKey(pathname),
+          isBrand: kind === 'brand', canShop: kind === 'shopper', profileLabel: kind === 'guest' ? 'Sign in' : 'Me',
+          profileIcon: '👤', inboxBadge: 69, bagBadge: 2 });
+        const studioItems = buildStudioIslandItems({ activeKey: studio ? mapPathnameToStudioIslandKey(pathname, routeKey) : null,
+          storeSetupComplete: true, messagesBadge: 69 });
+        return React.createElement(React.Fragment, null,
+          React.createElement(Dock, { key: 'main', items: shopperItems, hidden: studio, onSelect: item => presses.push(item.key) }),
+          React.createElement(Dock, { key: 'studio', items: studioItems, hidden: !studio, onSelect: item => presses.push(item.key) }));
+      };
+      const sequence = [
+        ['/', undefined, undefined, 'Runway'], ['/discover', undefined, undefined, 'Market'],
+        ['/(tabs)', undefined, undefined, 'Runway'], [kind === 'brand' ? '/catalog' : '/me', undefined, undefined, kind === 'guest' ? 'Sign in' : 'Me'],
+        ['/', undefined, undefined, 'Runway'], ['/discover', undefined, undefined, 'Market'],
+        ['/products/synthetic', undefined, undefined, 'Market'], ['/catalog/visitor', undefined, undefined, null],
+        ['/profile/visitor', undefined, undefined, null], ['/search', undefined, undefined, 'Market'],
+      ];
+      if (kind === 'brand') sequence.push(
+        ['/studio', undefined, undefined, 'Dashboard'], ['/studio/webview', 'store', undefined, 'Store'],
+        ['/studio/webview', 'customOrderDetail', undefined, 'Orders'], ['/studio/finance', 'store', undefined, 'Finance'],
+        ['/inbox', undefined, 'studio', 'Messages, 69 unread'], ['/messages/thread', undefined, 'studio', 'Messages, 69 unread'],
+        ['/discover', 'store', 'studio', 'Market'], ['/catalog', undefined, 'studio', 'Me'],
+        ['/studio/webview', 'analytics', undefined, 'Analytics'], ['/', 'analytics', 'studio', 'Runway'],
+        ['/inbox', undefined, undefined, 'Inbox, 69 unread']
+      );
+      const assertSelection = expected => {
+        const json = tree.toJSON();
+        const tabs = collectNodes({ children: json }, n => n.type === 'Pressable' && n.props?.accessibilityRole === 'tab');
+        const selected = tabs.filter(n => n.props.accessibilityState.selected).map(n => n.props.accessibilityLabel);
+        assert.deepEqual(selected, expected === null ? [] : [expected], kind + ' canonical accessibility selection');
+        const painted = tabs.filter(n => {
+          const label = collectNodes(n, v => v.props?.testID === 'island-active-label')[0];
+          return label && flattenStyle(label.props.style).opacity === 1;
+        }).map(n => n.props.accessibilityLabel);
+        assert.deepEqual(painted, selected, kind + ' active text visual matches canonical route exactly');
+        const droplets = collectNodes({ children: json }, n => n.props?.testID === 'island-active-indicator')
+          .filter(n => flattenStyle(n.props.style).opacity === 1);
+        assert.equal(droplets.length, selected.length, kind + ' exactly one glass droplet, or none on a visitor route');
+        if (selected.length) {
+          const activeStyle = flattenStyle(droplets[0].props.style);
+          assert.equal(activeStyle.transform[0].translateX, slots.get(expected) + 4,
+            kind + ' glass droplet targets the same real measured chip as active text');
+        }
+      };
+      const measureTabs = async () => {
+        const all = collectNodes({ children: tree.toJSON() }, n => n.type === 'Pressable' && n.props?.accessibilityRole === 'tab');
+        await renderer.act(async () => { all.forEach(tab => tab.props.onLayout()); });
+      };
+      await renderer.act(async () => { tree = renderer.create(make('/'), { createNodeMock: mockMeasuredNode }); });
+      await measureTabs();
+      for (const [pathname, routeKey, surface, expected] of sequence) {
+        await renderer.act(async () => tree.update(make(pathname, routeKey, surface)));
+        await measureTabs();
+        assertSelection(expected);
+      }
+      await renderer.act(async () => tree.update(make('/discover')));
+      const marketScreen = tree.toJSON();
+      const runwayGesture = collectNodes({ children: marketScreen }, n => n.type === 'GestureDetector' &&
+        collectNodes(n, child => child.type === 'Pressable' && child.props?.accessibilityLabel === 'Runway').length > 0)[0];
+      assert.ok(runwayGesture?.props.gesture.onBegin);
+      // Simulate a rejected/delayed navigation: gesture fires, but visible route does not change.
+      await renderer.act(async () => runwayGesture.props.gesture.onBegin());
+      assert.equal(presses.at(-1), 'designs');
+      assertSelection('Market');
+      if (kind === 'shopper') {
+        await renderer.act(async () => tree.update(make('/discover', undefined, undefined, true)));
+        assertSelection('Bag');
+        await renderer.act(async () => tree.update(make('/discover')));
+        assertSelection('Market');
+      }
+      await renderer.act(async () => tree.unmount());
+    }
   }
 
   // Shared fixed shopper and scrolling Studio docks use the same anchored unread count.
