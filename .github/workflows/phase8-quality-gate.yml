@@ -271,3 +271,6 @@ jobs:
 
       - name: Native composer focus and action hierarchy
         run: node --test scripts/test-native-composer-focus.cjs
+
+      - name: Studio shared avatar
+        run: node scripts/test-studio-avatar-contract.cjs
