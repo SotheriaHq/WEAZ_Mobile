@@ -22,6 +22,7 @@ import {
   type UnifiedCheckoutQuote,
 } from '@/src/api/PaymentApi';
 import { formatMoney } from '@/src/utils/money';
+import { parseCustomQueueDisclosure, customQueueAcceptanceKey, customQueueAcceptance, customQueueBlocksPayment, CUSTOM_QUEUE_DISCLOSURE_REQUOTE_REQUIRED } from '@/src/features/checkout/customQueueDisclosure';
 import type { SavedDeliveryAddress } from '@/src/api/ProfileApi';
 import { displayNameOf } from '@/src/features/delivery/deliveryAddressBook';
 import { useAuth } from '@/src/auth/AuthContext';
@@ -158,6 +159,9 @@ export function MobileCheckoutScreen() {
   const [quoteVersion, setQuoteVersion] = useState(0);
   const [acceptedFeeQuoteKey, setAcceptedFeeQuoteKey] = useState<string | null>(null);
   const [feeConsentError, setFeeConsentError] = useState<string | null>(null);
+  const [acceptedQueueKey, setAcceptedQueueKey] = useState<string | null>(null);
+  const [queueConsentError, setQueueConsentError] = useState<string | null>(null);
+  const [, setDisclosureClock] = useState(0);
   const [resumable, setResumable] = useState<PendingMobileCheckout | null>(null);
   const submittingRef = useRef(false);
 
@@ -278,6 +282,33 @@ export function MobileCheckoutScreen() {
     setAcceptedFeeQuoteKey(current => current === feeQuoteKey ? current : null);
     setFeeConsentError(null);
   }, [feeQuoteKey]);
+  const queueDisclosure = parseCustomQueueDisclosure(quote);
+  const queueContext = [auth.user?.id, bagVersion, count.combinedCount, selectedAddressId, shippingState,
+    quote?.items.map(line => [line.lineId, line.brandId, line.quantity, line.lineTotal])];
+  const queueQuoteKey = customQueueAcceptanceKey(queueDisclosure, queueContext);
+  const queueAcceptance = customQueueAcceptance(queueDisclosure, acceptedQueueKey, queueQuoteKey);
+  const queueAccepted = Boolean(queueAcceptance);
+  const queuePolicyMatches = queueDisclosure.kind !== 'available' || paymentLegalAcceptances.some(item => item.documentKey === 'PAYMENT_POLICY' && item.version === queueDisclosure.offer.paymentPolicyVersion);
+  const disclosureExpiry = queueDisclosure.kind === 'available' ? queueDisclosure.offer.expiresAt : null;
+  useEffect(() => {
+    setAcceptedQueueKey(current => current === queueQuoteKey ? current : null);
+    setQueueConsentError(null);
+  }, [queueQuoteKey]);
+  useEffect(() => {
+    if (!disclosureExpiry) return;
+    const timer = setTimeout(() => setDisclosureClock(value => value + 1), Math.max(1, Date.parse(disclosureExpiry) - Date.now() + 1));
+    return () => clearTimeout(timer);
+  }, [disclosureExpiry]);
+  const refreshQueueQuote = useCallback(() => {
+    setAcceptedQueueKey(null);
+    setAcceptedFeeQuoteKey(null);
+    setQueueConsentError(null);
+    setPaymentPolicyAccepted(false);
+    setPaymentLegalAcceptances([]);
+    setQuoteVersion(value => value + 1);
+    void getRequiredLegalAcceptances(LEGAL_PAYMENT_DOCUMENT_KEYS, { forceRefresh: true })
+      .then(setPaymentLegalAcceptances).catch(() => setPaymentLegalAcceptances([]));
+  }, []);
   const feeEstimate = quote?.paystackLocalFeeEstimate;
   const validFeeEstimate = quote?.currency === 'NGN' && feeEstimate && feeEstimate.orderNetMinor === quote.grandTotalMinor && feeEstimate.grossMinor === feeEstimate.orderNetMinor + feeEstimate.feeMinor && [feeEstimate.grossMinor, feeEstimate.orderNetMinor, feeEstimate.feeMinor].every(Number.isSafeInteger) && feeEstimate.feeMinor >= 0;
 
@@ -394,6 +425,15 @@ export function MobileCheckoutScreen() {
       return;
     }
     if (quote.paystackCustomerFeePolicyActive && usesSavedCard) { toast.error('Choose a new card or hosted bank transfer to review the final processing fee before payment.'); return; }
+    const freshQueue = parseCustomQueueDisclosure(quote);
+    const freshQueueKey = customQueueAcceptanceKey(freshQueue, queueContext);
+    const freshQueueAcceptance = customQueueAcceptance(freshQueue, acceptedQueueKey, freshQueueKey);
+    if (customQueueBlocksPayment(freshQueue, Boolean(freshQueueAcceptance)) || !queuePolicyMatches) {
+      setQueueConsentError(freshQueue.kind === 'available' && queuePolicyMatches
+        ? 'Confirm the custom-order waiting terms before continuing.'
+        : 'Current waiting terms could not be confirmed. Refresh checkout and review them again.');
+      return;
+    }
     if (!acceptedProviderFee) { setFeeConsentError('Confirm the payment processing fee before continuing.'); return; }
     if (submittingRef.current) return;
     submittingRef.current = true;
@@ -470,6 +510,7 @@ export function MobileCheckoutScreen() {
         expectedTotalMinor: quote.grandTotalMinor,
         expectedCurrency: quote.currency,
         acceptPaystackProviderFee: acceptedProviderFee,
+        ...(freshQueueAcceptance ? { customQueueDisclosureAcceptance: freshQueueAcceptance } : {}),
       });
     } catch (error) {
       submittingRef.current = false;
@@ -484,7 +525,15 @@ export function MobileCheckoutScreen() {
         return;
       }
       await clearPendingMobileCheckout();
+      if (status === 409 && response.data?.code === CUSTOM_QUEUE_DISCLOSURE_REQUOTE_REQUIRED) {
+        refreshQueueQuote();
+        const changed = 'Your custom-order waiting terms changed. Review the updated quote and confirm again.';
+        setMessage(changed);
+        toast.error(changed);
+        return;
+      }
       if (response.data?.code === CHECKOUT_TOTAL_CHANGED) {
+        setAcceptedQueueKey(null);
         setAcceptedFeeQuoteKey(null);
         setFeeConsentError(null);
         setQuoteVersion((value) => value + 1);
@@ -532,6 +581,10 @@ export function MobileCheckoutScreen() {
     } as never);
   }, [
     acceptedProviderFee,
+    acceptedQueueKey,
+    queueContext,
+    queuePolicyMatches,
+    refreshQueueQuote,
     quote,
     effectiveChannel,
     usesSavedCard,
@@ -666,7 +719,7 @@ export function MobileCheckoutScreen() {
               ) : null}
             </Card>
           ))}
-          {customBag?.items.length ? (
+          {customBag?.items.length && quote && queueDisclosure.kind === 'absent' ? (
             <Card style={styles.card}>
               <AppText variant="subtitle">
                 Before your custom order starts
@@ -756,6 +809,44 @@ export function MobileCheckoutScreen() {
               </AppText>
             )}
           </Card>
+
+          {queueDisclosure.kind === 'available' ? (
+            <Card style={styles.card}>
+              <AppText variant="subtitle">Custom-order waiting terms</AppText>
+              <AppText variant="caption" tone="muted">Payment is held until an order is Active. This is a current capacity indication, not a promised queue position or delivery date.</AppText>
+              {queueDisclosure.offer.lines.map(line => {
+                const item = quote?.items.find(entry => entry.lineId === line.lineId);
+                return <View key={line.lineId} style={styles.queueLine}>
+                  <AppText variant="bodyBold">{line.brandName ?? item?.brandName ?? 'Brand'} · {item?.name ?? 'Custom request'}</AppText>
+                  <AppText variant="captionRegular">{line.advisory === 'CAPACITY_AVAILABLE_NOW' ? 'Capacity appears available now; activation is not guaranteed.' : 'Waiting expected before activation.'}</AppText>
+                  <AppText variant="caption" tone="muted">{line.waitingCount} currently waiting{line.protectedUpNext ? ' · Up Next is protected' : ''}. {line.prioritySelected ? 'Paid priority selected.' : line.priorityAvailable ? 'Paid priority is available but not selected.' : 'Paid priority is not available.'}</AppText>
+                  {line.prioritySelected ? <AppText variant="bodyBold" tone="itemPrice">Priority fee: {formatTotal(line.jumpFeeMinor / 100, line.currency)}</AppText> : null}
+                  <AppText variant="bodyBold" tone="itemPrice">Custom request: {formatTotal(line.lineTotalMinor / 100, line.currency)}</AppText>
+                </View>;
+              })}
+              <AppText variant="captionRegular">Waiting orders expire after {queueDisclosure.offer.terms.waitingDays} days. One retain is available from {queueDisclosure.offer.terms.retainOpensHoursBeforeExpiry} to {queueDisclosure.offer.terms.retainClosesHoursBeforeExpiry} hours before expiry.</AppText>
+              <AppText variant="captionRegular">Before Active, the quoted cancellation terms deduct {queueDisclosure.offer.terms.garmentDeductionPercent}% of the garment subtotal and {queueDisclosure.offer.terms.jumpDeductionPercent}% of any jump fee. {queueDisclosure.offer.terms.cancellationVatWithheld ? 'Recorded VAT is withheld. ' : ''}{queueDisclosure.offer.terms.deliveryRefundedInFull ? 'Delivery is refunded in full. ' : ''}Mandatory consumer rights still apply.</AppText>
+              <AppText variant="captionRegular">Paid priority does not displace Up Next; its quoted rate is {queueDisclosure.offer.terms.paidPriorityPercent}% of garment subtotal. At most {queueDisclosure.offer.terms.maxConsecutivePriorityPromotions} priority orders activate consecutively before an ordinary eligible order.</AppText>
+              <Pressable
+                onPress={() => { setAcceptedQueueKey(queueAccepted ? null : queueQuoteKey); setQueueConsentError(null); }}
+                accessibilityRole="checkbox" accessibilityLabel="Accept custom-order waiting terms"
+                accessibilityState={{ checked: queueAccepted, disabled: submitting || !queueQuoteKey || !queuePolicyMatches }}
+                disabled={submitting || !queueQuoteKey || !queuePolicyMatches}
+                style={[styles.consentRow, { borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceAlt }]}
+              >
+                <View style={[styles.checkbox, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}><AppText variant="captionBold" tone={queueAccepted ? 'primary' : 'muted'}>{queueAccepted ? 'OK' : ''}</AppText></View>
+                <View style={styles.consentCopy}><AppText variant="smallBold">I accept the current waiting and payment terms{queueDisclosure.offer.required ? '' : ' (optional)'}</AppText><AppText variant="caption" tone="muted">Only this exact quote is accepted.</AppText></View>
+              </Pressable>
+              {!queuePolicyMatches ? <Button title="Refresh current terms" variant="secondary" onPress={refreshQueueQuote} /> : null}
+            </Card>
+          ) : queueDisclosure.kind === 'invalid' || queueDisclosure.kind === 'unavailable' ? (
+            <Card style={styles.card}>
+              <AppText variant="subtitle">Custom-order waiting terms unavailable</AppText>
+              <AppText variant="caption" tone="muted">{queueDisclosure.kind === 'invalid' || queueDisclosure.required ? 'Review a fresh quote before paying.' : 'The current queue estimate cannot be confirmed. No position or date is guaranteed.'}</AppText>
+              <Button title="Refresh current terms" variant="secondary" onPress={refreshQueueQuote} />
+            </Card>
+          ) : null}
+          {queueConsentError ? <AppText variant="caption" tone="danger" accessibilityLiveRegion="polite">{queueConsentError}</AppText> : null}
 
           <Card style={styles.card}>
             <AppText variant="subtitle">Payment</AppText>
@@ -905,6 +996,8 @@ export function MobileCheckoutScreen() {
                 submitting ||
                 !paymentPolicyAccepted ||
                 !acceptedProviderFee ||
+                customQueueBlocksPayment(queueDisclosure, queueAccepted) ||
+                !queuePolicyMatches ||
                 addressEditing ||
                 !customBag ||
                 Boolean(bagError) ||
@@ -987,6 +1080,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
+  queueLine: { minWidth: 0, gap: tokens.spacing.xs },
   consentCopy: {
     flex: 1,
     minWidth: 0,

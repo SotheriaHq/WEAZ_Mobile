@@ -1,3 +1,4 @@
+import type { CustomQueueDisclosure, CustomQueueDisclosureAcceptance } from '@/src/features/checkout/customQueueDisclosure';
 import type { PaymentBreakdown } from '@/src/features/checkout/actualPaymentBreakdown';
 import { apiClient } from '@/src/api/httpClient';
 
@@ -47,6 +48,7 @@ export interface InitializeUnifiedCheckoutRequest {
   expectedTotalMinor?: number;
   expectedCurrency?: string;
   acceptPaystackProviderFee?: boolean;
+  customQueueDisclosureAcceptance?: CustomQueueDisclosureAcceptance;
 }
 
 export interface UnifiedCheckoutQuoteLine {
@@ -83,6 +85,7 @@ export interface UnifiedCheckoutQuote {
   blockedLines: Array<{ sessionId: string; sourceTitle: string; reason: string }>;
   quotedAt: string;
   expiresAt: string;
+  customQueueDisclosure?: CustomQueueDisclosure;
 }
 
 export const CHECKOUT_TOTAL_CHANGED = 'CHECKOUT_TOTAL_CHANGED';
