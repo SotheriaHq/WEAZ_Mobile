@@ -75,6 +75,9 @@ jobs:
       - name: Shopper payment review mounted feedback
         run: node scripts/test-payment-review-feedback.cjs
 
+      - name: Bounded public startup cache and session fencing
+        run: node scripts/test-bounded-startup-cache.cjs
+
       - name: Shopper Orders and pending Reviews tabs
         run: node scripts/test-orders-review-tabs.cjs
 

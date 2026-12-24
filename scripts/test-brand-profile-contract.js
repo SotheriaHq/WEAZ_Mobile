@@ -469,7 +469,7 @@ async function main() {
   const { queryKeys, isPersistableWiezQueryKey } = loadPolicyModule('src/query/queryKeys.ts');
   assert.equal(isPersistableWiezQueryKey(queryKeys.brand.profile('same', 'viewer')), false);
   assert.equal(isPersistableWiezQueryKey(queryKeys.store.brandProducts('same', { owner: true })), false);
-  assert.equal(isPersistableWiezQueryKey(queryKeys.brand.collections('same')), true);
+  assert.equal(isPersistableWiezQueryKey(queryKeys.brand.collections('same')), false);
   for (const hasData of [true, false]) {
     assert.equal(warmReadDisposition({ hasData, pending: true, error: null }), hasData ? 'content' : 'loading');
     assert.equal(warmReadDisposition({ hasData, pending: false, error: new Error('offline') }), hasData ? 'content' : 'error');

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { AppState, Platform } from 'react-native';
 
 import { brandApi, type SignedFileUrlDebugContext } from '@/src/api/BrandApi';
+import { cancelPrefetchAtOrBelow } from '@/src/prefetch/prefetchBudget';
 import { mediaDevWarn } from '@/src/features/feed/utils/feedDiagnostics';
 import {
   queryClient,
@@ -116,13 +117,16 @@ const setCachedUri = (key: string, uri: string) => {
 
 const setMissingUri = (key: string) => {
   resolvedUriMissingCache.set(key, Date.now() + MISSING_URI_TTL_MS);
+  while (resolvedUriMissingCache.size > 512) resolvedUriMissingCache.delete(resolvedUriMissingCache.keys().next().value!);
 };
 
 export const clearResolvedImageUriCache = () => {
   advanceMediaSessionEpoch();
+  cancelPrefetchAtOrBelow('tap');
   resolvedUriCache.clear();
   resolvedUriMissingCache.clear();
   pendingResolutions.clear();
+  void ExpoImage.clearMemoryCache?.().catch(() => undefined);
 };
 
 export const resolveImageUri = async ({
@@ -209,12 +213,14 @@ export const prefetchResolvedImageAsset = async ({
    */
   cacheKey?: string | null;
 }) => {
+  const epoch = getMediaSessionEpoch();
   const uri = await resolveImageUri({ src, fileId, allowSignedFallback, debugContext });
-  if (!uri || !isHttpUrl(uri)) {
+  if (epoch !== getMediaSessionEpoch() || !uri || !isHttpUrl(uri)) {
     return false;
   }
 
   try {
+    if (isRenewableMediaUrl(uri) || !/^https:\/\//i.test(uri)) return false; // Never prefetch private capability bytes to disk.
     if (cacheKey) {
       // `loadAsync` builds the same custom-key Glide model the view does, so
       // the source bytes land in the disk entry the visible image reads.

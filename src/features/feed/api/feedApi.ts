@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { getMarketFeed, type GetMarketFeedParams } from '@/src/api/MarketApi';
 import type { FeedCacheIdentity, FeedPageResult, PersistedFeedSnapshot } from '@/src/features/feed/api/feed.dto';
+import { createBoundedStartupCache, isStartupCacheFresh } from '@/src/state/boundedStartupCache';
+import { hasMediaUrlSignature, isUsableMediaUrl } from '@/src/utils/mediaUrlPolicy';
 import { sanitizeFeedItems } from '@/src/features/feed/api/feed.schema';
 import {
   getFeedCacheMemoryKey,
@@ -14,6 +16,24 @@ const FEED_CACHE_TTL_MS = 5 * 60_000;
 const PERSISTED_CACHE_VERSION = 2;
 
 const memoryCache = new Map<string, PersistedFeedSnapshot>();
+const feedDisk = createBoundedStartupCache(AsyncStorage, 'wiez.public.feed.v3', {maxEntries: 8, maxBytes: 1024 * 1024, maxEntryBytes: 256 * 1024});
+let feedGeneration = 0;
+let migration: Promise<void> | null = null;
+const migrateLegacyFeed = () => migration ??= AsyncStorage.getAllKeys().then(keys => {
+  const feedKeys = keys.filter(key => key.startsWith(PERSISTED_FEED_CACHE_PREFIX));
+  return feedKeys.length ? AsyncStorage.multiRemove(feedKeys) : undefined;
+}).catch(() => undefined);
+function remember(key: string, snapshot: PersistedFeedSnapshot) {
+  memoryCache.delete(key); memoryCache.set(key, snapshot);
+  for (const [entryKey, entry] of memoryCache) if (!isStartupCacheFresh(entry.cachedAt)) memoryCache.delete(entryKey);
+  while(memoryCache.size > 8) memoryCache.delete(memoryCache.keys().next().value!);
+}
+function stripPrivateAndSigned(value: unknown): unknown {
+  if (typeof value === 'string' && /^https?:\/\//i.test(value)) return hasMediaUrlSignature(value) || !isUsableMediaUrl(value) ? null : value;
+  if (Array.isArray(value)) return value.map(stripPrivateAndSigned);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !['viewerState','isLiked','isThreaded','isPatched','isBagged','canBag'].includes(key)).map(([key, entry])=>[key, stripPrivateAndSigned(entry)]));
+}
 
 /**
  * Cross-screen signal that the runway feed should revalidate on next focus.
@@ -46,7 +66,7 @@ const isMatchingSnapshot = (
   snapshot.identity?.userId === identity.userId &&
   snapshot.identity?.tag === identity.tag &&
   Array.isArray(snapshot.items) &&
-  typeof snapshot.cachedAt === 'number';
+  typeof snapshot.cachedAt === 'number' && isStartupCacheFresh(snapshot.cachedAt);
 
 export const readMemoryCachedMarketFeed = (identity: FeedCacheIdentity) => {
   const memoryKey = getFeedCacheMemoryKey(identity);
@@ -73,9 +93,10 @@ export const readCachedMarketFeed = async (identity: FeedCacheIdentity) => {
   }
 
   try {
-    const raw = await AsyncStorage.getItem(getPersistedFeedCacheKey(identity));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as PersistedFeedSnapshot;
+    const started = feedGeneration;
+    void migrateLegacyFeed();
+    const parsed = await feedDisk.read<PersistedFeedSnapshot>(memoryKey);
+    if (!parsed || started !== feedGeneration) return null;
     if (!isMatchingSnapshot(parsed, identity)) {
       feedDevLog('cache-discarded', {
         reason: 'version-or-identity-mismatch',
@@ -87,7 +108,7 @@ export const readCachedMarketFeed = async (identity: FeedCacheIdentity) => {
     }
     const sanitizedItems = sanitizeFeedItems(Array.isArray(parsed.items) ? parsed.items : []);
     const snapshot = { ...parsed, items: sanitizedItems };
-    memoryCache.set(memoryKey, snapshot);
+    remember(memoryKey, snapshot);
     feedDevLog('stale-cache-used', {
       source: 'persisted',
       cacheKey: getPersistedFeedCacheKey(identity),
@@ -129,7 +150,8 @@ export const writeCachedMarketFeed = async (
     cachedAt: Date.now(),
   };
 
-  memoryCache.set(getFeedCacheMemoryKey(identity), snapshot);
+  const key = getFeedCacheMemoryKey(identity);
+  remember(key, snapshot);
 
   try {
     feedDevLog('cache-write', {
@@ -137,7 +159,14 @@ export const writeCachedMarketFeed = async (
       version: snapshot.version,
       itemCount: items.length,
     });
-    await AsyncStorage.setItem(getPersistedFeedCacheKey(identity), JSON.stringify(snapshot));
+    const publicItems = sanitizeFeedItems((stripPrivateAndSigned(items.slice(0, 30)) as typeof items).map(item => {
+      const media = item.primaryMedia;
+      if (!media || media.displayUrl) return item;
+      const displayUrl = media.previewUrl ?? media.thumbnailUrl;
+      return displayUrl ? { ...item, primaryMedia: { ...media, displayUrl } } : item;
+    }));
+    if (items.length && !publicItems.length) await feedDisk.remove(key);
+    else await feedDisk.save(key, { ...snapshot, items: publicItems, nextCursor: null, hasNextPage: false });
   } catch (error) {
     if (__DEV__) {
       console.warn('[feed-cache]', {
@@ -154,15 +183,17 @@ export const writeCachedMarketFeed = async (
 export const clearMarketFeedSnapshot = async (identity: FeedCacheIdentity) => {
   memoryCache.delete(getFeedCacheMemoryKey(identity));
   try {
-    await AsyncStorage.removeItem(getPersistedFeedCacheKey(identity));
+    await feedDisk.remove(getFeedCacheMemoryKey(identity));
   } catch {
     // An unavailable persisted cache must not block the error screen.
   }
 };
 
 export const clearCachedMarketFeed = async () => {
+  feedGeneration += 1;
   memoryCache.clear();
   marketFeedDirty = false;
+  await feedDisk.clear();
 
   try {
     const keys = await AsyncStorage.getAllKeys();

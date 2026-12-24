@@ -1092,7 +1092,7 @@ export function classifyMarketV2Error(error: unknown): MarketV2ErrorInfo {
 export const MARKET_V2_EPOCH_MS = 6 * 60 * 60 * 1000;
 /** Coming back to content younger than this does not ask the server again. */
 export const MARKET_V2_FRESH_MS = 3 * 60 * 1000;
-export const MARKET_V2_RESTORE_MAX_AGE_MS = 48 * 60 * 60 * 1000;
+export const MARKET_V2_RESTORE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const MARKET_V2_SNAPSHOT_VERSION = 3;
 /** Items kept in a persisted snapshot: the first screens, not the whole scroll. */
 export const MARKET_V2_SNAPSHOT_ITEM_LIMIT = 48;

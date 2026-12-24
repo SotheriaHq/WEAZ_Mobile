@@ -3,6 +3,7 @@ type CatalogSnapshotShape = { clientState: { queries: Array<{ queryKey: readonly
 export function stripCatalogSnapshotCapabilities<T extends CatalogSnapshotShape>(
   snapshot: T,
   hasSignature: (value: string) => boolean,
+  all = false,
 ): T {
   const clean = (value: unknown): unknown => {
     if (typeof value === 'string') return /^https?:\/\//i.test(value) && hasSignature(value) ? null : value;
@@ -15,7 +16,7 @@ export function stripCatalogSnapshotCapabilities<T extends CatalogSnapshotShape>
     const containsCatalogMedia =
       (root === 'brand' && (scope === 'profile' || scope === 'collections')) ||
       (root === 'store' && scope === 'brandProducts') || root === 'reviews';
-    return containsCatalogMedia
+    return (all || containsCatalogMedia)
       ? { ...query, state: { ...query.state, data: clean(query.state.data) } }
       : query;
   });
