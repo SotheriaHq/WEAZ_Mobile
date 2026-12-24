@@ -263,6 +263,7 @@ jobs:
         run: |
           npm run test:liquid-glass-phase1
           node scripts/test-studio-visit-contract.cjs
+          node scripts/test-studio-orders-info.cjs
           npm run test:liquid-glass-phase3
           npm run test:island-layering-contract
           npm run test:aru-icon-parity-contract

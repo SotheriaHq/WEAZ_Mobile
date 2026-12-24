@@ -11,6 +11,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { WebView } from 'react-native-webview';
 import type { WebViewMessageEvent, WebViewNavigation } from 'react-native-webview';
 
+import { STUDIO_ORDERS_INFO_SCRIPT } from '@/src/features/studio/studioOrdersInfo';
 import { getStoreVerificationHeader, normalizeStoreVerificationStatus, type StudioStoreVerification } from '@/src/features/studio/storeVerificationHeader';
 import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
@@ -456,14 +457,8 @@ function StudioWebViewContent() {
       />
     </View>
   );
-  const headerTitle =
-    resolvedRouteKey === 'overview' || resolvedRouteKey === 'store'
-      ? dashboardTitleNode
-      : resolvedRouteKey === 'orders'
-        ? `${brandTitle} Orders`
-        : resolvedRouteKey === 'finance'
-          ? `${brandTitle} Finance`
-          : route.title;
+  const ordersHeaderRoute = resolvedRouteKey === 'orders' || resolvedRouteKey === 'customOrders';
+  const headerTitle = resolvedRouteKey === 'store' ? dashboardTitleNode : ordersHeaderRoute ? 'Orders' : route.title;
   const [storeVerification, setStoreVerification] = useState<StudioStoreVerification | null>(null);
   const headerSubtitle = undefined;
   const trustedOrigins = useMemo(() => getTrustedStudioOrigins(), []);
@@ -1501,6 +1496,11 @@ function StudioWebViewContent() {
     handleMessage({ nativeEvent: { data: JSON.stringify(deferred.message) } } as WebViewMessageEvent);
   }, [isFocused, studioScope, handleMessage]);
 
+  const openOrdersInfo = useCallback(() => {
+    if (!ordersHeaderRoute || loadState !== 'ready' || !webViewRef.current) return;
+    webViewRef.current.injectJavaScript(STUDIO_ORDERS_INFO_SCRIPT);
+  }, [loadState, ordersHeaderRoute]);
+
   const openSearch = useCallback(() => {
     if (loadState === 'ready' && webViewRef.current) {
       webViewRef.current.injectJavaScript(`
@@ -1587,6 +1587,12 @@ function StudioWebViewContent() {
            * having painted. There is nothing to withhold.
            */
           <View style={styles.headerRightRow}>
+            {ordersHeaderRoute && loadState === 'ready' ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="About orders"
+                hitSlop={4} onPress={openOrdersInfo} style={styles.ordersInfoAction}>
+                <AppText variant="subtitle">ℹ️</AppText>
+              </Pressable>
+            ) : null}
             {resolvedRouteKey === 'store' ? (
               <Pressable
                 accessibilityRole="button"
@@ -1634,6 +1640,7 @@ function StudioWebViewContent() {
                 ${STUDIO_NAV_BOOT_SCRIPT}
                 ${buildStudioThemeBootScript(scheme)}
                 document.documentElement.dataset.nativeStoreVerification = 'true';
+                document.documentElement.dataset.nativeOrdersInfo = 'true';
 
                 /**
                  * Island clearance, applied inside the document.
@@ -1949,6 +1956,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spacing.xs,
   },
+  ordersInfoAction: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   verificationHeaderAction: {
     width: 78,
     flexShrink: 0,
