@@ -87,6 +87,26 @@ check('the end of every Settings screen clears the home indicator', () => {
   }
 });
 
+check('fitting cadence includes the server-saved custom interval without inventing invalid options', () => {
+  const sizing = read('app/settings/sizing.tsx');
+  const options = sizing.match(/const UPDATE_CADENCE_OPTIONS: Array<Option<number>> = (\[[\s\S]*?\]);/);
+  const expression = sizing.match(/const cadenceOptions = ([\s\S]*?);/);
+  assert.ok(options && expression);
+  const vm = require('node:vm');
+  const base = vm.runInNewContext(options[1]);
+  const values = (days) => Array.from(vm.runInNewContext(expression[1], {
+    requireUpdateEveryDays: days, UPDATE_CADENCE_OPTIONS: base,
+  }), (option) => option.value);
+  assert.deepEqual(values(14), [14, 30, 60, 90]);
+  assert.deepEqual(values(45), [14, 30, 45, 60, 90]);
+  assert.deepEqual(values(13), [14, 30, 60, 90]);
+  assert.deepEqual(values(91), [14, 30, 60, 90]);
+  assert.deepEqual(values(30.5), [14, 30, 60, 90]);
+  assert.match(sizing, /sizeFit\?\.requireUpdateEveryDays \?\? 14/);
+  assert.match(sizing, /updated\?\.requireUpdateEveryDays !== patch\.requireUpdateEveryDays/);
+  assert.match(sizing, /options: cadenceOptions/);
+});
+
 if (failures > 0) {
   console.error(`\n${failures} settings section check(s) failed.`);
   process.exit(1);
