@@ -112,22 +112,37 @@ export function InlineCardGrid<T>({
   const listRef = useRef<FlatList<T>>(null);
   const scrolledToKeyRef = useRef<string | null>(null);
 
-  /*
-    Bring a notified card into view inside the capped area. Row arithmetic,
-    not `scrollToIndex`: two cards share a row, and the offset only needs the
-    measured card height. Waits for that height so it lands on the row.
-  */
+  // Text can wrap to its complete length, so row heights are not uniform.
+  // FlatList's two-column virtual item is a row; ask the measured list for
+  // its row rather than multiplying every row by the first card's height.
+  const pendingRow = useRef<number | null>(null);
+  const scrollRetries = useRef(0);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onScrollToIndexFailed = useCallback((info: { index: number; averageItemLength: number }) => {
+    if (pendingRow.current !== info.index || scrollRetries.current >= 2) return;
+    scrollRetries.current += 1;
+    listRef.current?.scrollToOffset({ offset: Math.max(0, info.averageItemLength * info.index), animated: false });
+    retryTimer.current = setTimeout(() => {
+      if (pendingRow.current === info.index) listRef.current?.scrollToIndex({ index: info.index, animated: true });
+    }, 160);
+  }, []);
   useEffect(() => {
     if (!capped || !scrollToKey || scrolledToKeyRef.current === scrollToKey) return;
     const index = items.findIndex((item) => keyOf(item) === scrollToKey);
     if (index < 0 || cardHeight === null) return;
     scrolledToKeyRef.current = scrollToKey;
-    const offset = Math.floor(index / 2) * (cardHeight + rowGap);
+    pendingRow.current = Math.floor(index / 2);
+    scrollRetries.current = 0;
     const frame = requestAnimationFrame(() => {
-      listRef.current?.scrollToOffset({ offset, animated: true });
+      if (pendingRow.current !== null) listRef.current?.scrollToIndex({ index: pendingRow.current, animated: true });
     });
-    return () => cancelAnimationFrame(frame);
-  }, [capped, cardHeight, items, keyOf, rowGap, scrollToKey]);
+    return () => {
+      cancelAnimationFrame(frame);
+      if (retryTimer.current !== null) clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+      pendingRow.current = null;
+    };
+  }, [capped, cardHeight, items, keyOf, scrollToKey]);
   const onFirstCardLayout = useCallback((event: LayoutChangeEvent) => {
     const next = Math.round(event.nativeEvent.layout.height);
     if (next > 0) setCardHeight((current) => (current === next ? current : next));
@@ -178,6 +193,7 @@ export function InlineCardGrid<T>({
         numColumns={2}
         keyExtractor={keyOf}
         renderItem={renderCell}
+        onScrollToIndexFailed={onScrollToIndexFailed}
         // A new card renderer (e.g. the highlight moving) must reach the
         // cells already on screen.
         extraData={renderCard}

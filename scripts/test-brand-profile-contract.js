@@ -653,8 +653,8 @@ async function main() {
   assert.equal(getOwnerCatalogAvailabilityLabel({stock:2,discountLabel:'-20%'}), '-20%');
   assert.equal(getOwnerCatalogAvailabilityLabel({stock:3}), '🛍️ In stock');
   assert.match(catalogCoverSource,/ownerTextBelow = isOwner && !collection\.clientStatus/);
-  assert.match(catalogCoverSource,/testID="owner-card-metadata-below"/);
-  assert.match(catalogCoverSource,/onDarkStage=\{!ownerTextBelow\}/);
+  assert.match(catalogCoverSource,/testID=\{ownerTextBelow \? "owner-card-metadata-below" : "public-card-metadata-below"\}/);
+  assert.match(catalogCoverSource,/onDarkStage=\{!textBelow\}/);
   const shopSource=fs.readFileSync(path.join(repoRoot,'components','catalog','BrandShopTab.tsx'),'utf8');
   assert.match(shopSource,/actionLabel=\{isOwner \? 'Edit' : BAG_IT_LABEL\}/);
   assert.match(shopSource,/actionDisabled=\{!isOwner &&/);
