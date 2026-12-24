@@ -846,11 +846,11 @@ export function BrandShopTab({
 
       {filteredProducts.length === 0 ? (
         renderEmptyState(
-          displayProducts.length > 0
+          hasActiveProductFilters || displayProducts.length > 0
             ? {
                 icon: <AruIcon name="threads" size={44} active />,
                 title: 'Filters hide all products',
-                body: 'Products loaded for this brand, but the current search or filters hide them.',
+                body: 'No pieces match your current search or filters.',
                 actionLabel: hasActiveProductFilters ? 'Clear filters' : undefined,
                 onAction: hasActiveProductFilters ? clearProductFilters : undefined,
               }
