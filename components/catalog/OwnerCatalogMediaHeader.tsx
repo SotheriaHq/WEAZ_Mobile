@@ -7,6 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { BrandProfileHeader, type BrandHeaderContactItem, type BrandHeaderStat } from '@/components/catalog/BrandProfileHeader';
 import type { ProfileBadgeModel } from '@/components/catalog/ProfileBadge';
 import { brandApi, type BrandProfileDto } from '@/src/api/BrandApi';
+import { getActiveBrandId } from '@/src/auth/brandAccess';
 import { useAuth } from '@/src/auth/AuthContext';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
 import { queryKeys } from '@/src/query/queryKeys';
@@ -41,6 +42,7 @@ type OwnerCatalogMediaHeaderProps = {
 };
 
 type PendingMediaState = {
+  scope: string;
   src: string;
   fileId?: string | null;
 };
@@ -65,20 +67,26 @@ export const OwnerCatalogMediaHeader = React.memo(function OwnerCatalogMediaHead
   onNotifications,
   unreadNotificationCount,
 }: OwnerCatalogMediaHeaderProps) {
-  const { user, updateUser } = useAuth();
+  const { user, status, updateUser } = useAuth();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const activeSubject = getActiveBrandId(user) ?? user?.id ?? null;
+  const scopeMatches = status==='authenticated' && Boolean(user?.id && profile?.id && (profile.id===user.id || profile.id===activeSubject));
+  const mediaScope = JSON.stringify([user?.id??null,activeSubject,profile?.id??null]);
   const [avatarLoading, setAvatarLoading] = useState(false);
   const [bannerLoading, setBannerLoading] = useState(false);
   const [pendingAvatar, setPendingAvatar] = useState<PendingMediaState | null>(null);
   const [pendingBanner, setPendingBanner] = useState<PendingMediaState | null>(null);
+
+  const activePendingAvatar = pendingAvatar?.scope===mediaScope ? pendingAvatar : null;
+  const activePendingBanner = pendingBanner?.scope===mediaScope ? pendingBanner : null;
 
   useEffect(() => {
     setPendingAvatar(null);
     setPendingBanner(null);
     setAvatarLoading(false);
     setBannerLoading(false);
-  }, [profile?.id]);
+  }, [mediaScope]);
 
   const baseAvatar = useMemo(
     () =>
@@ -95,8 +103,8 @@ export const OwnerCatalogMediaHeader = React.memo(function OwnerCatalogMediaHead
   );
 
   const avatarUri = useResolvedImageUri({
-    src: pendingAvatar?.src ?? baseAvatar.src,
-    fileId: pendingAvatar?.fileId ?? baseAvatar.fileId,
+    src: activePendingAvatar?.src ?? baseAvatar.src,
+    fileId: activePendingAvatar ? activePendingAvatar.fileId : baseAvatar.fileId,
   });
 
   const baseBanner = useMemo(
@@ -110,8 +118,8 @@ export const OwnerCatalogMediaHeader = React.memo(function OwnerCatalogMediaHead
   );
 
   const bannerUri = useResolvedImageUri({
-    src: pendingBanner?.src ?? baseBanner.src,
-    fileId: pendingBanner?.fileId ?? baseBanner.fileId,
+    src: activePendingBanner?.src ?? baseBanner.src,
+    fileId: activePendingBanner ? activePendingBanner.fileId : baseBanner.fileId,
   });
 
   const brandName =
@@ -162,7 +170,7 @@ export const OwnerCatalogMediaHeader = React.memo(function OwnerCatalogMediaHead
         return;
       }
 
-      setPendingAvatar({ src: asset.uri, fileId: null });
+      setPendingAvatar({ scope:mediaScope, src: asset.uri, fileId: null });
       setAvatarLoading(true);
 
       const uploaded = await brandApi.uploadAvatar(asset.uri, asset.mimeType || 'image/jpeg');
@@ -171,7 +179,7 @@ export const OwnerCatalogMediaHeader = React.memo(function OwnerCatalogMediaHead
         throw new Error('Avatar upload did not return a file.');
       }
 
-      setPendingAvatar({ src: uploaded.url, fileId: uploaded.id });
+      setPendingAvatar({ scope:mediaScope, src: uploaded.url, fileId: uploaded.id });
       const nextProfilePhotoUpdatedAt = new Date().toISOString();
       const profileId = profile?.id ?? user?.id ?? null;
       const nextProfilePhotoViewState = profileId
@@ -213,7 +221,7 @@ export const OwnerCatalogMediaHeader = React.memo(function OwnerCatalogMediaHead
     } finally {
       if (result.isCurrent()) setAvatarLoading(false);
     }
-  }, [profile?.id, queryClient, toast, updateUser, user?.id, pickAvatar]);
+  }, [profile?.id, queryClient, toast, updateUser, user?.id, pickAvatar, mediaScope]);
 
   const { pick: pickBanner } = useScopedMediaPicker({ actorId: user?.id, flowId: 'catalog-header-banner', subjectId: profile?.id ?? user?.id });
 
@@ -248,7 +256,7 @@ export const OwnerCatalogMediaHeader = React.memo(function OwnerCatalogMediaHead
         return;
       }
 
-      setPendingBanner({ src: asset.uri, fileId: null });
+      setPendingBanner({ scope:mediaScope, src: asset.uri, fileId: null });
       setBannerLoading(true);
 
       const uploaded = await brandApi.uploadBanner(asset.uri, asset.mimeType || 'image/jpeg');
@@ -257,7 +265,7 @@ export const OwnerCatalogMediaHeader = React.memo(function OwnerCatalogMediaHead
         throw new Error('Banner upload did not return a file.');
       }
 
-      setPendingBanner({ src: uploaded.url, fileId: uploaded.id });
+      setPendingBanner({ scope:mediaScope, src: uploaded.url, fileId: uploaded.id });
       updateUser({
         bannerImage: uploaded.url,
         bannerImageId: uploaded.id,
@@ -286,7 +294,7 @@ export const OwnerCatalogMediaHeader = React.memo(function OwnerCatalogMediaHead
     } finally {
       if (result.isCurrent()) setBannerLoading(false);
     }
-  }, [profile?.id, queryClient, toast, updateUser, user?.id, pickBanner]);
+  }, [profile?.id, queryClient, toast, updateUser, user?.id, pickBanner, mediaScope]);
 
   return (
     <BrandProfileHeader
@@ -299,10 +307,11 @@ export const OwnerCatalogMediaHeader = React.memo(function OwnerCatalogMediaHead
       stats={stats}
       badges={badges}
       avatarUrl={avatarUri ?? undefined}
-      avatarFileId={pendingAvatar?.fileId ?? baseAvatar.fileId ?? undefined}
+      avatarFileId={(activePendingAvatar ? activePendingAvatar.fileId : baseAvatar.fileId) ?? undefined}
+      ownerMediaScope={scopeMatches && user?.id && activeSubject ? {actorId:user.id,subjectId:activeSubject} : null}
       profilePhotoViewState={profile?.profilePhotoViewState ?? null}
       bannerUrl={bannerUri ?? undefined}
-      bannerFileId={pendingBanner?.fileId ?? baseBanner.fileId ?? undefined}
+      bannerFileId={(activePendingBanner ? activePendingBanner.fileId : baseBanner.fileId) ?? undefined}
       isOwner
       isLoading={isLoading}
       avatarLoading={avatarLoading}

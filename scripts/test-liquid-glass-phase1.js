@@ -235,6 +235,9 @@ function createHarness() {
           SkeletonText: (props) => React.createElement('SkeletonText', props),
         };
       }
+      if (request === 'expo-image') {
+        return { Image: (props) => React.createElement('ExpoImage', props) };
+      }
       if (request === '@/components/ui/StableImage') {
         return {
           StableImage: (props) => React.createElement('StableImage', props),
@@ -255,6 +258,9 @@ function createHarness() {
           SEAL_HEADER_SIZE: 20,
           StoreStatusSeal: (props) => React.createElement('StoreStatusSeal', props),
         };
+      }
+      if (request === '@/src/hooks/usePublicOwnerMedia') {
+        return { usePublicOwnerMedia: ({ fallbackUri }) => ({uri:fallbackUri??null,cacheKey:null,renderKey:'fixture'}) };
       }
       if (request === '@/src/hooks/useResolvedImageUri') {
         return {
