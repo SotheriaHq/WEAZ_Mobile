@@ -136,8 +136,9 @@ export const CollectionCard = React.memo(function CollectionCard({
   const width = Math.round(cardWidth ?? (screenWidth - tokens.spacing.lg * 2 - tokens.spacing.md) / 2);
   const ownerLayout = getCatalogOwnerCardLayout(width);
   const ownerTextBelow = isOwner && !collection.clientStatus;
-  const cardHeight = isOwner ? ownerLayout.cardHeight : Math.round(width * 1.58);
-  const imageHeight = ownerTextBelow ? ownerLayout.imageHeight : cardHeight;
+  const textBelow = !collection.clientStatus;
+  const imageHeight = ownerTextBelow ? ownerLayout.imageHeight : Math.round(width * 1.58);
+  const cardHeight = imageHeight + (textBelow ? ownerLayout.footerHeight : 0);
   const allowPrivateMediaFallback =
     isOwner ||
     isDraft ||
@@ -347,7 +348,7 @@ export const CollectionCard = React.memo(function CollectionCard({
                 </Pressable>
               ) : null}
 
-              <AppText variant="smallBold" tone={ownerTextBelow ? "default" : "inverse"} numberOfLines={ownerTextBelow ? 1 : 2}>
+              <AppText variant="smallBold" tone={textBelow ? "default" : "inverse"} >
                 {displayTitle}
               </AppText>
               {/*
@@ -365,25 +366,25 @@ export const CollectionCard = React.memo(function CollectionCard({
               */}
               {!isMinimalCard ? (
                 <View style={styles.cardMetaRow}>
-                  <AppText variant="moneySmall" tone="itemPrice" onDarkStage={!ownerTextBelow} style={ownerTextBelow ? styles.ownerPriceText : styles.priceText}>
+                  <AppText variant="moneySmall" tone="itemPrice" onDarkStage={!textBelow} style={textBelow ? styles.ownerPriceText : styles.priceText}>
                     {priceLabel}
                   </AppText>
-                  <AppText variant="captionBold" tone={ownerTextBelow ? "muted" : "inverse"} style={styles.angleCountText}>
+                  <AppText variant="captionBold" tone={textBelow ? "muted" : "inverse"} style={styles.angleCountText}>
                     {pieceCount} {countLabel}
                   </AppText>
                 </View>
               ) : null}
               {!isMinimalCard ? (
                 <View style={styles.socialStatsRow}>
-                  <SocialMetric onDarkStage={!ownerTextBelow} emoji={'\u2665'} value={likeCountLabel} label="likes" onPress={onLike ? () => onLike(collection.id) : undefined} />
+                  <SocialMetric onDarkStage={!textBelow} emoji={'\u2665'} value={likeCountLabel} label="likes" onPress={onLike ? () => onLike(collection.id) : undefined} />
                   <SocialMetric
-                    onDarkStage={!ownerTextBelow}
+                    onDarkStage={!textBelow}
                     emoji={'\uD83D\uDCAC'}
                     value={commentCountLabel}
                     label="comments"
                     onPress={onComment ? () => onComment(collection.id) : undefined}
                   />
-                  <SocialMetric onDarkStage={!ownerTextBelow} emoji={'\uD83E\uDDF5'} value={threadCountLabel} label="threads" />
+                  <SocialMetric onDarkStage={!textBelow} emoji={'\uD83E\uDDF5'} value={threadCountLabel} label="threads" />
                 </View>
               ) : null}
             </View>
@@ -402,19 +403,19 @@ export const CollectionCard = React.memo(function CollectionCard({
           // Android, elevation + overflow:hidden on the same view drops child
           // layers, which is what made draft cards render as gray slivers. The
           // rounded clipping is delegated to the inner cardClip view below.
-          height: cardHeight,
+          ...(textBelow ? { minHeight: cardHeight } : { height: cardHeight }),
           backgroundColor: theme.colors.surface,
           opacity: disabled ? 0.82 : 1,
           transform: [{ scale }],
         },
       ]}
     >
-      <View style={[styles.cardClip, { backgroundColor: theme.colors.surface }]}>
+      <View style={[styles.cardClip, textBelow && {flex:0}, { backgroundColor: theme.colors.surface }]}>
       <Pressable
         onPress={collection.clientStatus || !onPress ? undefined : () => onPress(collection)}
         onPressIn={disabled ? undefined : () => animate(0.98)}
         onPressOut={disabled ? undefined : () => animate(1)}
-        style={styles.pressable}
+        style={[styles.pressable, textBelow && {flex:0}]}
         disabled={disabled}
         accessibilityRole="button"
         accessibilityLabel={`Open ${copy.badgeLabel.toLowerCase()} ${displayTitle}`}
@@ -526,14 +527,14 @@ export const CollectionCard = React.memo(function CollectionCard({
             </View>
           ) : null}
 
-          {!ownerTextBelow && (
+          {!textBelow && (
             <LinearGradient colors={['transparent', theme.colors.backdropStrong] as [string, string]} start={{x:0,y:0}} end={{x:0,y:1}} style={styles.metadataGradient}>
               {metadataContent}
             </LinearGradient>
           )}
         </View>
-        {ownerTextBelow && (
-          <View testID="owner-card-metadata-below" style={[styles.ownerMetadataFooter,{height:ownerLayout.footerHeight,backgroundColor:theme.colors.surface}]}>
+        {textBelow && (
+          <View testID={ownerTextBelow ? "owner-card-metadata-below" : "public-card-metadata-below"} style={[styles.ownerMetadataFooter,{minHeight:ownerLayout.footerHeight,backgroundColor:theme.colors.surface}]}>
             {metadataContent}
           </View>
         )}
