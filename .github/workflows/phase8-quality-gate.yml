@@ -276,3 +276,6 @@ jobs:
 
       - name: Studio shared avatar
         run: node scripts/test-studio-avatar-contract.cjs
+
+      - name: Native atomic Design media and public Store projection
+        run: node scripts/test-native-catalog-atomic-media.cjs
