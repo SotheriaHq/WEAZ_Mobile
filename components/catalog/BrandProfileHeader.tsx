@@ -1,3 +1,4 @@
+import { NotificationCount, notificationCountLabel } from '@/components/navigation/NotificationCount';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View, useWindowDimensions, Linking, type NativeSyntheticEvent, type TextLayoutEventData } from 'react-native';
 import { QuickPressable } from '@/components/ui/QuickPressable';
@@ -136,16 +137,8 @@ function HeaderIconButton({
 }) {
   if (!onPress) return null;
 
-  const badge =
-    typeof badgeCount === 'number' && badgeCount > 0 ? (
-      // Notification count: no background pill — the number renders in the
-      // system/brand color and bold, matching the runway + island convention.
-      <View style={styles.headerIconBadge} pointerEvents="none">
-        <AppText variant="badgeLabel" tone="primary" style={styles.headerIconBadgeText}>
-          {badgeCount > 99 ? '99+' : badgeCount}
-        </AppText>
-      </View>
-    ) : null;
+  const hasNotificationCount = typeof badgeCount === 'number';
+  const badge = hasNotificationCount ? <NotificationCount count={badgeCount} inverse={!bare} /> : null;
 
   // Acts while the finger is down (see QuickPressable): the ⋯ menu and QR
   // buttons waited for the finger to lift.
@@ -155,13 +148,14 @@ function HeaderIconButton({
       disabled={disabled}
       style={({ pressed }) => [
         styles.headerIconButton,
+        hasNotificationCount && styles.headerNotificationButton,
         bare && styles.headerIconButtonBare,
         {
           opacity: disabled ? 0.55 : pressed ? (bare ? 0.78 : 0.92) : 1,
         },
       ]}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={notificationCountLabel(label, badgeCount)}
     >
       {({ pressed }) =>
         bare ? (
@@ -183,10 +177,10 @@ function HeaderIconButton({
             intensity="regular"
             borderRadius={tokens.radius.full}
             blurTarget={blurTarget}
-            initialSize={HEADER_ICON_GLASS_SIZE}
+            initialSize={hasNotificationCount ? { width: 64, height: 48 } : HEADER_ICON_GLASS_SIZE}
             pressed={pressed}
             style={styles.headerIconGlassSurface}
-            contentStyle={styles.headerIconGlassContent}
+            contentStyle={[styles.headerIconGlassContent, hasNotificationCount && styles.headerNotificationContent]}
           >
             {value === '⋯' ? (
               <AruIcon name="more-options" size={20} theme="dark" />
@@ -1206,19 +1200,16 @@ const styles = StyleSheet.create({
   expandToggle: {
     fontStyle: 'italic',
   },
-  headerIconBadge: {
-    position: 'absolute',
-    top: 4,
-    right: 8,
-    minWidth: 16,
+  headerNotificationButton: {
+    width: 64,
+    flexDirection: 'row',
+    gap: 2,
+  },
+  headerNotificationContent: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  headerIconBadgeText: {
-    textAlign: 'center',
-    textShadowColor: tokens.tintLight(0.88),
-    textShadowOffset: { width: 0, height: 0.5 },
-    textShadowRadius: 2.5,
+    gap: 2,
   },
   /*
     Bounded by `right`, never by a percentage.
