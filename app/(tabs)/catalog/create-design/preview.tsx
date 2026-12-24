@@ -83,6 +83,7 @@ export default function CreateDesignPreviewScreen() {
     saveState,
     canSaveDraft,
     canPublish,
+    storeCustomOrdersAllowed,
     activeDesignId,
     activeDesignStatus,
     isDraft,
@@ -276,6 +277,7 @@ export default function CreateDesignPreviewScreen() {
                 : 'Creating confirms these images belong to this design and match the selected views.'}
             </AppText>
           )}
+          {storeCustomOrdersAllowed !== true ? <AppText variant="captionRegular" tone="muted" style={styles.draftHelper}>{storeCustomOrdersAllowed === false ? "Custom orders are disabled in Store Settings. Enable them to publish this design." : "Store custom-order settings could not be confirmed."}</AppText> : null}
           {/* Compact footer row: ← Edit | Save Draft | Create */}
           <View style={styles.actionRow}>
             <View style={styles.actionButton}>
