@@ -233,6 +233,9 @@ jobs:
       - name: Notification count adjacency
         run: node --test scripts/test-notification-count-adjacency.cjs
 
+      - name: Profile QR safe center geometry
+        run: node scripts/test-profile-qr-artwork.cjs
+
       - name: Market design detail hydration
         run: node --test scripts/test-market-design-detail.cjs
 

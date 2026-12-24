@@ -172,6 +172,16 @@ type NativeIslandBottomNavProps = {
   arriving change `focused`. Every prop is a primitive or the stable
   `pressedKey` shared value, so the default shallow compare is exact.
 */
+function isMessagingTab(key: string) {
+  return key === 'inbox' || key === 'messages';
+}
+
+function tabAccessibilityLabel(item: NativeIslandNavItem) {
+  return isMessagingTab(item.key) && typeof item.badge === 'number' && item.badge > 0
+    ? `${item.label}, ${item.badge} unread`
+    : item.label;
+}
+
 export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
   label,
   emoji,
@@ -179,6 +189,7 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
   avatarUri,
   focused,
   badge,
+  inlineUnread = false,
   compact,
   itemKey,
   pressedKey,
@@ -190,6 +201,7 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
   avatarUri?: string | null;
   focused: boolean;
   badge?: number;
+  inlineUnread?: boolean;
   compact?: boolean;
   /**
    * Per-chip crossfading fill. The docks pass `false`: one shared
@@ -352,7 +364,34 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
 
   // Static now: the chip's box never changes, and the only animated thing
   // inside it is the frosted fill below.
-  const chipStyle = [styles.tabChip, compact && styles.tabChipCompact];
+  const chipStyle = [styles.tabChip, compact && styles.tabChipCompact, inlineUnread && styles.tabChipWithUnread];
+  const iconSize = inlineUnread && compact ? 18 : 20;
+
+  const glyph = (
+    <Animated.View style={[styles.tabEmojiWrap, glyphStyle]}>
+      {avatarUri ? (
+        <StableImage
+          uri={avatarUri}
+          resizeMode="cover"
+          containerStyle={styles.tabAvatar}
+          imageStyle={styles.tabAvatarFill}
+        />
+      ) : icon ? (
+        <View style={[styles.tabAruIconBox, inlineUnread && compact && styles.tabAruIconBoxCompact]}>
+          <Animated.View style={inactiveLabelStyle}>
+            <AruIcon name={icon} size={iconSize} active={false} />
+          </Animated.View>
+          <Animated.View pointerEvents="none" style={[styles.tabAruIconActive, activeLabelStyle]}>
+            <AruIcon name={icon} size={iconSize} active />
+          </Animated.View>
+        </View>
+      ) : (
+        <AppText variant="title" style={styles.tabEmoji}>
+          {emoji}
+        </AppText>
+      )}
+    </Animated.View>
+  );
 
   return (
     <View style={styles.tabIconWrap}>
@@ -366,29 +405,25 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
             <Animated.View style={[styles.tabChipFill, pillStyle]} pointerEvents="none" />
           ) : null}
           <View style={styles.tabGlyphStack}>
-            <Animated.View style={[styles.tabEmojiWrap, glyphStyle]}>
-              {avatarUri ? (
-                <StableImage
-                  uri={avatarUri}
-                  resizeMode="cover"
-                  containerStyle={styles.tabAvatar}
-                  imageStyle={styles.tabAvatarFill}
-                />
-              ) : icon ? (
-                <View style={styles.tabAruIconBox}>
-                  <Animated.View style={inactiveLabelStyle}>
-                    <AruIcon name={icon} size={20} active={false} />
-                  </Animated.View>
-                  <Animated.View pointerEvents="none" style={[styles.tabAruIconActive, activeLabelStyle]}>
-                    <AruIcon name={icon} size={20} active />
-                  </Animated.View>
+            {inlineUnread ? (
+              <View style={styles.tabUnreadRow}>
+                {glyph}
+                <View
+                  testID="island-inline-unread-count"
+                  style={styles.tabUnreadSlot}
+                  pointerEvents="none"
+                  accessible={false}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                >
+                  {typeof badge === 'number' && badge > 0 ? (
+                    <AppText variant="badgeLabel" tone="primary" maxFontSizeMultiplier={1.1} style={[styles.tabUnreadCount, lensHalo]}>
+                      {badge > 99 ? '99+' : badge}
+                    </AppText>
+                  ) : null}
                 </View>
-              ) : (
-                <AppText variant="title" style={styles.tabEmoji}>
-                  {emoji}
-                </AppText>
-              )}
-            </Animated.View>
+              </View>
+            ) : glyph}
             <Animated.View style={[styles.tabLabelWrap, labelScaleStyle]}>
               <Animated.View style={inactiveLabelStyle}>
                 <AppText
@@ -418,7 +453,7 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
             </Animated.View>
           </View>
         </View>
-        {typeof badge === 'number' && badge > 0 ? (
+        {!inlineUnread && typeof badge === 'number' && badge > 0 ? (
           <View style={styles.badgeWrap} pointerEvents="none">
             <View style={[styles.badge, { backgroundColor: theme.colors.badgeRed }]}>
               <AppText variant="badgeLabel" tone="inverse">
@@ -644,7 +679,7 @@ const FixedDockButton = React.memo(
           ref={itemRef}
           accessibilityRole="tab"
           accessibilityState={{ selected: focused, disabled: item.disabled }}
-          accessibilityLabel={item.label}
+          accessibilityLabel={tabAccessibilityLabel(item)}
           disabled={item.disabled}
           // Release and accessibility activation. A finger already routed on
           // touch-down above; `commitSelection` drops this repeat.
@@ -662,6 +697,7 @@ const FixedDockButton = React.memo(
             itemKey={item.disabled ? undefined : item.key}
             pressedKey={pressedKey}
             badge={item.badge}
+            inlineUnread={isMessagingTab(item.key)}
             compact={compact}
             showPill={false}
           />
@@ -1256,7 +1292,7 @@ const ScrollDockButton = React.memo(
           ref={itemRef}
           accessibilityRole="tab"
           accessibilityState={{ selected: focused, disabled: item.disabled }}
-          accessibilityLabel={item.label}
+          accessibilityLabel={tabAccessibilityLabel(item)}
           disabled={item.disabled}
           // Accessibility activation. A finger already routed through the
           // gestures above; `commitSelection` drops this repeat.
@@ -1283,6 +1319,7 @@ const ScrollDockButton = React.memo(
             itemKey={item.disabled ? undefined : item.key}
             pressedKey={pressedKey}
             badge={item.badge}
+            inlineUnread={isMessagingTab(item.key)}
             compact={false}
             showPill={false}
           />
@@ -1448,6 +1485,27 @@ const styles = StyleSheet.create({
     minWidth: 42,
     height: 42,
     paddingHorizontal: 2,
+  },
+  tabChipWithUnread: {
+    paddingHorizontal: 0,
+  },
+  tabUnreadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 1,
+  },
+  tabUnreadSlot: {
+    width: 27,
+    flexShrink: 0,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  tabUnreadCount: {
+    fontVariant: ['tabular-nums'],
+  },
+  tabAruIconBoxCompact: {
+    width: 18,
   },
   // The frosted pane. Absolutely filled so it is outside the glyph stack's
   // layout entirely, and radius-matched to the chip so the crossfade is clipped

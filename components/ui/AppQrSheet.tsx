@@ -1,8 +1,8 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import QRCode from 'react-native-qrcode-svg';
-import Svg, { Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { ClipPath, Defs, Path, Rect, Text as SvgText } from 'react-native-svg';
+import { buildProfileQrArtwork, PROFILE_QR_QUIET_MODULES } from '@/src/utils/profileQrArtwork';
 
 import { AppBottomSheet } from '@/components/ui/AppBottomSheet';
 import { AppText } from '@/components/ui/AppText';
@@ -43,14 +43,14 @@ export function AppQrSheet({
   const handle = username?.trim().replace(/^@+/, '');
   const handleLabel = handle ? `@${handle}` : null;
   const qrSize = Math.min(270, Math.max(1, width - tokens.spacing.lg * 2));
-  const centerHandle = handleLabel && /^[\x20-\x7e]{1,58}$/.test(value) ? handleLabel : null;
-  const minimumModules = centerHandle
-    ? (value.length > 34 ? 29 : value.length > 17 ? 25 : 21)
-    : (value.length > 63 ? 29 : value.length > 34 ? 25 : 21);
-  const quietZone = Math.ceil(qrSize * 4 / minimumModules);
-  const labelWidth = qrSize * 0.21;
-  const labelHeight = qrSize * 0.09;
-  const labelFontSize = Math.min(qrSize * 0.042, Math.max(1, labelWidth - 4) / ((centerHandle?.length || 1) * 0.75));
+  const artwork = useMemo(() => {
+    if (!value) return null;
+    try {
+      return buildProfileQrArtwork(value, handleLabel, qrSize);
+    } catch {
+      return null;
+    }
+  }, [value, handleLabel, qrSize]);
 
   const handleCopy = useCallback(async () => {
     if (!readableUrl) {
@@ -88,38 +88,52 @@ export function AppQrSheet({
           <View
             accessible
             accessibilityRole="image"
-            accessibilityLabel={handleLabel ? `QR code for ${handleLabel}` : 'Profile QR code'}
+            accessibilityLabel={artwork ? (handleLabel ? `QR code for ${handleLabel}` : 'Profile QR code') : 'QR code unavailable'}
             style={styles.qrFrame}
           >
-            <QRCode
-              value={value}
-              size={qrSize}
-              color={WIEZ_QR_FG}
-              backgroundColor={WIEZ_QR_BG}
-              quietZone={quietZone}
-              ecl={centerHandle ? 'H' : 'M'}
-            />
-            {centerHandle ? (
-              <View pointerEvents="none" style={styles.centerLabel}>
-                <Svg width={labelWidth} height={labelHeight}>
-                  <Rect width={labelWidth} height={labelHeight} rx={labelHeight / 2} fill={WIEZ_QR_BG} />
-                  <SvgText
-                    x={labelWidth / 2}
-                    y={labelHeight / 2}
-                    alignmentBaseline="central"
-                    textAnchor="middle"
-                    fill={WIEZ_QR_FG}
-                    fontSize={labelFontSize}
-                    fontWeight="bold"
-                  >
-                    {centerHandle}
-                  </SvgText>
-                </Svg>
-              </View>
-            ) : null}
+            {artwork ? (
+              <Svg
+                width={qrSize}
+                height={qrSize}
+                viewBox={`-${PROFILE_QR_QUIET_MODULES} -${PROFILE_QR_QUIET_MODULES} ${artwork.modules + PROFILE_QR_QUIET_MODULES * 2} ${artwork.modules + PROFILE_QR_QUIET_MODULES * 2}`}
+              >
+                <Rect
+                  x={-PROFILE_QR_QUIET_MODULES}
+                  y={-PROFILE_QR_QUIET_MODULES}
+                  width={artwork.modules + PROFILE_QR_QUIET_MODULES * 2}
+                  height={artwork.modules + PROFILE_QR_QUIET_MODULES * 2}
+                  fill={WIEZ_QR_BG}
+                />
+                <Path d={artwork.path} fill={WIEZ_QR_FG} />
+                {artwork.center ? (
+                  <>
+                    <Defs>
+                      <ClipPath id="profileQrLabelClip">
+                        <Rect x={artwork.center.left + 0.25} y={artwork.center.top + 0.25} width={artwork.center.width - 0.5} height={artwork.center.height - 0.5} />
+                      </ClipPath>
+                    </Defs>
+                    <SvgText
+                      clipPath="url(#profileQrLabelClip)"
+                      x={artwork.modules / 2}
+                      y={artwork.modules / 2}
+                      alignmentBaseline="central"
+                      textAnchor="middle"
+                      fill={WIEZ_QR_FG}
+                      fontSize={artwork.center.fontSize}
+                      fontWeight="bold"
+                    >
+                      {artwork.center.text}
+                    </SvgText>
+                  </>
+                ) : null}
+              </Svg>
+            ) : <AppText variant="captionBold">QR code unavailable</AppText>}
           </View>
 
-          <AppText variant="captionBold" tone="secondary" numberOfLines={1} style={styles.url}>
+          {handleLabel && !artwork?.center ? (
+            <AppText variant="captionBold" tone="primary" style={styles.url}>{handleLabel}</AppText>
+          ) : null}
+          <AppText variant="captionBold" tone="secondary" style={styles.url}>
             {readableUrl}
           </AppText>
 
@@ -146,15 +160,6 @@ const styles = StyleSheet.create({
     gap: tokens.spacing.sm,
   },
   qrFrame: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  centerLabel: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: 0,
-    right: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },
