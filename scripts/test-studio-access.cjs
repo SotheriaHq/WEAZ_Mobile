@@ -54,7 +54,7 @@ function uiModule(relative) {
     if(id==='react')return React;
     if(id==='react-native')return {View:'View',ScrollView:'ScrollView',Pressable:'Pressable',StyleSheet:{create:value=>value}};
     if(id==='react-native-safe-area-context')return {SafeAreaView:'SafeAreaView',useSafeAreaInsets:()=>({bottom:0})};
-    if(id==='expo-router')return {Redirect:props=>({type:'Redirect',props}),router:{replace:target=>calls.push({kind:'replace',target})},useGlobalSearchParams:()=>({routeKey}),usePathname:()=>pathname,useIsFocused:()=>focused};
+    if(id==='expo-router')return {Redirect:props=>({type:'Redirect',props}),router:{replace:target=>calls.push({kind:'replace',target})},useGlobalSearchParams:()=>({routeKey:'unrelated-global-route'}),useLocalSearchParams:()=>({routeKey}),usePathname:()=>pathname,useIsFocused:()=>focused};
     if(id==='@/src/auth/AuthContext')return {useAuth:()=>auth};
     if(id==='@/src/auth/brandAccess')return brandAccess;
     if(id==='@/src/hooks/useStoreSetupStatus')return {useStoreSetupStatus:()=>setup};
