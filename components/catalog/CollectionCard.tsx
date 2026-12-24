@@ -425,15 +425,11 @@ export const CollectionCard = React.memo(function CollectionCard({
           ) : null}
           {showImage ? (
             <>
-              {/* Fixed-aspect catalog thumbnail: fill the frame edge-to-edge (cover) so
-              it never letterboxes into top/bottom strips. This matches the Shop tab
-              product cards, keeping Content and Shop shells visually aligned. Large
-              aspect-aware (contain) treatment is reserved for immersive viewers, not
-              small grid cards (see AspectAwareMedia README "When Not To Use"). */}
+              {/* Contain the full garment within the stable catalog frame. */}
               <StableImage
                 uri={coverUri}
                 cacheKey={coverCacheKey}
-                resizeMode="cover"
+                resizeMode="contain"
                 containerStyle={[styles.coverImage, { width, height: imageHeight }]}
                 imageStyle={[styles.coverImage, { width, height: imageHeight }]}
                 // No fade: the skeleton already covers the wait, and a fade made
