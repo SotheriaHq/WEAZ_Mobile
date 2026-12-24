@@ -62,7 +62,7 @@ import { BrandReviewsTab } from '@/components/catalog/BrandReviewsTab';
 import EmailVerificationNotice from '@/components/auth/EmailVerificationNotice';
 import { getBrandBadges, resolveStoreTabAvailability } from '@/components/catalog/ProfileBadge';
 import { resolveCatalogVerificationBadges } from '@/src/utils/catalogVerificationBadge';
-import { catalogMeasurementScope, catalogPageHeights, recordCatalogPageHeight, catalogPagePlaceholderHeight, catalogPagerHeight, catalogPagerIndex, type CatalogPageMeasurements } from '@/src/features/catalog/catalogPagerLayout';
+import { catalogMeasurementScope, catalogPageHeights, recordCatalogPageHeight, catalogPagePlaceholderHeight, catalogPagerHeight, catalogPagerIndex, catalogRestorableOffset, catalogEmptyTitle, type CatalogPageMeasurements } from '@/src/features/catalog/catalogPagerLayout';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -338,24 +338,13 @@ function CatalogLoadingSkeleton({ bottomPadding }: { bottomPadding: number }) {
 // Empty States
 // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
-const EmptyCollections = ({ isOwner, onAdd }: { isOwner: boolean; onAdd?: () => void }) => {
-  return (
-    <View style={styles.emptyState}>
-      <AppText variant="display" tone="muted">+</AppText>
-      <AppText variant="subtitle" style={styles.emptyTitle}>
-        No Content Yet
-      </AppText>
-      <AppText variant="bodyRegular" tone="muted" style={styles.emptySubtitle}>
-        {isOwner
-          ? 'Start showcasing your fashion by creating your first design.'
-          : 'This brand has not published content yet.'}
-      </AppText>
-      {isOwner && onAdd && (
-        <Button title="Create Design" variant="brand" onPress={onAdd} size="md" style={styles.emptyButton} />
-      )}
-    </View>
-  );
-};
+const EmptyCollections = ({ isOwner, visibility }: { isOwner: boolean; visibility: VisibilityType }) => (
+  <View style={styles.emptyState}>
+    <AppText variant="subtitle" tone="muted" style={styles.emptyTitle}>
+      {catalogEmptyTitle(visibility, isOwner)}
+    </AppText>
+  </View>
+);
 
 /**
  * What the owner sees on the Shop tab before their store exists.
@@ -638,6 +627,16 @@ function CatalogScreenContent() {
   const outerScrollRef = useRef<ScrollView>(null);
   const scrollYRef = useRef<number>(initialCatalogUiStateRef.current?.scrollY ?? 0);
   const hasRestoredScrollRef = useRef(false);
+  const restoreTargetRef = useRef(initialCatalogUiStateRef.current?.scrollY ?? 0);
+  const [outerViewportHeight, setOuterViewportHeight] = useState(0);
+  const [outerContentHeight, setOuterContentHeight] = useState(0);
+  const [pagerLayoutScope, setPagerLayoutScope] = useState('');
+  const restoreFrameRef = useRef<number | null>(null);
+  const cancelPendingRestore = useCallback(() => {
+    if (restoreFrameRef.current !== null) cancelAnimationFrame(restoreFrameRef.current);
+    restoreFrameRef.current = null;
+    hasRestoredScrollRef.current = true;
+  }, []);
   const isProgrammaticScrollRef = useRef(false);
   const programmaticScrollTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const activeTabRef = useRef(visualActiveTab);
@@ -661,9 +660,9 @@ function CatalogScreenContent() {
     if (!routeHighlightDesign) return;
     setHighlightedDesignId(routeHighlightDesign);
     // The notice decides where the page sits, not the last saved position.
-    hasRestoredScrollRef.current = true;
+    cancelPendingRestore();
     router.setParams({ highlightDesign: undefined } as never);
-  }, [routeHighlightDesign]);
+  }, [routeHighlightDesign, cancelPendingRestore]);
   useEffect(() => {
     if (!highlightedDesignId || tabsY === null) return;
     const frame = requestAnimationFrame(() => {
@@ -1092,6 +1091,12 @@ function CatalogScreenContent() {
     lastCatalogUiStateKeyRef.current = catalogUiStateKey;
     skipNextCatalogUiPersistRef.current = true;
     const savedUiState = readWarmScreenUiState<CatalogUiLifetimeState>(catalogUiStateKey);
+    cancelPendingRestore();
+    restoreTargetRef.current = routeTab || routeProductId || routeHighlightDesign ? 0 : savedUiState?.scrollY ?? 0;
+    hasRestoredScrollRef.current = Boolean(routeHighlightDesign);
+    scrollYRef.current = 0;
+    setOuterContentHeight(0);
+    outerScrollRef.current?.scrollTo({ y: 0, animated: false });
     if (!routeTab && savedUiState?.activeTab) {
       setVisualActiveTab(savedUiState.activeTab);
       setDataActiveTab(savedUiState.activeTab);
@@ -1102,13 +1107,13 @@ function CatalogScreenContent() {
       // that no longer has a chip to show it as selected.
       setVisibilityFilter(normalizeVisibility(savedUiState?.visibilityFilter ?? 'Public'));
     }
-  }, [catalogUiStateKey, routeTab, routeVisibility]);
+  }, [catalogUiStateKey, routeTab, routeProductId, routeHighlightDesign, routeVisibility, cancelPendingRestore]);
 
   // Single writer for the catalogue's warm UI lifetime state (active tab, filter,
   // and outer scroll offset). Reads the latest values from refs so the scroll
   // handler can persist without forcing a re-render on every scroll frame.
   const persistCatalogUiState = useCallback(() => {
-    if (!catalogUiStateKey) return;
+    if (!catalogUiStateKey || !hasRestoredScrollRef.current) return;
     writeWarmScreenUiState<CatalogUiLifetimeState>(catalogUiStateKey, {
       activeTab: activeTabRef.current,
       visibilityFilter: visibilityFilterRef.current,
@@ -1125,19 +1130,32 @@ function CatalogScreenContent() {
     persistCatalogUiState();
   }, [visualActiveTab, catalogUiStateKey, persistCatalogUiState, visibilityFilter]);
 
+  // Route-driven selection must move the actual pager even when the profile
+  // and its layout scope are unchanged (e.g. a product notification).
+  const lastExternalTabRef = useRef('');
   useEffect(() => {
-    if (!routeTab) return;
-    const tab = normalizeTab(routeTab);
+    const tab = routeProductId ? 'Shop' : routeTab ? normalizeTab(routeTab) : null;
+    if (!tab) {
+      lastExternalTabRef.current = '';
+      return;
+    }
+    if (containerWidth <= 0) return;
+    const request = JSON.stringify([measurementScope, routeTab, routeProductId]);
+    if (lastExternalTabRef.current === request) return;
+    if (pagerLayoutScope === measurementScope && tabPagerRef.current) lastExternalTabRef.current = request;
+    cancelPendingRestore();
+    clearTimeout(programmaticScrollTimeout.current);
+    isProgrammaticScrollRef.current = false;
+    setIsTabTransitioning(false);
+    const index = TAB_ORDER.indexOf(tab);
+    activeTabRef.current = tab;
+    lastPagerIndexRef.current = index;
     setVisualActiveTab(tab);
     setDataActiveTab(tab);
-  }, [routeTab]);
-
-  useEffect(() => {
-    if (routeProductId) {
-      setVisualActiveTab('Shop');
-      setDataActiveTab('Shop');
-    }
-  }, [routeProductId]);
+    tabSwipeProgress.value = index;
+    pagerRoundedIndex.value = index;
+    tabPagerRef.current?.scrollTo({ x: index * containerWidth, animated: false });
+  }, [containerWidth, measurementScope, pagerLayoutScope, routeTab, routeProductId, tabSwipeProgress, pagerRoundedIndex, cancelPendingRestore]);
 
   useEffect(() => {
     if (!routeVisibility) return;
@@ -1185,7 +1203,7 @@ function CatalogScreenContent() {
   );
 
   useEffect(() => {
-    if (containerWidth <= 0 || lastPagerScopeRef.current === measurementScope) return;
+    if (containerWidth <= 0 || pagerLayoutScope !== measurementScope || !tabPagerRef.current || lastPagerScopeRef.current === measurementScope) return;
     lastPagerScopeRef.current = measurementScope;
     clearTimeout(programmaticScrollTimeout.current);
     isProgrammaticScrollRef.current = false;
@@ -1196,7 +1214,7 @@ function CatalogScreenContent() {
     tabSwipeProgress.value = index;
     pagerRoundedIndex.value = index;
     tabPagerRef.current?.scrollTo({ x: index * containerWidth, animated: false });
-  }, [containerWidth, measurementScope, pagerRoundedIndex, tabSwipeProgress]);
+  }, [containerWidth, measurementScope, pagerLayoutScope, pagerRoundedIndex, tabSwipeProgress]);
 
   useEffect(() => () => clearTimeout(programmaticScrollTimeout.current), []);
 
@@ -1233,6 +1251,7 @@ function CatalogScreenContent() {
       const nextTab = key as TabType;
       const index = TAB_ORDER.indexOf(nextTab);
       if (index < 0 || nextTab === activeTabRef.current) return;
+      cancelPendingRestore();
 
       isProgrammaticScrollRef.current = true;
       setIsTabTransitioning(true);
@@ -1244,7 +1263,7 @@ function CatalogScreenContent() {
       React.startTransition(() => setDataActiveTab(nextTab));
       if (containerWidth > 0) tabPagerRef.current?.scrollTo({ x: index * containerWidth, animated: true });
     },
-    [containerWidth, finishPager],
+    [containerWidth, finishPager, cancelPendingRestore],
   );
 
   const handlePageChangeSync = useCallback((nextIndex: number) => {
@@ -1273,10 +1292,11 @@ function CatalogScreenContent() {
   }, [containerWidth, handlePageChangeSync, tabSwipeProgress, pagerRoundedIndex]);
 
   const handleTabPagerBeginDrag = useCallback(() => {
+    cancelPendingRestore();
     clearTimeout(programmaticScrollTimeout.current);
     isProgrammaticScrollRef.current = false;
     setIsTabTransitioning(true);
-  }, []);
+  }, [cancelPendingRestore]);
 
   const handleTabPagerMomentumBegin = useCallback(() => {
     clearTimeout(programmaticScrollTimeout.current);
@@ -1313,21 +1333,26 @@ function CatalogScreenContent() {
     persistCatalogUiState();
   }, [persistCatalogUiState]);
 
-  // Restore the saved vertical scroll position once the content is tall enough to
-  // accept it (active tab height measured + container width known). Runs once.
+  // Restore only when the active page has a real measurement and the
+  // actual ScrollView content can accept the saved offset. A swipe/tap wins
+  // over an outstanding restore, so late network/layout events cannot jump.
   useEffect(() => {
-    if (hasRestoredScrollRef.current) return;
-    const targetY = initialCatalogUiStateRef.current?.scrollY ?? 0;
-    if (targetY <= 0) {
+    if (hasRestoredScrollRef.current || containerWidth <= 0 || isTabTransitioning) return;
+    const targetY = catalogRestorableOffset(restoreTargetRef.current, tabHeights[visualTabKey], outerContentHeight, outerViewportHeight);
+    if (targetY === null) return;
+    const frame = requestAnimationFrame(() => {
+      restoreFrameRef.current = null;
+      if (hasRestoredScrollRef.current || !outerScrollRef.current) return;
       hasRestoredScrollRef.current = true;
-      return;
-    }
-    if (containerWidth <= 0 || !activeTabPagerHeight) return;
-    hasRestoredScrollRef.current = true;
-    requestAnimationFrame(() => {
-      outerScrollRef.current?.scrollTo({ y: targetY, animated: false });
+      scrollYRef.current = targetY;
+      outerScrollRef.current.scrollTo({ y: targetY, animated: false });
     });
-  }, [activeTabPagerHeight, containerWidth]);
+    restoreFrameRef.current = frame;
+    return () => {
+      cancelAnimationFrame(frame);
+      if (restoreFrameRef.current === frame) restoreFrameRef.current = null;
+    };
+  }, [containerWidth, tabHeights, visualTabKey, outerContentHeight, outerViewportHeight, isTabTransitioning]);
 
   /**
    * Say what actually went wrong.
@@ -2507,8 +2532,15 @@ function CatalogScreenContent() {
         onScrollEndDrag={handleOuterScrollSettled}
         onMomentumScrollEnd={handleOuterScrollSettled}
         // Any touch on the page ends a notification's highlight.
-        onTouchStart={highlightedDesignId ? clearHighlight : undefined}
-        onLayout={(e: LayoutChangeEvent) => setContainerWidth(e.nativeEvent.layout.width)}
+        onTouchStart={() => {
+          cancelPendingRestore();
+          if (highlightedDesignId) clearHighlight();
+        }}
+        onContentSizeChange={(_, height) => setOuterContentHeight(height)}
+        onLayout={(e: LayoutChangeEvent) => {
+          setContainerWidth(e.nativeEvent.layout.width);
+          setOuterViewportHeight(e.nativeEvent.layout.height);
+        }}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
@@ -2616,6 +2648,7 @@ function CatalogScreenContent() {
 
         <Animated.ScrollView
           ref={tabPagerRef}
+          onLayout={() => setPagerLayoutScope(measurementScope)}
           horizontal
           pagingEnabled
           nestedScrollEnabled
@@ -2725,17 +2758,14 @@ function CatalogScreenContent() {
                 renderKey={dataTabKey}
                 highlightedId={highlightedDesignId}
                 emptyComponent={
-                  listDisposition === 'error' ? (
+                  listDenied || listDisposition === 'error' ? (
                     <View>
                       <AppText variant="body" tone="muted">
                         Could not load this tab. Your saved content has not been removed.
                       </AppText>
                       <Button title="Retry" onPress={() => void handleRefresh()} loading={isRefreshing} />
                     </View>
-                  ) : <EmptyCollections
-                    isOwner={isOwner}
-                    onAdd={handleCreatePress}
-                  />
+                  ) : <EmptyCollections isOwner={isOwner} visibility={visibilityFilter} />
                 }
               />
             </View>

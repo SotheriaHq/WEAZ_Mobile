@@ -172,7 +172,12 @@ jobs:
         run: npm run test:aspect-aware-media
 
       - name: Brand profile contract
-        run: npm run test:brand-profile-contract
+        run: |
+          npm run test:brand-profile-contract
+          node scripts/test-catalog-scroll-restore.cjs
+
+      - name: Mounted native Brand Shop search sort and filter
+        run: node scripts/test-brand-shop-filter-sheet.cjs
 
       - name: Catalog upload status contract
         run: npm run test:catalog-task-status

@@ -42,3 +42,23 @@ export function catalogPagerIndex(offset: number, width: number, count: number):
   if (!Number.isFinite(offset) || !Number.isFinite(width) || width <= 0 || count <= 0) return 0;
   return Math.max(0, Math.min(count - 1, Math.round(offset / width)));
 }
+
+export function catalogRestorableOffset(target: number, measuredPage: number | undefined, contentHeight: number, viewportHeight: number): number | null {
+  if (!Number.isFinite(target) || target <= 0) return 0;
+  if (!measuredPage || contentHeight <= 0 || viewportHeight <= 0) return null;
+  // Never mark a deep offset restored against a temporary short skeleton.
+  return contentHeight - viewportHeight + 1 >= target ? target : null;
+}
+
+export function catalogEmptyTitle(visibility: string, isOwner: boolean): string {
+  if (!isOwner) return 'No published content';
+  switch (visibility) {
+    case 'Private': return 'No private content';
+    case 'Drafts': return 'No drafts';
+    case 'In Review': return 'Nothing in review';
+    case 'Needs Attention': return 'Nothing needs attention';
+    case 'Changes Requested': return 'No changes requested';
+    case 'Rejected': return 'No rejected content';
+    default: return 'No published content';
+  }
+}
