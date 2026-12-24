@@ -57,8 +57,13 @@ export const STUDIO_SURFACE_PARAM_VALUE = 'studio';
 
 /** True while the brand is inside the Studio surface (should show studio dock). */
 export function isStudioIslandPath(pathname: string, surfaceParam?: string | null): boolean {
-  if (surfaceParam === STUDIO_SURFACE_PARAM_VALUE) return true;
   const normalized = normalizePathname(pathname);
+  // Only shared messaging routes can carry the Studio surface parameter.
+  // A retained parameter from Inbox must not turn Market/Runway/Me into Studio.
+  if (surfaceParam === STUDIO_SURFACE_PARAM_VALUE &&
+      (normalized === '/inbox' || normalized === '/messages' || normalized.startsWith('/messages/'))) {
+    return true;
+  }
   return normalized === '/studio' || normalized.startsWith('/studio/');
 }
 

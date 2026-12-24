@@ -284,13 +284,13 @@ check(
   // 2026-10-19: a JS `onPressIn` queued behind JS work and its shared-value
   // write reached the UI thread only after the navigation render, so the pill
   // and the screen landed together after the finger lifted.
-  'island touch-down is recognised and painted on the UI thread',
+  'island touch-down is recognised on the UI thread without predicting selection',
   (() => {
     const islandSrc = read('components/navigation/NativeIslandBottomNav.tsx');
     const rootLayout = read('app/_layout.tsx');
     return (
       /useTapGesture\(\{/.test(islandSrc) &&
-      /onBegin: \(\) => \{\s*'worklet';\s*pressedKey\.value = itemKey;\s*scheduleOnRN\(routeFromTouchDown\);/.test(islandSrc) &&
+      /onBegin: \(\) => \{\s*'worklet';\s*scheduleOnRN\(routeFromTouchDown\);/.test(islandSrc) &&
       /<GestureDetector gesture=\{tap\}>/.test(islandSrc) &&
       /<GestureHandlerRootView style=\{styles\.appRoot\}>/.test(rootLayout) &&
       /"react-native-gesture-handler": "3\.0\.0"/.test(read('package.json'))
@@ -345,8 +345,8 @@ check(
   (() => {
     const islandSrc = read('components/navigation/NativeIslandBottomNav.tsx');
     return (
-      /const focusedValue = useSharedValue\(focused\);/.test(islandSrc) &&
-      !/\}, \[activeGlass, focused, itemKey, pressedKey\]\);/.test(islandSrc)
+      /const selectedRouteKey = useSharedValue<string \| null>\(settledKey\);/.test(islandSrc) &&
+      !/focusedValue|pressedKey/.test(islandSrc)
     );
   })(),
 );
@@ -515,52 +515,12 @@ check(
     /perfRecordIndicatorVisible\(\)/.test(bridge),
 );
 check(
-  'the pill is driven by a UI-thread shared value, not a React commit',
-  /useSharedValue<string \| null>\(null\)/.test(island) &&
-    /useAnimatedStyle\(\(\) => \{/.test(island) &&
-    /const pressed = pressedKey\.value/.test(island) &&
-    !/pressedKey\?\.value/.test(island),
+  'all visual selection reads the same UI-thread canonical route key',
+  /useSharedValue<string \| null>\(settledKey\)/.test(island) &&
+    /const isActive = selectedRouteKey\.value === itemKey/.test(island) &&
+    (island.match(/selectedRouteKey\.value\s*=(?!=)/g) || []).length === 1 &&
+    /selectedRouteKey\.value = settledKey/.test(island),
 );
-// Ordering, not adjacency. The invariant is that the shared value is written
-// before anything that needs a React commit — not that the two lines touch.
-// Arming the bounded reset between them is allowed and does not weaken it.
-const paintCandidateBody = (() => {
-  const start = island.indexOf('const paintCandidate');
-  if (start < 0) return '';
-  const end = island.indexOf('}, [pressedKey]);', start);
-  return end < 0 ? '' : island.slice(start, end);
-})();
-/*
-  Named-setter-free on purpose.
-
-  This check used to assert the ordering against `setPressedItemKey` by name,
-  and broke the moment that state was removed for being write-only — failing
-  on a change that strictly improved the thing it was protecting. The invariant
-  was never about that one setter: it is that the shared value is written
-  before ANY React state in the press path, because a React write cannot paint
-  without a commit and the commit is what the press is waiting for. Asserting
-  it against whichever setter comes first survives renames and removals and
-  still rejects a reordering.
-*/
-const firstReactSetterAt = (() => {
-  const match = /\bset[A-Z]\w*\(/.exec(paintCandidateBody);
-  return match ? match.index : -1;
-})();
-check(
-  'the pressed key is written before any React state in the press path',
-  paintCandidateBody.includes('pressedKey.value = item.key;') &&
-    firstReactSetterAt > -1 &&
-    paintCandidateBody.indexOf('pressedKey.value = item.key;') < firstReactSetterAt,
-);
-/*
-  The pre-handler queue probe.
-
-  Its whole value rests on WHERE the clock is read. Taken after `paintCandidate`
-  it would measure nothing, because the queueing has already been paid and the
-  work above it would be silently folded into the reading. So the ordering is
-  pinned, not trusted: the clock read must come before the paint in both touch
-  entry points.
-*/
 const fixedPressInBody = (() => {
   const start = island.indexOf('const handleFixedPressIn = React.useCallback(');
   if (start < 0) return '';
@@ -571,9 +531,9 @@ for (const [name, body] of [
   ['the dock press path', fixedPressInBody],
 ]) {
   const readAt = body.indexOf('perfTouchQueueMs(');
-  const paintAt = body.indexOf('paintCandidate(item);');
+  const paintAt = body.indexOf('recordPress(item);');
   check(
-    `${name} reads the touch clock before it paints`,
+    `${name} reads the touch clock before recording the press`,
     body.length > 0 && readAt > -1 && paintAt > -1 && readAt < paintAt,
   );
   check(
@@ -635,16 +595,12 @@ check(
   !/opacity: focused \?/.test(island),
 );
 check(
-  'the UI-thread pressed key is bounded so it cannot strand a lit chip',
-  /PRESSED_KEY_MAX_MS/.test(island) &&
-    /pressedKeyResetRef/.test(island) &&
-    /const confirmed = items\.some\(\(item\) => item\.key === pressed && item\.active\)/.test(
-      island,
-    ),
+  'no predicted active key or expiry timer can strand a lit chip',
+  !/PRESSED_KEY_MAX_MS|pressedKeyResetRef|immediateActiveKey|focusedValue/.test(island),
 );
 check(
-  'the pill still honours React-confirmed focus, so untapped routes light up',
-  /pressed != null \? pressed === itemKey : focused/.test(island),
+  'the selected key is derived only from the visible enabled active route',
+  /const settledKey = hidden \? null : items\.find\(\(item\) => item\.active && !item\.disabled\)\?\.key \?\? null/.test(island),
 );
 /*
   The animated element moved, and the invariant moved with it.
@@ -677,7 +633,7 @@ check(
     pillStyleBody.length > 0 &&
     // Reading the shared value, not a React prop, or the pill is back to
     // waiting for the navigation commit it was moved off.
-    /const pressed = pressedKey\.value;/.test(pillStyleBody) &&
+    /const isActive = selectedRouteKey\.value === itemKey;/.test(pillStyleBody) &&
     /opacity: isActive \? 1 : 0,/.test(pillStyleBody),
 );
 check(
@@ -849,11 +805,10 @@ check(
 
 const islandNav = read('components/navigation/NativeIslandBottomNav.tsx');
 check(
-  'the island pill reads the pressed key directly and exclusively',
-  /const pressed = pressedKey\.value/.test(islandNav) &&
-    /pressed != null \? pressed === itemKey : focused/.test(islandNav) &&
-    !/pressedKey\?\.value/.test(islandNav) &&
-    !/item\.active \|\| immediateActiveKey/.test(islandNav),
+  'the island pill and labels read the canonical route and never a gesture guess',
+  /const isActive = selectedRouteKey\.value === itemKey/.test(islandNav) &&
+    /const key = selectedRouteKey\.value/.test(islandNav) &&
+    !/pressedKey|focusedValue|immediateActiveKey/.test(islandNav),
 );
 
 const runwayFeed = read('src/features/feed/components/RunwayFeedScreen.tsx');
