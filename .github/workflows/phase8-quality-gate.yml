@@ -75,6 +75,9 @@ jobs:
       - name: Shopper payment review mounted feedback
         run: node scripts/test-payment-review-feedback.cjs
 
+      - name: Native public review integrity
+        run: node scripts/test-native-public-review-integrity.cjs
+
       - name: Shopper Orders and pending Reviews tabs
         run: node scripts/test-orders-review-tabs.cjs
 

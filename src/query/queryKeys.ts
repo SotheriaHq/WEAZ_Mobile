@@ -159,6 +159,8 @@ export const queryKeys = {
       ['reviews', 'brand', normalizeId(brandId), normalizeRecord(params)] as const,
     product: (productId?: string | null, params?: Record<string, unknown> | null) =>
       ['reviews', 'product', normalizeId(productId), normalizeRecord(params)] as const,
+    design: (designId?: string | null, params?: Record<string, unknown> | null) =>
+      ['reviews', 'design', normalizeId(designId), normalizeRecord(params)] as const,
     mine: (userId?: string | null) => ['reviews', 'mine', normalizeId(userId)] as const,
   },
   orders: {

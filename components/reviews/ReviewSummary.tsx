@@ -36,12 +36,12 @@ export default function ReviewSummary({ summary }: Props) {
     <Card variant="recessed" style={styles.card}>
       <View style={styles.topRow}>
         <View style={styles.scoreBlock}>
-          <AppText variant="display">{summary.averageRating.toFixed(1)}</AppText>
+          <AppText variant="display">{total > 0 ? summary.averageRating.toFixed(1) : '—'}</AppText>
           <AppText variant="captionBold" tone="warning">
             {'★'.repeat(Math.round(summary.averageRating || 0)).padEnd(5, '☆')}
           </AppText>
           <AppText variant="captionRegular" tone="muted">
-            {total} verified review{total === 1 ? '' : 's'}
+            {total} published review{total === 1 ? '' : 's'}
           </AppText>
         </View>
 
