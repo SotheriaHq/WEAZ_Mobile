@@ -1,3 +1,4 @@
+import { NotificationCount, notificationCountLabel } from '@/components/navigation/NotificationCount';
 import { startMarketSignalRuntime } from '@/src/services/marketSignals';
 import { QueueBrandNotices } from '@/components/orders/QueueBrandNotices';
 /**
@@ -2721,20 +2722,14 @@ function RunwayFeedSession() {
                     onPress={handleOpenNotifications}
                     hitSlop={8}
                     style={({ pressed }) => [
-                      styles.headerIconButton,
+                      styles.headerIconButton, styles.notificationButton,
                       pressed && { backgroundColor: theme.colors.surfaceOverlay, opacity: 0.8 },
                     ]}
                     accessibilityRole="button"
-                    accessibilityLabel="Notifications"
+                    accessibilityLabel={notificationCountLabel("Notifications", unreadNotificationCount)}
                   >
                     <AppText variant="bodyBold" style={styles.headerEmoji}>🔔</AppText>
-                    {unreadNotificationCount > 0 ? (
-                      <View style={styles.headerBadge} pointerEvents="none">
-                        <AppText variant="badgeLabel" tone="primary" style={styles.headerBadgeText}>
-                          {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
-                        </AppText>
-                      </View>
-                    ) : null}
+                    <NotificationCount count={unreadNotificationCount} />
                   </QuickPressable>
                   <QuickPressable
                     actOnTouchDown
@@ -2963,18 +2958,10 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 5,
   },
-  // No-bg count: the number renders in the system/brand color, bold, matching
-  // the catalog/profile bell + island convention (single source of truth).
-  headerBadge: {
-    position: 'absolute',
-    top: -tokens.spacing.xs,
-    right: -tokens.spacing.xs,
-    minWidth: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerBadgeText: {
-    textAlign: 'center',
+  notificationButton: {
+    width: 58,
+    flexDirection: 'row',
+    gap: 2,
   },
   headerActions: {
     flexDirection: 'row',

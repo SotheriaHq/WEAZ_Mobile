@@ -1,3 +1,4 @@
+import { NotificationCount, notificationCountLabel } from '@/components/navigation/NotificationCount';
 import { useScopedMediaPicker } from '@/src/hooks/useScopedMediaPicker';
 import { useOrderQueueRefresh } from '@/src/features/orders/useOrderQueueRefresh';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1205,17 +1206,11 @@ function BuyerProfileContent() {
           <Pressable
             onPress={handleOpenNotifications}
             accessibilityRole="button"
-            accessibilityLabel="Open notifications"
+            accessibilityLabel={notificationCountLabel("Open notifications", unreadNotificationCount)}
             style={({ pressed }) => [styles.headerActionButton, pressed && styles.pressed]}
           >
             <AppText variant="body">🔔</AppText>
-            {unreadNotificationCount > 0 ? (
-              <View style={[styles.notificationBadge, { backgroundColor: theme.colors.danger }]}>
-                <AppText variant="badgeLabel" tone="inverse">
-                  {unreadNotificationCount > 99 ? '99+' : String(unreadNotificationCount)}
-                </AppText>
-              </View>
-            ) : null}
+            <NotificationCount count={unreadNotificationCount} />
           </Pressable>
         </View>
 
@@ -1565,20 +1560,10 @@ const styles = StyleSheet.create({
     paddingTop: tokens.spacing.xs,
   },
   headerActionButton: {
-    width: 44,
+    width: 58,
     height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  notificationBadge: {
-    position: 'absolute',
-    top: 1,
-    right: 0,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    paddingHorizontal: 4,
+    flexDirection: 'row',
+    gap: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },

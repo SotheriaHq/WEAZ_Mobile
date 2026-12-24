@@ -881,12 +881,14 @@ async function runTests() {
     )[0];
     const notifBtn = collectNodes(
       json,
-      (n) => n.type === 'Pressable' && n.props?.accessibilityLabel === 'Notifications',
+      (n) => n.type === 'Pressable' && n.props?.accessibilityLabel === 'Notifications, 5 unread',
     )[0];
 
     assert.ok(backBtn, `Go back button must render in ${scheme} theme`);
     assert.ok(menuBtn, `More options button must render in ${scheme} theme`);
-    assert.ok(notifBtn, `Notifications button must render in ${scheme} theme`);
+    assert.ok(notifBtn, `Notifications button with full accessible count must render in ${scheme} theme`);
+    assert.equal(flattenStyle(notifBtn.props.style).width, 64);
+    assert.equal(flattenStyle(notifBtn.props.style).height, 48);
     assert.ok(menuAnchorRef.current, 'menuAnchorRef must stay attached for AppFloatingMenu');
 
     assert.equal(flattenStyle(backBtn.props.style).width, 48);

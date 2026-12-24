@@ -227,6 +227,9 @@ jobs:
       - name: Shopper order lifecycle status
         run: node --test scripts/test-buyer-custom-lifecycle.cjs
 
+      - name: Notification count adjacency
+        run: node --test scripts/test-notification-count-adjacency.cjs
+
       - name: Market design detail hydration
         run: node --test scripts/test-market-design-detail.cjs
 
