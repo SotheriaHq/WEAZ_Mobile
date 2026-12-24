@@ -93,6 +93,13 @@ async function main() {
   assert.equal(brandProducts[0].categorySlug, 'ready-to-wear');
 
   calls.length = 0;
+  nextPayload = { items: [{ ...rawProduct, brandId: undefined, brand: { ...rawProduct.brand, id: 'brand-1' }, publicationStatus: 'PUBLISHED' }], total: 1 };
+  const published = await MobileStoreApi.getBrandProducts('brand-1', 80, 'PUBLISHED');
+  assert.equal(calls[0].config.params.publicationStatus, 'PUBLISHED');
+  assert.equal(published[0].brandId, 'brand-1');
+  assert.equal(published[0].publicationStatus, 'PUBLISHED');
+
+  calls.length = 0;
   nextPayload = { items: [rawProduct], nextCursor: 'cursor-2', total: 1 };
   const directItems = await MobileStoreApi.getBrandProducts('brand-1');
   assert.equal(calls[0].url, '/store/brands/brand-1/products');
@@ -143,7 +150,10 @@ async function main() {
   assert.equal(calls[0].body.sizeRecommendationSnapshot.wasManuallyChanged, true);
 
   const brandShopSource = fs.readFileSync(brandShopTabPath, 'utf8');
-  assert.match(brandShopSource, /MobileStoreApi\.getBrandProducts\(normalizedBrandId,\s*80\)/);
+  assert.match(brandShopSource, /MobileStoreApi\.getBrandProducts\(normalizedBrandId,\s*80,\s*'PUBLISHED'\)/);
+  assert.match(brandShopSource, /return products\.filter\(isPublishedCatalogProduct\)/);
+  assert.match(brandShopSource, /product\.publicationStatus === 'PUBLISHED' && product\.brandId === normalizedBrandId/);
+  assert.match(brandShopSource, /if \(!isPublishedCatalogProduct\(product\)\) return/);
   assert.match(brandShopSource, /Store identity missing/);
   assert.match(brandShopSource, /Filters hide all products/);
 
