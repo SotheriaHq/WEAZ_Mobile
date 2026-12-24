@@ -823,6 +823,12 @@ async function runTests() {
       assert.equal(collectNodes(json, (n) => n.type === 'WiezLiquidGlassLensView').length, 0);
       assert.equal(collectNodes(json, (n) => n.type === 'WiezLiquidGlassBackdropView').length, 0);
 
+      const garmentImages = collectNodes(json, (n) => n.type === 'StableImage');
+      assert.equal(garmentImages.length, 2);
+      garmentImages.forEach((image) => assert.equal(image.props.resizeMode, 'contain', 'whole garment in frame'));
+      const garmentTitles = collectNodes(json, (n) => n.type === 'AppText' && n.children?.some((value) => typeof value === 'string' && value.includes('Silk Slip Dress')));
+      assert.equal(garmentTitles.length, 2);
+      garmentTitles.forEach((title) => assert.equal(title.props.numberOfLines, undefined, 'full title can wrap'));
       const pressables = collectNodes(json, (n) => n.type === 'Pressable');
       const unclippedBtn = pressables.find((n) => n.props?.accessibilityLabel === 'Clip this');
       const clippedBtn = pressables.find((n) => n.props?.accessibilityLabel === 'Remove from your clips');
@@ -1375,6 +1381,9 @@ async function runTests() {
   assert.doesNotMatch(collectionCardSrc, /function RailButton\b/);
   assert.match(collectionCardSrc, /onSave\?:\s*\(/);
   assert.match(collectionCardSrc, /onShare\?:\s*\(/);
+  assert.match(collectionCardSrc, /resizeMode="contain"/);
+  assert.match(collectionCardSrc, /public-card-metadata-below/);
+  assert.doesNotMatch(collectionCardSrc, /numberOfLines=\{ownerTextBelow/);
 
   const commerceViewerSrc = readSource('src/features/market/components/MarketCommerceViewer.tsx');
   assert.match(commerceViewerSrc, /sheetSurface:\s*\{[\s\S]*borderWidth:\s*0/);
