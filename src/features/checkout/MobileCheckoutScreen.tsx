@@ -674,8 +674,7 @@ export function MobileCheckoutScreen() {
               <AppText variant="body">
                 Pending and Up Next orders cancel after 42 days. One retain is
                 available from 48 through 12 hours before expiry. Cancellation
-                before Active withholds the captured VAT, 10% of the garment
-                subtotal and 10% of any jump fee; delivery is refunded in full.
+                before Active may involve cancellation charges of up to 10% of the garment subtotal and 10% of any jump fee only for voluntary shopper cancellation, where lawful and reasonable; mandatory remedies prevail.
                 These deductions apply regardless of who cancels.
               </AppText>
               <AppText variant="body" tone="muted">
@@ -891,7 +890,7 @@ export function MobileCheckoutScreen() {
               <View style={[styles.checkbox, {borderColor: theme.colors.border, backgroundColor: theme.colors.surface}]}>
                 <AppText variant="captionBold" tone={acceptedProviderFee ? 'primary' : 'muted'}>{acceptedProviderFee ? 'OK' : ''}</AppText>
               </View>
-              <View style={styles.consentCopy}><AppText variant="smallBold">Payment processing fee</AppText><AppText variant="caption" tone="muted">I understand the processing fee is added to my order total and can vary by payment method.</AppText></View>
+              <View style={styles.consentCopy}><AppText variant="smallBold">Payment processing fee</AppText><AppText variant="caption" tone="muted">I understand the processing fee is added to my order total and can vary by payment method. Voluntary cancellations and ordinary dispute awards normally exclude this fee; mandatory remedies, brand cancellation, failed priority service and unfulfillable captured payments may require reimbursement under the accepted Payment Policy.</AppText></View>
             </Pressable>
             {feeConsentError ? <AppText variant="caption" tone="danger" accessibilityLiveRegion="polite">{feeConsentError}</AppText> : null}
             {!feeQuoteKey ? <AppText variant="caption" tone="muted">Confirming your total before you can accept the processing fee.</AppText> : null}

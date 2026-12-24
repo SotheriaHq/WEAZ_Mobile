@@ -806,6 +806,7 @@ export default function BuyerOrderDetailScreen() {
             <View accessibilityLiveRegion="polite" style={styles.sectionList}>
               <AppText variant="cardTitle">{refund.title}</AppText>
               <AppText variant="body">{refund.description}</AppText>
+              <AppText variant="body" tone="muted">Any processing fee reimbursement depends on the accepted policy and applicable mandatory rights; verified amounts are shown separately when available.</AppText>
             </View>
           ) : null;
         })() : null}

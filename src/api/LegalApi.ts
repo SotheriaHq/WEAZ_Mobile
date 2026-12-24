@@ -1,3 +1,4 @@
+import { LEGAL_PAGE_VERSION } from '@/src/legal/legalVersion';
 import { apiClient } from '@/src/api/httpClient';
 
 export type LegalDocumentKey =
@@ -79,7 +80,7 @@ export async function getRequiredLegalAcceptances(
   const byKey = new Map(versions.documents.map((document) => [document.key, document]));
   return requiredKeys.map((documentKey) => {
     const document = byKey.get(documentKey);
-    if (!document) {
+    if (!document || document.version !== LEGAL_PAGE_VERSION) {
       throw new Error(`Legal document version is unavailable: ${documentKey}`);
     }
     return {
