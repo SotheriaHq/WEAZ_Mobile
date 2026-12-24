@@ -144,6 +144,8 @@ export function PhoneNumberField({
 
         <Input
           label={label}
+          variant={variant === 'underline' ? 'underline' : 'default'}
+          restingUnderline={variant === 'underline'}
           hideLabel
           required={required}
           reserveFeedbackSpace={false}

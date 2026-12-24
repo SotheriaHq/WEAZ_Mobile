@@ -7,6 +7,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useNavigation } from 'expo-router';
 
 import { brandApi, type BrandProfileDto, type UpdateBrandProfilePayload } from '@/src/api/BrandApi';
+import { BrandBusinessPhoneField } from '@/components/forms/BrandBusinessPhoneField';
 import { useAuth } from '@/src/auth/AuthContext';
 import { withSignedInScreen } from '@/src/auth/SignedInScreenGuard';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
@@ -432,7 +433,6 @@ function BrandProfileEditScreen() {
             lastName: updated.lastName ?? user?.lastName,
             username: updated.username ?? user?.username,
             brandFullName: updated.brandFullName ?? user?.brandFullName,
-            phoneNumber: updated.phoneNumber ?? user?.phoneNumber,
             profileImage: updated.profileImage ?? user?.profileImage,
             profileImageId: updated.profileImageId ?? user?.profileImageId,
             profileImageFile: updated.profileImageFile ?? user?.profileImageFile,
@@ -889,6 +889,10 @@ function BrandProfileEditScreen() {
               )}
             </Pressable>
           </View>
+
+          {targetBrandId && profile && typeof profile.businessPhonePublic === 'boolean' ? (
+            <BrandBusinessPhoneField key={targetBrandId} brandId={targetBrandId} savedNumber={profile.businessPhone ?? null} savedPublic={profile.businessPhonePublic} />
+          ) : null}
 
           <View style={styles.group}>
             <AppText variant="captionBold" tone="muted">External social and website links</AppText>

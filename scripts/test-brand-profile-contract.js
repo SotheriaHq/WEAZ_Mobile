@@ -668,6 +668,11 @@ async function main() {
   const sharedInput = fs.readFileSync(path.join(repoRoot,'components','ui','Input.tsx'),'utf8');
   assert.match(sharedInput, /isUnderline && restingUnderline && rest\.editable !== false \? StyleSheet\.hairlineWidth/);
   assert.match(sharedInput, /!isPlain \? \(/, 'underline variants must not render the perimeter field ring');
+  const businessPhoneEditor = fs.readFileSync(path.join(repoRoot,'components','forms','BrandBusinessPhoneField.tsx'),'utf8');
+  assert.match(businessPhoneEditor,/setPublic\(false\)/);
+  assert.match(businessPhoneEditor,/businessContactPhonePublic:Boolean\(canonical && isPublic\)/);
+  assert.doesNotMatch(businessPhoneEditor,/user\.phoneNumber/);
+  assert.doesNotMatch(editProfileSource,/phoneNumber: updated\.phoneNumber/);
   console.log('Brand profile contract tests passed.');
 }
 

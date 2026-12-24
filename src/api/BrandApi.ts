@@ -5,7 +5,7 @@ import { getMediaSessionEpoch, advanceMediaSessionEpoch } from '@/src/utils/medi
  * Handles all brand-related API calls for catalog, collections, profile management
  */
 
-import { apiClient } from './httpClient';
+import { apiClient, type SessionRequestConfig } from './httpClient';
 import { invalidateCoalesced } from '@/src/api/coalesceRequest';
 import type { CatalogEntityType } from '@/src/features/catalog/catalogDomain';
 import { resolveCatalogEntityType } from '@/src/features/catalog/catalogEntity';
@@ -63,6 +63,8 @@ export interface BrandProfileDto {
   socialTwitter: string | null;
   socialWebsite: string | null;
   phoneNumber: string | null;
+  businessPhone?: string | null;
+  businessPhonePublic?: boolean | null;
   businessType: string | null;
   logoImage: string | null;
   logoImageId: string | null;
@@ -674,9 +676,9 @@ function normalizeBrandProfile(payload: unknown): BrandProfileDto | null {
       typeof contactInfo.contactEmailPublic === 'boolean'
         ? contactInfo.contactEmailPublic
         : null,
-    phoneNumber:
-      asString(source.phoneNumber) ??
-      asString(contactInfo.phone),
+    phoneNumber: asString(contactInfo.phone),
+    businessPhone: asString(contactInfo.businessPhone),
+    businessPhonePublic: typeof contactInfo.businessPhonePublic === 'boolean' ? contactInfo.businessPhonePublic : null,
     businessType:
       asString(source.businessType) ??
       asString(source.brandBusinessType) ??
@@ -969,6 +971,17 @@ export const brandApi = {
   /**
    * Update brand profile
    */
+  async getOwnerBusinessContactPhone(brandId:string, config:SessionRequestConfig) {
+    const response = await apiClient.get(`/brands/${encodeURIComponent(brandId)}/business-contact-phone`,config);
+    return unwrapData<{businessContactPhone:string|null;businessContactPhonePublic:boolean}>(response.data);
+  },
+
+  async updateBusinessContactPhone(brandId: string, payload: {businessContactPhone:string|null;businessContactPhonePublic:boolean}, config: SessionRequestConfig) {
+    const response = await apiClient.patch(`/brands/${encodeURIComponent(brandId)}/business-contact-phone`, payload, config);
+    this.invalidateBrandProfileCache(brandId);
+    return unwrapData<typeof payload>(response.data);
+  },
+
   async updateProfile(brandId: string, payload: UpdateBrandProfilePayload): Promise<BrandProfileDto | null> {
     try {
       await apiClient.patch(`/brands/${brandId}`, payload);
