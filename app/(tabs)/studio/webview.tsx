@@ -16,6 +16,7 @@ import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import {
   StudioHeaderActions,
+  useStudioProfileAvatar,
   StudioProfileMenu,
 } from '@/components/studio/StudioHeaderProfile';
 import { AppBackButton } from '@/components/ui/AppBackButton';
@@ -390,6 +391,7 @@ function StudioWebViewContent() {
     from?: string;
   }>();
   const { status, token, user, signOut } = useAuth();
+  const studioAvatar = useStudioProfileAvatar(status === 'authenticated' ? user : null);
   const actorId = user?.id;
   const activeBrandId = getActiveBrandId(user);
   const nativeIdentity = securityIdentityFromToken(token, value => String.fromCharCode(...toByteArray(value)));
@@ -1479,7 +1481,7 @@ function StudioWebViewContent() {
               </Pressable>
             ) : null}
             <StudioHeaderActions
-              user={user}
+              avatar={studioAvatar}
               onProfilePress={() => setProfileMenuVisible(true)}
               compact
             />
@@ -1772,6 +1774,7 @@ function StudioWebViewContent() {
       <StudioProfileMenu
         visible={profileMenuVisible}
         user={user}
+        avatar={studioAvatar}
         topOffset={insets.top + 68}
         onClose={() => setProfileMenuVisible(false)}
         onOpenProfile={handleMenuProfile}
