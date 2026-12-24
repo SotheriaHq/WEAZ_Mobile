@@ -40,3 +40,12 @@ assert.match(composer, /Number\(form\.productionLeadDays\) > productionLeadCap/)
 assert.match(composer, /placeholder=\{String\(productionLeadCap \?\? 7\)\}/);
 
 console.log('custom-order lead time cap: ok');
+
+assert.deepEqual(JSON.parse(JSON.stringify(leadTime.readStoreCustomOrderCapabilities(null))), { customOrdersAllowed: true, rushAllowed: true });
+assert.deepEqual(JSON.parse(JSON.stringify(leadTime.readStoreCustomOrderCapabilities({ shippingRules: { customOrderSettings: { customOrdersEnabled: false, rushSupported: true } } }))), { customOrdersAllowed: false, rushAllowed: false });
+assert.deepEqual(JSON.parse(JSON.stringify(leadTime.readStoreCustomOrderCapabilities({ shippingRules: { customOrderSettings: { customOrdersEnabled: true, rushSupported: false } } }))), { customOrdersAllowed: true, rushAllowed: false });
+assert.match(provider, /storeCustomOrdersAllowed !== true/);
+assert.match(provider, /key === 'rushEnabled' && value === true && storeRushAllowed !== true/);
+assert.match(provider, /customOrderConfiguration: storeCustomOrdersAllowed === true \? customOrderConfiguration : undefined/);
+assert.match(composer, /disabled=\{storeCustomOrdersAllowed !== true \|\| \(storeRushAllowed !== true && !form\.rushEnabled\)\}/);
+console.log('store custom-order capability authority: ok');

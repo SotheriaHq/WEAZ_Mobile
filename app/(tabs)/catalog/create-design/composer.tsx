@@ -178,6 +178,8 @@ export default function CreateDesignComposerScreen() {
     rushFeeCap,
     productionLeadCap,
     storeCustomOrderLeadTime,
+    storeCustomOrdersAllowed,
+    storeRushAllowed,
   } = useDesignEditor();
   const { scheme, theme } = useTheme();
   // What the reviewer asked for, when this design came back with changes.
@@ -526,6 +528,7 @@ export default function CreateDesignComposerScreen() {
   // missing/invalid — used to flag the row on the main form so the creator
   // knows to open it, since the inline field errors live in there.
   const customOrderNeedsAttention =
+    storeCustomOrdersAllowed !== true ||
     customMeasurementKeys.length === 0 ||
     Boolean(
       customOrderFieldErrors.baseCharge ||
@@ -1542,14 +1545,17 @@ export default function CreateDesignComposerScreen() {
             <View style={styles.switchCopy}>
               <AppText variant="bodyBold">Rush orders</AppText>
               <AppText variant="captionRegular" tone="muted">
-                Allow buyers to pay extra for faster production.
+                {storeRushAllowed === true ? "Allow buyers to pay extra for faster production." : storeRushAllowed === false ? "Rush orders are disabled in Store Settings." : "Store rush settings could not be confirmed."}
               </AppText>
             </View>
             <ThemedSwitch
+              disabled={storeCustomOrdersAllowed !== true || (storeRushAllowed !== true && !form.rushEnabled)}
               value={form.rushEnabled}
               onValueChange={(value) => updateField('rushEnabled', value)}
             />
           </View>
+          {storeCustomOrdersAllowed !== true ? <AppText variant="captionRegular" tone="muted">{storeCustomOrdersAllowed === false ? "Custom orders are disabled in Store Settings. You can still save a design draft." : "Store custom-order settings could not be confirmed."}</AppText> : null}
+          {storeRushAllowed !== true && form.rushEnabled ? <AppText variant="captionRegular" tone="muted">Saved rush setup is retained but unavailable for new rush orders.</AppText> : null}
           {form.rushEnabled ? (
             <Reanimated.View
               entering={FadeIn.duration(140)}
