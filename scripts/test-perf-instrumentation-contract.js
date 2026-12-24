@@ -682,7 +682,7 @@ check(
 );
 check(
   'the chip box itself no longer animates',
-  /const chipStyle = \[styles\.tabChip, compact && styles\.tabChipCompact\];/.test(island) &&
+  /const chipStyle = \[styles\.tabChip, compact && styles\.tabChipCompact, inlineUnread && styles\.tabChipWithUnread\];/.test(island) &&
     !/const chipStyle = \[[^\]]*pillStyle\]/.test(island),
 );
 check(
