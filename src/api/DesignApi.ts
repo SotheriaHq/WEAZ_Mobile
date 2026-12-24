@@ -951,8 +951,10 @@ export async function initializeExistingDesignMediaUploads(
   designId: string,
   assets: MobileDesignAsset[],
   scope?: DesignOperationScope,
+  manifestEdit = false,
 ): Promise<InitializeDesignResponse> {
   const response = await apiClient.post(`/designs/${designId}/media/initialize`, {
+    ...(manifestEdit ? { manifestEdit: true } : {}),
     files: assets.map((asset) => ({
       name: asset.fileName,
       type: asset.mimeType,
@@ -969,6 +971,7 @@ export async function finalizeExistingDesign(
   completions: UploadCompletion[],
   cover: { coverMediaId?: string; coverIndex?: number } = {},
   scope?: DesignOperationScope,
+  mediaManifest?: NativeDesignMediaManifest,
 ) {
   const idempotencyKey = createIdempotencyKey();
   const response = await retryUploadCompletion(() => apiClient.post(
@@ -978,6 +981,7 @@ export async function finalizeExistingDesign(
       shouldPublish: payload.action === 'publish',
       action: payload.action,
       designMetadata: buildMetadata(payload),
+      ...(mediaManifest ? { mediaManifest } : {}),
       ...cover,
       draftSessionToken: payload.draftSessionToken,
       draftVersion: payload.draftVersion,
@@ -1033,12 +1037,8 @@ async function uploadDesignAssetsConcurrently(
   onAssetDone: (doneCount: number, total: number) => void,
   scope: DesignOperationScope,
 ): Promise<UploadCompletion[]> {
-  // Same pairing and skip rule as the old sequential loop: upload i carries
-  // asset i, and an upload with no asset is dropped. Completions keep upload
-  // order, which finalize relies on.
-  const pairs = uploads
-    .map((upload, index) => ({ upload, asset: assets[index] }))
-    .filter((pair): pair is { upload: PresignedUpload; asset: MobileDesignAsset } => Boolean(pair.asset));
+  assertCompleteDesignUploadInstructions(uploads,assets);
+  const pairs = uploads.map((upload,index)=>({upload,asset:assets[index]}));
   const completions = new Array<UploadCompletion>(pairs.length);
   let nextIndex = 0;
   let doneCount = 0;
@@ -1057,6 +1057,40 @@ async function uploadDesignAssetsConcurrently(
     Array.from({ length: Math.min(DESIGN_UPLOAD_CONCURRENCY, pairs.length) }, runLane),
   );
   return completions;
+}
+
+export type NativeDesignMediaManifest = {
+  baseMediaIds: string[];
+  items: Array<{ mediaId?: string; uploadId?: string; viewSlot: BackendMediaViewSlot }>;
+};
+
+export function assertCompleteDesignUploadInstructions(uploads: Array<{fileId:string}>, assets: Array<unknown>) {
+  if (uploads.length !== assets.length || uploads.some(upload=>!upload.fileId) || new Set(uploads.map(upload=>upload.fileId)).size !== uploads.length) {
+    throw new Error('Incomplete upload instructions. Existing design media has not changed.');
+  }
+}
+
+export function buildNativeDesignMediaManifest(assets: DesignEditorAsset[], baseMediaIds: string[], uploads: Array<{fileId:string}>, selectedId?: string) {
+  if (assets.length > DESIGN_EDITOR_MAX_MEDIA || new Set(baseMediaIds).size !== baseMediaIds.length || baseMediaIds.some(id=>!id)) throw new Error('Design media changed. Reopen the editor before saving.');
+  const local=assets.filter(asset=>!asset.existingMediaId);
+  assertCompleteDesignUploadInstructions(uploads,local);
+  const seenIds=new Set<string>(), seenSlots=new Set<BackendMediaViewSlot>();
+  let localIndex=0;
+  const items=assets.map(asset=>{
+    const viewSlot=toBackendMediaViewSlot(asset.viewSlot);
+    if (seenSlots.has(viewSlot)) throw new Error('Each design photo needs its own view slot.');
+    seenSlots.add(viewSlot);
+    const mediaId=asset.existingMediaId;
+    if(mediaId){
+      if(!baseMediaIds.includes(mediaId)||seenIds.has(mediaId)) throw new Error('Design media changed. Reopen the editor before saving.');
+      seenIds.add(mediaId);
+      return {mediaId,viewSlot};
+    }
+    return {uploadId:uploads[localIndex++].fileId,viewSlot};
+  });
+  const selected=selectedId ? assets.findIndex(asset=>asset.id===selectedId) : 0;
+  if (selectedId && selected<0) throw new Error('The selected cover is unavailable. Choose a cover again.');
+  return {mediaManifest:{baseMediaIds:[...baseMediaIds],items},cover:assets.length?{coverIndex:selected}:{}};
 }
 
 function selectDesignCover(assets: DesignEditorAsset[], uploads: PresignedUpload[], selectedId?: string) {
@@ -1100,8 +1134,9 @@ export async function saveDesignEditor(
   policyAcknowledged?.catch(() => undefined);
 
   onProgress?.(0.05, 'Preparing media...');
+  if (payload.assets.length > DESIGN_EDITOR_MAX_MEDIA) throw new Error('Too many design media items. Remove an item before saving.');
   const processedFilteredAssets = await Promise.all(
-    payload.assets.slice(0, DESIGN_EDITOR_MAX_MEDIA).map(async (asset) => {
+    payload.assets.map(async (asset) => {
       if (asset.mediaKind === 'video' || asset.existingMediaId) return asset;
       try {
         const compressed = await compressPickedImage(
@@ -1201,28 +1236,13 @@ export async function saveDesignEditor(
     return { id: designId, detail };
   }
 
-  onProgress?.(0.12, 'Saving design metadata...');
-  await updateDesign(payload.designId, {
-    ...payload,
-    title: trimmedTitle,
-  }, scope);
-
-  const removedExistingMediaIds = (payload.originalMediaIds ?? []).filter(
-    (mediaId) => !existingMediaIds.includes(mediaId),
-  );
-  if (removedExistingMediaIds.length > 0) {
-    onProgress?.(0.2, 'Removing deleted media...');
-    await Promise.all(
-      removedExistingMediaIds.map((mediaId) => deleteDesignMedia(payload.designId!, mediaId, scope)),
-    );
-  }
-
   const initialized =
     localAssets.length > 0
-      ? await initializeExistingDesignMediaUploads(payload.designId, localAssets, scope)
+      ? await initializeExistingDesignMediaUploads(payload.designId, localAssets, scope, true)
       : { designId: payload.designId, id: payload.designId, uploads: [] };
 
   const uploads = Array.isArray(initialized.uploads) ? initialized.uploads : [];
+  const manifestPlan = buildNativeDesignMediaManifest(processedFilteredAssets, payload.originalMediaIds ?? [], uploads, payload.coverMediaId);
 
   // As in the new-design path: custom-order setup overlaps the uploads.
   const customOrderReady =
@@ -1246,50 +1266,19 @@ export async function saveDesignEditor(
     await customOrderReady;
   }
 
+  onProgress?.(0.68, 'Saving design metadata...');
+  await updateDesign(payload.designId,{...payload,title:trimmedTitle},scope);
   onProgress?.(0.7, payload.action === 'publish' ? 'Finalizing design...' : 'Saving draft...');
-  /**
-   * Finalize carries NO `draftVersion`.
-   *
-   * `payload.draftVersion` is the version this editor read when it opened, and
-   * by the time we get here we have deliberately invalidated it ourselves: the
-   * `updateDesign` PATCH above increments it server-side, and so does every
-   * media delete. Sending the opening version to finalize therefore always
-   * described a draft that no longer existed, and the server correctly
-   * answered "Draft was modified by another session" — about this session, on
-   * this device, mid-save. The media had already uploaded, so the design was
-   * left half-saved with a Retry that repeated the same sequence and failed
-   * the same way.
-   *
-   * Concurrency is not lost by dropping it here. `draftSessionToken` goes with
-   * the request and the server still rejects a caller that does not hold the
-   * live editing session, which is the check that actually distinguishes
-   * another editor from this one. The version number cannot: it does not
-   * record WHO moved it.
-   */
+  // The metadata PATCH increments draftVersion; the session token and exact original
+  // ordered media manifest protect the single server-side transaction.
   const detail = await finalizeExistingDesign(
     payload.designId,
-    {
-      ...payload,
-      title: trimmedTitle,
-      draftVersion: undefined,
-    },
+    {...payload,title:trimmedTitle,draftVersion:undefined},
     completions,
-    selectDesignCover(processedFilteredAssets, uploads, payload.coverMediaId),
+    manifestPlan.cover,
     scope,
+    manifestPlan.mediaManifest,
   );
-  const finalMediaIds = detail.medias.map((media) => media.id);
-  const orderedExistingMediaIds = processedFilteredAssets
-    .map((asset) => asset.existingMediaId)
-    .filter((mediaId): mediaId is string => Boolean(mediaId && finalMediaIds.includes(mediaId)));
-  const appendedMediaIds = finalMediaIds.filter((mediaId) => !orderedExistingMediaIds.includes(mediaId));
-  const nextOrder = [...orderedExistingMediaIds, ...appendedMediaIds];
-
-  if (nextOrder.length > 0 && nextOrder.length === finalMediaIds.length) {
-    const hasSameOrder = nextOrder.every((mediaId, index) => mediaId === finalMediaIds[index]);
-    if (!hasSameOrder) {
-      await reorderDesignMedia(payload.designId, nextOrder, scope).catch(() => undefined);
-    }
-  }
 
   scope();
   onProgress?.(1, payload.action === 'publish' ? 'Design published.' : 'Draft saved.');
