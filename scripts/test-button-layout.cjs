@@ -12,8 +12,15 @@ const flatten = value => Array.isArray(value)
   ? Object.assign({}, ...value.filter(Boolean).map(flatten)) : (value || {});
 const modules = new Map();
 let scheme = 'dark';
+let noticeOwner = true;
+let storeComplete = true;
+let noticePath = '/studio';
+let noticeClaims = 0;
+let noticeDismissals = 0;
+let noticeNavigations = [];
+
 const native = {
-  View: 'View', Pressable: 'Pressable',
+  View: 'View', Pressable: 'Pressable', Modal: 'Modal', ScrollView: 'ScrollView',
   StyleSheet: { create: value => value, flatten, absoluteFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } },
   Easing: { quad: value => value, out: value => value },
   Animated: {
@@ -35,6 +42,34 @@ function load(file) {
     if (name === 'react') return React;
     if (name === 'react-native') return native;
     if (name === 'expo-linear-gradient') return { LinearGradient: 'View' };
+    if (name === 'expo-router') return { usePathname: () => noticePath };
+    if (name === '@/src/auth/AuthContext') return {
+      useAuth: () => ({ user: { id: 'synthetic-user' }, status: 'authenticated' }),
+    };
+    if (name === '@/src/auth/brandAccess') return {
+      getActiveBrandId: () => 'synthetic-brand',
+      isBrandOwner: () => noticeOwner,
+    };
+    if (name === '@/src/hooks/useStoreSetupStatus') return {
+      useStoreSetupStatus: () => ({ isSetupComplete: storeComplete }),
+    };
+    if (name === '@/src/api/SubscriptionApi') return {
+      SubscriptionApi: {
+        claimNotice: async brandId => {
+          assert.equal(brandId, 'synthetic-brand');
+          noticeClaims++;
+          return { notice: { title: 'Studio upgrade', message: 'Synthetic plan notice' } };
+        },
+        dismissNotice: async brandId => {
+          assert.equal(brandId, 'synthetic-brand');
+          noticeDismissals++;
+        },
+      },
+    };
+    if (name === '@/src/utils/mobileNavigation') return {
+      drillDownPush: route => noticeNavigations.push(route),
+    };
+
     if (name === '@/components/ui/AppText') return {
       AppText: props => React.createElement('Text', props, props.children),
     };
@@ -145,6 +180,58 @@ async function main() {
       await renderer.act(() => tree.unmount());
     }
   }
+  // Mount the actual shared notice and its real Button/LiquidGlassFill
+  // against a fake eligible account. No live subscription API is invoked.
+  const { SubscriptionNotice } = load(path.join(root, 'components/subscriptions/SubscriptionNotice.tsx'));
+  for (const mode of ['light', 'dark']) {
+    scheme = mode;
+    for (const action of ['Maybe later', 'View Subscription Plans']) {
+      noticeClaims = 0;
+      noticeDismissals = 0;
+      noticeNavigations = [];
+      let tree;
+      await renderer.act(async () => { tree = renderer.create(React.createElement(SubscriptionNotice)); });
+      assert.equal(noticeClaims, 1, 'eligible modal claims exactly one synthetic notice');
+      const primary = tree.root.findAllByType('Pressable').find(node => node.props.accessibilityLabel === 'View Subscription Plans');
+      const defer = tree.root.findAllByType('Pressable').find(node => node.props.accessibilityLabel === 'Maybe later');
+      assert.ok(primary && defer, `${mode} modal exposes both accessible actions`);
+      assert.equal(primary.props.accessibilityRole, 'button');
+      assert.equal(defer.props.accessibilityRole, 'button');
+      assert.ok(flatten(primary.props.style).minHeight >= 44);
+      assert.ok(flatten(defer.props.style).minHeight >= 44);
+      assert.equal(primary.findByType('Text').props.tone, 'inverse');
+      assert.equal(defer.findByType('Text').props.tone, 'secondary');
+      assert.equal(flatten(defer.props.style).borderWidth, 0);
+      assert.equal(flatten(defer.props.style).backgroundColor, 'transparent');
+      const primaryGlass = primary.findAllByType('View').find(node => node.props.testID === 'optical-glass');
+      const deferGlass = defer.findAllByType('View').find(node => node.props.testID === 'optical-glass');
+      assert.equal(primaryGlass.props.tintColor, tokens.themes[mode].colors.primary);
+      assert.equal(deferGlass.props.tintColor, mode === 'light' ? tokens.themes.light.colors.text : undefined);
+      assert.equal(deferGlass.props.fallbackTintAlpha, mode === 'light' ? tokens.liquidGlass.fallbackTint.ghostLightInk : tokens.liquidGlass.fallbackTint.ghostDark);
+      for (const node of defer.findAllByType('View')) {
+        assert.notEqual(flatten(node.props.style).backgroundColor, tokens.themes[mode].colors.primary);
+      }
+      await renderer.act(async () => { (action === 'Maybe later' ? defer : primary).props.onPress(); });
+      assert.equal(noticeDismissals, 1);
+      assert.deepEqual(noticeNavigations, action === 'Maybe later' ? [] : ['/settings/subscriptions']);
+      assert.equal(tree.toJSON(), null, 'either action closes the notice');
+      await renderer.act(async () => tree.unmount());
+    }
+  }
+  for (const ineligible of ['owner', 'store', 'route']) {
+    noticeOwner = ineligible !== 'owner';
+    storeComplete = ineligible !== 'store';
+    noticePath = ineligible === 'route' ? '/settings/subscriptions' : '/studio';
+    noticeClaims = 0;
+    let tree;
+    await renderer.act(async () => { tree = renderer.create(React.createElement(SubscriptionNotice)); });
+    assert.equal(noticeClaims, 0);
+    assert.equal(tree.toJSON(), null);
+    await renderer.act(async () => tree.unmount());
+  }
+  noticeOwner = true; storeComplete = true; noticePath = '/studio';
+  console.log('Subscription notice mounted: light/dark action hierarchy, unchanged dismissal/routing and eligibility passed.');
+
   scheme = 'dark';
   let cases = 0;
   for (const width of [200, 320, 390, 768]) for (const loading of [false, true]) for (const fullWidth of [false, true]) {
