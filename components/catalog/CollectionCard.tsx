@@ -77,7 +77,7 @@ export const CollectionCardSkeleton = ({ width = 180, isOwner = false }: { width
   const { theme } = useTheme();
   const ownerLayout = getCatalogOwnerCardLayout(width);
   const imageHeight = isOwner ? ownerLayout.imageHeight : Math.round(width * 1.58);
-  const cardHeight = isOwner ? ownerLayout.cardHeight : imageHeight;
+  const cardHeight = imageHeight + ownerLayout.footerHeight;
   const placeholder = (
     <View style={styles.metadataPanel}>
       <Skeleton width="72%" height={14} borderRadius={tokens.radius.sm} />
@@ -88,17 +88,8 @@ export const CollectionCardSkeleton = ({ width = 180, isOwner = false }: { width
   return (
     <View style={[styles.card, { width, height: cardHeight, backgroundColor: theme.colors.surface }]}>
       <View style={[styles.cardClip, { backgroundColor: theme.colors.surfaceAlt }]}>
-        {isOwner ? (
-          <>
-            <Skeleton width="100%" height={imageHeight} borderRadius={0} />
-            <View style={[styles.ownerMetadataFooter, {height:ownerLayout.footerHeight,backgroundColor:theme.colors.surface}]}>{placeholder}</View>
-          </>
-        ) : (
-          <>
-            <Skeleton width="100%" height="100%" borderRadius={0} style={StyleSheet.absoluteFill} />
-            <View style={[styles.metadataGradient, styles.skeletonMeta]}>{placeholder}</View>
-          </>
-        )}
+        <Skeleton width="100%" height={imageHeight} borderRadius={0} />
+        <View style={[styles.ownerMetadataFooter, {height:ownerLayout.footerHeight,backgroundColor:theme.colors.surface}]}>{placeholder}</View>
       </View>
     </View>
   );
