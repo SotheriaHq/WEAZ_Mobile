@@ -46,6 +46,8 @@ import { drainPendingEmailVerification } from '@/src/auth/pendingEmailVerificati
 import { useFrameBatchedItems } from '@/src/hooks/useFrameBatchedItems';
 import { useDeferredScreenWork } from '@/src/hooks/useDeferredScreenWork';
 import { resolveComputedSizeState } from '@/src/features/sizing/computedSize';
+import { PublicOwnerMediaImage } from '@/components/ui/PublicOwnerMediaImage';
+import { usePublicOwnerMedia } from '@/src/hooks/usePublicOwnerMedia';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
 import { tokens } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
@@ -969,6 +971,8 @@ function BuyerProfileContent() {
     enabled: Boolean(profileIdentity.avatarSrc || profileIdentity.avatarFileId),
   });
 
+  const ownerAvatarMedia = usePublicOwnerMedia({actorId:user?.id,subjectId:user?.id,fileId:profileIdentity.avatarFileId,slot:'avatar',fallbackUri:status==='authenticated' && profileRecord?.id===user?.id ? avatarUri : null,enabled:status==='authenticated' && profileRecord?.id===user?.id});
+
   const handleViewAvatar = useCallback(() => {
     if (!avatarUri && !profileIdentity.avatarSrc && !profileIdentity.avatarFileId) return;
     setIsAvatarModalOpen(true);
@@ -1238,8 +1242,8 @@ function BuyerProfileContent() {
           <View style={styles.hero}>
             <View style={styles.avatarWrap}>
             <Pressable onPress={handleViewAvatar} style={({ pressed }) => [pressed ? styles.pressed : null]}>
-              {avatarUri ? (
-                <StableImage uri={avatarUri} containerStyle={styles.heroAvatar} imageStyle={styles.heroAvatar} />
+              {ownerAvatarMedia.uri ? (
+                <PublicOwnerMediaImage media={ownerAvatarMedia} containerStyle={styles.heroAvatar} imageStyle={styles.heroAvatar} />
               ) : (
                 <View style={[styles.heroAvatar, { backgroundColor: theme.colors.primarySoft }]}>
                   <AppText variant="title" tone="primary">{profileIdentity.initials}</AppText>

@@ -14,10 +14,11 @@ import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { Skeleton, SkeletonText } from '@/components/ui/Skeleton';
-import { StableImage } from '@/components/ui/StableImage';
 import { ContactMarker } from '@/components/ui/PlatformMark';
 import { BrandBadgeRail, ProfileBadge, type ProfileBadgeModel } from '@/components/catalog/ProfileBadge';
 import { catalogNameVerificationBadge, catalogSecondaryBadges } from '@/src/utils/catalogVerificationBadge';
+import { PublicOwnerMediaImage } from '@/components/ui/PublicOwnerMediaImage';
+import { usePublicOwnerMedia } from '@/src/hooks/usePublicOwnerMedia';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
 import { tokens } from '@/src/styles/tokens';
 import { parseBrandOutboundLink } from '@/src/utils/socialLinks';
@@ -72,6 +73,7 @@ export type BrandProfileHeaderProps = {
   badges?: ProfileBadgeModel[];
   avatarUrl?: string;
   avatarFileId?: string | null;
+  ownerMediaScope?: { actorId: string; subjectId: string } | null;
   profilePhotoViewState?: ProfilePhotoViewState | null;
   bannerUrl?: string;
   bannerFileId?: string | null;
@@ -206,6 +208,7 @@ function BannerHeader({
   badges,
   bannerUrl,
   bannerFileId,
+  ownerMediaScope,
   bannerLoading,
   isOwner,
   onBack,
@@ -224,6 +227,7 @@ function BannerHeader({
   | 'badges'
   | 'bannerUrl'
   | 'bannerFileId'
+  | 'ownerMediaScope'
   | 'bannerLoading'
   | 'isOwner'
   | 'onBack'
@@ -250,6 +254,7 @@ function BannerHeader({
     fileId: bannerFileId ?? undefined,
     allowSignedFallback: isOwner,
   });
+  const bannerMedia = usePublicOwnerMedia({...ownerMediaScope,fileId:bannerFileId,slot:'banner',fallbackUri:resolvedBanner,enabled:Boolean(isOwner && ownerMediaScope)});
 
   return (
     <View style={[styles.bannerWrap, { backgroundColor: theme.colors.surfaceAlt }]}>
@@ -259,13 +264,8 @@ function BannerHeader({
         style={styles.bannerBackdrop}
       >
         <View style={[styles.bannerImage, bannerLoading ? styles.uploadPreviewDim : null]}>
-          {resolvedBanner ? (
-            <StableImage
-              uri={resolvedBanner}
-              containerStyle={styles.bannerImage}
-              imageStyle={styles.bannerImage}
-              resizeMode="cover"
-            />
+          {bannerMedia.uri ? (
+            <PublicOwnerMediaImage media={bannerMedia} containerStyle={styles.bannerImage} imageStyle={styles.bannerImage} />
           ) : (
             <LinearGradient
               colors={[theme.colors.surfaceAlt, theme.colors.primarySoft, theme.colors.surface] as [string, string, string]}
@@ -380,6 +380,7 @@ function OverlayAvatar({
   brandName,
   avatarUrl,
   avatarFileId,
+  ownerMediaScope,
   profilePhotoViewState,
   avatarLoading,
   isOwner,
@@ -390,6 +391,7 @@ function OverlayAvatar({
   | 'brandName'
   | 'avatarUrl'
   | 'avatarFileId'
+  | 'ownerMediaScope'
   | 'profilePhotoViewState'
   | 'avatarLoading'
   | 'isOwner'
@@ -402,11 +404,12 @@ function OverlayAvatar({
     fileId: avatarFileId ?? undefined,
     allowSignedFallback: isOwner,
   });
+  const avatarMedia = usePublicOwnerMedia({...ownerMediaScope,fileId:avatarFileId,slot:'avatar',fallbackUri:resolvedAvatar,enabled:Boolean(isOwner && ownerMediaScope)});
   const initials = useMemo(() => compactInitials(brandName), [brandName]);
   const avatarAction = onViewAvatar;
   const hasVersion = Boolean(profilePhotoViewState?.profilePhotoUpdatedAt);
   const ringColor =
-    resolvedAvatar && hasVersion
+    avatarMedia.uri && hasVersion
       ? profilePhotoViewState?.hasUnviewedUpdate
         ? theme.colors.primary
         : theme.colors.border
@@ -428,13 +431,8 @@ function OverlayAvatar({
       accessibilityLabel="View brand logo"
     >
       <View style={[styles.avatarImage, avatarLoading ? styles.uploadPreviewDim : null]}>
-        {resolvedAvatar ? (
-          <StableImage
-            uri={resolvedAvatar}
-            containerStyle={styles.avatarImage}
-            imageStyle={styles.avatarImage}
-            resizeMode="cover"
-          />
+        {avatarMedia.uri ? (
+          <PublicOwnerMediaImage media={avatarMedia} containerStyle={styles.avatarImage} imageStyle={styles.avatarImage} />
         ) : (
           <View style={[styles.avatarFallback, { backgroundColor: theme.colors.primarySoft }]}>
             <AppText variant="title" tone="primary" numberOfLines={1}>
@@ -987,6 +985,7 @@ export function BrandProfileHeader({
   badges = [],
   avatarUrl,
   avatarFileId,
+  ownerMediaScope,
   profilePhotoViewState,
   bannerUrl,
   bannerFileId,
@@ -1031,6 +1030,7 @@ export function BrandProfileHeader({
         badges={badges}
         bannerUrl={bannerUrl}
         bannerFileId={bannerFileId}
+        ownerMediaScope={ownerMediaScope}
         bannerLoading={bannerLoading}
         isOwner={isOwner}
         onBack={onBack}
@@ -1050,6 +1050,7 @@ export function BrandProfileHeader({
           brandName={effectiveName}
           avatarUrl={avatarUrl}
           avatarFileId={avatarFileId}
+          ownerMediaScope={ownerMediaScope}
           profilePhotoViewState={profilePhotoViewState}
           avatarLoading={avatarLoading}
           isOwner={isOwner}
