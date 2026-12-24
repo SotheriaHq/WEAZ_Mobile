@@ -181,7 +181,7 @@ export function SubscriptionNotice() {
               />
               <Button
                 title="Maybe later"
-                variant="outline"
+                variant="ghost"
                 onPress={close}
                 fullWidth
               />
