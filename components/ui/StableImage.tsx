@@ -25,7 +25,7 @@ type StableImageProps = {
   fadeDuration?: number;
   onError?: () => void;
   /** Fires when an image has decoded, so a caller can drop its loading skeleton. */
-  onLoad?: () => void;
+  onLoad?: (dimensions?: {width:number;height:number}) => void;
   aspectAware?: boolean;
   imageWidth?: number | null;
   imageHeight?: number | null;
@@ -145,7 +145,7 @@ export function StableImage({
           cachePolicy={effectiveCachePolicy}
           recyclingKey={identity}
           transition={isRenewableMediaUrl(imageSource.uri) || scopedCacheKey ? 0 : fadeDuration}
-          onLoad={onLoad}
+          onLoad={(event) => onLoad?.(event.source ? {width:event.source.width,height:event.source.height} : undefined)}
           onError={handleImageError}
           style={[styles.imageLayer,imageStyle]}
         />
