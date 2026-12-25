@@ -28,7 +28,8 @@ const feedScreen = 'src/features/feed/components/RunwayFeedScreen.tsx';
 // into it (Android's flingAndSnap adds `(largerOffset - targetOffset) * 10` to the
 // fling velocity, and that term is a whole page of travel; iOS retargets off the
 // raw finger-lift offset). Do not "restore" them — see the comment on the list.
-expectMatches(feedScreen, bareProp('pagingEnabled'), 'vertical feed must use native paging as its single paging owner');
+expectIncludes(feedScreen, 'pagingEnabled={nativePagingFallback}', 'native paging is the accessibility fallback only');
+expectIncludes(feedScreen, 'scrollEnabled={!commentsTarget && nativePagingFallback}', 'touch pager and native paging are mutually exclusive');
 expectNotMatches(feedScreen, /snapToInterval=\{/, 'vertical feed must not combine interval snapping with native paging');
 expectNotMatches(feedScreen, bareProp('disableIntervalMomentum'), 'vertical feed must not re-add the boosted/retargeted interval settle');
 expectNotMatches(feedScreen, /shouldCorrectJump/, 'momentum end must not teleport multi-page flings');
@@ -127,12 +128,12 @@ for (const shim of ['src/features/feed/components/FeedActionRail.tsx', 'src/feat
 }
 
 const carousel = 'src/features/feed/components/FeedMediaCarousel.tsx';
-expectIncludes(carousel, 'Math.abs(index - activeIndex) <= 2', 'carousel must mount a bounded window around the active media');
+expectIncludes('src/features/feed/utils/runwayPagerPhysics.ts', 'Math.abs(index - activeIndex) <= 1', 'active angle media window is bounded');
 // Every angle of the page being viewed mounts (<= 6 angles) so a swipe never
 // lands on an unmounted slide; inactive pages still mount only their angle.
-expectIncludes(carousel, 'shouldMountSlide(index, safeActiveIndex, isActive, stableMediaItems.length)', 'angle frames mount through the bounded/eager window');
-expectIncludes(carousel, 'if (!isActivePage) return index === activeIndex;', 'inactive vertical pages must mount only their current angle');
-expectIncludes(carousel, 'scrollEnabled={isActive}', 'inactive vertical pages must not compete for horizontal pans');
+expectIncludes(carousel, 'shouldMountRunwayAngle(index, safeActiveIndex, isActive)', 'angle frames mount through the bounded/eager window');
+expectIncludes('src/features/feed/utils/runwayPagerPhysics.ts', ': index === activeIndex', 'inactive vertical pages mount only selected angle');
+expectIncludes(carousel, 'scrollEnabled={isActive && nativePagingFallback}', 'inactive vertical pages must not compete for horizontal pans');
 expectNotMatches(carousel, /scrollTo\(\{ x: nextIndex \* width, y: 0, animated: false \}\)/, 'horizontal settle must not visibly correct momentum');
 // The dot row is the only overlay outside the page's chrome layer. It must keep
 // receiving the fade explicitly, or it silently becomes the brightest moving

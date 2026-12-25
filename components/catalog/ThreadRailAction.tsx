@@ -244,6 +244,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   countBlockStacked: {
+    marginTop: -10,
     width: 68,
     alignSelf: 'center',
     alignItems: 'center',
