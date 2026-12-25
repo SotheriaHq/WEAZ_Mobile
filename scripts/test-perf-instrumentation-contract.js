@@ -385,7 +385,7 @@ check(
   /if \(jumpToIslandTabRoot\(hasBrandWorkspace \? 'catalog' : 'me'\)\) return;/.test(
     studioWebViewSource,
   ) &&
-    /type: 'JUMP_TO', payload: \{ name: tabName, params:/.test(
+    /type: 'JUMP_TO', payload: \{ name: tabName(?:, params)? \}/.test(
       read('src/navigation/islandTabStack.ts'),
     ),
 );
