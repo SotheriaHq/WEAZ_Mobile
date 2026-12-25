@@ -1,5 +1,6 @@
 import { SavedPaymentMethods } from '@/components/payments/SavedPaymentMethods';
 import { CustomOrderPriceBreakdown } from '@/components/orders/CustomOrderPriceBreakdown';
+import { useScopedStandardCart } from '@/src/features/bagging/useScopedStandardCart';
 import { MobileStoreApi, type CustomBagState } from '@/src/api/StoreApi';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -177,6 +178,9 @@ export function MobileCheckoutScreen() {
   const [customBag, setCustomBag] = useState<CustomBagState | null>(null);
   const [bagError, setBagError] = useState<string | null>(null);
   const [bagVersion, setBagVersion] = useState(0);
+  const standardCart = useScopedStandardCart(auth.status === 'authenticated', bagVersion);
+  const standardCartReady = standardCart.canCheckout;
+  const standardCartCurrent = standardCart.current;
   useEffect(() => {
     if (auth.status !== 'authenticated') {
       setCustomBag(null);
@@ -223,7 +227,7 @@ export function MobileCheckoutScreen() {
 
   const shippingState = form.state.trim();
   useEffect(() => {
-    if (auth.status !== 'authenticated' || !shippingState || !hasBagItems) {
+    if (auth.status !== 'authenticated' || !shippingState || !hasBagItems || !standardCartReady) {
       setQuoteState({ status: 'idle', quote: null });
       return;
     }
@@ -240,7 +244,7 @@ export function MobileCheckoutScreen() {
     return () => {
       controller.abort();
     };
-  }, [auth.status, auth.user?.id, bagVersion, count.combinedCount, hasBagItems, quoteVersion, shippingState]);
+  }, [auth.status, auth.user?.id, bagVersion, count.combinedCount, hasBagItems, quoteVersion, shippingState, standardCartReady]);
 
   useEffect(() => {
     const userId = auth.user?.id;
@@ -342,6 +346,10 @@ export function MobileCheckoutScreen() {
       return;
     }
 
+    if (!standardCartReady || !standardCartCurrent()) {
+      toast.error('Stock changed or your bag could not be confirmed. Return to your bag before paying.');
+      return;
+    }
     if (
       !customBag ||
       bagError ||
@@ -532,6 +540,8 @@ export function MobileCheckoutScreen() {
     } as never);
   }, [
     acceptedProviderFee,
+    standardCartReady,
+    standardCartCurrent,
     quote,
     effectiveChannel,
     usesSavedCard,
@@ -639,6 +649,12 @@ export function MobileCheckoutScreen() {
             </Card>
           ) : null}
 
+          {standardCart.blocked || standardCart.error ? (
+            <Card style={styles.card}>
+              <AppText variant="body" tone="danger" accessibilityRole="alert">{standardCart.blocked ? 'Stock changed for items in your bag. Adjust their quantities before checkout.' : standardCart.error}</AppText>
+              <Button title="Refresh bag" variant="secondary" onPress={() => setBagVersion(value => value+1)} />
+            </Card>
+          ) : null}
           {bagError ? (
             <AppText variant="body" tone="danger">
               {bagError}
@@ -901,6 +917,7 @@ export function MobileCheckoutScreen() {
               loading={submitting}
               disabled={
                 !hasBagItems ||
+                !standardCartReady ||
                 !quote ||
                 submitting ||
                 !paymentPolicyAccepted ||

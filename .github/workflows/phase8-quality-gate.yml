@@ -93,6 +93,9 @@ jobs:
       - name: Standard order checkout receipt
         run: node scripts/test-standard-order-checkout-receipt.cjs
 
+      - name: Native stale cart quantity reconciliation
+        run: node scripts/test-native-stale-cart.cjs
+
       - name: Typecheck
         run: npm exec tsc -- --noEmit
 
