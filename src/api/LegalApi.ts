@@ -74,8 +74,9 @@ export async function getLegalVersions(options?: { forceRefresh?: boolean }) {
 
 export async function getRequiredLegalAcceptances(
   requiredKeys: LegalDocumentKey[],
+  options?: { forceRefresh?: boolean },
 ): Promise<LegalAcceptancePayload[]> {
-  const versions = await getLegalVersions();
+  const versions = await getLegalVersions(options);
   const byKey = new Map(versions.documents.map((document) => [document.key, document]));
   return requiredKeys.map((documentKey) => {
     const document = byKey.get(documentKey);

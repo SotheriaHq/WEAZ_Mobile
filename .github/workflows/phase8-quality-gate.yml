@@ -73,6 +73,9 @@ jobs:
           npm run test:upload-finalize-retry
           npm run test:media-url-policy
 
+      - name: Native custom queue quote disclosure mounted checkout
+        run: node scripts/test-native-custom-queue-disclosure.cjs
+
       - name: Shopper payment review mounted feedback
         run: node scripts/test-payment-review-feedback.cjs
 

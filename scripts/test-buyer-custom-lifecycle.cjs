@@ -7,7 +7,7 @@ const file = 'src/features/orders/buyerCustomLifecycle.ts';
 const compiled = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 const loaded = new Module(file, module);
 loaded._compile(compiled, file);
-const { buyerCustomLifecycle, confirmCustomDeliveryAndContinue, completedStandardDeliveryDestination } = loaded.exports;
+const { buyerCustomLifecycle,isWaitingCustomOrder, confirmCustomDeliveryAndContinue, completedStandardDeliveryDestination } = loaded.exports;
 
 test('shopper status follows delivery, confirmation, completion and refund', () => {
   assert.equal(buyerCustomLifecycle('READY_FOR_DISPATCH', 'PAID').label, 'Ready for dispatch');
@@ -16,6 +16,19 @@ test('shopper status follows delivery, confirmation, completion and refund', () 
   assert.equal(buyerCustomLifecycle('COMPLETED', 'PAID').label, 'Completed');
   assert.equal(buyerCustomLifecycle('COMPLETED', 'REFUNDED').label, 'Refunded');
   assert.equal(buyerCustomLifecycle('IN_PRODUCTION','PAID','HELD').label, 'On hold');
+  assert.equal(buyerCustomLifecycle('QUEUED','PAID','PENDING').label,'Pending');
+  assert.equal(buyerCustomLifecycle('QUEUED','PAID','UP_NEXT').label,'Up Next');
+  assert.equal(buyerCustomLifecycle('QUEUED','PAID',null).label,'Queued');
+  assert.equal(isWaitingCustomOrder('QUEUED','PAID',null),true);
+  assert.match(buyerCustomLifecycle('QUEUED','PAID','PENDING').description,/Payment received.*becomes Active/);
+  assert.doesNotMatch(buyerCustomLifecycle('QUEUED','PENDING','PENDING').description,/Payment received/);
+  assert.equal(isWaitingCustomOrder('QUEUED','PAID','UP_NEXT'),true);
+  assert.equal(isWaitingCustomOrder('IN_PRODUCTION','PAID','ACTIVE'),false);
+  assert.equal(isWaitingCustomOrder('COMPLETED','PAID','PENDING'),false);
+  assert.equal(isWaitingCustomOrder('QUEUED','REFUNDED','PENDING'),false);
+  assert.equal(isWaitingCustomOrder('DISPUTED','PAID','PENDING'),true,'a waiting dispute does not start production');
+  assert.equal(buyerCustomLifecycle('DISPUTED','PAID','PENDING').label,'Issue under review');
+
 });
 
 test('only the verified completed response leaves the detail', async () => {
