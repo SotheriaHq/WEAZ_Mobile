@@ -40,7 +40,9 @@ jobs:
       - name: Durable logout storage ordering
         run: npm run test:secure-storage-ordering
       - name: Session response isolation
-        run: npm run test:session-response-isolation
+        run: |
+          npm run test:session-response-isolation
+          node scripts/test-foreground-recovery.cjs
       - name: Signup field errors
         run: npm run test:signup-field-errors
       - name: Device-session modals and identity-bound actions

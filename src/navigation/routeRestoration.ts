@@ -10,15 +10,15 @@ import Constants from 'expo-constants';
  * where you were; this is the app-level half of that contract (the other half,
  * state inside a screen, belongs to each screen).
  */
-const SNAPSHOT_KEY = 'wiez.route-snapshot.v1';
+export const ROUTE_SNAPSHOT_KEY = 'wiez.route-snapshot.v1';
 
 /**
  * Past this, a launch is a new visit rather than a return to an interrupted
  * one, and starting at home is the expected behaviour.
  */
-export const ROUTE_RESTORE_MAX_AGE_MS = 30 * 60 * 1000;
+export const ROUTE_RESTORE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-export type RouteSnapshot = { href: string; userId: string | null; savedAt: number; build?: string | null };
+export type RouteSnapshot = { href: string; userId: string | null; savedAt: number; build?: string | null; environment: string; brandId: string | null };
 
 /**
  * The build that wrote a snapshot. A route saved by one build only means
@@ -91,7 +91,7 @@ export function buildRestorableHref(
 
 export async function saveRouteSnapshot(snapshot: RouteSnapshot): Promise<void> {
   try {
-    await AsyncStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snapshot));
+    await AsyncStorage.setItem(ROUTE_SNAPSHOT_KEY, JSON.stringify(snapshot));
   } catch {
     // Best effort: the worst case is today's behaviour, starting at home.
   }
@@ -99,7 +99,7 @@ export async function saveRouteSnapshot(snapshot: RouteSnapshot): Promise<void> 
 
 export async function clearRouteSnapshot(): Promise<void> {
   try {
-    await AsyncStorage.removeItem(SNAPSHOT_KEY);
+    await AsyncStorage.removeItem(ROUTE_SNAPSHOT_KEY);
   } catch {
     // ignore
   }
@@ -111,19 +111,21 @@ export async function clearRouteSnapshot(): Promise<void> {
  */
 export async function takeRouteSnapshot(build: string = currentBuildId()): Promise<RouteSnapshot | null> {
   try {
-    const raw = await AsyncStorage.getItem(SNAPSHOT_KEY);
+    const raw = await AsyncStorage.getItem(ROUTE_SNAPSHOT_KEY);
     if (!raw) return null;
-    await AsyncStorage.removeItem(SNAPSHOT_KEY);
+    await AsyncStorage.removeItem(ROUTE_SNAPSHOT_KEY);
     const parsed = JSON.parse(raw) as Partial<RouteSnapshot>;
     if (typeof parsed.href !== 'string' || typeof parsed.savedAt !== 'number') return null;
     // Written by another build (or one that predates this check): its route
     // may not exist here. Starting at home is always valid.
-    if (parsed.build !== build) return null;
+    if (parsed.build !== build || typeof parsed.environment !== 'string' || (parsed.brandId !== null && typeof parsed.brandId !== 'string')) return null;
     return {
       href: parsed.href,
       savedAt: parsed.savedAt,
       userId: typeof parsed.userId === 'string' ? parsed.userId : null,
       build: parsed.build,
+      environment: parsed.environment,
+      brandId: parsed.brandId,
     };
   } catch {
     return null;

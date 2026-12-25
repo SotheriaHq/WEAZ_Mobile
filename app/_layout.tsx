@@ -59,6 +59,7 @@ startConsentEffects();
 import { handleInitialNotification, setupNotificationListeners } from '@/src/utils/notificationRouting';
 import { AuthLinkGate } from '@/components/auth/AuthLinkGate';
 import { RouteRestorationGate } from '@/components/navigation/RouteRestorationGate';
+import { SessionRecoveryGate } from '@/components/navigation/SessionRecoveryGate';
 import { claimFreshLaunchUrl } from '@/src/navigation/launchLinkLedger';
 import { useNotificationRouting } from '@/src/utils/notificationRouting';
 import { useAuthenticatedPushTokenRegistration } from '@/src/notifications/pushTokenRegistration';
@@ -507,7 +508,7 @@ function RootBootstrap({
   */
   useCommitCost('P:RootBootstrap');
   const { ready: themeReady, scheme, theme } = useTheme();
-  const { localSessionReady, status } = useAuth();
+  const { localSessionReady, status, sessionRecoveryPending, user } = useAuth();
 
   /*
     The routed app, held stable across this component's re-renders.
@@ -583,8 +584,10 @@ function RootBootstrap({
       <NetworkTraceRouteSync />
       <PushTokenRegistrationGate />
       <ForegroundMessagingSetup />
-      {routedApp}
-      <RouteRestorationGate />
+      {sessionRecoveryPending && !user?.id ? <SessionRecoveryGate /> : <>
+        {routedApp}
+        <RouteRestorationGate />
+      </>}
     </View>
   );
 }

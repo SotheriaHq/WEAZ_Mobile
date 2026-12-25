@@ -152,8 +152,8 @@ check('a snapshot is consumed on read, so a crash on restore cannot loop', async
   const storage = createStorage();
   const restoration = loadRestoration(storage);
   const build = restoration.currentBuildId();
-  await restoration.saveRouteSnapshot({ href: '/catalog', userId: 'u1', savedAt: 1, build });
-  assert.deepEqual(JSON.parse(JSON.stringify(await restoration.takeRouteSnapshot())), { href: '/catalog', savedAt: 1, userId: 'u1', build });
+  await restoration.saveRouteSnapshot({ href: '/catalog', userId: 'u1', savedAt: 1, build, environment: 'sit', brandId: 'brand1' });
+  assert.deepEqual(JSON.parse(JSON.stringify(await restoration.takeRouteSnapshot())), { href: '/catalog', savedAt: 1, userId: 'u1', build, environment: 'sit', brandId: 'brand1' });
   assert.equal(await restoration.takeRouteSnapshot(), null);
 });
 
@@ -164,7 +164,7 @@ check('a snapshot from another build is never restored', async () => {
   const storage = createStorage();
   const restoration = loadRestoration(storage);
   assert.equal(restoration.currentBuildId(), `1.0.0+${BUILD_SHA}`);
-  await restoration.saveRouteSnapshot({ href: '/studio/webview', userId: 'u1', savedAt: 1, build: '1.0.0+0000000' });
+  await restoration.saveRouteSnapshot({ href: '/studio/webview', userId: 'u1', savedAt: 1, build: '1.0.0+0000000', environment: 'sit', brandId: null });
   assert.equal(await restoration.takeRouteSnapshot(), null);
   assert.equal(storage.map.size, 0, 'the stale snapshot is consumed, not kept for later');
 });
@@ -174,6 +174,14 @@ check('a snapshot written before builds were recorded is never restored', async 
   const restoration = loadRestoration(storage);
   await restoration.saveRouteSnapshot({ href: '/catalog', userId: 'u1', savedAt: 1 });
   assert.equal(await restoration.takeRouteSnapshot(), null);
+});
+
+check('a legacy route snapshot lacking environment/workspace scope is not restored', async () => {
+  const storage = createStorage();
+  const restoration = loadRestoration(storage);
+  await restoration.saveRouteSnapshot({ href: '/catalog', userId: 'u1', savedAt: 1, build: restoration.currentBuildId() });
+  assert.equal(await restoration.takeRouteSnapshot(), null);
+  assert.equal(storage.map.size, 0);
 });
 
 check('the Runway root is never restored under either of its names', () => {
