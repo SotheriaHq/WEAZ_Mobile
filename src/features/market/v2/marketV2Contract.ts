@@ -594,6 +594,46 @@ export function describeMarketV2Filters(
 
 export const MARKET_V2_PAGE_SECTION_LIMIT = 8;
 export const MARKET_V2_LIST_LIMIT = 24;
+/** Home is a discovery preview; the existing catalogue route owns full pagination. */
+export const MARKET_V2_HOME_PREVIEW_LIMIT = 3;
+const MARKET_V2_BACKGROUND_RETRY_DELAYS = [5_000, 15_000, 45_000] as const;
+/** Only transient warm refreshes retry; never retry access denial or an invalid choice. */
+export function marketV2BackgroundRetryDelay(attempt:number, error:MarketV2ErrorInfo|null, status:number|null):number|null {
+  if (status === 401 || status === 403 || !error || !['offline','timeout','busy','server'].includes(error.kind)) return null;
+  if (status !== null && status < 500 && status !== 429) return null;
+  return MARKET_V2_BACKGROUND_RETRY_DELAYS[attempt] ?? null;
+}
+export function marketV2HomeRetryPlan(attempt:number, sectionError:MarketV2ErrorInfo|null,sectionStatus:number|null,listError:MarketV2ErrorInfo|null,listStatus:number|null){
+  const parts={sections:marketV2BackgroundRetryDelay(0,sectionError,sectionStatus)!==null,catalogue:marketV2BackgroundRetryDelay(0,listError,listStatus)!==null};
+  const transient=Boolean(sectionError||listError)&&(!sectionError||parts.sections)&&(!listError||parts.catalogue);
+  return {parts,transient,delay:transient?marketV2BackgroundRetryDelay(attempt,sectionError??listError,sectionError?sectionStatus:listStatus):null};
+}
+export function marketV2HomePreview(items:ReadonlyArray<MarketV2Item>):MarketV2Item[] {
+  const seen=new Set<string>(), preview:MarketV2Item[]=[];
+  for(const item of items){
+    if(item.entityType!=='PRODUCT'&&item.entityType!=='DESIGN')continue;
+    const key=marketV2ItemKey(item);if(seen.has(key))continue;
+    seen.add(key);preview.push(item);if(preview.length===MARKET_V2_HOME_PREVIEW_LIMIT)break;
+  }
+  return preview;
+}
+export type MarketV2StyleEntry = {key:string;kind:'server';item:MarketV2Item} | {key:string;kind:'facet';facet:MarketV2FacetOption};
+/** Only real server category cards or actual available catalogue facet values. */
+export function marketV2StyleEntries(items:ReadonlyArray<MarketV2Item>, facets:ReadonlyArray<MarketV2FacetOption>):MarketV2StyleEntry[] {
+  const seen=new Set<string>(), result:MarketV2StyleEntry[]=[];
+  for(const item of items) {
+    if(item.entityType!=='CATEGORY') continue;
+    const key=item.category?.id??item.target.id??item.id;
+    if(!key||seen.has(key)) continue;
+    seen.add(key);result.push({key,kind:'server',item});
+  }
+  for(const facet of facets) {
+    if(!facet.value||facet.disabled||facet.count<=0||seen.has(facet.value)) continue;
+    seen.add(facet.value);result.push({key:facet.value,kind:'facet',facet});
+  }
+  return result;
+}
+
 const CURSOR_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/;
 const CURSOR_MAX_LENGTH = 12288;
 
