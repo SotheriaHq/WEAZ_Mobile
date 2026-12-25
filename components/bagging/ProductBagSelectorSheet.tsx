@@ -58,6 +58,9 @@ export default function ProductBagSelectorSheet({
   const [submissionUnconfirmed, setSubmissionUnconfirmed] = useState(false);
   const pendingSubmission = useRef(false);
   const submissionGeneration = useRef(0);
+  const submissionOwnerRef=useRef('');
+  const submissionOwner=JSON.stringify([visible, product?.id,renderScope.key]);
+  submissionOwnerRef.current=submissionOwner;
 
   useEffect(() => {
     submissionGeneration.current += 1;
@@ -228,6 +231,7 @@ export default function ProductBagSelectorSheet({
     }
 
     const generation = submissionGeneration.current;
+    const owner=submissionOwner;
     pendingSubmission.current = true;
     setSubmitting(true);
     try {
@@ -238,11 +242,11 @@ export default function ProductBagSelectorSheet({
         color: selectedColor ?? undefined,
         sizeRecommendationSnapshot: buildSizeRecommendationSnapshot(recommendation, selectedSize),
       }, renderScope);
-      if (!renderScope.current() || submissionGeneration.current !== generation) return;
+      if (!renderScope.current() || submissionGeneration.current !== generation || submissionOwnerRef.current!==owner) return;
       toast.success('Added to your bag');
       onClose();
     } catch (error) {
-      if (!renderScope.current() || submissionGeneration.current !== generation) return;
+      if (!renderScope.current() || submissionGeneration.current !== generation || submissionOwnerRef.current!==owner) return;
       const message = error instanceof Error && error.message.trim()
         ? error.message
         : 'Unable to add this item with the selected options.';

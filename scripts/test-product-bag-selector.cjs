@@ -84,6 +84,13 @@ function makeDeferred() {
   await act(async()=>{deferred.resolve({});await old;});
   assert.equal(closeCount,1,'late A response cannot close B selector');
   assert.doesNotMatch(JSON.stringify(r.toJSON()),/check your Bag/);
+  deferred=makeDeferred();let closed;
+  await act(async()=>{closed=sheet(r).onDone();await Promise.resolve();});
+  await act(async()=>{r.update(React.createElement(Selector,props(true,false)));});
+  await act(async()=>{r.update(React.createElement(Selector,props(true)));});
+  await act(async()=>{deferred.resolve({});await closed;});
+  assert.equal(closeCount,1,'late closed selector response cannot close reopened selector');
+  assert.equal(sheet(r).doneDisabled,false);
   await act(async () => { r.unmount(); });
   console.log('Mounted product bag selector: server eligibility, synchronous duplicate guard, uncertain result and explicit reopening.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
