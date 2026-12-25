@@ -31,9 +31,11 @@ import {
   useScreenArrival,
   useSkeletonTiming,
 } from '@/src/perf/usePerfStages';
+import { getApiSessionScope, getApiSecurityIdentity } from '@/src/api/httpClient';
 import { readWarmScreenState, subscribeWarmScreenState } from '@/src/state/screenWarmState';
 import {
   fetchShopperProfileWarmState,
+  getShopperProfileHeaderWarmup,
   shopperProfileWarmStateKey,
 } from '@/src/profile/shopperProfileWarmup';
 // Written through to disk, not only to the in-memory warm map: the profile is
@@ -440,7 +442,7 @@ export default function BuyerProfileScreen() {
   if (status === 'authenticated' && isBrandAccount(user)) {
     return <Redirect href="/catalog" />;
   }
-  return <BuyerProfileContent key={user?.id ?? 'guest'} />;
+  return <BuyerProfileContent key={JSON.stringify([status, user?.id ?? null, getApiSessionScope()])} />;
 }
 
 function BuyerProfileContent() {
@@ -455,6 +457,7 @@ function BuyerProfileContent() {
   const warmProfileStateKey = user?.id ? shopperProfileWarmStateKey(user.id) : null;
   const initialWarmProfileState = warmProfileStateKey ? readWarmScreenState<ProfileState>(warmProfileStateKey) : null;
 
+  const [fastProfileHeader, setFastProfileHeader] = useState<ProfileState['profile']>(null);
   const [state, setState] = useState<ProfileState>(() => initialWarmProfileState ?? createEmptyProfileState());
   const [loading, setLoading] = useState(() => !initialWarmProfileState);
   const [ordersLoading, setOrdersLoading] = useState(() => !initialWarmProfileState);
@@ -509,6 +512,7 @@ function BuyerProfileContent() {
   const savedLooksOpenedTrackedRef = useRef(false);
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
   const loadRequestIdRef = useRef(0);
+  React.useLayoutEffect(() => () => { loadRequestIdRef.current += 1; }, []);
   const lastProfileLoadAtRef = useRef(0);
   const lastUserIdRef = useRef<string | null>(null);
   const stateRef = useRef(state);
@@ -543,7 +547,7 @@ function BuyerProfileContent() {
    */
   const fallbackProfileRef = useRef(fallbackProfile);
   fallbackProfileRef.current = fallbackProfile;
-  const profileRecord = state.profile ?? fallbackProfile;
+  const profileRecord = fastProfileHeader ?? state.profile ?? fallbackProfile;
   const profileIdentity = useMemo(() => resolveIdentity(profileRecord), [profileRecord]);
   const shopperEmail = user?.email?.trim() || profileRecord?.email?.trim() || null;
   /**
@@ -648,6 +652,7 @@ function BuyerProfileContent() {
     // flight. Invalidate that completion before clearing visible state, or a
     // late response can repopulate a signed-out or different user's profile.
     loadRequestIdRef.current += 1;
+    setFastProfileHeader(null);
     lastProfileLoadAtRef.current = 0;
 
     if (status === 'authenticated' && user?.id) {
@@ -732,6 +737,11 @@ function BuyerProfileContent() {
     lastProfileLoadAtRef.current = now;
 
     const requestId = ++loadRequestIdRef.current;
+    const scope = getApiSessionScope(), identity = getApiSecurityIdentity();
+    const current = () => requestId === loadRequestIdRef.current && scope === getApiSessionScope() && identity === getApiSecurityIdentity();
+    const acceptHeader = (header: ProfileState['profile']) => {
+      if (current() && header) setFastProfileHeader(header);
+    };
     if (!silent && !hasWarmProfileSnapshotRef.current) {
       setLoading(true);
     }
@@ -745,11 +755,14 @@ function BuyerProfileContent() {
        * still warming it.
        */
       if (!options?.force && !stateRef.current.profile) {
-        const warmSnapshot = await fetchShopperProfileWarmState(user.id);
-        if (requestId !== loadRequestIdRef.current) return;
+        const warmup = fetchShopperProfileWarmState(user.id);
+        void getShopperProfileHeaderWarmup(user.id)?.then(acceptHeader);
+        const warmSnapshot = await warmup;
+        if (!current()) return;
 
         if (warmSnapshot) {
           setState(warmSnapshot);
+          setFastProfileHeader(null);
           hasWarmProfileSnapshotRef.current = true;
           if (warmProfileStateKey) persistScreenState(warmProfileStateKey, warmSnapshot);
           setError(null);
@@ -758,7 +771,7 @@ function BuyerProfileContent() {
       }
 
       const [profileResult, sizeFitResult, computedSizeFitResult, savedResult, patchesResult, ordersResult] = await Promise.allSettled([
-        ProfileApi.getMe(),
+        ProfileApi.getMe().then(header => { acceptHeader(header); return header; }),
         ProfileApi.getSizeFit(),
         ProfileApi.getComputedSizeFit(),
         ProfileApi.getSaved(),
@@ -766,7 +779,7 @@ function BuyerProfileContent() {
         BuyerOrdersApi.list({ limit: PROFILE_ORDERS_PREVIEW_LIMIT }),
       ]);
 
-      if (requestId !== loadRequestIdRef.current) return;
+      if (!current()) return;
 
       const previousState = stateRef.current;
       const nextProfile =
@@ -797,6 +810,7 @@ function BuyerProfileContent() {
         });
       });
 
+      setFastProfileHeader(null);
       setState({
         profile: nextProfile,
         sizeFit: nextSizeFit,
@@ -824,7 +838,7 @@ function BuyerProfileContent() {
         setError(null);
       }
     } catch (nextError) {
-      if (requestId !== loadRequestIdRef.current) return;
+      if (!current()) return;
       setState((current) => ({
         ...current,
         profile: fallbackProfileRef.current,
@@ -832,7 +846,7 @@ function BuyerProfileContent() {
       hasWarmProfileSnapshotRef.current = true;
       setError(nextError instanceof Error ? nextError.message : 'Unable to load your profile.');
     } finally {
-      if (requestId === loadRequestIdRef.current) {
+      if (current()) {
         if (!silent) {
           setLoading(false);
         }
@@ -1421,7 +1435,9 @@ function BuyerProfileContent() {
         <SegmentedTabs items={profileTabItems} value={activeTab} onChange={setActiveTab} />
 
         {activeTab === 'Saved' ? (
-          state.saved.length === 0 ? (
+          loading && state.saved.length === 0 ? (
+            <ProfileSectionSkeleton />
+          ) : state.saved.length === 0 ? (
             <EmptyState
               icon={<AruIcon name="clip" size={44} active />}
               title="Nothing clipped yet"
@@ -1439,7 +1455,9 @@ function BuyerProfileContent() {
         ) : null}
 
         {activeTab === 'Patches' ? (
-          state.patches.length === 0 ? (
+          loading && state.patches.length === 0 ? (
+            <ProfileSectionSkeleton />
+          ) : state.patches.length === 0 ? (
             <EmptyState
               emoji="🪡"
               title="No patched brands yet"

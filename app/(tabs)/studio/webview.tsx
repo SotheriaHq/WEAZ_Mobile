@@ -223,6 +223,7 @@ function describeMissingBrandProfileFields(fields?: string[]): string {
 // First open after sign-in measured ~9s to READY on the A17; this is the
 // point where a load is stalled rather than slow.
 const READY_TIMEOUT_MS = 25_000;
+const STARTUP_FOREGROUND_LIMIT_MS = 30_000;
 
 /**
  * Install a durable in-place navigator before the web app hydrates.
@@ -322,6 +323,7 @@ type StudioWebViewEventName =
   | 'native-route-blocked'
   | 'native-message-received'
   | 'ready-timeout'
+  | 'startup-timeout'
   | 'silent-reload'
   | 'auth-retry'
   | 'page-unresponsive'
@@ -843,7 +845,7 @@ function StudioWebViewContent() {
         trackStudioWebViewEvent('route-open', { routeKey: flight.entryRoute, cold: true, handoffMs: Date.now() - flight.startedAt });
         setLoadState('loading');
       } catch (error) {
-        if (!mounted || currentStudioScopeRef.current !== studioScope || getApiSecurityIdentity() !== nativeIdentity) return;
+        if (!mounted || (loadStateRef.current as LoadState) === 'error' || currentStudioScopeRef.current !== studioScope || getApiSecurityIdentity() !== nativeIdentity) return;
         handoffFlightRef.current = null;
         sessionEstablishedRef.current = false;
         const message = error instanceof Error ? error.message : '';
@@ -898,6 +900,7 @@ function StudioWebViewContent() {
    */
   const recoverStudio = useCallback(
     (reason: 'ready-timeout' | 'page-unresponsive' | 'renderer-terminated', detail?: Record<string, number>) => {
+      if (reason === 'ready-timeout' && loadStateRef.current !== 'loading') return;
       trackStudioWebViewEvent(reason, { routeKey: resolvedRouteKey, ...detail });
       if (silentReloadsRef.current < MAX_SILENT_RELOADS) {
         silentReloadsRef.current += 1;
@@ -962,6 +965,40 @@ function StudioWebViewContent() {
       subscription.remove();
     };
   }, [loadState, recoverStudio, webUrl]));
+
+  const startupWaiting = loadState === 'booting' || loadState === 'loading';
+  const failStartupRef = useRef(() => {});
+  failStartupRef.current = () => {
+    if (!isFocusedRef.current || AppState.currentState !== 'active' ||
+        (loadStateRef.current !== 'booting' && loadStateRef.current !== 'loading')) return;
+    loadStateRef.current = 'error';
+    handoffFlightRef.current = null;
+    pendingRouteRef.current = null;
+    sessionEstablishedRef.current = false;
+    documentStudioScopeRef.current = null;
+    documentRetryKeyRef.current = null;
+    bootStartedAtRef.current = null;
+    setWebUrl(null);
+    setErrorMessage('Studio is taking longer than usual. Check your connection and try again.');
+    setLoadState('error');
+    trackStudioWebViewEvent('startup-timeout', { routeKey: resolvedRouteKey });
+  };
+  useFocusEffect(useCallback(() => {
+    if (!startupWaiting) return;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const restart = () => {
+      clearTimeout(timeout);
+      if (AppState.currentState === 'active') {
+        timeout = setTimeout(() => failStartupRef.current(), STARTUP_FOREGROUND_LIMIT_MS);
+      }
+    };
+    restart();
+    const subscription = AppState.addEventListener('change', restart);
+    return () => {
+      clearTimeout(timeout);
+      subscription.remove();
+    };
+  }, [startupWaiting]));
 
   // Last time the page proved its main thread runs: any message or navigation.
   const lastPageSignalRef = useRef(Date.now());
@@ -1308,6 +1345,7 @@ function StudioWebViewContent() {
           trackStudioWebViewEvent('page-ready', { routeKey: resolvedRouteKey, ...(bootStartedAt !== null ? { bootMs: Date.now() - bootStartedAt } : {}) });
           // A healthy page earns back its silent reload for the next stall.
           silentReloadsRef.current = 0;
+          loadStateRef.current = 'ready';
           setLoadState('ready');
           sessionEstablishedRef.current = true;
           try {
