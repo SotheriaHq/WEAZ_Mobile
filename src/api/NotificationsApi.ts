@@ -110,8 +110,13 @@ export const NotificationsApi = {
     };
   },
 
-  async markAsRead(id: string): Promise<{ success: boolean }> {
-    const response = await apiClient.patch(`/notifications/${id}/read`);
+  async getMine(id: string, config: SessionRequestConfig): Promise<MobileNotification> {
+    const response = await apiClient.get(`/notifications/${id}`, config);
+    return unwrap<MobileNotification>(response.data);
+  },
+
+  async markAsRead(id: string, config?: SessionRequestConfig): Promise<{ success: boolean }> {
+    const response = await apiClient.patch(`/notifications/${id}/read`, undefined, config);
     const payload = unwrap<any>(response.data);
     return { success: Boolean(payload?.success) };
   },

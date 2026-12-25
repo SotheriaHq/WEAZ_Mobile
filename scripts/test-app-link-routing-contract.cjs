@@ -257,3 +257,84 @@ assert.equal(adminEmailContinuation.adminEmailContinuationUrl('https://example.t
 assert.equal(adminEmailContinuation.adminEmailContinuationUrl('/admin', 'http://weaz.me'), null);
 assert.ok(!appLinkPaths.paths.includes('/admin/verify-email'));
 assert.ok(!appLinkPaths.pathPrefixes.some(prefix => '/admin/verify-email'.startsWith(prefix)));
+
+const { resolveOwnedPushNotification } = load('src/notifications/ownedPushRouting.ts', {});
+(async () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const record = { id, type: 'SYSTEM', targetUrl: '/profile' };
+  assert.deepEqual(await resolveOwnedPushNotification(id, () => true, async () => record), { kind: 'owned', notification: record });
+  assert.deepEqual(await resolveOwnedPushNotification(id, () => true, async () => { throw new Error('not found'); }), { kind: 'unavailable' });
+  assert.deepEqual(await resolveOwnedPushNotification('', () => true, async () => { throw new Error('must not look up'); }), { kind: 'unavailable' });
+  assert.deepEqual(await resolveOwnedPushNotification(id, () => true, async () => ({ ...record, id: 'different' })), { kind: 'unavailable' });
+  let current = true, finish;
+  const pending = resolveOwnedPushNotification(id, () => current, () => new Promise(resolve => { finish = resolve; }));
+  current = false;
+  finish(record);
+  assert.deepEqual(await pending, { kind: 'discarded' }, 'Late valid response cannot route after account/session/intent changes');
+  const hook = fs.readFileSync(path.join(root, 'src/utils/notificationRouting.ts'), 'utf8');
+  assert.match(hook, /NotificationsApi\.getMine\(id, config\)/);
+  assert.match(hook, /notification = result\.notification/);
+  assert.match(hook, /if \(!current\(\) \|\| result\.kind === 'discarded'\) \{/);
+  assert.match(hook,/const navKey = identity \+ ':' \+ scope/);
+  assert.ok(hook.indexOf('lastHandledKeyRef.current = navKey') > hook.indexOf('notification = result.notification'));
+  assert.match(hook,/if \(result\.kind !== 'owned'\) \{\s*drillDownPush\('\/notifications' as any\);\s*return;/);
+  assert.match(hook, /NotificationsApi\.markAsRead\(notification\.id, config\)/);
+  const pushHandler = hook.slice(hook.indexOf('const handleNotification = useCallback'), hook.indexOf('const handleDeepLink = useCallback'));
+  const linkHandler = hook.slice(hook.indexOf('const handleDeepLink = useCallback'));
+  assert.match(pushHandler, /navigateToNotification\(built, 'push'\)/, 'Actual tapped notifications must use recipient confirmation');
+  assert.doesNotMatch(pushHandler, /navigateToNotification\(built, 'link'\)/);
+  assert.match(linkHandler, /navigateToNotification\(built, 'link'\)/, 'Public URL intents stay separate');
+  for(const branch of ['resolveMobileAuthRoute(url)','nativePathForWebLink(url)','paymentRoute']) {
+    const start=linkHandler.indexOf('if ('+branch+')');
+    assert.ok(start>=0 && linkHandler.slice(start,start+200).includes('invalidateNavigationIntent()'),branch+' invalidates older push');
+  }
+  let intent=1, late;
+  const delayed=resolveOwnedPushNotification(id,()=>intent===1,()=>new Promise(resolve=>{late=resolve;}));
+  intent++;late(record);
+  assert.deepEqual(await delayed,{kind:'discarded'},'new deep link invalidates pending old owner lookup');
+  assert.deepEqual(await resolveOwnedPushNotification(id,()=>true,async()=>record),{kind:'owned',notification:record},'retry can succeed after transient unavailable');
+  const React=require('react'),Renderer=require('react-test-renderer');
+  const {act}=React;globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+  let actor='A',epoch=1,view;const routes=[],requests=[],reads=[];
+  const routingHook=load('src/utils/notificationRouting.ts',{
+    react:React,'expo-router':{router:{replace:route=>routes.push(route)}},
+    'react-native':{Platform:{OS:'android'}},'expo-constants':{},
+    '@/src/notifications/pushTokenRegistration':{},'@/src/notifications/pushChannels':{},'@/src/realtime/messaging':{},
+    '@/src/api/httpClient':{getApiSecurityIdentity:()=>actor+':session:0:Regular',getApiSessionScope:()=>epoch},
+    '@/src/notifications/ownedPushRouting':{resolveOwnedPushNotification},
+    '@/src/auth/AuthContext':{useAuth:()=>({status:'authenticated',user:{id:actor}})},
+    '@/src/toast/ToastContext':{useToast:()=>({error(){},info(){}})},
+    '@/src/api/NotificationsApi':{NotificationsApi:{getMine:(id,config)=>new Promise((resolve,reject)=>requests.push({id,config,resolve,reject})),markAsRead:async(id,config)=>reads.push({id,config})}},
+    './mobileRouting':{buildNotificationFromPushData:data=>({id:data.id??'',type:'SYSTEM',targetUrl:data.targetUrl}),getMessageNotificationTarget:()=>null,routeForNotification:n=>n.targetUrl},
+    './mobileNavigation':{drillDownPush:r=>routes.push(r)},'./authLinkRouting':{resolveMobileAuthRoute:url=>url.includes('verify-email')?{}:null},
+    '@/src/navigation/webLinkRouting':{nativePathForWebLink:()=>null},
+  }).useNotificationRouting;
+  function Probe(){view=routingHook();return null;}
+  let mounted;await act(async()=>{mounted=Renderer.create(React.createElement(Probe));});
+  const tap=()=>view.handleNotification({request:{content:{data:{id,targetUrl:'/raw-noncanonical'}}}});
+  await act(async()=>{tap();tap();});
+  assert.equal(requests.length,1,'concurrent duplicate tap coalesces');
+  await act(async()=>requests[0].reject(new Error('temporary')));
+  assert.deepEqual(routes,['/notifications']);
+  await act(async()=>tap());
+  assert.equal(requests.length,2,'transient failure can retry same id');
+  await act(async()=>requests[1].resolve({...record,isRead:false}));
+  assert.deepEqual(routes,['/notifications','/profile'],'only canonical owned target routed');
+  assert.equal(reads.length,1);
+  await act(async()=>tap());assert.equal(requests.length,2,'successful tap deduped');
+  epoch++;await act(async()=>tap());assert.equal(requests.length,3,'same actor new epoch can recheck');
+  await act(async()=>view.handleDeepLink('https://fixture.invalid/bag/payment-return?reference=fixture'));
+  await act(async()=>requests[2].resolve(record));
+  assert.equal(routes.at(-1).pathname,'/payment','late push does not override payment return');
+  await act(async()=>tap());assert.equal(requests.length,4);
+  await act(async()=>view.handleDeepLink('https://fixture.invalid/verify-email?token=fixture'));
+  await act(async()=>requests[3].resolve(record));
+  assert.equal(routes.at(-1).pathname,'/payment','auth link invalidates older push without navigation');
+  await act(async()=>tap());assert.equal(requests.length,5);
+  actor='B';epoch++;await act(async()=>mounted.update(React.createElement(Probe)));
+  await act(async()=>requests[4].resolve(record));
+  assert.equal(reads.length,1,'prior actor never marks read');
+  assert.equal(routes.at(-1).pathname,'/payment','prior actor never routes');
+  await act(async()=>mounted.unmount());
+  console.log('Push routing uses owned canonical record and discards late prior-session results.');
+})().catch(error => { console.error(error); process.exitCode = 1; });

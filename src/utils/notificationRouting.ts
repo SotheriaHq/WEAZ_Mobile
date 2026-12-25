@@ -44,6 +44,8 @@ async function getNotificationsModule(): Promise<ExpoNotificationsModule | null>
   }
 }
 
+import { getApiSecurityIdentity, getApiSessionScope, type SessionRequestConfig } from '@/src/api/httpClient';
+import { resolveOwnedPushNotification } from '@/src/notifications/ownedPushRouting';
 import { useAuth } from '@/src/auth/AuthContext';
 import { useToast } from '@/src/toast/ToastContext';
 import { NotificationsApi, type MobileNotification } from '@/src/api/NotificationsApi';
@@ -107,27 +109,52 @@ export function useNotificationRouting() {
   // Track the last handled notification to prevent duplicate navigation when the
   // cold-start resolver and the response listener both observe the same tap.
   const lastHandledKeyRef = useRef<string | null>(null);
+  const navigationIntentRef = useRef(0);
+  const pendingKeyRef = useRef<{ key: string; intent: number } | null>(null);
+  const invalidateNavigationIntent = useCallback(() => {
+    navigationIntentRef.current += 1;
+    pendingKeyRef.current = null;
+    lastHandledKeyRef.current = null;
+  }, []);
+  useEffect(() => invalidateNavigationIntent, [invalidateNavigationIntent]);
   // Preserve a tapped-while-logged-out intent and flush it once auth is ready.
-  const pendingNotificationRef = useRef<MobileNotification | null>(null);
+  const pendingNotificationRef = useRef<{ notification: MobileNotification; source: 'push' | 'link' } | null>(null);
 
   const navigateToNotification = useCallback(
-    (notification: MobileNotification) => {
+    async (notification: MobileNotification, source: 'push' | 'link') => {
       if (status !== 'authenticated') {
-        pendingNotificationRef.current = notification;
+        pendingNotificationRef.current = { notification, source };
         return;
       }
-
-      const navKey =
+      const identity = getApiSecurityIdentity(), scope = getApiSessionScope();
+      if (!identity || identity.split(':')[0] !== user?.id) return;
+      const config: SessionRequestConfig = { _authScope: scope, _securityIdentity: identity };
+      const navKey = identity + ':' + scope + ':' + source + ':' + (
         notification.id ||
         JSON.stringify({
           type: notification.type,
           target: notification.target,
           targetUrl: notification.targetUrl,
-        });
-      if (lastHandledKeyRef.current === navKey) {
+        }));
+      if (lastHandledKeyRef.current === navKey || pendingKeyRef.current?.key === navKey) {
         return;
       }
-      lastHandledKeyRef.current = navKey;
+      const intent = ++navigationIntentRef.current;
+      pendingKeyRef.current = { key: navKey, intent };
+      const current = () => intent === navigationIntentRef.current && identity === getApiSecurityIdentity() && scope === getApiSessionScope();
+      if (source === 'push') {
+        const result = await resolveOwnedPushNotification(notification.id, current, id => NotificationsApi.getMine(id, config));
+        if (!current() || result.kind === 'discarded') {
+          if (pendingKeyRef.current?.intent === intent) pendingKeyRef.current = null;
+          return;
+        }
+        pendingKeyRef.current = null;
+        if (result.kind !== 'owned') {
+          drillDownPush('/notifications' as any);
+          return;
+        }
+        notification = result.notification;
+      }
 
       // Surface the "not supported yet" hint for design/product-scoped message
       // threads (the resolver still falls back to the inbox for these).
@@ -149,15 +176,18 @@ export function useNotificationRouting() {
         // Navigation lock (drillDownPush) dedupes same-target taps and rapid
         // double taps, and `push` keeps a coherent back stack from the launch tab.
         drillDownPush(route);
+        lastHandledKeyRef.current = navKey;
       } catch (error) {
         console.error('Notification routing error:', error);
         toast.error('Unable to open notification');
         return;
+      } finally {
+        if (pendingKeyRef.current?.intent === intent) pendingKeyRef.current = null;
       }
 
       // Keep the unread badge + inbox consistent after a tap.
-      if (notification.id && !notification.isRead) {
-        void NotificationsApi.markAsRead(notification.id).catch(() => undefined);
+      if (source === 'push' && current() && notification.id && !notification.isRead) {
+        void NotificationsApi.markAsRead(notification.id, config).catch(() => undefined);
       }
     },
     [status, toast, user],
@@ -169,7 +199,7 @@ export function useNotificationRouting() {
     const pending = pendingNotificationRef.current;
     if (!pending) return;
     pendingNotificationRef.current = null;
-    navigateToNotification(pending);
+    void navigateToNotification(pending.notification, pending.source);
   }, [navigateToNotification, status]);
 
   /**
@@ -181,7 +211,7 @@ export function useNotificationRouting() {
       const data = notification.request?.content?.data ?? {};
       const built = buildNotificationFromPushData(data as Record<string, unknown>);
       if (built) {
-        navigateToNotification(built);
+        void navigateToNotification(built, 'push');
       }
     },
     [navigateToNotification],
@@ -201,6 +231,8 @@ export function useNotificationRouting() {
         // mounted. They must still be recognised here: falling through would
         // route them to the notifications list.
         if (resolveMobileAuthRoute(url)) {
+          invalidateNavigationIntent();
+          pendingNotificationRef.current = null;
           return;
         }
 
@@ -209,24 +241,28 @@ export function useNotificationRouting() {
         // it here too would build a notification with no route and replace the
         // screen it just opened with the notifications list.
         if (nativePathForWebLink(url)) {
+          invalidateNavigationIntent();
+          pendingNotificationRef.current = null;
           return;
         }
 
         const paymentRoute = resolvePaymentReturnRoute(url);
         if (paymentRoute) {
+          invalidateNavigationIntent();
+          pendingNotificationRef.current = null;
           router.replace(paymentRoute as any);
           return;
         }
 
         const built = buildNotificationFromPushData({ targetUrl: url });
         if (built) {
-          navigateToNotification(built);
+          void navigateToNotification(built, 'link');
         }
       } catch (error) {
         console.error('Deep link parsing error:', error);
       }
     },
-    [navigateToNotification],
+    [navigateToNotification, invalidateNavigationIntent],
   );
 
   return {
@@ -234,6 +270,7 @@ export function useNotificationRouting() {
     handleDeepLink,
     pendingNavigation: pendingNotificationRef.current,
     clearPendingNavigation: () => {
+      invalidateNavigationIntent();
       pendingNotificationRef.current = null;
     },
   };
