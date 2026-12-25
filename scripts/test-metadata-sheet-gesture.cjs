@@ -67,6 +67,6 @@ test('fixed viewport translation follows the finger and clamps interrupted sprin
   assert.doesNotMatch(viewer,/height: interpolate\(sheetProgress/);
   assert.match(viewer,/styles.bottomDock, \{ bottom: chrome.immersiveOverlayBottomClearance, height: expandedSheetHeight \}/);
   assert.match(viewer,/bottomDock: \{\s*position: 'absolute',\s*overflow:'hidden'/);
-  assert.match(viewer,/\.onEnd\([\s\S]*?sheetProgress.value = withSpring\(target \? 1 : 0[\s\S]*?runOnJS\(commitSheetTarget\)\(target\)/);
+  assert.match(viewer,/\.onEnd\([\s\S]*?runOnJS\(commitSheetTarget\)\(target\)[\s\S]*?sheetProgress.value = withSpring\(target \? 1 : 0/);
   assert.match(viewer,/sheetReviewsReady && !error/);
 });

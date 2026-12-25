@@ -679,10 +679,10 @@ export function MarketCommerceViewer({
         const target = metadataSnapTarget(touchOrigin.value.expanded, translationY, velocityY, travel);
         if (surface === 'handle') ignoreHandleTapUntil.value = Date.now() + 150;
         sheetTargetExpanded.value = target;
+        runOnJS(commitSheetTarget)(target);
         sheetProgress.value = withSpring(target ? 1 : 0, { ...SHEET_SPRING, velocity: -velocityY / travel }, finished => {
           if (finished && sheetTargetExpanded.value === target) runOnJS(commitSheetSettled)(target);
         });
-        runOnJS(commitSheetTarget)(target);
       })
       .onFinalize((_event, success) => {
         'worklet';
