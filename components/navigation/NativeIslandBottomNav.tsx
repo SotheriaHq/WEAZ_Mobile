@@ -159,9 +159,10 @@ function isMessagingTab(key: string) {
 }
 
 function tabAccessibilityLabel(item: NativeIslandNavItem) {
-  return isMessagingTab(item.key) && typeof item.badge === 'number' && item.badge > 0
+  if (typeof item.badge !== 'number' || item.badge <= 0) return item.label;
+  return isMessagingTab(item.key)
     ? `${item.label}, ${item.badge} unread`
-    : item.label;
+    : `${item.label}, ${item.badge} items`;
 }
 
 export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
@@ -170,7 +171,6 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
   icon,
   avatarUri,
   badge,
-  inlineUnread = false,
   compact,
   itemKey,
   selectedRouteKey,
@@ -181,7 +181,6 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
   icon?: AruIconLookupName;
   avatarUri?: string | null;
   badge?: number;
-  inlineUnread?: boolean;
   compact?: boolean;
   /**
    * Per-chip crossfading fill. The docks pass `false`: one shared
@@ -273,8 +272,8 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
 
   // Static now: the chip's box never changes, and the only animated thing
   // inside it is the frosted fill below.
-  const chipStyle = [styles.tabChip, compact && styles.tabChipCompact, inlineUnread && styles.tabChipWithUnread];
-  const iconSize = inlineUnread && compact ? 18 : 20;
+  const chipStyle = [styles.tabChip, compact && styles.tabChipCompact];
+  const iconSize = 20;
 
   const glyph = (
     <Animated.View style={[styles.tabEmojiWrap, glyphStyle]}>
@@ -286,7 +285,7 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
           imageStyle={styles.tabAvatarFill}
         />
       ) : icon ? (
-        <View style={[styles.tabAruIconBox, inlineUnread && compact && styles.tabAruIconBoxCompact]}>
+        <View style={styles.tabAruIconBox}>
           <Animated.View style={inactiveLabelStyle}>
             <AruIcon name={icon} size={iconSize} active={false} />
           </Animated.View>
@@ -314,25 +313,7 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
             <Animated.View style={[styles.tabChipFill, pillStyle]} pointerEvents="none" />
           ) : null}
           <View style={styles.tabGlyphStack}>
-            {inlineUnread ? (
-              <View style={styles.tabUnreadRow}>
-                {glyph}
-                <View
-                  testID="island-inline-unread-count"
-                  style={styles.tabUnreadSlot}
-                  pointerEvents="none"
-                  accessible={false}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                >
-                  {typeof badge === 'number' && badge > 0 ? (
-                    <AppText variant="badgeLabel" tone="primary" maxFontSizeMultiplier={1.1} style={[styles.tabUnreadCount, lensHalo]}>
-                      {badge > 99 ? '99+' : badge}
-                    </AppText>
-                  ) : null}
-                </View>
-              </View>
-            ) : glyph}
+            {glyph}
             <Animated.View style={[styles.tabLabelWrap, labelScaleStyle]}>
               <Animated.View style={inactiveLabelStyle}>
                 <AppText
@@ -363,15 +344,23 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
             </Animated.View>
           </View>
         </View>
-        {!inlineUnread && typeof badge === 'number' && badge > 0 ? (
-          <View style={styles.badgeWrap} pointerEvents="none">
-            <View style={[styles.badge, { backgroundColor: theme.colors.badgeRed }]}>
-              <AppText variant="badgeLabel" tone="inverse">
-                {badge > 99 ? '99+' : badge}
-              </AppText>
-            </View>
-          </View>
-        ) : null}
+        {/* Overlay belongs to the full cell, not the clipped active chip or
+            the glyph/label stack. Count changes never participate in measuring
+            either the icon or the dock indicator. */}
+        <View
+          testID="island-count-anchor"
+          style={styles.tabCountAnchor}
+          pointerEvents="none"
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {typeof badge === 'number' && badge > 0 ? (
+            <AppText variant="islandCount" tone="primary" maxFontSizeMultiplier={1.1} style={lensHalo}>
+              {badge > 99 ? '99+' : badge}
+            </AppText>
+          ) : null}
+        </View>
       </View>
     </View>
   );
@@ -537,7 +526,6 @@ const FixedDockButton = React.memo(
             itemKey={item.disabled ? undefined : item.key}
             selectedRouteKey={selectedRouteKey}
             badge={item.badge}
-            inlineUnread={isMessagingTab(item.key)}
             compact={compact}
             showPill={false}
           />
@@ -1033,7 +1021,6 @@ const ScrollDockButton = React.memo(
             itemKey={item.disabled ? undefined : item.key}
             selectedRouteKey={selectedRouteKey}
             badge={item.badge}
-            inlineUnread={isMessagingTab(item.key)}
             compact={false}
             showPill={false}
           />
@@ -1200,26 +1187,14 @@ const styles = StyleSheet.create({
     height: 42,
     paddingHorizontal: 2,
   },
-  tabChipWithUnread: {
-    paddingHorizontal: 0,
-  },
-  tabUnreadRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 1,
-  },
-  tabUnreadSlot: {
-    width: 27,
-    flexShrink: 0,
+  tabCountAnchor: {
+    position: 'absolute',
+    top: '50%',
+    left: '50%',
+    marginTop: -21,
+    marginLeft: 8,
     alignItems: 'flex-start',
-    justifyContent: 'center',
-  },
-  tabUnreadCount: {
-    fontVariant: ['tabular-nums'],
-  },
-  tabAruIconBoxCompact: {
-    width: 18,
+    justifyContent: 'flex-start',
   },
   // The frosted pane. Absolutely filled so it is outside the glyph stack's
   // layout entirely, and radius-matched to the chip so the crossfade is clipped
@@ -1310,19 +1285,5 @@ const styles = StyleSheet.create({
     top: 0,
     alignItems: 'center',
   },
-  // Badge sits just outside the top-right of the chip but within the island's safe area.
-  // top: 6, right: 8 keeps it safely inside the navWrap's borderRadius: 28 corner arc.
-  badgeWrap: {
-    position: 'absolute',
-    top: 6,
-    right: 8,
-  },
-  badge: {
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    paddingHorizontal: 5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+
 });
