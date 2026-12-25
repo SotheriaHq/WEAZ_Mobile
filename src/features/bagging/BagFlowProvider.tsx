@@ -129,6 +129,17 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
     void SecureStore.deleteItemAsync(PENDING_BAG_ACTION_KEY).catch(() => undefined);
   }, []);
 
+  const flowTargets = [renderScope.key,selectorTarget,customTarget,fittingsTarget,staleTarget,summaryTarget,myBagVisible,pendingAuth];
+  const flowRender=useRef({targets:flowTargets,generation:0});
+  if (flowTargets.some((target,index)=>target!==flowRender.current.targets[index])) {
+    flowRender.current={targets:flowTargets,generation:flowRender.current.generation+1};
+  }
+  const closeGeneration=flowRender.current.generation;
+  const closeRenderedFlow=useCallback(()=>{
+    if(!renderScope.current() || flowRender.current.generation!==closeGeneration)return;
+    closeActiveFlow();
+  },[renderScope.key,closeGeneration,closeActiveFlow]);
+
   useEffect(()=>{
     if(authStatus==='loading')return;
     const previous=priorFlowScope.current;
@@ -432,9 +443,9 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
       openAuthPrompt,
       openExistingBag,
       openMyBag,
-      closeActiveFlow,
+      closeActiveFlow: closeRenderedFlow,
     }),
-    [closeActiveFlow, myBagVisible, currentFlow, openAuthPrompt, openCustomFlow, openExistingBag, openFittings, openMyBag, openSelector, openStaleFittings],
+    [closeRenderedFlow, myBagVisible, currentFlow, openAuthPrompt, openCustomFlow, openExistingBag, openFittings, openMyBag, openSelector, openStaleFittings],
   );
 
   return (
@@ -445,7 +456,7 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
         visible={currentFlow && Boolean(selectorTarget)}
         product={currentFlow ? selectorTarget?.product ?? null : null}
         status={currentFlow ? selectorTarget?.status ?? null : null}
-        onClose={closeActiveFlow}
+        onClose={closeRenderedFlow}
         onRequireFittings={(product, status) => {
           if(!currentFlow || !renderScope.current())return;
           setSelectorTarget(null);
@@ -462,7 +473,7 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
         visible={currentFlow && Boolean(fittingsTarget)}
         product={currentFlow ? fittingsTarget?.product ?? null : null}
         status={currentFlow ? fittingsTarget?.status ?? null : null}
-        onClose={closeActiveFlow}
+        onClose={closeRenderedFlow}
         onResolved={(nextStatus) => {
           if (!currentFlow || !renderScope.current() || !fittingsTarget) return;
           setCustomAfterFittings(true);
@@ -474,7 +485,7 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
         visible={currentFlow && Boolean(staleTarget)}
         product={currentFlow ? staleTarget?.product ?? null : null}
         status={currentFlow ? staleTarget?.status ?? null : null}
-        onClose={closeActiveFlow}
+        onClose={closeRenderedFlow}
         onUpdateFittings={() => {
           if (!currentFlow || !renderScope.current() || !staleTarget) return;
           setStaleTarget(null);
@@ -520,7 +531,7 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
         product={currentFlow ? customTarget?.product ?? null : null}
         status={currentFlow ? customTarget?.status ?? null : null}
         afterFittings={customAfterFittings}
-        onClose={closeActiveFlow}
+        onClose={closeRenderedFlow}
         onCompleted={(nextStatus) => {
           if (!currentFlow || !renderScope.current() || !customTarget) return;
           setCustomAfterFittings(false);
@@ -533,19 +544,19 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
         visible={currentFlow && Boolean(summaryTarget)}
         product={currentFlow ? summaryTarget?.product ?? null : null}
         status={currentFlow ? summaryTarget?.status ?? null : null}
-        onClose={closeActiveFlow}
+        onClose={closeRenderedFlow}
       />
 
       <MyBagSheet
         visible={currentFlow && myBagVisible}
-        onClose={closeActiveFlow}
+        onClose={closeRenderedFlow}
       />
 
       <AppBottomSheet
         visible={Boolean(pendingAuth)}
         title="Sign in to continue bagging"
         subtitle={pendingAuth ? `${pendingAuth.product.name || 'This item'} needs your account so we can save it to your bag.` : undefined}
-        onClose={closeActiveFlow}
+        onClose={closeRenderedFlow}
         showCloseButton
         scrollable={false}
         footer={

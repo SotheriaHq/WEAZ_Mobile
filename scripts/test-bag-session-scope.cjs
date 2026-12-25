@@ -111,6 +111,7 @@ const status=value=>({standard:{inBag:value},custom:{alreadyBagged:false},ui:{de
  await act(async()=>flowContext.openExistingBag({id:'a-existing'},statusForSelector));
  assert.equal(mounted.root.findByType('Summary').props.visible,true,'existing bag opens after guest-to-A sign-in');
  assert.equal(mounted.root.findByType('Summary').props.product.id,'a-existing');
+ const staleCloseA=mounted.root.findByType('Summary').props.onClose;
  actor='B';scope++;await act(async()=>mounted.update(flowTree()));
  assert.equal(mounted.root.findByType('Selector').props.visible,false,'A selector not visible in B');
  assert.equal(flowWaits.length,1,'no old intent replay across actors');
@@ -120,6 +121,14 @@ const status=value=>({standard:{inBag:value},custom:{alreadyBagged:false},ui:{de
  await act(async()=>flowContext.openExistingBag({id:'b-existing'},statusForSelector));
  assert.equal(mounted.root.findByType('Summary').props.visible,true,'existing bag opens for B');
  assert.equal(mounted.root.findByType('Summary').props.product.id,'b-existing');
+ await act(async()=>staleCloseA());
+ assert.equal(mounted.root.findByType('Summary').props.visible,true,'late A sheet cannot close B');
+ const staleCloseB=mounted.root.findByType('Summary').props.onClose;
+ await act(async()=>flowContext.openExistingBag({id:'b-replaced'},statusForSelector));
+ await act(async()=>staleCloseB());
+ assert.equal(mounted.root.findByType('Summary').props.product.id,'b-replaced','old same-session sheet closure is fenced');
+ await act(async()=>mounted.root.findByType('Summary').props.onClose());
+ assert.equal(mounted.root.findByType('Summary').props.visible,false,'current sheet closes normally');
  actor=null;scope++;await act(async()=>mounted.update(flowTree()));
  await act(async()=>flowContext.openAuthPrompt({id:'item'},'OPEN_SELECTOR'));
  actor='Brand';kind='BRAND';scope++;await act(async()=>mounted.update(flowTree()));
