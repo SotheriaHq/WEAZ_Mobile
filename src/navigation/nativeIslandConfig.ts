@@ -43,6 +43,13 @@ export const NATIVE_ISLAND_ICONS: Record<NativeIslandKey | 'signIn', string> = {
 };
 
 const normalizePathname = (pathname: string) => pathname.replace(/^\/\(tabs\)/, '') || '/';
+/** Both Expo Studio route aliases render the same WebView. A native glass
+ * RenderNode cannot capture that separate surface and must never target it. */
+export function isStudioWebViewPath(pathname: string): boolean {
+  const normalized = normalizePathname(pathname).replace(/\/+$/, '');
+  return normalized === '/studio' || normalized === '/studio/webview';
+}
+
 
 /**
  * Marks a native screen as being entered from — and still part of — the Studio.
