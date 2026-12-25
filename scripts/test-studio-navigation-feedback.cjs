@@ -106,8 +106,11 @@ assert.equal(publishMessage({ getApiSecurityIdentity: () => 'other:session:1:Use
   'A credential change is enforced even before the next React render.');
 assert.match(source, /router\.setParams\(report as never\)/);
 const layout = fs.readFileSync(path.join(root, 'app/(tabs)/_layout.tsx'), 'utf8');
-assert.equal((layout.match(/studioRouteReport: ''/g) || []).length, 2,
-  'Both foreground and native-stack island intents must clear the report marker.');
+assert.equal((layout.match(/studioRouteReport: ''/g) || []).length, 1,
+  'Only the native-stack return intent must clear the report marker.');
+const visibleHop = layout.slice(layout.indexOf('if (injected && onStudioWebView)'), layout.indexOf('if (injected) {', layout.indexOf('if (injected && onStudioWebView)')));
+assert.ok(visibleHop.includes("releaseNavigationLock('studio_in_place')"));
+assert.doesNotMatch(visibleHop, /router\.setParams/, 'The visible SPA owns selection until the route report arrives.');
 console.log('Studio feedback regression: route resources, observed-only effects and explicit intents passed.');
 
 assert.ok(eligibility,'Exercise actual WebView admission');
