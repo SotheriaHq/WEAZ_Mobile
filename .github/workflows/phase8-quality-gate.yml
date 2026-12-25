@@ -234,6 +234,7 @@ jobs:
         run: |
           node scripts/test-market-v2-native-contract.js
           node scripts/test-market-home-compact.cjs
+          node scripts/test-market-card-media.cjs
           node --test scripts/test-market-v2-full-pagination.cjs
 
       - name: Market presentation contract
