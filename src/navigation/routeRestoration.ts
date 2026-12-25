@@ -65,8 +65,10 @@ export function isSafeRestorableHref(href:unknown):href is string {
   const queryAt=href.indexOf('?'); const pathname=queryAt<0?href:href.slice(0,queryAt);
   if(NEVER_RESTORE.some(pattern=>pattern.test(pathname)))return false;
   try {
+    const parts=pathname.split('/').map(part=>decodeURIComponent(part));
     // eslint-disable-next-line no-control-regex
-    if(pathname.split('/').filter(Boolean).some(part=>{const decoded=decodeURIComponent(part);return decoded==='.'||decoded==='..'||/[\/\\\s\x00-\x1f\x7f]/.test(decoded)})) return false;
+    if(parts.some(decoded=>decoded==='.'||decoded==='..'||/[\/\\\s\x00-\x1f\x7f]/.test(decoded)))return false;
+    if(NEVER_RESTORE.some(pattern=>pattern.test(parts.join('/'))))return false;
     if(queryAt>=0&&href.slice(queryAt+1).split('&').some(part=>SENSITIVE_PARAM.test(decodeURIComponent(part.split('=')[0].replace(/\+/g,' ')))))return false;
     return true;
   }catch{return false;}

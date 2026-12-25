@@ -163,7 +163,7 @@ check('a snapshot is consumed on read, so a crash on restore cannot loop', async
 check('unsafe route snapshots are rejected and old writes cannot overtake logout clear', async()=>{
   const storage=createStorage(); const restoration=loadRestoration(storage);
   const build=restoration.currentBuildId(), valid={href:'/catalog',userId:'u1',brandId:null,environment:'sit',savedAt:Date.now(),build};
-  for(const href of ['https://example.invalid','//example.invalid','/orders/../payment','/orders/%2Fpayment','/settings?%74oken=secret','/verify-email?x=1','/login?next=bad','/catalog#fragment']){
+  for(const href of ['https://example.invalid','//example.invalid','/orders/../payment','/orders/%2Fpayment','/settings?%74oken=secret','/verify-email?x=1','/%70ayment','/%6cogin','/login?next=bad','/catalog#fragment']){
     storage.map.set(restoration.ROUTE_SNAPSHOT_KEY,JSON.stringify({...valid,href}));
     assert.equal(await restoration.takeRouteSnapshot(),null,href);
   }
