@@ -16,7 +16,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { Image } from 'expo-image';
+import { StartupWordmark } from '@/src/brand/StartupWordmark';
 import 'react-native-reanimated';
 import { useReducedMotion } from 'react-native-reanimated';
 
@@ -78,7 +78,6 @@ import { QueryProvider } from '@/src/query/QueryProvider';
 import { useCommitCost } from '@/src/perf/commitCost';
 import { useAndroidDoubleBackExit } from '@/src/hooks/useAndroidDoubleBackExit';
 import { isWiezDebugEnabled } from '@/src/features/feed/utils/feedDiagnostics';
-import { tokens } from '@/src/styles/tokens';
 import { resyncNotifications } from '@/src/realtime/notifications';
 
 // Nav timing is opt-in via EXPO_PUBLIC_DEBUG_NAV=1 in every build type; see
@@ -96,24 +95,10 @@ export const unstable_settings = {
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 void SplashScreen.preventAutoHideAsync();
 
-// Must stay in lock-step with the native splash (expo-splash-screen plugin in
-// app.json): same asset, same backgroundColor, same logo size. This makes the JS
-// fallback a pixel-identical continuation of the native splash, so the native→JS
-// handoff is a single continuous surface with no tiny→large logo jump and no
-// blank flash between the native splash and the first app shell.
-const BOOT_BACKGROUND = tokens.colors.bootBackground;
-const SPLASH_LOGO_SIZE = 116; // matches app.json splash plugin `imageWidth: 116`
-
+// The JS rendition starts from the exact native splash mark, then draws the
+// existing vector wordmark only while actual boot prerequisites are pending.
 function StartupFallback() {
-  return (
-    <View style={[styles.appRoot, { backgroundColor: BOOT_BACKGROUND, alignItems: 'center', justifyContent: 'center' }]}>
-      <Image
-        source={require('../assets/images/wiez-splash-icon.png')}
-        style={{ width: SPLASH_LOGO_SIZE, height: SPLASH_LOGO_SIZE }}
-        contentFit="contain"
-      />
-    </View>
-  );
+  return <StartupWordmark onVisible={() => hideNativeSplashOnce('startup-fallback-layout')} />;
 }
 
 void applyAndroidSystemBarsPolicy('light', 'module-load');
@@ -562,7 +547,7 @@ function RootBootstrap({
   if (!bootReady) {
     return (
       <>
-        <AndroidSystemBarsRouteSync scheme={scheme} bootReady={false} />
+        <AndroidSystemBarsRouteSync scheme="light" bootReady={false} />
         <StartupFallback />
       </>
     );
@@ -778,6 +763,8 @@ function RootStack() {
 const styles = StyleSheet.create({
   appRoot: {
     flex: 1,
+    // The post-bootstrap root explicitly overrides this with the actual theme.
+    backgroundColor: '#FFFFFF',
   },
 });
 import { MfaVerificationHost } from '@/components/settings/MfaSettingsPanel';

@@ -107,6 +107,7 @@ jobs:
       - name: Studio startup recovery
         run: |
           npm run test:studio-startup-recovery
+          node scripts/test-startup-wordmark.cjs
           npm run test:studio-navigation-feedback
 
       - name: App survival contract

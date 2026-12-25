@@ -36,13 +36,13 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/aru-splash-icon.png",
-          "imageWidth": 148,
+          "image": "./assets/images/aru-startup-ink-point.png",
+          "imageWidth": 248,
           "resizeMode": "contain",
           "backgroundColor": "#FFFFFF",
           "dark": {
-            "image": "./assets/images/aru-splash-icon-dark.png",
-            "backgroundColor": "#0c0b11"
+            "image": "./assets/images/aru-startup-ink-point.png",
+            "backgroundColor": "#FFFFFF"
           }
         }
       ],
