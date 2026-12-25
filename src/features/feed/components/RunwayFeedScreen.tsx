@@ -2624,7 +2624,7 @@ function RunwayFeedSession() {
   }, [activeTag, feedKey, hasNextPage, loading, nextCursor, refreshing, requestScope]);
 
   const onRefresh = useCallback(() => loadFirstPage('pull'), [loadFirstPage]);
-  const feedGestureScope = `${viewerKey}:${feedListKey}`;
+  const feedGestureScope = `${status}:${user?.id ?? 'guest'}:${feedListKey}`;
   const feedGestureIdentity = `${feedGestureScope}:${pageHeight}`;
   const previousGestureScope = useRef(feedGestureScope);
   useEffect(() => {
