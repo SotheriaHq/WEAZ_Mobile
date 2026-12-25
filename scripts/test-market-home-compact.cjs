@@ -105,6 +105,14 @@ async function run(){
   assert.equal(sheet.props.slideFromEdge,true);assert.equal(sheet.props.swipeDownFromHeader,true);
   await act(async()=>{sheet.props.onDismiss();sheet.props.onDismiss();});
   assert.equal(applied.length,1);assert.deepEqual(applied[0].f.audience,['MEN','WOMEN']);
+  const clear=view.root.findAllByType('Button').find(x=>x.props.title==='Clear all');
+  await act(async()=>clear.props.onPress());
+  assert.equal(woman().props.selected,false);
+  assert.equal(view.root.findAllByType('FilterChip').find(x=>x.props.label===policy.MARKET_V2_AUDIENCE_LABELS.MEN).props.selected,false);
+  await act(async()=>view.root.findAllByType('Button').find(x=>x.props.title==='Show pieces').props.onPress());
+  await act(async()=>sheet.props.onDismiss());
+  assert.equal(applied.length,2);
+  assert.equal(applied[1].f.audience,undefined);
   const search=view.root.findAllByType('Button').find(x=>x.props.title==='Search the Market');
   await act(async()=>search.props.onPress());assert.equal(searches,0);
   await act(async()=>sheet.props.onDismiss());assert.equal(searches,1);

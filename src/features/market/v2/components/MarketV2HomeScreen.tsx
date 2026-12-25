@@ -529,9 +529,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
     [listState.filters, stableFacets],
   );
 
-  const displayedApplied = Platform.OS === 'android'
-    ? applied.filter((entry) => !AUDIENCES.some((audience) => entry.id === `audience:${audience}`))
-    : applied;
+  const displayedApplied = applied.filter((entry) => !AUDIENCES.some((audience) => entry.id === `audience:${audience}`));
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -690,16 +688,11 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
             onPress={() => toggleAudience(audience)}
           />
         ))}
+        {displayedApplied.map((entry) => (
+          <FilterChip key={entry.id} kind="remove" label={entry.label} onPress={() => applyFilters(entry.without, sortRef.current)} />
+        ))}
+        {applied.length ? <FilterChip kind="link" label="Clear all" onPress={() => applyFilters({}, sortRef.current)} /> : null}
       </ScrollView>
-
-      {applied.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          {displayedApplied.map((entry) => (
-            <FilterChip key={entry.id} kind="remove" label={entry.label} onPress={() => applyFilters(entry.without, sortRef.current)} />
-          ))}
-          <FilterChip kind="link" label="Clear all" onPress={() => applyFilters({}, sortRef.current)} />
-        </ScrollView>
-      ) : null}
 
       {listState.notice ? (
         <View style={styles.notice} accessibilityLiveRegion="polite">
