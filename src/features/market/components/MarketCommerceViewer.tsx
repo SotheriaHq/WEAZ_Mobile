@@ -30,7 +30,7 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { classifyMetadataDrag, metadataSnapTarget, type MetadataDragSurface } from '@/src/features/market/metadataSheetGesture';
+import { classifyMetadataDrag, metadataSnapTarget, metadataSheetTranslation, type MetadataDragSurface } from '@/src/features/market/metadataSheetGesture';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { BagPulseIcon } from '@/components/ui/BagPulseIcon';
@@ -576,14 +576,15 @@ export function MarketCommerceViewer({
   // both the height and the content fade, and it lives on the UI thread. The
   // previous version had NO animation at all: `height` jumped between two
   // numbers while the body was conditionally mounted, so expanding was a hard
-  // cut plus a layout spike. Reanimated applies layout props on the UI thread,
-  // so height can be tweened here without a per-frame JS round trip.
+  // cut plus a layout spike. The sheet uses a fixed-height clipped viewport
+  // and a UI-thread translation, avoiding layout recalculation per drag frame.
   //
   // The drag maps 1:1 onto the same value, which is what makes the gesture feel
   // attached to the finger rather than being a switch that plays a canned
   // animation on release.
   const sheetProgress = useSharedValue(0);
   const [sheetBodyMounted, setSheetBodyMounted] = useState(false);
+  const [sheetReviewsReady, setSheetReviewsReady] = useState(false);
   const sheetExpandedRef = useRef(sheetExpanded);
   sheetExpandedRef.current = sheetExpanded;
 
@@ -593,15 +594,23 @@ export function MarketCommerceViewer({
   const sheetTargetExpanded = useSharedValue(false);
   const touchOrigin = useSharedValue({ x: 0, y: 0, offset: 0, expanded: false });
   const ignoreHandleTapUntil = useSharedValue(0);
+  const commitSheetTarget = useCallback((expand:boolean) => {
+    sheetExpandedRef.current = expand;
+    setSheetExpanded(expand);
+    if (expand) setSheetBodyMounted(true);
+  }, []);
+  const commitSheetSettled = useCallback((expand:boolean) => {
+    if (sheetExpandedRef.current === expand) setSheetReviewsReady(expand);
+  }, []);
   const animateSheet = useCallback(
     (expand: boolean, velocity = 0) => {
-      sheetExpandedRef.current = expand;
       sheetTargetExpanded.value = expand;
-      setSheetExpanded(expand);
-      if (expand) setSheetBodyMounted(true);
-      sheetProgress.value = withSpring(expand ? 1 : 0, { ...SHEET_SPRING, velocity });
+      sheetProgress.value = withSpring(expand ? 1 : 0, { ...SHEET_SPRING, velocity }, (finished) => {
+        if (finished && sheetTargetExpanded.value === expand) runOnJS(commitSheetSettled)(expand);
+      });
+      commitSheetTarget(expand);
     },
-    [sheetProgress, sheetTargetExpanded],
+    [commitSheetSettled, commitSheetTarget, sheetProgress, sheetTargetExpanded],
   );
 
   const toggleSheet = useCallback(() => {
@@ -613,7 +622,6 @@ export function MarketCommerceViewer({
     if (sheetExpandedRef.current) animateSheet(false);
   }, [animateSheet]);
 
-  const restoreSheet = useCallback(() => animateSheet(sheetExpandedRef.current), [animateSheet]);
   const onSheetBodyScroll = useAnimatedScrollHandler((event) => {
     sheetBodyOffset.value = Math.max(0, event.contentOffset.y);
   });
@@ -670,11 +678,20 @@ export function MarketCommerceViewer({
         const travel = Math.max(1, expandedSheetHeight - COLLAPSED_SHEET_HEIGHT);
         const target = metadataSnapTarget(touchOrigin.value.expanded, translationY, velocityY, travel);
         if (surface === 'handle') ignoreHandleTapUntil.value = Date.now() + 150;
-        runOnJS(animateSheet)(target, -velocityY / travel);
+        sheetTargetExpanded.value = target;
+        sheetProgress.value = withSpring(target ? 1 : 0, { ...SHEET_SPRING, velocity: -velocityY / travel }, finished => {
+          if (finished && sheetTargetExpanded.value === target) runOnJS(commitSheetSettled)(target);
+        });
+        runOnJS(commitSheetTarget)(target);
       })
       .onFinalize((_event, success) => {
         'worklet';
-        if (!success && dragging.value) runOnJS(restoreSheet)();
+        if (!success && dragging.value) {
+          const target = sheetTargetExpanded.value;
+          sheetProgress.value = withSpring(target ? 1 : 0, SHEET_SPRING, finished => {
+            if (finished && sheetTargetExpanded.value === target) runOnJS(commitSheetSettled)(target);
+          });
+        }
         dragging.value = false;
       });
 
@@ -682,10 +699,10 @@ export function MarketCommerceViewer({
     const body = panFor('body');
     const scroll = Gesture.Native().simultaneousWithExternalGesture(body);
     return { handle, body, scroll };
-  }, [animateSheet, dragOrigin, dragging, expandedSheetHeight, ignoreHandleTapUntil, restoreSheet, sheetBodyOffset, sheetProgress, sheetTargetExpanded, touchOrigin]);
+  }, [commitSheetSettled, commitSheetTarget, dragOrigin, dragging, expandedSheetHeight, ignoreHandleTapUntil, sheetBodyOffset, sheetProgress, sheetTargetExpanded, touchOrigin]);
 
   const sheetAnimatedStyle = useAnimatedStyle(() => ({
-    height: interpolate(sheetProgress.value, [0, 1], [COLLAPSED_SHEET_HEIGHT, expandedSheetHeight]),
+    transform: [{translateY: metadataSheetTranslation(sheetProgress.value, COLLAPSED_SHEET_HEIGHT, expandedSheetHeight)}],
   }));
 
   // Collapsed, the sheet has NO surface at all — just the grab handle floating
@@ -1421,10 +1438,10 @@ export function MarketCommerceViewer({
    */
   const renderMetadataDock = () => (
     <View
-      style={[styles.bottomDock, { bottom: chrome.immersiveOverlayBottomClearance }]}
+      style={[styles.bottomDock, { bottom: chrome.immersiveOverlayBottomClearance, height: expandedSheetHeight }]}
       pointerEvents="box-none"
     >
-      <Animated.View style={[styles.metadataSheet, sheetAnimatedStyle]}>
+      <Animated.View style={[styles.metadataSheet, {height:expandedSheetHeight}, sheetAnimatedStyle]}>
         {/*
           Surface layer — invisible while collapsed, so the handle reads as a
           bare grabber on the media rather than a plate.
@@ -1447,7 +1464,7 @@ export function MarketCommerceViewer({
           onto `metadataSheet`: that view is the clipping container, and a blur
           rendered outside it escapes the rounded corners.
         */}
-        <Animated.View
+        {sheetBodyMounted ? <Animated.View
           pointerEvents="none"
           style={[
             styles.sheetSurface,
@@ -1463,7 +1480,7 @@ export function MarketCommerceViewer({
             style={StyleSheet.absoluteFill}
             pointerEvents="none"
           />
-        </Animated.View>
+        </Animated.View> : null}
 
         <GestureDetector gesture={sheetGesture.handle}>
         <View collapsable={false}>
@@ -1741,13 +1758,13 @@ export function MarketCommerceViewer({
             ) : null}
           </View>
 
-          {sheetExpanded && !error && ((sourceType === 'PRODUCT' && product?.id === normalizedSourceId) || (sourceType === 'DESIGN' && publicReviewDesignId === normalizedSourceId && marketDesignPublicReviewId(design, normalizedSourceId))) ? (
+          {sheetReviewsReady && !error && ((sourceType === 'PRODUCT' && product?.id === normalizedSourceId) || (sourceType === 'DESIGN' && publicReviewDesignId === normalizedSourceId && marketDesignPublicReviewId(design, normalizedSourceId))) ? (
             <View style={styles.reviewSummaryWrap}>
               {/* Only fetch reviews while the sheet is open — remounting the
                   compact tab on every parent re-render was hammering
                   /reviews/product (7× in one open session in the logs). */}
               <AppText variant="bodyBold">Reviews</AppText>
-              <ReviewsTab productId={sourceType === 'PRODUCT' ? normalizedSourceId : null} designId={sourceType === 'DESIGN' ? publicReviewDesignId : null} compact enabled={sheetExpanded} />
+              <ReviewsTab productId={sourceType === 'PRODUCT' ? normalizedSourceId : null} designId={sourceType === 'DESIGN' ? publicReviewDesignId : null} compact enabled={sheetReviewsReady} />
             </View>
           ) : null}
 
@@ -2032,6 +2049,7 @@ const styles = StyleSheet.create({
   },
   bottomDock: {
     position: 'absolute',
+    overflow:'hidden',
     left: tokens.spacing.md,
     right: tokens.spacing.md,
     // Sheet is full dock width; flanks float over it via absolute position so

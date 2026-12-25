@@ -11,7 +11,7 @@ const { outputText } = ts.transpileModule(logic, {
 });
 const mod = { exports: {} };
 new Function('module', 'exports', outputText)(mod, mod.exports);
-const { classifyMetadataDrag, metadataSnapTarget } = mod.exports;
+const { classifyMetadataDrag, metadataSnapTarget, metadataSheetTranslation } = mod.exports;
 
 test('collapsed handle accepts only a clearly upward gesture and leaves a tap alone', () => {
   assert.equal(classifyMetadataDrag('handle', false, 0, 1, -3), 'wait');
@@ -54,4 +54,19 @@ test('the native Product Detail route uses the direct handle, body and native sc
   assert.match(viewer, /accessibilityState=\{\{ expanded: sheetExpanded \}\}/);
   assert.match(viewer, /onPress=\{toggleSheet\}/);
   assert.match(viewer, /ignoreHandleTapUntil\.value/);
+});
+
+test('fixed viewport translation follows the finger and clamps interrupted spring values', () => {
+  assert.equal(metadataSheetTranslation(0,44,400),356);
+  assert.equal(metadataSheetTranslation(0.25,44,400),267);
+  assert.equal(metadataSheetTranslation(1,44,400),0);
+  assert.equal(metadataSheetTranslation(-0.5,44,400),356);
+  assert.equal(metadataSheetTranslation(1.2,44,400),0);
+  const viewer=fs.readFileSync(path.join(root,'src/features/market/components/MarketCommerceViewer.tsx'),'utf8');
+  assert.match(viewer,/sheetAnimatedStyle = useAnimatedStyle\(\(\) => \(\{\s*transform: \[\{translateY: metadataSheetTranslation/);
+  assert.doesNotMatch(viewer,/height: interpolate\(sheetProgress/);
+  assert.match(viewer,/styles.bottomDock, \{ bottom: chrome.immersiveOverlayBottomClearance, height: expandedSheetHeight \}/);
+  assert.match(viewer,/bottomDock: \{\s*position: 'absolute',\s*overflow:'hidden'/);
+  assert.match(viewer,/\.onEnd\([\s\S]*?sheetProgress.value = withSpring\(target \? 1 : 0[\s\S]*?runOnJS\(commitSheetTarget\)\(target\)/);
+  assert.match(viewer,/sheetReviewsReady && !error/);
 });
