@@ -6,7 +6,7 @@ const TERMINAL_OR_DELIVERY_STATES = new Set([
 
 /** Queue placement is not the start of production or an agreed delivery date. */
 export function isWaitingCustomOrder(status?:string|null,paymentStatus?:string|null,lane?:string|null):boolean {
-  return (lane==='PENDING'||lane==='UP_NEXT') && paymentStatus!=='REFUNDED' &&
+  return (lane==='PENDING'||lane==='UP_NEXT'||(!lane && status==='QUEUED')) && paymentStatus!=='REFUNDED' &&
     !TERMINAL_OR_DELIVERY_STATES.has(status ?? '');
 }
 
@@ -29,7 +29,7 @@ export function buyerCustomLifecycle(
     case 'DELIVERY_ISSUE_REPORTED': return { label: 'Issue under review', description: 'Check the issue updates for the next step.', productionComplete: false };
     default:
       if (isWaitingCustomOrder(status,paymentStatus,lane)) return {
-        label: lane==='UP_NEXT' ? 'Up Next' : 'Pending',
+        label: lane==='UP_NEXT' ? 'Up Next' : lane==='PENDING' ? 'Pending' : 'Queued',
         description: paymentStatus==='PAID'
           ? 'Payment received. Production and delivery timing begin when your order becomes Active.'
           : 'This order is waiting. Production and delivery timing begin when it becomes Active.',

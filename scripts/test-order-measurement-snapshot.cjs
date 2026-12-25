@@ -64,10 +64,10 @@ async function main() {
   assert(!strings(view).includes(note));
   // Simulate the old stale schedule response before B242: no invented due date
   // or new delay complaint for a shopper who is paid but not yet Active.
-  for(const lane of ['PENDING','UP_NEXT']){
-    order={...base,status:'QUEUED',queue:{lane},promisedDeliveryAt:'2000-01-01T00:00:00.000Z',originalPromisedDeliveryAt:'1999-12-31T00:00:00.000Z',schedule:{state:'OVERDUE',expectedDeliveryAt:'2000-01-01T00:00:00.000Z'},delayDispute:{eligible:true,basis:'PRODUCTION'},measurementSnapshot:{}};
+  for(const lane of ['PENDING','UP_NEXT',null]){
+    order={...base,status:'QUEUED',queue:lane?{lane}:null,promisedDeliveryAt:'2000-01-01T00:00:00.000Z',originalPromisedDeliveryAt:'1999-12-31T00:00:00.000Z',schedule:{state:'OVERDUE',expectedDeliveryAt:'2000-01-01T00:00:00.000Z'},delayDispute:{eligible:true,basis:'PRODUCTION'},measurementSnapshot:{}};
     await act(async()=>{ view.update(React.createElement(Screen)); });
-    assert(strings(view).includes(lane==='PENDING'?'Pending':'Up Next'));
+    assert(strings(view).includes(lane==='PENDING'?'Pending':lane==='UP_NEXT'?'Up Next':'Queued'));
     assert(strings(view).includes('Starts when Active'));
     assert(!strings(view).includes('DELIVERY PROMISE'));
     assert(!strings(view).some(line=>/Jan 1, 2000|Dec 31, 1999/.test(line)));

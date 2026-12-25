@@ -18,6 +18,8 @@ test('shopper status follows delivery, confirmation, completion and refund', () 
   assert.equal(buyerCustomLifecycle('IN_PRODUCTION','PAID','HELD').label, 'On hold');
   assert.equal(buyerCustomLifecycle('QUEUED','PAID','PENDING').label,'Pending');
   assert.equal(buyerCustomLifecycle('QUEUED','PAID','UP_NEXT').label,'Up Next');
+  assert.equal(buyerCustomLifecycle('QUEUED','PAID',null).label,'Queued');
+  assert.equal(isWaitingCustomOrder('QUEUED','PAID',null),true);
   assert.match(buyerCustomLifecycle('QUEUED','PAID','PENDING').description,/Payment received.*becomes Active/);
   assert.doesNotMatch(buyerCustomLifecycle('QUEUED','PENDING','PENDING').description,/Payment received/);
   assert.equal(isWaitingCustomOrder('QUEUED','PAID','UP_NEXT'),true);
