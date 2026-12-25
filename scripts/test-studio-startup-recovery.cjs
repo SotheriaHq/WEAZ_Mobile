@@ -200,3 +200,45 @@ for(const target of ['alias','native','external']) assert.equal(openHidden(targe
 assert.deepEqual(navigations,[],'prewarmed hidden content never opens unrelated native screens');
 assert.equal(navVars.lastInjectedRouteRef.current,null,'a hidden native route report leaves foreground route reconciliation eligible');
 console.log('Studio renderer-loss and hidden navigation fixtures passed (bounded foreground remount, stale-event isolation, no background route interruptions).');
+
+let overallWatchdog;
+function findOverall(node) {
+  if (ts.isCallExpression(node) && node.expression.getText(ast) === 'useFocusEffect') {
+    const body = node.arguments[0]?.arguments?.[0];
+    if (body?.getText(ast).includes('if (!startupWaiting) return;')) overallWatchdog = body.getText(ast);
+  }
+  ts.forEachChild(node, findOverall);
+}
+findOverall(ast);
+assert.ok(overallWatchdog, 'Boot and document loading must share a foreground deadline');
+const totalTimers = new Map();
+let totalTimerId = 0, totalListener, failures = 0;
+const foreground = { currentState: 'active', addEventListener(_, callback) {
+  totalListener = callback; return { remove() { totalListener = null; } };
+} };
+const totalCtx = {
+  module: { exports: null }, startupWaiting: true, AppState: foreground,
+  STARTUP_FOREGROUND_LIMIT_MS: 30000, failStartupRef: { current: () => { failures++; } },
+  setTimeout(callback, delay) { assert.equal(delay, 30000); totalTimers.set(++totalTimerId, callback); return totalTimerId; },
+  clearTimeout(id) { totalTimers.delete(id); },
+};
+vm.runInNewContext(ts.transpileModule('module.exports = ' + overallWatchdog, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText, totalCtx);
+const stopTotal = totalCtx.module.exports();
+assert.equal(totalTimers.size, 1);
+foreground.currentState = 'background';
+totalListener();
+assert.equal(totalTimers.size, 0);
+foreground.currentState = 'active';
+totalListener();
+assert.equal(totalTimers.size, 1);
+Array.from(totalTimers.values())[0]();
+assert.equal(failures, 1);
+stopTotal();
+assert.equal(totalTimers.size, 0);
+totalCtx.startupWaiting = false;
+assert.equal(totalCtx.module.exports(), undefined);
+assert.match(source, /const startupWaiting = loadState === 'booting' \|\| loadState === 'loading'/);
+assert.match(source, /\}, \[startupWaiting\]\)\);/, 'Route/phase changes and silent reload must not reset the total timer');
+assert.match(source, /loadStateRef\.current = 'error';\s*handoffFlightRef\.current = null;\s*pendingRouteRef\.current = null;/);
+assert.match(source, /loadStateRef\.current = 'ready';\s*setLoadState\('ready'\)/);
+console.log('Foreground total startup deadline covers handoff and document loading and rejects late completion.');
