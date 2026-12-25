@@ -384,7 +384,7 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
     setStaleTarget(null);
     setSummaryTarget({ product, status });
     setMyBagVisible(false);
-  }, []);
+  }, [refuseForBrandAccount,renderScope.key,authStatus]);
 
   const openMyBag = useCallback(() => {
     // The island only offers Bag to shoppers; this holds for any other caller.
