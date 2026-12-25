@@ -150,10 +150,13 @@ check('native: the heartbeat is one bounded clock, not a loop per card', () => {
   assert.ok(burst / period <= 0.25, `the UI thread animates ${Math.round((burst / period) * 100)}% of the time (max 25%)`);
 });
 
-check('native: the card keeps its original frame; copy is attached, Bag It is compact and ringless', () => {
+check('native: the card keeps its frame fallback and adapts to source dimensions; copy is attached, Bag It is compact and ringless', () => {
   const card = read(mobileRoot, 'components/commerce/UnifiedProductCard.tsx');
   assert.ok(card.includes('PRODUCT_TILE_MEDIA_RATIO = 1.58;'), 'the photo frame is the original width x 1.58');
-  assert.ok(card.includes('const mediaHeight = height ?? Math.round(width * PRODUCT_TILE_MEDIA_RATIO)'), 'a caller height is the photo height');
+  assert.ok(card.includes('const baseMediaHeight = height ?? Math.round(width * PRODUCT_TILE_MEDIA_RATIO)'), 'caller height is the fallback for unknown media');
+  assert.match(card, /adaptiveMedia \? resolveProductCardMediaHeight\(width, baseMediaHeight, actualDimensions\)/);
+  assert.match(card, /resizeMode="contain"/);
+  assert.doesNotMatch(card, /<WiezLiquidGlass/, 'clip uses bare glyph without background');
   const button = read(mobileRoot, 'components/commerce/BagItButton.tsx');
   assert.match(button, /size="xs"/, 'half-size Bag It');
   assert.doesNotMatch(button, /bagHeartbeatGlow/, 'no ring flashes around the beat');

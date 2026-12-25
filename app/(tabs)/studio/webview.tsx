@@ -46,6 +46,11 @@ import {
   readStudioOrigin,
   readStudioWebPosition,
   resolveStudioBackStep,
+  observeStudioRoute,
+  studioObservedBackPath,
+  studioBackAnswered,
+  STUDIO_BACK_ACK_TIMEOUT_MS,
+  type StudioObservedRoute,
   type StudioWebPosition,
 } from '@/src/features/studio/studioVisit';
 import { markStudioOpened } from '@/src/features/studio/studioWarmEntry';
@@ -524,17 +529,24 @@ function StudioWebViewContent() {
     lastInjectedRouteRef.current = null;
     pendingRouteRef.current = null;
     webPositionRef.current = null; visitBaseRef.current = 0; visitMovedRef.current = false;
+    visitTrailRef.current=[]; lastWebPathRef.current=null; backIntentRef.current=null; recordedIntentRef.current=null; webBackPendingRef.current=false;
     setWebUrl(null); setCanGoBack(false); setLoadState('booting');
   }, [studioScope]);
   const loadStateRef = useRef(loadState);
   loadStateRef.current = loadState;
   // A web Back was sent and the page has not answered yet — see the BackHandler.
   const webBackPendingRef = useRef(false);
+  const backIntentRef = useRef<{path:string|null;position:StudioWebPosition|null;startedAt:number}|null>(null);
+  const visitTrailRef=useRef<StudioObservedRoute[]>([]);
+  const recordedIntentRef=useRef<string|null>(null);
 
   const closeStudio = useCallback(() => {
     const studioOrigin = readStudioOrigin();
     clearStudioOrigin();
-    if (studioOrigin && studioOrigin !== '/catalog' && studioOrigin !== '/me') {
+    visitTrailRef.current=[]; recordedIntentRef.current=null; backIntentRef.current=null; webBackPendingRef.current=false;
+    if (studioOrigin) {
+      const rootTab=({'/':'index','/(tabs)':'index','/discover':'discover','/inbox':'inbox','/charts':'charts','/catalog':'catalog','/me':'me'} as Record<string,string>)[studioOrigin];
+      if (rootTab && jumpToIslandTabRoot(rootTab)) return;
       router.navigate(studioOrigin as any);
       return;
     }
@@ -550,10 +562,19 @@ function StudioWebViewContent() {
     const state = tabNavigation?.getState();
     const leftStudio = Boolean(state) && state?.routes[state.index]?.name !== 'studio';
     visitMovedRef.current = !leftStudio;
-    if (leftStudio) visitBaseRef.current = webPositionRef.current?.index ?? 0;
+    if (leftStudio) {
+      visitBaseRef.current = webPositionRef.current?.index ?? 0;
+      visitTrailRef.current=[]; recordedIntentRef.current=null; backIntentRef.current=null; webBackPendingRef.current=false;
+    }
   }, [tabNavigation]);
   useEffect(() => tabNavigation?.addListener('blur' as never, settleVisit), [settleVisit, tabNavigation]);
-  useFocusEffect(useCallback(() => settleVisit, [settleVisit]));
+  useFocusEffect(useCallback(() => {
+    if (visitTrailRef.current.length===0 && lastWebPathRef.current) {
+      visitBaseRef.current=webPositionRef.current?.index ?? 0;
+      visitTrailRef.current=observeStudioRoute([],lastWebPathRef.current,webPositionRef.current,false,false);
+    }
+    return settleVisit;
+  }, [settleVisit]));
 
   // The page's own location, from its ROUTE_CHANGED reports.
   const lastWebPathRef = useRef<string | null>(null);
@@ -609,6 +630,7 @@ function StudioWebViewContent() {
     webPositionRef.current = null;
     visitBaseRef.current = 0;
     visitMovedRef.current = false;
+    visitTrailRef.current=[]; lastWebPathRef.current=null; backIntentRef.current=null; recordedIntentRef.current=null; webBackPendingRef.current=false;
     setWebUrl(null);
     setLoadState('booting');
     setRetryKey((current) => current + 1);
@@ -679,6 +701,7 @@ function StudioWebViewContent() {
         lastInjectedRouteRef.current = signature;
         lastInjectedAtRef.current = Date.now();
         const record = options?.record ?? visitMovedRef.current;
+        if (record) recordedIntentRef.current=signature;
         const script = `
           (function() {
             try {
@@ -1035,53 +1058,54 @@ function StudioWebViewContent() {
   const handleStudioBack = useCallback(() => {
     const ready = loadStateRef.current === 'ready' && Boolean(webViewRef.current);
     const position = webPositionRef.current;
-    if (ready && canGoBack && position?.overlay && !webBackPendingRef.current) {
-      stepBackInPage();
+    // Debounce a pending SPA Back until a real route/overlay acknowledgement.
+    // A PONG or viewport event does not prove history changed.
+    if (backIntentRef.current) {
+      if (Date.now() - backIntentRef.current.startedAt < STUDIO_BACK_ACK_TIMEOUT_MS) return;
+      backIntentRef.current=null;
+      webBackPendingRef.current=false;
+      closeStudio(); // a dead/stalled document must never trap the user
       return;
     }
-    // Opened from the Catalogue and still on that page (or never got there):
-    // back to the Catalogue, not through Studio's older history.
+    if (ready && position?.overlay) { stepBackInPage(); return; }
     const catalogEntry = catalogEntryRef.current;
     if (catalogEntry && !catalogEntry.left) {
       catalogEntryRef.current = null;
-      webBackPendingRef.current = false;
       closeStudio();
       return;
     }
-    if (ready && position && !webBackPendingRef.current) {
-      if (resolveStudioBackStep(position, visitBaseRef.current, canGoBack) === 'page') {
-        stepBackInPage();
-        return;
-      }
-      closeStudio();
+    if (ready && position && resolveStudioBackStep(position, visitBaseRef.current, canGoBack) === 'page') {
+      stepBackInPage();
       return;
     }
-    const webPathname = (lastWebPathRef.current ?? '/studio').split('?')[0].replace(/\/+$/, '') || '/';
-    const onStudioSubPage = webPathname.startsWith('/studio/');
-
-    if (ready && onStudioSubPage && !webBackPendingRef.current) {
-      if (canGoBack) {
-        stepBackInPage();
-        return;
-      }
-      lastInjectedRouteRef.current = null;
-      navigateStudioInPlace(resolvedRouteKey);
+    const prior = ready ? studioObservedBackPath(visitTrailRef.current) : null;
+    if (prior && prior.startsWith('/') && !prior.startsWith('//') && classifyStudioWebUrl(prior,trustedOrigins).type==='studio' && getStudioRouteReport(prior)) {
+      // The confirmed prior internal path is safe even when the host's SPA
+      // replaced an entry. Never inject an external/unverified destination.
+      startBackIntent();
+      recordedIntentRef.current=null;
+      lastInjectedRouteRef.current=null;
+      webViewRef.current?.injectJavaScript(`try { window.__WIEZ_STUDIO_NAV_GO__ && window.__WIEZ_STUDIO_NAV_GO__(${JSON.stringify(prior)}, {replace:true}); } catch(e) {} true;`);
       return;
     }
-    if (ready && resolvedRouteKey !== 'overview' && !webBackPendingRef.current) {
-      lastInjectedRouteRef.current = null;
-      navigateStudioInPlace('overview');
-      router.setParams({ routeKey: '' } as never);
+    // Native canGoBack is only a fallback if no trustworthy SPA position ever
+    // arrived; it cannot override a known same-visit boundary.
+    if (ready && !position && canGoBack && resolvedRouteKey!=='overview') {
+      startBackIntent();
+      webViewRef.current?.goBack();
       return;
     }
-    webBackPendingRef.current = false;
     closeStudio();
 
-    function stepBackInPage() {
-      webBackPendingRef.current = true;
-      webViewRef.current?.goBack();
+    function startBackIntent() {
+      webBackPendingRef.current=true;
+      backIntentRef.current={path:lastWebPathRef.current,position:webPositionRef.current,startedAt:Date.now()};
     }
-  }, [canGoBack, closeStudio, navigateStudioInPlace, resolvedRouteKey]);
+    function stepBackInPage() {
+      startBackIntent();
+      webViewRef.current?.injectJavaScript('try { window.history.back(); } catch(e) {} true;');
+    }
+  }, [canGoBack, closeStudio, resolvedRouteKey, trustedOrigins]);
 
   /*
     Only while Studio is the screen on display.
@@ -1101,9 +1125,9 @@ function StudioWebViewContent() {
       It used to call `goBack()` whenever the page reported history — and a
       page that has hung, or whose renderer Android has killed, still reports
       it, so every Back press went into a dead WebView and the user had no way
-      out short of killing the app. Now a web Back is only sent when the last
-      one was answered (any message or navigation from the page clears the
-      flag); an unanswered one means the page is stuck, and Back closes Studio.
+      out short of killing the app. Now a web Back waits for an actual SPA position/route acknowledgement.
+      Repeated input within the bounded wait is ignored; if the page remains
+      stuck afterwards another Back closes Studio.
     */
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       handleStudioBack();
@@ -1142,12 +1166,13 @@ function StudioWebViewContent() {
   const handleNavigationStateChange = useCallback((navState: WebViewNavigation) => {
     if (documentRetryKeyRef.current !== retryKey || documentStudioScopeRef.current !== studioScope) return;
     setCanGoBack(Boolean(navState.canGoBack));
-    webBackPendingRef.current = false;
     lastPageSignalRef.current = Date.now();
-    try {
-      webViewRef.current?.injectJavaScript(buildStudioThemeBootScript(scheme));
-    } catch {}
-  }, [scheme, retryKey, studioScope]);
+    // Same-document history events, including drawer overlay pushes/pops, are
+    // not theme changes. Re-injecting the bootstrap here removed/reapplied
+    // CSS classes and fired a theme event on every overlay, repainting the
+    // whole Studio. Actual document boot, READY, and explicit scheme changes
+    // already own the theme.
+  }, [retryKey, studioScope]);
 
   /**
    * `source: 'route-report'` is a NOTIFICATION, not a request.
@@ -1262,8 +1287,7 @@ function StudioWebViewContent() {
       // account/workspace. Ordinary route changes keep the same scope/cache.
       if (currentStudioScopeRef.current !== studioScope || documentStudioScopeRef.current !== studioScope ||
         documentRetryKeyRef.current !== retryKey || getApiSecurityIdentity() !== nativeIdentity || loadStateRef.current === 'error') return;
-      // Any message proves the page is alive, so a pending web Back is answered.
-      webBackPendingRef.current = false;
+      // Only a changed route/position confirms a pending SPA Back.
       lastPageSignalRef.current = Date.now();
       let message: NativeMessage | null = null;
       try {
@@ -1435,9 +1459,26 @@ function StudioWebViewContent() {
           }
           break;
         case 'ROUTE_CHANGED':
-          webPositionRef.current = readStudioWebPosition(message) ?? webPositionRef.current;
-          if (webPositionRef.current && webPositionRef.current.index < visitBaseRef.current) {
-            visitBaseRef.current = webPositionRef.current.index;
+          // Scope guard above and trusted Studio origin/path fence both the
+          // native chrome and the logical history trail.
+          let routeOrigin:string;
+          try { routeOrigin=new URL(event.nativeEvent.url).origin; } catch { break; }
+          if (!trustedOrigins.has(routeOrigin)) break;
+          const observedPosition=readStudioWebPosition(message);
+          webPositionRef.current = observedPosition ?? webPositionRef.current;
+          const back=backIntentRef.current;
+          const answered=Boolean(back && studioBackAnswered(back,message.path??null,observedPosition));
+          if (answered && message.path && classifyStudioWebUrl(message.path,trustedOrigins).type==='studio') {backIntentRef.current=null;webBackPendingRef.current=false;}
+          if (message.path && classifyStudioWebUrl(message.path,trustedOrigins).type==='studio' && getStudioRouteReport(message.path)) {
+            if (isFocusedRef.current) {
+              if (visitTrailRef.current.length===0 && observedPosition) visitBaseRef.current=observedPosition.index;
+              const signature=getStudioRouteReport(message.path)?.studioRouteReport;
+              const recorded=Boolean(signature && recordedIntentRef.current===signature);
+              if (recorded) recordedIntentRef.current=null;
+              visitTrailRef.current=observeStudioRoute(visitTrailRef.current,message.path,observedPosition ?? webPositionRef.current,recorded,answered);
+            } else if (observedPosition && visitTrailRef.current.length===0) {
+              visitBaseRef.current=observedPosition.index;
+            }
           }
           /*
             Every hop is reported twice — once by the injected history shim and

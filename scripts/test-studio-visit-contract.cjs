@@ -32,7 +32,7 @@ function loadVisit() {
 
 {
   const visit = loadVisit();
-  for (const ignored of [null, '/', '/login']) {
+  for (const ignored of [null, '/login']) {
     visit.noteStudioPathChange(ignored, '/studio/webview', 'studio');
     assert.equal(visit.readStudioOrigin(), null, `${ignored} is not somewhere to go back to`);
     visit.noteStudioPathChange('/studio/webview', '/me', 'me');
@@ -48,9 +48,65 @@ function loadVisit() {
   assert.equal(visit.resolveStudioBackStep(at(4), 2, true), 'page', 'steps through studio history first');
   assert.equal(visit.resolveStudioBackStep(at(2), 2, true), 'leave', 'the start of the visit leaves studio');
   assert.equal(visit.resolveStudioBackStep(at(2, true), 2, true), 'page', 'an open overlay closes first');
-  assert.equal(visit.resolveStudioBackStep(at(4), 2, false), 'leave', 'a page with no history never traps Back');
+  assert.equal(visit.resolveStudioBackStep(at(4), 2, false), 'page', 'SPA history index is authoritative when native canGoBack lags');
+  assert.equal(visit.resolveStudioBackStep(at(2,true),2,false),'page','overlay is authoritative even without native canGoBack');
+  assert.equal(visit.resolveStudioBackStep(at(2),2,false),'leave');
 }
 
+{
+  const visit=loadVisit();
+  visit.noteStudioPathChange('/','/studio','studio','A');
+  assert.equal(visit.readStudioOrigin(),'/');
+  visit.noteStudioPathChange('/studio','/studio','studio','B');
+  assert.equal(visit.readStudioOrigin(),null,'new actor cannot inherit prior native origin');
+  const at=index=>({index,overlay:false});
+  let trail=[];
+  trail=visit.observeStudioRoute(trail,'/studio',at(5),false,false);
+  trail=visit.observeStudioRoute(trail,'/studio?tab=store',at(6),true,false);
+  trail=visit.observeStudioRoute(trail,'/studio?tab=orders',at(7),true,false);
+  assert.equal(visit.studioObservedBackPath(trail),'/studio?tab=store');
+  trail=visit.observeStudioRoute(trail,'/studio?tab=store',at(6),false,true);
+  assert.equal(visit.studioObservedBackPath(trail),'/studio');
+  trail=visit.observeStudioRoute(trail,'/studio',at(5),false,true);
+  assert.equal(visit.studioObservedBackPath(trail),null);
+  let replaceTrail=visit.observeStudioRoute([], '/studio', at(5), false, false);
+  replaceTrail=visit.observeStudioRoute(replaceTrail,'/studio?tab=store',at(5),true,false);
+  replaceTrail=visit.observeStudioRoute(replaceTrail,'/studio?tab=orders',at(5),true,false);
+  assert.equal(visit.studioObservedBackPath(replaceTrail),'/studio?tab=store','replace-only fallback preserves the explicitly visited section');
+  replaceTrail=visit.observeStudioRoute(replaceTrail,'/studio?tab=store',at(5),false,true);
+  assert.equal(visit.studioObservedBackPath(replaceTrail),'/studio');
+  assert.equal(visit.studioBackAnswered({path:'/studio',position:at(5)},'/studio',at(5)),false);
+  assert.equal(visit.studioBackAnswered({path:'/studio',position:{index:5,overlay:true}},'/studio',at(5)),true);
+  const shell=read('app/(tabs)/studio/webview.tsx');
+  const back=shell.slice(shell.indexOf('const handleStudioBack = useCallback'),shell.indexOf('/*',shell.indexOf('const handleStudioBack = useCallback')));
+  const body=back.match(/useCallback\(\(\) => \{([\s\S]*)\}, \[canGoBack/)[1];
+  const ref=current=>({current});
+  const calls=[];
+  let now=0;
+  const context={
+    ...visit,Date:{now:()=>now},loadStateRef:ref('ready'), webViewRef:ref({injectJavaScript:script=>calls.push(script),goBack:()=>calls.push('native-back')}),
+    webPositionRef:ref(at(7)),lastWebPathRef:ref('/studio?tab=orders'),visitBaseRef:ref(5),
+    backIntentRef:ref(null),webBackPendingRef:ref(false),catalogEntryRef:ref(null),visitTrailRef:ref([]),recordedIntentRef:ref(null),lastInjectedRouteRef:ref(null),
+    canGoBack:false,resolvedRouteKey:'orders',trustedOrigins:new Set(['https://fixture.example']),
+    classifyStudioWebUrl:p=>({type:p.startsWith('/studio')?'studio':'blocked'}),getStudioRouteReport:()=>({studioRouteReport:'ok'}),
+    closeStudio:()=>calls.push('exit'),
+  };
+  const compiled=ts.transpileModule('function back(){'+body+'}',{compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText;
+  vm.runInNewContext(compiled,context);context.back();assert.match(calls.pop(),/window.history.back/);
+  context.back();assert.equal(calls.length,0,'duplicate hardware/top back while awaiting ACK does not exit');
+  context.backIntentRef.current=null;context.webPositionRef.current=at(6);context.lastWebPathRef.current='/studio?tab=store';
+  context.back();assert.match(calls.pop(),/window.history.back/);
+  context.backIntentRef.current=null;context.webPositionRef.current=at(5);context.lastWebPathRef.current='/studio';
+  context.back();assert.equal(calls.pop(),'exit');
+  context.visitTrailRef.current=visit.observeStudioRoute(visit.observeStudioRoute([],'/studio',at(5),false,false),'/studio?tab=store',at(5),true,false);
+  context.lastWebPathRef.current='/studio?tab=store';context.back();assert.match(calls.pop(),/__WIEZ_STUDIO_NAV_GO__.*"\/studio".*replace:true/);
+  now=1300;context.back();assert.equal(calls.pop(),'exit','dead document bounded fallback still exits on explicit Back');
+  context.backIntentRef.current=null;context.webPositionRef.current={index:5,overlay:true};context.back();assert.match(calls.pop(),/window.history.back/);
+  const stateChange=shell.slice(shell.indexOf('const handleNavigationStateChange'),shell.indexOf('const openNavigationTarget'));
+  assert.doesNotMatch(stateChange,/injectJavaScript\(buildStudioThemeBootScript/,'same-document overlay transitions must not repaint global theme');
+  assert.match(shell,/onPress=\{handleStudioBack\}/);
+  assert.match(shell,/BackHandler.addEventListener\('hardwareBackPress',[\s\S]*?handleStudioBack\(\)/);
+}
 console.log('studio visit contract: ok');
 
 {

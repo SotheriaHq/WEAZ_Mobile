@@ -33,3 +33,9 @@ export function metadataSnapTarget(
   const fling = distance >= 16 && speed >= 470;
   return fling || (distance >= distanceThreshold && speed > -470) ? !expanded : expanded;
 }
+
+export function metadataSheetTranslation(progress: number, collapsedHeight:number, expandedHeight:number): number {
+  'worklet';
+  const travel=Math.max(0, expandedHeight-collapsedHeight);
+  return (1-Math.min(1,Math.max(0,progress)))*travel;
+}

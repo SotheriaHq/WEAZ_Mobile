@@ -12,20 +12,18 @@ import { MediaScrim } from '@/components/ui/MediaScrim';
 import { NewDropBadge } from '@/components/ui/NewDropBadge';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StableImage } from '@/components/ui/StableImage';
-import { WiezLiquidGlass } from '@/components/ui/WiezLiquidGlass';
 import { BagItButton } from '@/components/commerce/BagItButton';
 import { useAruMicroBounce } from '@/src/icons/useAruMicroBounce';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
 import { tokens } from '@/src/styles/tokens';
 import { clipAccessibilityLabel } from '@/src/constants/clipping';
 import { useTheme } from '@/src/theme/ThemeProvider';
+import { productMediaDimensions, resolveProductCardMediaHeight, type MediaDimensions } from './productCardMedia';
 import { MuseLoader } from '@/components/ui/MuseLoader';
 
 /**
- * The card's photo frame: width × 1.58 unless a caller passes its own height.
- *
- * This is the frame the card has always had. The copy strip is ATTACHED
- * beneath it — the photograph is never shrunk to make room for text.
+ * Fallback frame: width × 1.58 unless a caller supplies height. Market cards
+ * with source dimensions use their actual aspect; the copy strip stays below.
  */
 export const PRODUCT_TILE_MEDIA_RATIO = 1.58;
 
@@ -43,7 +41,7 @@ export const PRODUCT_CARD_BODY_HEIGHT =
 
 type UnifiedProductCardProps = {
   width: number;
-  /** Photo height — the card's original frame. Defaults to width × 1.58. */
+  /** Fallback photo height. Defaults to width × 1.58. */
   height?: number;
   title: string;
   brandName?: string | null;
@@ -59,6 +57,9 @@ type UnifiedProductCardProps = {
   customOrder?: boolean;
   mediaSrc?: string | null;
   mediaFileId?: string | null;
+  adaptiveMedia?: boolean;
+  sourceWidth?: number | null;
+  sourceHeight?: number | null;
   typeLabel?: string | null;
   unavailable?: boolean;
   favorite?: boolean;
@@ -86,7 +87,7 @@ type UnifiedProductCardProps = {
   imageCacheKey?: string | null;
   /**
    * Let the title wrap onto as many lines as it needs instead of one line.
-   * The photo frame never changes; only the copy strip under it grows.
+   * Title wrapping only grows the copy strip, never the image.
    */
   wrapTitle?: boolean;
   /**
@@ -104,24 +105,6 @@ type UnifiedProductCardProps = {
 };
 
 const IMAGE_FALLBACK_ICON = String.fromCodePoint(0x1f5bc, 0xfe0f);
-/*
-  A clip, not a heart — and ONE clip, not two glyphs.
-
-  ❤️/🤍 says "like", and two hearts that differ only in COLOUR is the
-  weakest possible way to show a state change: over a photograph the tint is
-  swallowed, and anyone who cannot separate red from white sees no change at
-  all.
-
-  The first answer was a second SHAPE (a bookmark for "kept"), which does read
-  in greyscale but reads as a different control: the silhouette the eye tracks
-  moved on every press. So the shape is now fixed and the DISC behind it
-  carries the state — filled in the brand colour when clipped, glass when not.
-  A filled disc survives a photograph and greyscale for the same reason a
-  different shape did, without changing what the button looks like it does.
-  See `src/constants/clipping.ts`.
-*/
-const FAVORITE_GLASS_SIZE = { width: 38, height: 38 } as const;
-
 /**
  * The one product card in the app.
  *
@@ -130,8 +113,7 @@ const FAVORITE_GLASS_SIZE = { width: 38, height: 38 } as const;
  * it on the card surface. The image used to carry the title, price and bag on
  * a blurred, darkened panel across its lower fifth, with a scrim above it —
  * every product was shown through a grey wash. Moving the copy off the photo
- * is what lets the picture stay at full colour; only a light band at the very
- * top remains, to keep the corner controls legible.
+ * keeps the photograph at full colour.
  */
 export const UnifiedProductCard = memo(function UnifiedProductCard({
   width,
@@ -142,6 +124,9 @@ export const UnifiedProductCard = memo(function UnifiedProductCard({
   customOrder = false,
   mediaSrc,
   mediaFileId,
+  adaptiveMedia = false,
+  sourceWidth,
+  sourceHeight,
   unavailable = false,
   favorite = false,
   favoriteBusy = false,
@@ -180,11 +165,15 @@ export const UnifiedProductCard = memo(function UnifiedProductCard({
   // product never shows the previous product's loaded or failed state.
   const hasMediaSource = Boolean(mediaSrc || mediaFileId) || mediaPending;
   const [paintedUri, setPaintedUri] = useState<string | null>(null);
+  const [decodedSize, setDecodedSize] = useState<{uri:string; dimensions:MediaDimensions} | null>(null);
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const mediaFailed = Boolean(resolvedUri) && failedUri === resolvedUri;
   const mediaPainted = Boolean(resolvedUri) && paintedUri === resolvedUri;
   const showMediaSkeleton = hasMediaSource && !mediaFailed && !mediaPainted;
-  const mediaHeight = height ?? Math.round(width * PRODUCT_TILE_MEDIA_RATIO);
+  const baseMediaHeight = height ?? Math.round(width * PRODUCT_TILE_MEDIA_RATIO);
+  const sourceDimensions = productMediaDimensions(sourceWidth, sourceHeight);
+  const actualDimensions = decodedSize && decodedSize.uri === resolvedUri ? decodedSize.dimensions : sourceDimensions;
+  const mediaHeight = adaptiveMedia ? resolveProductCardMediaHeight(width, baseMediaHeight, actualDimensions) : baseMediaHeight;
   const canPressAction = Boolean(onActionPress) && !actionBusy && !actionDisabled && !unavailable;
   const displayPrice = priceLabel?.trim() || 'Price on request';
   const isBagAction = actionLabel === BAG_IT_LABEL;
@@ -195,7 +184,7 @@ export const UnifiedProductCard = memo(function UnifiedProductCard({
       onPressIn={onPressIn}
       style={({ pressed }) => [
         styles.card,
-        { width, backgroundColor: theme.colors.surfaceAlt },
+        { width, backgroundColor: theme.colors.surface },
         pressed && styles.cardPressed,
         style,
       ]}
@@ -214,7 +203,13 @@ export const UnifiedProductCard = memo(function UnifiedProductCard({
             imageStyle={StyleSheet.absoluteFill}
             fadeDuration={0}
             cacheKey={imageCacheKey}
-            onLoad={() => setPaintedUri(resolvedUri)}
+            onLoad={(dimensions) => {
+              setPaintedUri(resolvedUri);
+              const next = productMediaDimensions(dimensions?.width, dimensions?.height);
+              if (adaptiveMedia && next && (!sourceDimensions || Math.abs(next.width/next.height - sourceDimensions.width/sourceDimensions.height) > 0.02)) {
+                setDecodedSize(previous => previous?.uri === resolvedUri && previous.dimensions.width === next.width && previous.dimensions.height === next.height ? previous : {uri:resolvedUri,dimensions:next});
+              }
+            }}
             onError={() => setFailedUri(resolvedUri)}
           />
         ) : showMediaSkeleton ? null : (
@@ -231,9 +226,8 @@ export const UnifiedProductCard = memo(function UnifiedProductCard({
           </LinearGradient>
         )}
 
-        {/* The top band only, and lightly: it protects the New Drop badge and
-            the clip control. The rest of the photograph is untouched. */}
-        {newDropItemId || topRightSlot || onFavoritePress ? (
+        {/* Custom corner content can still request its legibility scrim. */}
+        {topRightSlot ? (
           <MediaScrim edges={['top']} reach={0.22} strength="light" />
         ) : null}
 
@@ -260,26 +254,13 @@ export const UnifiedProductCard = memo(function UnifiedProductCard({
             hitSlop={tokens.spacing.sm}
             style={({ pressed }) => [
               styles.favoriteButton,
-              favorite
-                ? { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary }
-                : { backgroundColor: 'transparent', borderWidth: 0 },
+              { backgroundColor: 'transparent', borderWidth: 0 },
               pressed && styles.inlinePressed,
             ]}
             accessibilityRole="button"
+            accessibilityState={{selected: favorite, disabled: favoriteBusy}}
             accessibilityLabel={favoriteAccessibilityLabel ?? clipAccessibilityLabel(favorite)}
           >
-            {!favorite ? (
-              <WiezLiquidGlass
-                mode="lightweight"
-                intensity="prominent"
-                tintMode="dark"
-                tintAlpha={tokens.liquidGlass.fallbackTint.mediaPill}
-                borderRadius={tokens.radius.md}
-                initialSize={FAVORITE_GLASS_SIZE}
-                pointerEvents="none"
-                style={StyleSheet.absoluteFill}
-              />
-            ) : null}
             {favoriteBusy ? (
               <MuseLoader size={20} />
             ) : (
@@ -340,6 +321,7 @@ export const UnifiedProductCard = memo(function UnifiedProductCard({
 
 const styles = StyleSheet.create({
   card: {
+    alignSelf:'flex-start',
     borderRadius: tokens.radius.lg,
     overflow: 'hidden',
     shadowColor: tokens.primitives.neutral[1000],

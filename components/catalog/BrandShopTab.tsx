@@ -180,6 +180,7 @@ function ProductCard({
       customOrder={Boolean(product.customOrderEnabled)}
       mediaSrc={product.coverImage}
       mediaFileId={product.coverImageId}
+      adaptiveMedia
       allowSignedFallback={false}
       typeLabel={isOwner ? ownerAvailabilityLabel : typeLabel}
       metaLabel={wishlisted ? 'Wishlist' : metaLabel}
@@ -973,7 +974,7 @@ export function BrandShopTab({
                       uri={activeProductImageUri}
                       containerStyle={styles.modalImage}
                       imageStyle={styles.modalImage}
-                      resizeMode="cover"
+                      resizeMode="contain"
                     />
                   ) : (
                     <View style={[styles.imageFallback, { backgroundColor: theme.colors.surfaceAlt }]}>

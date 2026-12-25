@@ -64,6 +64,7 @@ jobs:
       - name: Scoped image picking and media completion
         run: |
           npm run test:scoped-media-picker
+          node scripts/test-design-media-preparation.cjs
           npm run test:design-composer-entry
           npm run test:rush-fee-cap
           npm run test:custom-order-lead-time-cap
@@ -236,6 +237,7 @@ jobs:
         run: |
           node scripts/test-market-v2-native-contract.js
           node scripts/test-market-home-compact.cjs
+          node scripts/test-market-card-media.cjs
           node --test scripts/test-market-v2-full-pagination.cjs
 
       - name: Market presentation contract

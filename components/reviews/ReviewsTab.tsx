@@ -60,9 +60,7 @@ export default function ReviewsTab({ brandId, productId, designId, compact = fal
   const featureDisabled = isPublicReviewReadDenied(reviewsQuery.error);
   const items = featureDisabled ? [] : reviewsQuery.data?.items ?? [];
   const summary = featureDisabled ? null : reviewsQuery.data?.summary ?? null;
-  const error = disposition === 'error'
-    ? (reviewsQuery.error instanceof Error ? reviewsQuery.error.message : 'Unable to load reviews.')
-    : null;
+  const error = disposition === 'error' ? 'Unable to load review information. Try again shortly.' : null;
   const [editingReview, setEditingReview] = useState<ReviewDto | null>(null);
   const [deleteReview, setDeleteReview] = useState<ReviewDto | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -112,7 +110,12 @@ export default function ReviewsTab({ brandId, productId, designId, compact = fal
 
   if (!enabled || !(brandId || productId || designId)) return null;
   if (featureDisabled) {
-    return <AppText variant="caption" tone="muted">Reviews are unavailable.</AppText>;
+    return (
+      <View style={[styles.wrap,compact ? styles.compactWrap : null,styles.empty]} accessibilityRole="alert">
+        <AppText variant="subtitle">Reviews are unavailable</AppText>
+        <AppText variant="body" tone="muted" style={styles.centerText}>Review information cannot be displayed right now.</AppText>
+      </View>
+    );
   }
 
   if (disposition === 'loading' || refreshingAfterMutation || (!summary && !error && !mutationRefreshFailed)) {
@@ -198,7 +201,7 @@ const styles = StyleSheet.create({
     minHeight: 180,
   },
   empty: {
-    minHeight: 160,
+    minHeight: 180,
     alignItems: 'center',
     justifyContent: 'center',
     gap: tokens.spacing.sm,
