@@ -336,6 +336,7 @@ function routeForProductTarget(notification: MobileNotification): RouterTarget {
  * owner's home is their catalogue, not the shopper profile.
  */
 export type NotificationViewer = {
+  role?: string | null;
   type?: 'BRAND' | 'REGULAR' | string | null;
   activeBrandId?: string | null;
 } | null;
@@ -627,6 +628,15 @@ export function routeForNotification(
       pathname: '/catalog',
       params: { tab: 'Collections', visibility: 'Drafts' },
     } as Href;
+  }
+
+  if (type === 'SIGNUP' && payload.action === 'EMAIL_VERIFIED') {
+    const target = notification.targetUrl ?? payload.targetUrl;
+    const role = viewer?.role;
+    if (role === 'Admin' || role === 'SuperAdmin' || target === '/admin') {
+      return '/notifications' as Href;
+    }
+    return '/settings/account-security' as Href;
   }
 
   if (type === 'LOGIN' || type === 'LOGOUT' || type === 'LOGOUT_ALL' || type === 'SIGNUP') {

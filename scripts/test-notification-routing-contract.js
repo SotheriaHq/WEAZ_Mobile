@@ -40,6 +40,7 @@ function toJson(value) {
 function main() {
   const {
     buildMessageNotificationRoute,
+    buildNotificationFromPushData,
     getMessageNotificationTarget,
     normalizeNotificationContext,
     parseMessageTargetUrl,
@@ -288,8 +289,10 @@ function main() {
   );
 
   const notificationRoutingSource = fs.readFileSync(notificationRoutingPath, 'utf8');
-  assert.match(notificationRoutingSource, /pendingNotificationRef\.current = notification/);
-  assert.match(notificationRoutingSource, /pendingNotificationRef\.current = null;\s*navigateToNotification\(pending\)/s);
+  assert.match(notificationRoutingSource, /pendingNotificationRef\.current = \{ notification, source \}/);
+  assert.match(notificationRoutingSource, /pendingNotificationRef\.current = null;\s*void navigateToNotification\(pending\.notification, pending\.source\)/s);
+  assert.match(notificationRoutingSource, /resolveOwnedPushNotification\(notification\.id, current, id => NotificationsApi\.getMine\(id, config\)\)/);
+  assert.match(notificationRoutingSource, /notification = result\.notification;/);
   // Taps route through the SAME resolver the in-app list uses. The viewer is
   // passed alongside the notification because account-lifecycle types resolve to
   // the viewer's own home, which differs for a brand and a shopper — so this
@@ -297,6 +300,20 @@ function main() {
   assert.match(notificationRoutingSource, /routeForNotification\(\s*notification\s*(?:,[^)]*)?\)/);
   assert.match(notificationRoutingSource, /searchParams\.get\('statusOnly'\) === '1'/);
   assert.match(notificationRoutingSource, /buildNotificationFromPushData\(\{ targetUrl: url \}\)/);
+
+  const verifiedNotice = { type: 'SIGNUP', payload: { action: 'EMAIL_VERIFIED' }, target: null, actor: null };
+  for (const viewer of [{ type: 'REGULAR', role: 'User' }, { type: 'BRAND', role: 'User' }]) {
+    assert.equal(routeForNotification({ ...verifiedNotice, targetUrl: '/settings?tab=account-security' }, viewer), '/settings/account-security');
+    assert.equal(routeForNotification({ ...verifiedNotice, targetUrl: '/' }, viewer), '/settings/account-security');
+    assert.equal(routeForNotification(buildNotificationFromPushData({ type: 'SIGNUP', action: 'EMAIL_VERIFIED', targetUrl: '/settings?tab=account-security' }), viewer), '/settings/account-security');
+    const profile = viewer.type === 'BRAND' ? '/catalog' : '/(tabs)/me';
+    for (const type of ['SIGNUP', 'LOGIN', 'LOGOUT', 'LOGOUT_ALL']) {
+      assert.equal(routeForNotification({ ...verifiedNotice, type, payload: {}, targetUrl: '/' }, viewer), profile);
+    }
+  }
+  assert.equal(routeForNotification({ ...verifiedNotice, targetUrl: '/admin' }, { role: 'Admin' }), '/notifications');
+  assert.equal(routeForNotification({ ...verifiedNotice, targetUrl: '/' }, { role: 'SuperAdmin' }), '/notifications');
+  assert.equal(routeForNotification(buildNotificationFromPushData({ type: 'SIGNUP', action: 'EMAIL_VERIFIED', targetUrl: '/admin' })), '/notifications');
 
   const paymentNotice = { type: 'PAYMENT_STATUS_UPDATED', payload: { reference: 'TH-UC-fixture-exact', gateway: 'PAYSTACK' }, target: null, actor: null };
   assert.deepEqual(toJson(routeForNotification(paymentNotice)), { pathname: '/payment', params: { reference: 'TH-UC-fixture-exact', gateway: 'PAYSTACK', statusOnly: '1' } });
