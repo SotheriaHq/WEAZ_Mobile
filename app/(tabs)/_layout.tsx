@@ -503,6 +503,7 @@ export default function TabLayout() {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let fallback: ReturnType<typeof setTimeout> | null = null;
+    let runwayReady = Boolean(getRunwayFirstMediaVisible());
     const eligible = (runwayReady: boolean) => shouldConsiderStudioWarm({
       authenticated: status === 'authenticated' && sessionSettled,
       isBrand,
@@ -512,7 +513,8 @@ export default function TabLayout() {
       alreadyWarmed: preloadedTabNamesRef.current.has('studio'),
       runwayReady,
     });
-    const schedule = (runwayReady: boolean) => {
+    const schedule = (ready: boolean) => {
+      runwayReady = runwayReady || ready;
       if (cancelled || timer || !eligible(runwayReady) || AppState.currentState !== 'active') return;
       if (fallback) { clearTimeout(fallback); fallback = null; }
       timer = setTimeout(() => {
@@ -528,7 +530,7 @@ export default function TabLayout() {
         timer = null;
         return;
       }
-      schedule(Boolean(getRunwayFirstMediaVisible()));
+      schedule(runwayReady || Boolean(getRunwayFirstMediaVisible()));
     };
     resume();
     const unsubscribe = subscribeRunwayFirstMediaVisible(() => schedule(true));
