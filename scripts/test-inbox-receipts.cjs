@@ -71,3 +71,15 @@ assert.match(inbox, /onMessageRead: handleRealtimeMessageRead/);
 assert.match(inbox, /<MessageReceiptTicks\s+state=\{receipt\}/);
 
 console.log('inbox receipts: ok');
+
+const { isInboxRequestCurrent } = load('src/features/messaging/inboxRequestScope.ts');
+const old = { live: true, scope: 1, identity: 'fixture-a' };
+assert.equal(isInboxRequestCurrent(old, 1, 'fixture-a'), true);
+assert.equal(isInboxRequestCurrent(old, 2, 'fixture-a'), false, 'Same account, replaced session');
+assert.equal(isInboxRequestCurrent(old, 1, 'fixture-b'), false, 'Different account');
+old.live = false;
+assert.equal(isInboxRequestCurrent(old, 1, 'fixture-a'), false, 'Unmounted old tab');
+const inbox = read('app/(tabs)/inbox.tsx');
+assert.match(inbox, /<InboxContent key=\{JSON\.stringify\(\[status, user\?\.id \?\? null, scope\]\)\}/);
+assert.match(inbox, /if \(!current\(\)\) return;\s*cursorRef\.current = response\.endCursor/);
+assert.match(inbox, /_authScope: owner\.scope, _securityIdentity: owner\.identity/);
