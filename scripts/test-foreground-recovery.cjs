@@ -46,27 +46,40 @@ async function main(){
  assert.equal(warmReadDisposition({hasData:false,pending:false,error:null}),'error');
  await qc.fetchQuery({queryKey:key,queryFn:async()=>[{id:'fresh'}],staleTime:0});assert.equal(qc.getQueryData(key)[0].id,'fresh');qc.clear();
 
+ const {recoverScopedSession}=load('src/auth/sessionRecoveryPolicy.ts');
+ let transport={scope:10,access:null,refresh:'A-refresh'},reject=false,signouts=0,validates=0,resolveRefresh;
+ const deps={snapshot:()=>({...transport}),refresh:()=>new Promise(resolve=>{resolveRefresh=resolve}),rejected:()=>reject,signOut:async()=>{signouts++},validate:async()=>{validates++;return true}};
+ let recoveryAttempt=recoverScopedSession(deps);transport={scope:12,access:'B-access',refresh:'B-refresh'};reject=true;resolveRefresh(null);assert.equal(await recoveryAttempt,false);assert.equal(signouts,0,'late old null/rejection cannot sign out next actor');
+ transport={scope:20,access:null,refresh:'A-refresh'};reject=false;recoveryAttempt=recoverScopedSession(deps);transport={scope:22,access:'B-access',refresh:'B-refresh'};resolveRefresh('A-access');assert.equal(await recoveryAttempt,false);assert.equal(validates,0,'late old success cannot validate next actor');
+ transport={scope:30,access:null,refresh:'A-refresh'};recoveryAttempt=recoverScopedSession(deps);transport={scope:31,access:'A-access',refresh:'A-rotated'};resolveRefresh('A-access');assert.equal(await recoveryAttempt,true);assert.equal(validates,1);
+ transport={scope:40,access:null,refresh:'A-refresh'};reject=false;recoveryAttempt=recoverScopedSession(deps);resolveRefresh(null);assert.equal(await recoveryAttempt,false);assert.equal(signouts,0,'transient refresh remains retryable');
+ reject=true;recoveryAttempt=recoverScopedSession(deps);resolveRefresh(null);assert.equal(await recoveryAttempt,false);assert.equal(signouts,1,'same scoped definitive rejection signs out');
+ let apiScope=1;
  let session={localSessionReady:true,status:'unauthenticated',userId:null,activeBrandId:null,sessionRecoveryPending:true,sessionSettled:true};
  let currentPath='/',snapshot={href:'/catalog?tab=Shop',userId:'A',brandId:'brand-A',environment:'sit',savedAt:Date.now(),build:'build'};
  let taken=0,navigations=[],saved=[],notificationWait=()=>Promise.resolve({notification:null});
  const Gate=load('components/navigation/RouteRestorationGate.tsx',{
   'react-native':{AppState:appState},'expo-linking':{getInitialURL:async()=>null},
   'expo-router':{router:{navigate:href=>navigations.push(href)},usePathname:()=>currentPath,useGlobalSearchParams:()=>({}),useRootNavigationState:()=>({key:'nav'})},
-  '@/src/api/httpClient':{getApiEnvironmentKey:()=> 'sit'},
+  '@/src/api/httpClient':{getApiEnvironmentKey:()=> 'sit',getApiSessionScope:()=>apiScope},
   '@/src/auth/AuthContext':{useAuthSession:()=>session},
   '@/src/navigation/launchLinkLedger':{isNonDestinationUrl:()=>true,isReplayedLaunchUrl:async()=>false},
-  '@/src/navigation/routeRestoration':{ROUTE_RESTORE_MAX_AGE_MS:86400000,buildRestorableHref:p=>p,currentBuildId:()=> 'build',saveRouteSnapshot:async value=>saved.push(value),clearRouteSnapshot:async()=>{},takeRouteSnapshot:async()=>{taken++;return snapshot}},
+  '@/src/navigation/routeRestoration':{ROUTE_RESTORE_MAX_AGE_MS:86400000,buildRestorableHref:p=>p,currentBuildId:()=> 'build',isSafeSnapshotScopeRoot:(p,params)=>['/','/inbox','/catalog'].includes(p)&&!Object.keys(params).length,saveRouteSnapshot:async value=>saved.push(value),clearRouteSnapshot:async()=>{},takeRouteSnapshot:async()=>{taken++;return snapshot}},
   '@/src/utils/notificationRouting':{handleInitialNotification:()=>notificationWait()},
  }).RouteRestorationGate;
  let gate;
  await act(async()=>{gate=create(React.createElement(Gate));});assert.equal(taken,0,'unverified offline credentials cannot consume protected route');
- session={...session,status:'authenticated',userId:'A',activeBrandId:'brand-A',sessionRecoveryPending:false};
+ apiScope=2;session={...session,status:'authenticated',userId:'A',activeBrandId:'brand-A',sessionRecoveryPending:false};
  await act(async()=>gate.update(React.createElement(Gate)));assert.deepEqual(navigations,['/catalog?tab=Shop']);
- currentPath='/inbox';await act(async()=>gate.update(React.createElement(Gate)));await act(async()=>emit('background'));assert.equal(saved.at(-1).href,'/inbox');assert.equal(saved.at(-1).brandId,'brand-A');await act(async()=>gate.unmount());
- currentPath='/';let release;notificationWait=()=>new Promise(resolve=>{release=resolve});
+ currentPath='/inbox';await act(async()=>gate.update(React.createElement(Gate)));await act(async()=>emit('background'));assert.equal(saved.at(-1).href,'/inbox');assert.equal(saved.at(-1).brandId,'brand-A');
+ currentPath='/orders/private-A';await act(async()=>gate.update(React.createElement(Gate)));const savedCount=saved.length;
+ apiScope=3;session={...session,userId:'B',activeBrandId:'brand-B'};await act(async()=>gate.update(React.createElement(Gate)));await act(async()=>emit('background'));assert.equal(saved.length,savedCount,'old private route cannot be relabeled for B');
+ currentPath='/catalog';await act(async()=>gate.update(React.createElement(Gate)));await act(async()=>emit('background'));assert.equal(saved.at(-1).userId,'B');assert.equal(saved.at(-1).href,'/catalog');
+ await act(async()=>gate.unmount());
+ currentPath='/';apiScope=4;session={...session,userId:'A',activeBrandId:'brand-A'};let release;notificationWait=()=>new Promise(resolve=>{release=resolve});
  await act(async()=>{gate=create(React.createElement(Gate));});assert.equal(taken,2);
- session={...session,userId:'B',activeBrandId:'brand-B'};
- await act(async()=>gate.update(React.createElement(Gate)));await act(async()=>release({notification:null}));assert.equal(navigations.length,1,'stale async restore cannot route new account');
+ apiScope=5;session={...session,userId:'A',activeBrandId:'brand-A'}; // same actor, different session
+ await act(async()=>gate.update(React.createElement(Gate)));await act(async()=>release({notification:null}));assert.equal(navigations.length,1,'stale async restore cannot route replacement session, even the same actor');
  await act(async()=>gate.unmount());
 
  let manual=0,logouts=0;

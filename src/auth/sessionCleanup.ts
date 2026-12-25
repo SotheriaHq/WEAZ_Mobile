@@ -28,7 +28,7 @@ import { queryKeys, PRIVATE_QUERY_ROOTS } from '@/src/query/queryKeys';
 import { clearMessagingRealtimeSession } from '@/src/realtime/messaging';
 import { clearNotificationRealtimeSession } from '@/src/realtime/notifications';
 import { resetCustomOrdersAvailability } from '@/src/api/BuyerOrdersApi';
-import { ROUTE_SNAPSHOT_KEY } from '@/src/navigation/routeRestoration';
+import { clearRouteSnapshot } from '@/src/navigation/routeRestoration';
 import { clearMobileMarketSignalQueue } from '@/src/services/marketSignals';
 import { clearWarmScreenStateCache } from '@/src/state/screenWarmState';
 import { clearPersistentScreenCache } from '@/src/state/persistentScreenCache';
@@ -54,11 +54,12 @@ export function clearMobilePrivateQueryCache(client: QueryClient = defaultQueryC
 }
 
 export async function clearMobilePrivateAsyncStorage() {
+  const routeClear=clearRouteSnapshot(); // ordered with background snapshot writes
   try {
     const keys = await AsyncStorage.getAllKeys();
     const privateKeys = keys.filter(
       (key) =>
-        key === WIEZ_QUERY_CACHE_STORAGE_KEY || key === ROUTE_SNAPSHOT_KEY ||
+        key === WIEZ_QUERY_CACHE_STORAGE_KEY ||
         key === DESIGN_EDITOR_BACKGROUND_TASKS_STORAGE_KEY ||
         key.startsWith(PERSISTED_FEED_CACHE_PREFIX) ||
         key.startsWith(DESIGN_DRAFT_SESSION_STORAGE_PREFIX) ||
@@ -71,7 +72,7 @@ export async function clearMobilePrivateAsyncStorage() {
     }
   } catch {
     // AsyncStorage cleanup must not block logout.
-  }
+  } finally { await routeClear; }
 }
 
 /**

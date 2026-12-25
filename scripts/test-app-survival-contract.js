@@ -160,6 +160,22 @@ check('a snapshot is consumed on read, so a crash on restore cannot loop', async
 // Reported 17 Nov 2026: "This screen doesn't exist" right after installing an
 // update. A route saved by the previous build was restored into a build that
 // no longer had it. Preview APKs are all 1.0.0, so the commit decides.
+check('unsafe route snapshots are rejected and old writes cannot overtake logout clear', async()=>{
+  const storage=createStorage(); const restoration=loadRestoration(storage);
+  const build=restoration.currentBuildId(), valid={href:'/catalog',userId:'u1',brandId:null,environment:'sit',savedAt:Date.now(),build};
+  for(const href of ['https://example.invalid','//example.invalid','/orders/../payment','/orders/%2Fpayment','/settings?%74oken=secret','/verify-email?x=1','/login?next=bad','/catalog#fragment']){
+    storage.map.set(restoration.ROUTE_SNAPSHOT_KEY,JSON.stringify({...valid,href}));
+    assert.equal(await restoration.takeRouteSnapshot(),null,href);
+  }
+  for(const savedAt of [null,-1,Date.now()+60000]){
+    storage.map.set(restoration.ROUTE_SNAPSHOT_KEY,JSON.stringify({...valid,savedAt}));
+    assert.equal(await restoration.takeRouteSnapshot(),null);
+  }
+  const set=storage.setItem;let finish;storage.setItem=(key,value)=>new Promise(resolve=>{finish=()=>{void set(key,value).then(resolve)}});
+  const write=restoration.saveRouteSnapshot(valid);await Promise.resolve();const clear=restoration.clearRouteSnapshot();finish();await Promise.all([write,clear]);
+  assert.equal(await restoration.takeRouteSnapshot(),null,'clear wins over in-flight old snapshot');
+});
+
 check('a snapshot from another build is never restored', async () => {
   const storage = createStorage();
   const restoration = loadRestoration(storage);

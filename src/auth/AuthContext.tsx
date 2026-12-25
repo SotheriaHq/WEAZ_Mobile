@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { useBoundedForegroundRetry } from '@/src/query/foregroundRecovery';
+import { recoverScopedSession } from './sessionRecoveryPolicy';
 
 import {
   apiClient,
@@ -23,10 +24,8 @@ import {
   queueLogoutProofBeforeCredentialRemoval,
   getCachedAuthUser,
   getRefreshToken,
-  setAccessToken,
   setSessionTokens,
   setCachedAuthUser,
-  setRefreshToken,
 } from '@/src/storage/secureStorage';
 import { googleAuth, type GoogleAuthParams } from '@/src/api/AuthApi';
 import type { LegalAcceptancePayload } from '@/src/api/LegalApi';
@@ -818,16 +817,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const retrySessionRecovery = useCallback(async (): Promise<boolean> => {
-    if (!getApiAccessToken()) {
-      if (!getApiRefreshToken()) return false;
-      if (!(await refreshAccessToken())) {
-        if (wasRefreshTokenRejected()) await signOut({ notifyServer: false });
-        return false;
-      }
-    }
-    return validateToken({ forceRefresh: true });
-  }, [signOut, validateToken]);
+  const retrySessionRecovery = useCallback((): Promise<boolean> => recoverScopedSession({
+    snapshot:()=>({scope:getApiSessionScope(),access:getApiAccessToken(),refresh:getApiRefreshToken()}),
+    refresh:refreshAccessToken,rejected:wasRefreshTokenRejected,
+    signOut:()=>signOut({notifyServer:false}),validate:()=>validateToken({forceRefresh:true}),
+  }), [signOut,validateToken]);
   useBoundedForegroundRetry({ enabled: sessionRecoveryPending && sessionSettled && !user?.id, scope: getApiSessionScope(), retry: retrySessionRecovery });
 
   const applyAuthResponse = useCallback(async (rawData: unknown, requireUsableSession = false) => {
@@ -983,6 +977,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     bootstrappedRef.current = true;
 
     let mounted = true;
+    let ownedScope=getApiSessionScope();
+    const ownsBootstrap=()=>mounted && ownedScope===getApiSessionScope();
 
     const run = async () => {
       try {
@@ -991,12 +987,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           getAccessToken(),
           getRefreshToken(),
         ]);
+        if (!ownsBootstrap()) return;
         selectedActiveBrandIdRef.current = storedActiveBrandId;
         setSelectedActiveBrandId(storedActiveBrandId);
-        if (!mounted) return;
 
         if (!stored && !storedRefresh) {
           setApiAuthToken(null);
+          ownedScope=getApiSessionScope();
           setApiRefreshToken(null);
           setStatus('unauthenticated');
           setToken(null);
@@ -1005,10 +1002,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(null);
           setLocalSessionReady(true);
           devAuthLog('local-session-ready', { outcome: 'unauthenticated' });
-          await clearMobilePrivateSessionState({
-            client: queryClient,
-            deactivatePushToken: false,
-          });
+          const cleanup=clearMobilePrivateSessionState({client:queryClient,deactivatePushToken:false});
+          ownedScope=getApiSessionScope(); // cleanup synchronously clears the transport again
+          await cleanup;
           return;
         }
 
@@ -1019,10 +1015,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         if (stored) {
           setApiAuthToken(stored);
+          ownedScope=getApiSessionScope();
           setToken(stored);
 
-          const cachedUser = normalizeAuthUser(await getCachedAuthUser(stored));
-          if (cachedUser?.id) {
+          const cachedUser = normalizeAuthUser(await getCachedAuthUser(stored).catch(()=>null));
+          if (!ownsBootstrap() || getApiAccessToken()!==stored) return;
+          if (cachedUser?.id && getApiSecurityIdentity()?.split(':')[0]===cachedUser.id) {
             const selectedUser = applyActiveBrandSelection(cachedUser);
             queryClient.setQueryData(queryKeys.auth.profile(), selectedUser);
             perfRecordUserMutation('bootstrap:cached');
@@ -1043,42 +1041,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           devAuthLog('local-session-ready', { outcome: 'refresh-token-only' });
         }
 
-        // If access token is missing but refresh token exists, bootstrap a new access token.
+        // The transport has already atomically persisted a successful rotation.
+        // Never re-write its tokens after an await while the user can sign out.
         if (!stored && storedRefresh) {
-          try {
-            const nextAccess = await refreshAccessToken();
-            if (!nextAccess) {
-              if (wasRefreshTokenRejected()) await signOut({ notifyServer: false });
-              // No access token means profile validation cannot help. Keep the
-              // refresh credential for the next restore if the server did not reject it.
-              return;
-            }
-            const nextRefresh = getApiRefreshToken();
-
-            if (nextAccess) {
-              await setAccessToken(nextAccess);
-              setApiAuthToken(nextAccess);
-              setToken(nextAccess);
-            }
-            if (nextRefresh) {
-              await setRefreshToken(nextRefresh);
-              setApiRefreshToken(nextRefresh);
-              setRefreshTokenState(nextRefresh);
-            }
-          } catch {
-            if (wasRefreshTokenRejected()) await signOut({ notifyServer: false });
-            return;
-          }
+          await recoverScopedSession({
+            snapshot:()=>({scope:getApiSessionScope(),access:getApiAccessToken(),refresh:getApiRefreshToken()}),
+            refresh:refreshAccessToken,rejected:wasRefreshTokenRejected,
+            signOut:()=>signOut({notifyServer:false}),validate:()=>validateToken(),
+            onCurrentAccess:(current)=>{ownedScope=current.scope;setToken(current.access);setRefreshTokenState(current.refresh);},
+          });
+          return;
         }
-
-        // Validate against protected endpoint; on failure, sign out.
-        await validateToken();
+        if (ownsBootstrap()) await validateToken();
       } finally {
         // Backstop for the API auth gate: `setApiAuthToken` opens it on every
         // normal path, but a restore that threw before reaching one would
         // otherwise leave every request waiting out the timeout.
-        markApiAuthHydrated();
-        if (mounted) {
+        if (ownsBootstrap()) {
+          markApiAuthHydrated();
           setLocalSessionReady(true);
           // validateToken sets status; ensure loading doesn't persist.
           setStatus((prev) => (prev === 'loading' ? 'unauthenticated' : prev));
