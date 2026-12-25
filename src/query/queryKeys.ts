@@ -199,42 +199,11 @@ export const PRIVATE_QUERY_ROOTS = new Set<string>([
 ]);
 
 export const isPersistableWiezQueryKey = (queryKey: readonly unknown[]) => {
-  const [root, scope, , context] = queryKey;
-  // Viewer/permission-scoped Catalog snapshots stay process-local.
-  if (root === 'brand' && scope === 'profile' && typeof context === 'string') return false;
-  if (root === 'store' && scope === 'brandProducts' && context && typeof context === 'object' && 'owner' in context) return false;
-  if (
-    root === 'brand' ||
-    root === 'design' ||
-    root === 'designs' ||
-    root === 'config' ||
-    root === 'categories' ||
-    root === 'measurementPoints'
-  ) {
-    return true;
-  }
-  if (root === 'store') {
-    return scope === 'brandProducts' || scope === 'product';
-  }
-  if (root === 'media') {
-    return scope === 'publicUrl';
-  }
-  // Notification preferences: on/off switches and two quiet-hour times, no
-  // personal data, purged on logout with the rest of `notifications`. On disk,
-  // the Notifications overview paints its summaries instantly after a restart.
-  if (root === 'notifications') {
-    return scope === 'settings';
-  }
-  // Profile tabs the user round-trips between. Read-only display data with no
-  // PII, already purged on logout via PRIVATE_QUERY_ROOTS above. Left out
-  // originally, so reviews were the one profile tab that cold-loaded with a
-  // skeleton after every app restart while the catalog tabs repainted instantly.
-  // Mirrors fthreadly/src/query/queryKeys.ts.
-  //
-  // `orders`, `brandFinance` and `brandStaff` stay memory-only on purpose:
-  // addresses, payment references and staff records do not belong on disk.
-  if (root === 'reviews') {
-    return true;
-  }
-  return false;
+  const [root, scope] = queryKey;
+  // Only actor-independent reference data has a global disk schema. Owner and
+  // viewer-scoped catalogue/detail/review/preferences stay process-local;
+  // public home feeds have their own bounded, identity-scoped projections.
+  return root === 'categories' || root === 'measurementPoints' ||
+    (root === 'config' && scope === 'uploadLimits') ||
+    (root === 'tags' && scope === 'popular');
 };

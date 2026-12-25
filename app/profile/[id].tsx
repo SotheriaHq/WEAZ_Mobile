@@ -316,6 +316,7 @@ export default function PublicProfileScreen() {
           description={joinedLabel}
           avatarUrl={profile?.profileImage ?? undefined}
           avatarFileId={profile?.profileImageId ?? undefined}
+          publicMediaScope={profile?.id ? {actorId:user?.id ?? 'guest',subjectId:profile.id} : null}
           profilePhotoViewState={profile?.profilePhotoViewState ?? null}
           bannerUrl={profile?.bannerImage ?? undefined}
           isOwner={false}

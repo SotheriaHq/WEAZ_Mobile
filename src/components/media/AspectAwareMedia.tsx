@@ -329,6 +329,8 @@ export function AspectAwareMedia({
     setHasRevealed(false);
   }, [sourceIdentity]);
 
+  const privateSource = [imageSource?.uri,normalizedPlaceholderSource?.uri].some(uri=>Boolean(uri && (isRenewableMediaUrl(uri) || !/^https:\/\//i.test(uri))));
+  const effectiveCachePolicy = privateSource && cachePolicy !== 'none' ? 'memory' : cachePolicy;
   const placeholder = blurhash ? { blurhash } : normalizedPlaceholderSource ?? undefined;
   const foreground = imageSource ? (
     <ExpoImage
@@ -337,7 +339,7 @@ export function AspectAwareMedia({
       style={[styles.foregroundImage, imageStyle]}
       contentFit={strategy === 'edge' ? 'cover' : 'contain'}
       placeholderContentFit={strategy === 'edge' ? 'cover' : 'contain'}
-      cachePolicy={cachePolicy}
+      cachePolicy={effectiveCachePolicy}
       transition={effectiveTransition}
       priority={priority}
       recyclingKey={recyclingKey}
@@ -356,7 +358,7 @@ export function AspectAwareMedia({
           style={[styles.backdropImage, strategy === 'letter-soft' ? styles.backdropSoft : styles.backdropStrong]}
           contentFit="cover"
           placeholderContentFit="cover"
-          cachePolicy={cachePolicy}
+          cachePolicy={effectiveCachePolicy}
           transition={transition}
           priority={priority}
           recyclingKey={recyclingKey ? `${recyclingKey}:backdrop` : undefined}

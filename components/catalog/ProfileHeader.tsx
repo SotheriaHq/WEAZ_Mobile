@@ -6,6 +6,8 @@ import { Button, type ButtonVariant } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Skeleton, SkeletonAvatar } from '@/components/ui/Skeleton';
 import { StableImage } from '@/components/ui/StableImage';
+import { PublicOwnerMediaImage } from '@/components/ui/PublicOwnerMediaImage';
+import { usePublicOwnerMedia } from '@/src/hooks/usePublicOwnerMedia';
 import {
   WiezLiquidGlass,
   WiezLiquidGlassBackdrop,
@@ -24,6 +26,7 @@ interface ProfileHeaderProps {
   tags?: string[];
   avatarUrl?: string | null;
   avatarFileId?: string;
+  publicMediaScope?: { actorId: string; subjectId: string } | null;
   profilePhotoViewState?: ProfilePhotoViewState | null;
   bannerUrl?: string | null;
   bannerFileId?: string;
@@ -157,6 +160,7 @@ function ProfileHero({
   pulseAnim,
   showBannerImage,
   bannerUri,
+  bannerPublicMedia,
   onBannerError,
 }: {
   bannerHeight: number;
@@ -167,6 +171,7 @@ function ProfileHero({
   pulseAnim: Animated.Value;
   showBannerImage: boolean;
   bannerUri?: string | null;
+  bannerPublicMedia: ReturnType<typeof usePublicOwnerMedia>;
   onBannerError: () => void;
 }) {
   const {
@@ -184,13 +189,14 @@ function ProfileHero({
       >
         {showBannerImage && bannerUri ? (
           <Animated.View style={[styles.flexFill, { opacity: bannerLoading ? pulseAnim : 1 }]}>
-            <StableImage
+            {bannerPublicMedia.cacheKey ? <PublicOwnerMediaImage media={bannerPublicMedia} containerStyle={styles.bannerImage} imageStyle={styles.bannerImage} onError={onBannerError}/> : <StableImage
               uri={bannerUri}
+              allowSignedFallback={isOwner}
               containerStyle={styles.bannerImage}
               imageStyle={styles.bannerImage}
               onError={onBannerError}
               fallback={<BannerFallback isOwner={isOwner} onEditBanner={onEditBanner} />}
-            />
+            />}
           </Animated.View>
         ) : (
           <BannerFallback isOwner={isOwner} onEditBanner={onEditBanner} />
@@ -242,6 +248,7 @@ function ProfileAvatar({
   pulseAnim,
   showAvatarImage,
   avatarUri,
+  avatarPublicMedia,
   avatarLoading,
   profilePhotoViewState,
   onAvatarError,
@@ -253,6 +260,7 @@ function ProfileAvatar({
   pulseAnim: Animated.Value;
   showAvatarImage: boolean;
   avatarUri?: string | null;
+  avatarPublicMedia: ReturnType<typeof usePublicOwnerMedia>;
   avatarLoading: boolean;
   profilePhotoViewState?: ProfilePhotoViewState | null;
   onAvatarError: () => void;
@@ -283,8 +291,9 @@ function ProfileAvatar({
     >
       <Animated.View style={[styles.flexFill, { opacity: avatarLoading ? pulseAnim : 1 }]}>
         {showAvatarImage && avatarUri ? (
-          <StableImage
+          avatarPublicMedia.cacheKey ? <PublicOwnerMediaImage media={avatarPublicMedia} containerStyle={styles.avatarImage} imageStyle={styles.avatarImage} onError={onAvatarError}/> : <StableImage
             uri={avatarUri}
+            allowSignedFallback={isOwner}
             containerStyle={styles.avatarImage}
             imageStyle={styles.avatarImage}
             onError={onAvatarError}
@@ -480,6 +489,7 @@ export const ProfileHeader = React.memo(function ProfileHeader({
   tags = [],
   avatarUrl,
   avatarFileId,
+  publicMediaScope,
   bannerUrl,
   bannerFileId,
   isOwner = false,
@@ -503,8 +513,12 @@ export const ProfileHeader = React.memo(function ProfileHeader({
   const [bannerFailed, setBannerFailed] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
-  const resolvedAvatarUrl = useResolvedImageUri({ src: avatarUrl, fileId: avatarFileId });
-  const resolvedBannerUrl = useResolvedImageUri({ src: bannerUrl, fileId: bannerFileId });
+  const resolvedAvatarUrl = useResolvedImageUri({ src: avatarUrl, fileId: avatarFileId, allowSignedFallback:isOwner });
+  const resolvedBannerUrl = useResolvedImageUri({ src: bannerUrl, fileId: bannerFileId, allowSignedFallback:isOwner });
+  const avatarPublicMedia=usePublicOwnerMedia({...publicMediaScope,fileId:avatarFileId,sourceUri:avatarUrl,revision:profilePhotoViewState?.profilePhotoUpdatedAt,slot:'avatar',fallbackUri:resolvedAvatarUrl,authorizedOwnerFallback:isOwner,enabled:Boolean(publicMediaScope)});
+  const bannerPublicMedia=usePublicOwnerMedia({...publicMediaScope,fileId:bannerFileId,sourceUri:bannerUrl,slot:'banner',fallbackUri:resolvedBannerUrl,authorizedOwnerFallback:isOwner,enabled:Boolean(publicMediaScope)});
+  useEffect(()=>setAvatarFailed(false),[avatarPublicMedia.renderKey]);
+  useEffect(()=>setBannerFailed(false),[bannerPublicMedia.renderKey]);
   const displayName = brandName.trim() || 'Your Brand';
   const trimmedDescription = (description ?? '').trim();
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -545,8 +559,8 @@ export const ProfileHeader = React.memo(function ProfileHeader({
 
   const bannerHeight = getBannerHeight(width);
   const handleAvatarPress = onViewAvatar;
-  const bannerUri = resolvedBannerUrl ?? bannerUrl;
-  const avatarUri = resolvedAvatarUrl ?? avatarUrl;
+  const bannerUri = bannerPublicMedia.uri;
+  const avatarUri = avatarPublicMedia.uri;
   const showBannerImage = Boolean(bannerUri && !bannerFailed);
   const showAvatarImage = Boolean(avatarUri && !avatarFailed);
 
@@ -561,6 +575,7 @@ export const ProfileHeader = React.memo(function ProfileHeader({
         pulseAnim={pulseAnim}
         showBannerImage={showBannerImage}
         bannerUri={bannerUri}
+        bannerPublicMedia={bannerPublicMedia}
         onBannerError={() => setBannerFailed(true)}
       />
 
@@ -574,6 +589,7 @@ export const ProfileHeader = React.memo(function ProfileHeader({
             pulseAnim={pulseAnim}
             showAvatarImage={showAvatarImage}
             avatarUri={avatarUri}
+            avatarPublicMedia={avatarPublicMedia}
             avatarLoading={avatarLoading}
             profilePhotoViewState={profilePhotoViewState}
             onAvatarError={() => setAvatarFailed(true)}

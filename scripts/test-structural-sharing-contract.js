@@ -197,8 +197,8 @@ assert.match(
 const { isPersistableWiezQueryKey, PRIVATE_QUERY_ROOTS } = loadModule(queryKeysPath);
 assert.equal(
   isPersistableWiezQueryKey(['reviews', 'mine', 'user_1']),
-  true,
-  'reviews must survive an app restart like the catalog tabs do',
+  false,
+  'viewer-private reviews must never persist to the global disk cache',
 );
 assert.equal(
   isPersistableWiezQueryKey(['orders', 'list', 'user_1']),

@@ -91,7 +91,7 @@ import { useScreenChrome } from '@/src/system/ScreenChrome';
 import { formatCount } from '@/src/utils/formatCount';
 import { env } from '@/src/config/env';
 import { routeForDesignTarget } from '@/src/utils/mobileRouting';
-import { backOrNavigate, drillDownPush } from '@/src/utils/mobileNavigation';
+import { backOrNavigate, drillDownPush, topLevelNavigate } from '@/src/utils/mobileNavigation';
 import { perfMark } from '@/src/utils/perf';
 import { navPerf } from '@/src/utils/navPerf';
 import { useCommitCost } from '@/src/perf/commitCost';
@@ -2441,7 +2441,7 @@ function CatalogScreenContent() {
                 key: 'store',
                 icon: <AruIcon name="market" size={16} />,
                 title: 'Store',
-                onPress: () => drillDownPush('/studio' as any),
+                onPress: () => topLevelNavigate('/studio' as any),
               };
 
         return [
@@ -2590,6 +2590,7 @@ function CatalogScreenContent() {
             badges={headerBadges}
             avatarUrl={visitorAvatarUri ?? visitorAvatar.src ?? undefined}
             avatarFileId={visitorAvatar.fileId ?? undefined}
+            publicMediaScope={effectiveProfile?.id && targetBrandId ? {actorId:userId ?? 'guest',subjectId:effectiveProfile.id,workspaceId:effectiveProfile.id} : null}
             profilePhotoViewState={effectiveProfile?.profilePhotoViewState ?? null}
             bannerUrl={visitorBanner.src ?? undefined}
             bannerFileId={visitorBanner.fileId ?? undefined}

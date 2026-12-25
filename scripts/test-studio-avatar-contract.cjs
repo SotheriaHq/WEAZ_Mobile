@@ -54,6 +54,8 @@ function load(file) {
     if (name === '@/components/icons/AruIcon') return {AruIcon:props=>React.createElement('Icon',props)};
     if (name === '@/components/ui/AppFloatingMenu') return {getProfileMenuWidth:()=>274};
     if (name === '@/components/ui/AppQrSheet') return {AppQrSheet:()=>null};
+    if (name === '@/src/hooks/usePublicOwnerMedia') return {usePublicOwnerMedia:({fallbackUri})=>({uri:fallbackUri,cacheKey:null,renderKey:'test',denied:false})};
+    if (name === '@/components/ui/PublicOwnerMediaImage') return {PublicOwnerMediaImage:props=>React.createElement('PublicOwnerMediaImage',props)};
     if (name === '@/components/ui/StableImage') return {StableImage:props=>React.createElement('StableImage',props,props.uri ? null : props.fallback)};
     if (name === '@/src/auth/AuthContext') return {useAuth:()=>({user:null,status:'authenticated',signOut(){}})};
     if (name === '@/src/system/AndroidSystemBars') return {useAndroidOverlaySystemBars:()=>undefined};

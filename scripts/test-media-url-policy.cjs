@@ -10,6 +10,7 @@ const data = new Map();
 const reactRuntime = {};
 const appStateListeners = new Set();
 const calls = { source: 0, public: 0, private: 0, removed: 0 };
+let environment = 'test-env';
 let sourceResult = async () => null;
 let publicResult = async () => 'https://cdn.example.com/fresh.jpg';
 const brandApi = {
@@ -34,6 +35,7 @@ function load(file) {
  const output = ts.transpileModule(fs.readFileSync(absolute, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
  const requireActual = (specifier) => {
   if (specifier === '@/src/api/BrandApi') return { brandApi };
+  if (specifier === '@/src/api/httpClient') return {getApiEnvironmentKey:()=> environment};
   if (specifier === '@/src/query/queryClient') return { queryClient, WIEZ_MEDIA_URL_GC_TIME_MS: 60_000 };
   if (specifier === '@/src/query/queryKeys') return { queryKeys: keys };
   if (specifier === '@/src/features/feed/utils/feedDiagnostics') return { mediaDevWarn: () => {} };
@@ -95,7 +97,7 @@ test('public-only callers never fall through to owner authorization', async () =
  assert.equal(calls.private, 0);
 });
 test('expired persisted query URL forces a new authorized request', async () => {
- reset(); data.set(JSON.stringify(keys.media.publicUrl('file-3')), oldGateway);
+ reset(); data.set(JSON.stringify([...keys.media.publicUrl('file-3'),environment,load('src/utils/mediaUrlSession.ts').getMediaSessionEpoch()]), oldGateway);
  assert.equal(await resolver.resolveImageUri({ fileId: 'file-3' }), 'https://cdn.example.com/fresh.jpg'); assert.equal(calls.removed, 2);
 });
 test('simultaneous exact-source renewals are coalesced', async () => {
@@ -109,6 +111,13 @@ test('delayed old-account result cannot populate the next session', async () => 
  assert.equal(await pending, null);
  sourceResult = async () => null; assert.equal(await resolver.resolveImageUri({ src: oldGateway }), null);
 });
+test('same file id cannot reuse a prior environment query or pending result', async () => {
+ reset(); environment='env-a'; publicResult=async()=> 'https://cdn.example.com/one.jpg';
+ assert.equal(await resolver.resolveImageUri({fileId:'same-env-file',allowSignedFallback:false}),'https://cdn.example.com/one.jpg');
+ environment='env-b'; publicResult=async()=> 'https://cdn.example.com/two.jpg';
+ assert.equal(await resolver.resolveImageUri({fileId:'same-env-file',allowSignedFallback:false}),'https://cdn.example.com/two.jpg');
+ assert.equal(calls.public,2);environment='test-env';
+});
 test('different variants on one file retain distinct source identity', async () => {
  reset(); sourceResult = async (source) => source.replace('exp=1', `exp=${Math.floor(Date.now()/1000)+300}`);
  const a = await resolver.resolveImageUri({ src: oldGateway, fileId: 'same' });
@@ -120,6 +129,27 @@ test('failed renewal never falls back to an expired or unsigned provider URL', a
  assert.equal(await resolver.resolveImageUri({ src: r2 }), null);
 });
 
+test('mounted renewal denial cannot repaint the original still-time-valid capability', async () => {
+ reset();
+ const React = require('react');
+ const renderer = require('react-test-renderer');
+ Object.assign(reactRuntime,React);
+ const priorAct=global.IS_REACT_ACT_ENVIRONMENT;global.IS_REACT_ACT_ENVIRONMENT=true;
+ const realNow=Date.now;const start=realNow();const original=freshGateway();
+ let tree,last;
+ function Probe(){last=resolver.useResolvedImageUri({src:original,allowSignedFallback:false});return null;}
+ try {
+  await renderer.act(async()=>{tree=renderer.create(React.createElement(Probe));});
+  assert.equal(last,original);
+  Date.now=()=>start+280_000;
+  sourceResult=async()=>null;
+  assert.ok(policy.isUsableMediaUrl(original,Date.now(),0),'original link has not reached hard expiry yet');
+  await renderer.act(async()=>{for(const fn of appStateListeners)fn('active');});
+  assert.equal(last,null,'explicitly unrenewable public capability must disappear, not repaint old source');
+ } finally {
+  if(tree)await renderer.act(async()=>tree.unmount());Date.now=realNow;global.IS_REACT_ACT_ENVIRONMENT=priorAct;
+ }
+});
 const webModules = path.join(root, '../fthreadly/node_modules');
 const hasDomRuntime = fs.existsSync(path.join(webModules, 'react-dom/client.js')) && fs.existsSync(path.join(webModules, 'jsdom'));
 async function mountedProbe(run) {

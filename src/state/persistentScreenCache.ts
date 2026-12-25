@@ -1,166 +1,89 @@
-/**
- * Last-known screen content, kept across app restarts.
- *
- * `screenWarmState` is an in-memory `Map`, so it is empty on every cold start.
- * That is the whole of the "I routed to my profile and all my tabs were empty"
- * report: the screen had nothing to show and could only wait on the network.
- * The NAV_PERF trace says it plainly — `cache_miss` at mount, `data_ready` four
- * and a half seconds later, with nothing on screen in between.
- *
- * Instagram and Facebook do not fetch faster than we do. They render the last
- * thing they knew, immediately, and reconcile behind it. This is that: the
- * profile snapshot is written through to disk, primed back into the warm map
- * during boot, and the screen opens on real content while the refresh runs.
- *
- * Deliberately a small, explicit allow-list rather than persistence for every
- * warm key. Most warm state is cheap to refetch and would only cost disk I/O at
- * boot; this is for the handful of screens where an empty first frame is the
- * difference between "fast" and "broken".
- */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-
-import { perfEnabled, perfNote } from '@/src/perf/wiezPerf';
-
+import { Image as ExpoImage } from 'expo-image';
+import { getApiEnvironmentKey } from '@/src/api/httpClient';
+import { perfNote } from '@/src/perf/wiezPerf';
+import { hasMediaUrlSignature, isUsableMediaUrl } from '@/src/utils/mediaUrlPolicy';
+import { createBoundedStartupCache } from './boundedStartupCache';
 import { readWarmScreenState, writeWarmScreenState } from './screenWarmState';
 
-const primeNow: () => number = (() => {
-  const perf = (globalThis as { performance?: { now?: () => number } }).performance;
-  if (perf && typeof perf.now === 'function') return () => perf.now!();
-  return () => Date.now();
-})();
-
 const STORAGE_PREFIX = 'warm:v1:';
-
-/** How long to sit on a write, so a burst of setState does not thrash disk. */
+const MEDIA_DISK_MIGRATION_KEY = 'aru.public-media-disk-policy:v1';
+const screenDisk = createBoundedStartupCache(AsyncStorage, 'warm:public-market:v3', { maxEntries: 4, maxBytes: 1024 * 1024, maxEntryBytes: 256 * 1024 });
 const WRITE_DEBOUNCE_MS = 400;
-
+const eligible = (key: string) => key.startsWith('market-home:v2:');
+const scoped = (key: string) => JSON.stringify([getApiEnvironmentKey(), key]);
+let generation = 0;
+let primePromise: Promise<void> | null = null;
+let primeSettled = false;
 const pendingWrites = new Map<string, unknown>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
-function storageKey(key: string): string {
-  return `${STORAGE_PREFIX}${key}`;
+// Only server-composed public Market cards. Do not store personalized sections,
+// request capabilities, signed image addresses or actor-private screen objects.
+function scrubPublicMarket(value: unknown): unknown {
+  if (typeof value === 'string' && /^https?:\/\//i.test(value)) return hasMediaUrlSignature(value) || !isUsableMediaUrl(value) ? null : value;
+  if (Array.isArray(value)) return value.map(scrubPublicMarket);
+  if (!value || typeof value !== 'object') return value;
+  const record = value as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(record).map(([key, entry]) => [key,
+    key === 'sections' && Array.isArray(entry) ? entry.filter(section => section && typeof section === 'object' && section.personal === false).map(scrubPublicMarket) : scrubPublicMarket(entry)]));
 }
-
 async function flushPendingWrites(): Promise<void> {
   flushTimer = null;
-  if (pendingWrites.size === 0) return;
-
   const entries = [...pendingWrites.entries()];
   pendingWrites.clear();
-
-  try {
-    await AsyncStorage.multiSet(
-      entries.map(([key, value]) => [storageKey(key), JSON.stringify(value)]),
-    );
-  } catch {
-    // A cache that cannot write is still a working app. Never surface this.
-  }
+  await Promise.all(entries.map(([key, value]) => screenDisk.save(key, value)));
 }
-
-/**
- * Write through to the warm map AND to disk.
- *
- * The in-memory write is synchronous so the current session behaves exactly as
- * before; the disk write is debounced and best-effort.
- */
 export function persistScreenState<T>(key: string, value: T): void {
   writeWarmScreenState(key, value);
-  pendingWrites.set(key, value);
-  if (flushTimer) return;
-  flushTimer = setTimeout(() => {
-    void flushPendingWrites();
-  }, WRITE_DEBOUNCE_MS);
+  if (!eligible(key)) return; // Private profile/measurements/orders are memory-only.
+  pendingWrites.set(scoped(key), scrubPublicMarket(value));
+  if (!flushTimer) flushTimer = setTimeout(() => { void flushPendingWrites(); }, WRITE_DEBOUNCE_MS);
 }
 
-let primePromise: Promise<void> | null = null;
-let primeSettled = false;
-
-/**
- * Load every persisted snapshot back into the warm map.
- *
- * Call once during boot, before the shopper can reach a tab. Anything already
- * in memory wins — a fresh fetch from this session must never be overwritten by
- * a snapshot from the last one. Repeated calls share the one prime.
- */
+/** Boot only migrates the unsafe legacy storage; never prime another viewer. */
 export function primePersistentScreenCache(): Promise<void> {
   if (!primePromise) {
-    primePromise = runPrime().finally(() => {
+    perfNote('BOOT', 'warm_cache_prime_began');
+    primePromise = AsyncStorage.getAllKeys().then(keys => {
+      const legacy = keys.filter(key => key.startsWith(STORAGE_PREFIX));
+      return legacy.length ? AsyncStorage.multiRemove(legacy) : undefined;
+    }).then(async () => {
+      // Earlier image policy may have placed authorized bytes on shared disk.
+      // One-time upgrade purge, not every startup/account switch; public cache
+      // repopulates normally afterwards. Retry on a failed purge.
+      if (await AsyncStorage.getItem(MEDIA_DISK_MIGRATION_KEY)) return;
+      if (await ExpoImage.clearDiskCache()) await AsyncStorage.setItem(MEDIA_DISK_MIGRATION_KEY, 'done');
+    }).catch(() => undefined).finally(() => {
       primeSettled = true;
+      perfNote('BOOT', 'warm_cache_prime_finished');
     });
   }
   return primePromise;
 }
+export function isPersistentScreenCachePrimed(): boolean { return primeSettled || primePromise === null; }
+export function persistentScreenCacheReady(): Promise<void> { return primePromise ?? Promise.resolve(); }
 
-/** True once the boot prime has finished (or there was none to wait for). */
-export function isPersistentScreenCachePrimed(): boolean {
-  return primeSettled || primePromise === null;
+/** An authenticated viewer may prime only their exact public Market key. */
+export async function restorePersistentScreenState(key: string): Promise<void> {
+  if (!eligible(key) || readWarmScreenState(key) != null) return;
+  const started = generation;
+  const diskScope = scoped(key);
+  const value = await screenDisk.read<unknown>(diskScope);
+  if (started !== generation || diskScope !== scoped(key) || value == null || readWarmScreenState(key) != null) return;
+  writeWarmScreenState(key, scrubPublicMarket(value));
 }
-
-/**
- * Resolves when the boot prime has finished. A screen that mounts before then
- * (a fast tap straight after launch) waits for its persisted snapshot here
- * instead of deciding it has nothing and showing a skeleton.
- */
-export function persistentScreenCacheReady(): Promise<void> {
-  return primePromise ?? Promise.resolve();
+export async function removePersistentScreenState(key: string): Promise<void> {
+  if (!eligible(key)) return;
+  generation += 1;
+  pendingWrites.delete(scoped(key));
+  writeWarmScreenState(key, null);
+  await screenDisk.remove(scoped(key));
 }
-
-async function runPrime(): Promise<void> {
-  const startedAt = perfEnabled() ? primeNow() : 0;
-  try {
-    /*
-      Two awaits, and both are on the measured path for a shopper who reaches a
-      tab early. `getAllKeys` scans the whole AsyncStorage keyspace — not just
-      this prefix — so its cost grows with everything else the app has ever
-      stored, including the single large blob the React Query persister keeps.
-      Nothing waits for this to finish, which is the right call, but it does
-      mean a fast tap can beat it; the two marks say whether it did.
-    */
-    perfNote('BOOT', 'warm_cache_prime_began');
-    const keys = await AsyncStorage.getAllKeys();
-    const warmKeys = keys.filter((key) => key.startsWith(STORAGE_PREFIX));
-    if (warmKeys.length === 0) {
-      perfNote('BOOT', 'warm_cache_prime_finished', 'entries=0');
-      return;
-    }
-
-    const entries = await AsyncStorage.multiGet(warmKeys);
-    if (perfEnabled()) {
-      perfNote(
-        'BOOT',
-        'warm_cache_prime_finished',
-        `entries=${warmKeys.length} totalKeys=${keys.length}` +
-          ` ms=${(primeNow() - startedAt).toFixed(1)}`,
-      );
-    }
-    entries.forEach(([storedKey, raw]) => {
-      if (!raw) return;
-      const key = storedKey.slice(STORAGE_PREFIX.length);
-      if (readWarmScreenState(key) != null) return;
-      try {
-        writeWarmScreenState(key, JSON.parse(raw));
-      } catch {
-        // A snapshot written by an older build whose shape has since changed.
-        // Dropping it costs one load; letting it through would render garbage.
-      }
-    });
-  } catch {
-    // Boot must not depend on this succeeding.
-  }
-}
-
-/** Forget everything. For sign-out: one account's content is not another's. */
 export async function clearPersistentScreenCache(): Promise<void> {
+  generation += 1;
   pendingWrites.clear();
-  if (flushTimer) {
-    clearTimeout(flushTimer);
-    flushTimer = null;
-  }
-  try {
-    const keys = await AsyncStorage.getAllKeys();
-    const warmKeys = keys.filter((key) => key.startsWith(STORAGE_PREFIX));
-    if (warmKeys.length > 0) await AsyncStorage.multiRemove(warmKeys);
-  } catch {
-    // Best effort.
-  }
+  if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+  await screenDisk.clear();
+  await primePersistentScreenCache();
 }

@@ -1,3 +1,5 @@
+import { getApiEnvironmentKey } from '@/src/api/httpClient';
+import { getMediaSessionEpoch } from '@/src/utils/mediaUrlSession';
 import { isUsableImageHttpUrl, prefetchResolvedImageAsset } from '@/src/hooks/useResolvedImageUri';
 import { prefetchDevLog } from '@/src/features/feed/utils/feedDiagnostics';
 
@@ -37,7 +39,9 @@ export const prefetchFeedImage = async ({
   // File IDs are the durable identity. Some legacy rows expose only a file ID
   // (or an unsigned S3 URL beside it), so keying on the usable URL alone left
   // precisely those next pages cold until the user swiped onto them.
-  const key = normalizedFileId ? `file:${normalizedFileId}` : directSrc!;
+  const epoch = getMediaSessionEpoch();
+  const environment=getApiEnvironmentKey();
+  const key = `${environment}:${epoch}:${normalizedFileId ? `file:${normalizedFileId}` : directSrc!}`;
   if (inFlightPrefetches.has(key)) {
     prefetchDevLog('prefetch-skipped', { reason: 'duplicate', collectionId, mediaIndex });
     return false;
@@ -58,15 +62,17 @@ export const prefetchFeedImage = async ({
       src: directSrc,
       fileId: normalizedFileId,
       allowSignedFallback: false,
-      cacheKey,
+      cacheKey:cacheKey?JSON.stringify([JSON.stringify([epoch,environment]),cacheKey]):null,
       debugContext: {
         designId: collectionId,
         mediaIndex,
         sourceField: 'feed.prefetch.url',
       },
     });
-    if (ok) {
+    if (ok && epoch === getMediaSessionEpoch() && environment===getApiEnvironmentKey()) {
+      for (const [doneKey, until] of completedPrefetches) if (until <= Date.now()) completedPrefetches.delete(doneKey);
       completedPrefetches.set(key, Date.now() + PREFETCH_DEDUPE_TTL_MS);
+      while (completedPrefetches.size > 256) completedPrefetches.delete(completedPrefetches.keys().next().value!);
     }
     prefetchDevLog('prefetch-complete', { collectionId, mediaIndex, ok });
     return ok;

@@ -30,8 +30,8 @@ function loadBrandApiWithMock(mockApiClient) {
   const scriptRequire = createScriptRequire({
     repoRoot,
     mocks: {
-      './httpClient': { apiClient: mockApiClient },
-      '@/src/api/httpClient': { apiClient: mockApiClient },
+      './httpClient': { apiClient: mockApiClient, getApiEnvironmentKey:()=> 'synthetic-profile-env' },
+      '@/src/api/httpClient': { apiClient: mockApiClient, getApiEnvironmentKey:()=> 'synthetic-profile-env' },
       '@/src/features/catalog/catalogEntity': {
         resolveCatalogEntityType: (value, fallback = null) => {
           if (value && typeof value === 'object' && typeof value.entityType === 'string') {
@@ -92,6 +92,7 @@ function loadImageResolverWithMock(mockBrandApi) {
       'react-native': { Platform: { OS: 'ios' } },
       'expo-image': { Image: { prefetch: async () => true } },
       '@/src/api/BrandApi': { brandApi: mockBrandApi },
+      '@/src/api/httpClient': { getApiEnvironmentKey:()=> 'synthetic-profile-env' },
       '@/src/features/feed/utils/feedDiagnostics': {
         mediaDevLog: () => undefined,
         mediaDevWarn: () => undefined,
@@ -469,7 +470,7 @@ async function main() {
   const { queryKeys, isPersistableWiezQueryKey } = loadPolicyModule('src/query/queryKeys.ts');
   assert.equal(isPersistableWiezQueryKey(queryKeys.brand.profile('same', 'viewer')), false);
   assert.equal(isPersistableWiezQueryKey(queryKeys.store.brandProducts('same', { owner: true })), false);
-  assert.equal(isPersistableWiezQueryKey(queryKeys.brand.collections('same')), true);
+  assert.equal(isPersistableWiezQueryKey(queryKeys.brand.collections('same')), false);
   for (const hasData of [true, false]) {
     assert.equal(warmReadDisposition({ hasData, pending: true, error: null }), hasData ? 'content' : 'loading');
     assert.equal(warmReadDisposition({ hasData, pending: false, error: new Error('offline') }), hasData ? 'content' : 'error');

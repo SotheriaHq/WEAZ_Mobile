@@ -75,6 +75,9 @@ jobs:
       - name: Shopper payment review mounted feedback
         run: node scripts/test-payment-review-feedback.cjs
 
+      - name: Bounded public startup cache and session fencing
+        run: node scripts/test-bounded-startup-cache.cjs
+
       - name: Native public review integrity
         run: node scripts/test-native-public-review-integrity.cjs
 
@@ -179,6 +182,7 @@ jobs:
           npm run test:brand-profile-contract
           node scripts/test-catalog-scroll-restore.cjs
           node scripts/test-owner-public-media-cache.cjs
+          node scripts/test-stable-image-identity.cjs
 
       - name: Mounted native Brand Shop search sort and filter
         run: node scripts/test-brand-shop-filter-sheet.cjs
@@ -228,6 +232,7 @@ jobs:
       - name: Native Market entry, gestures and full pagination
         run: |
           node scripts/test-market-v2-native-contract.js
+          node scripts/test-market-home-compact.cjs
           node --test scripts/test-market-v2-full-pagination.cjs
 
       - name: Market presentation contract
