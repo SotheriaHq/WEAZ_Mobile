@@ -289,8 +289,10 @@ function main() {
   );
 
   const notificationRoutingSource = fs.readFileSync(notificationRoutingPath, 'utf8');
-  assert.match(notificationRoutingSource, /pendingNotificationRef\.current = notification/);
-  assert.match(notificationRoutingSource, /pendingNotificationRef\.current = null;\s*navigateToNotification\(pending\)/s);
+  assert.match(notificationRoutingSource, /pendingNotificationRef\.current = \{ notification, source \}/);
+  assert.match(notificationRoutingSource, /pendingNotificationRef\.current = null;\s*void navigateToNotification\(pending\.notification, pending\.source\)/s);
+  assert.match(notificationRoutingSource, /resolveOwnedPushNotification\(notification\.id, current, id => NotificationsApi\.getMine\(id, config\)\)/);
+  assert.match(notificationRoutingSource, /notification = result\.notification;/);
   // Taps route through the SAME resolver the in-app list uses. The viewer is
   // passed alongside the notification because account-lifecycle types resolve to
   // the viewer's own home, which differs for a brand and a shopper — so this
