@@ -13,5 +13,5 @@ export function warmReadDisposition({ hasData, pending, error }: {
   if (isSessionReadDenied(error)) return 'error';
   if (hasData) return 'content';
   if (error) return 'error';
-  return pending ? 'loading' : 'content';
+  return pending ? 'loading' : 'error'; // no successful value is not an empty result
 }

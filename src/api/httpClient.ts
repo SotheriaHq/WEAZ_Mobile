@@ -1,4 +1,5 @@
 import { setSessionTokens } from '@/src/storage/secureStorage';
+import { noteTransportResponse, noteTransportUnavailable } from '@/src/query/transportRecoverySignal';
 import axios, {
   type AxiosInstance,
   AxiosError,
@@ -617,6 +618,12 @@ export async function changePasswordWithSessionRotation(params: { currentPasswor
   }
 }
 
+/** A 401 followed by an unreachable refresh is not a proven revocation. */
+export class SessionRefreshUnavailableError extends Error {
+  readonly code = 'AUTH_REFRESH_UNAVAILABLE';
+  constructor() { super('Connection interrupted while refreshing your session. Try again.'); this.name = 'SessionRefreshUnavailableError'; }
+}
+
 export function wasRefreshTokenRejected(): boolean {
   return refreshTokenRejected;
 }
@@ -977,6 +984,7 @@ apiClient.interceptors.response.use(
   (res) => {
     finishNetworkTrace(res.config, res);
     assertCurrentScope(res.config as RetryableConfig);
+    noteTransportResponse();
 
     /*
       A successful write invalidates the read cache. All of it.
@@ -1011,6 +1019,7 @@ apiClient.interceptors.response.use(
     releasePasswordSend(error.config as RetryableConfig | undefined);
     finishNetworkTrace(error.config, error.response, error);
     if (error.config) assertCurrentScope(error.config as RetryableConfig);
+    if (!error.response && !axios.isCancel(error) && ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT'].includes(error.code ?? '')) noteTransportUnavailable();
     if (isWiezDebugEnabled('network')) {
       console.log(`[api] ? ${error.message}`, {
         url: error.config?.url,
@@ -1141,6 +1150,10 @@ apiClient.interceptors.response.use(
           originalRequest.headers = headers;
           return apiClient(originalRequest);
         }
+        // Preserve a usable local session and same-actor warm data when the
+        // refresh transport failed. The old access token's 401 is not proof
+        // that the refresh credential was rejected.
+        if (currentRefreshToken && !refreshTokenRejected) { noteTransportUnavailable(); throw new SessionRefreshUnavailableError(); }
       }
 
       if (unauthorizedHandler && refreshTokenRejected) {

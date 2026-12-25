@@ -489,6 +489,11 @@ async function main() {
   focusCalls.length = 0;
   await refreshCatalogQueries(client, 'owner', 'route');
   assert.ok(focusCalls.length === 2 && focusCalls.every(([kind]) => kind === 'invalidate'));
+  focusCalls.length = 0;
+  await refreshCatalogQueries(client, null, 'route');
+  assert.equal(focusCalls.length, 1, 'cold offline profile retry must not wait for the owner it resolves');
+  assert.deepEqual(Array.from(focusCalls[0][1].queryKey), ['brand','profile','route']);
+  assert.equal(warmReadDisposition({ hasData:false, pending:false, error:null }), 'error', 'unknown is not empty');
   assert.match(catalogSource, /const canonicalStoreBrandId = effectiveProfile\?\.id/);
   assert.match(catalogSource, /<BrandReviewsTab key=\{profileViewerScope\} brandId=\{canonicalStoreBrandId\}/);
   assert.match(catalogSource, /<BrandShopTab\s+key=\{[^\n]+\}\s+brandId=\{canonicalStoreBrandId\}/);

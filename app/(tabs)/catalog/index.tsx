@@ -26,6 +26,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Redirect, router, useLocalSearchParams, useRoute } from 'expo-router';
 import { useFocusEffect } from 'expo-router';
+import { useBoundedForegroundRetry } from '@/src/query/foregroundRecovery';
 import Animated, { useSharedValue, useAnimatedScrollHandler, runOnJS } from 'react-native-reanimated';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -2203,6 +2204,14 @@ function CatalogScreenContent() {
     error: activeListError,
   });
   const listDenied = isSessionReadDenied(activeListError);
+  const [catalogFocused, setCatalogFocused] = useState(false);
+  useFocusEffect(useCallback(() => { setCatalogFocused(true); return () => setCatalogFocused(false); }, []));
+  const catalogFailure = Boolean((profileQuery.error && !profileDenied) || (activeListError && !listDenied));
+  useBoundedForegroundRetry({
+    enabled: catalogFocused && catalogFailure && Boolean(targetBrandId),
+    scope: profileViewerScope + ':' + targetBrandId + ':' + collectionOwnerId,
+    retry: () => refreshCatalogQueries(queryClient, collectionOwnerId, targetBrandId),
+  });
   const hasCachedCatalogContent =
     Boolean(effectiveProfile) ||
     effectiveCollections.length > 0 ||
@@ -2528,8 +2537,8 @@ function CatalogScreenContent() {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.surface }]} edges={['top']}>
         <View style={styles.emptyState}>
-          <AppText variant="subtitle">Could not load this brand profile.</AppText>
-          {targetBrandId && <Button title="Retry" onPress={() => void profileQuery.refetch()} />}
+          <AppText variant="subtitle">Could not load this brand profile. Check your connection and try again.</AppText>
+          {targetBrandId && <Button title="Retry" onPress={() => void refreshCatalogQueries(queryClient, collectionOwnerId, targetBrandId)} />}
           <Button title="Back to Runway" onPress={() => router.replace('/')} />
         </View>
       </SafeAreaView>

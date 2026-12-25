@@ -1,5 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
+import { useBoundedForegroundRetry } from '@/src/query/foregroundRecovery';
+import { recoverScopedSession } from './sessionRecoveryPolicy';
 
 import {
   apiClient,
@@ -10,6 +12,7 @@ import {
   getApiRefreshToken,
   getApiAccessToken,
   getApiSecurityIdentity,
+  getApiSessionScope,
   setSessionRotationHandler,
   markApiAuthHydrated,
   setApiAuthToken,
@@ -21,10 +24,8 @@ import {
   queueLogoutProofBeforeCredentialRemoval,
   getCachedAuthUser,
   getRefreshToken,
-  setAccessToken,
   setSessionTokens,
   setCachedAuthUser,
-  setRefreshToken,
 } from '@/src/storage/secureStorage';
 import { googleAuth, type GoogleAuthParams } from '@/src/api/AuthApi';
 import type { LegalAcceptancePayload } from '@/src/api/LegalApi';
@@ -150,6 +151,8 @@ type AuthContextValue = {
   status: AuthStatus;
   localSessionReady: boolean;
   sessionSettled: boolean;
+  sessionRecoveryPending: boolean;
+  retrySessionRecovery: () => Promise<boolean>;
   isAuthenticated: boolean;
   token: string | null;
   user: AuthUser | null;
@@ -166,6 +169,8 @@ type AuthSessionContextValue = {
   status: AuthStatus;
   localSessionReady: boolean;
   sessionSettled: boolean;
+  sessionRecoveryPending: boolean;
+  retrySessionRecovery: () => Promise<boolean>;
   isAuthenticated: boolean;
   token: string | null;
   userId: string | null;
@@ -468,6 +473,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * permanent spinner.
    */
   const [sessionSettled, setSessionSettled] = useState(false);
+  const [sessionRecoveryPending, setSessionRecoveryPending] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [refreshTokenState, setRefreshTokenState] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -517,6 +523,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSelectedActiveBrandId(null);
     selectedActiveBrandIdRef.current = null;
     setStatus('unauthenticated');
+    setSessionRecoveryPending(false);
     // Signed out is a settled answer — nothing private left to wait on.
     setSessionSettled(true);
     // This performs all in-memory isolation before its first await. Durable
@@ -672,7 +679,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [cacheAuthenticatedUser, token]);
 
   const validateTokenImpl = useCallback(async (options?: { forceRefresh?: boolean }): Promise<boolean> => {
-    const currentToken = token ?? (await getAccessToken());
+    // Bootstrap restores credentials into transport before validation. Never
+    // resurrect a token from durable storage while logout is clearing it.
+    const currentToken = getApiAccessToken();
+    const validationScope = getApiSessionScope();
     const forceRefresh = options?.forceRefresh ?? false;
     const startedAt = Date.now();
 
@@ -684,13 +694,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!currentToken) {
       // No token at all → already logged out. Clear local state only; do NOT
       // POST /auth/logout (there is no session to revoke and it just 401s).
-      await signOut({ notifyServer: false });
+      if (!getApiRefreshToken()) await signOut({ notifyServer: false });
       devAuthLog('validation-end', { outcome: 'missing-token', durationMs: Date.now() - startedAt });
       return false;
     }
 
     try {
-      setApiAuthToken(currentToken);
       const profile = await queryClient.fetchQuery({
         queryKey: queryKeys.auth.profile(),
         queryFn: async () => {
@@ -702,19 +711,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const mappedUser = normalizeAuthUser(profile);
 
-      if (!mappedUser?.id) throw new Error('Invalid profile response');
+      if (validationScope !== getApiSessionScope()) return false;
+      if (!mappedUser?.id || getApiSecurityIdentity()?.split(':')[0] !== mappedUser.id) throw new Error('Invalid profile response');
 
       const selectedUser = applyActiveBrandSelection(mappedUser);
       queryClient.setQueryData(queryKeys.auth.profile(), selectedUser);
       perfRecordUserMutation('validate');
       setUser(selectedUser);
-      setToken(currentToken);
+      const latestToken = getApiAccessToken();
+      setToken(latestToken);
       setStatus('authenticated');
+      setSessionRecoveryPending(false);
       setSessionSettled(true);
-      cacheAuthenticatedUser(currentToken, selectedUser);
+      cacheAuthenticatedUser(latestToken, selectedUser);
       devAuthLog('validation-end', { outcome: 'authenticated', durationMs: Date.now() - startedAt });
       return true;
     } catch (error) {
+      if (validationScope !== getApiSessionScope()) return false;
       const statusCode = Number((error as any)?.response?.status ?? 0);
       if (statusCode === 403) {
         await signOut({ notifyServer: false });
@@ -777,16 +790,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const inFlightValidationRef = useRef<{
     promise: Promise<boolean>;
     forceRefresh: boolean;
+    scope: number;
   } | null>(null);
 
   const validateToken = useCallback(
     (options?: { forceRefresh?: boolean }): Promise<boolean> => {
       const forceRefresh = Boolean(options?.forceRefresh);
+      const scope = getApiSessionScope();
       const inFlight = inFlightValidationRef.current;
-      if (inFlight && forceRefresh && inFlight.forceRefresh) {
-        return inFlight.promise.then(() => validateToken({ forceRefresh: true }));
+      if (inFlight?.scope === scope && forceRefresh && inFlight.forceRefresh) {
+        return inFlight.promise.then(() => scope === getApiSessionScope() ? validateToken({ forceRefresh: true }) : false);
       }
-      if (inFlight && !forceRefresh) {
+      if (inFlight?.scope === scope && !forceRefresh) {
         return inFlight.promise;
       }
 
@@ -796,11 +811,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       });
 
-      inFlightValidationRef.current = { promise, forceRefresh };
+      inFlightValidationRef.current = { promise, forceRefresh, scope };
       return promise;
     },
     [],
   );
+
+  const retrySessionRecovery = useCallback((): Promise<boolean> => recoverScopedSession({
+    snapshot:()=>({scope:getApiSessionScope(),access:getApiAccessToken(),refresh:getApiRefreshToken()}),
+    refresh:refreshAccessToken,rejected:wasRefreshTokenRejected,
+    signOut:()=>signOut({notifyServer:false}),validate:()=>validateToken({forceRefresh:true}),
+  }), [signOut,validateToken]);
+  useBoundedForegroundRetry({ enabled: sessionRecoveryPending && sessionSettled && !user?.id, scope: getApiSessionScope(), retry: retrySessionRecovery });
 
   const applyAuthResponse = useCallback(async (rawData: unknown, requireUsableSession = false) => {
     beginAuthTransition();
@@ -828,6 +850,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       perfRecordUserMutation('authResponse');
       setUser(selectedUser);
       setStatus('authenticated');
+      setSessionRecoveryPending(false);
       // This user came back IN the sign-in response — already server-proven.
       setSessionSettled(true);
       cacheAuthenticatedUser(accessToken, selectedUser);
@@ -954,6 +977,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     bootstrappedRef.current = true;
 
     let mounted = true;
+    let ownedScope=getApiSessionScope();
+    const ownsBootstrap=()=>mounted && ownedScope===getApiSessionScope();
 
     const run = async () => {
       try {
@@ -962,12 +987,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           getAccessToken(),
           getRefreshToken(),
         ]);
+        if (!ownsBootstrap()) return;
         selectedActiveBrandIdRef.current = storedActiveBrandId;
         setSelectedActiveBrandId(storedActiveBrandId);
-        if (!mounted) return;
 
         if (!stored && !storedRefresh) {
           setApiAuthToken(null);
+          ownedScope=getApiSessionScope();
           setApiRefreshToken(null);
           setStatus('unauthenticated');
           setToken(null);
@@ -976,10 +1002,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(null);
           setLocalSessionReady(true);
           devAuthLog('local-session-ready', { outcome: 'unauthenticated' });
-          await clearMobilePrivateSessionState({
-            client: queryClient,
-            deactivatePushToken: false,
-          });
+          const cleanup=clearMobilePrivateSessionState({client:queryClient,deactivatePushToken:false});
+          ownedScope=getApiSessionScope(); // cleanup synchronously clears the transport again
+          await cleanup;
           return;
         }
 
@@ -990,15 +1015,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         if (stored) {
           setApiAuthToken(stored);
+          ownedScope=getApiSessionScope();
           setToken(stored);
 
-          const cachedUser = normalizeAuthUser(await getCachedAuthUser(stored));
-          if (cachedUser?.id) {
+          const cachedUser = normalizeAuthUser(await getCachedAuthUser(stored).catch(()=>null));
+          if (!ownsBootstrap() || getApiAccessToken()!==stored) return;
+          if (cachedUser?.id && getApiSecurityIdentity()?.split(':')[0]===cachedUser.id) {
             const selectedUser = applyActiveBrandSelection(cachedUser);
             queryClient.setQueryData(queryKeys.auth.profile(), selectedUser);
             perfRecordUserMutation('bootstrap:cached');
             setUser(selectedUser);
             setStatus('authenticated');
+          } else {
+            setSessionRecoveryPending(true);
           }
 
           setLocalSessionReady(true);
@@ -1007,46 +1036,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             cachedUser: Boolean(cachedUser?.id),
           });
         } else {
+          setSessionRecoveryPending(true);
           setLocalSessionReady(true);
           devAuthLog('local-session-ready', { outcome: 'refresh-token-only' });
         }
 
-        // If access token is missing but refresh token exists, bootstrap a new access token.
+        // The transport has already atomically persisted a successful rotation.
+        // Never re-write its tokens after an await while the user can sign out.
         if (!stored && storedRefresh) {
-          try {
-            const nextAccess = await refreshAccessToken();
-            if (!nextAccess) {
-              if (wasRefreshTokenRejected()) await signOut({ notifyServer: false });
-              // No access token means profile validation cannot help. Keep the
-              // refresh credential for the next restore if the server did not reject it.
-              return;
-            }
-            const nextRefresh = getApiRefreshToken();
-
-            if (nextAccess) {
-              await setAccessToken(nextAccess);
-              setApiAuthToken(nextAccess);
-              setToken(nextAccess);
-            }
-            if (nextRefresh) {
-              await setRefreshToken(nextRefresh);
-              setApiRefreshToken(nextRefresh);
-              setRefreshTokenState(nextRefresh);
-            }
-          } catch {
-            if (wasRefreshTokenRejected()) await signOut({ notifyServer: false });
-            return;
-          }
+          await recoverScopedSession({
+            snapshot:()=>({scope:getApiSessionScope(),access:getApiAccessToken(),refresh:getApiRefreshToken()}),
+            refresh:refreshAccessToken,rejected:wasRefreshTokenRejected,
+            signOut:()=>signOut({notifyServer:false}),validate:()=>validateToken(),
+            onCurrentAccess:(current)=>{ownedScope=current.scope;setToken(current.access);setRefreshTokenState(current.refresh);},
+          });
+          return;
         }
-
-        // Validate against protected endpoint; on failure, sign out.
-        await validateToken();
+        if (ownsBootstrap()) await validateToken();
       } finally {
         // Backstop for the API auth gate: `setApiAuthToken` opens it on every
         // normal path, but a restore that threw before reaching one would
         // otherwise leave every request waiting out the timeout.
-        markApiAuthHydrated();
-        if (mounted) {
+        if (ownsBootstrap()) {
+          markApiAuthHydrated();
           setLocalSessionReady(true);
           // validateToken sets status; ensure loading doesn't persist.
           setStatus((prev) => (prev === 'loading' ? 'unauthenticated' : prev));
@@ -1101,6 +1113,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       status,
       localSessionReady,
       sessionSettled,
+      sessionRecoveryPending,
+      retrySessionRecovery,
       isAuthenticated: status === 'authenticated',
       token,
       user,
@@ -1112,7 +1126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signInWithGoogle,
       signOut,
     }),
-    [status, localSessionReady, sessionSettled, token, user, updateUser, setActiveBrandId, validateToken, signIn, signUp, signInWithGoogle, signOut],
+    [status, localSessionReady, sessionSettled, sessionRecoveryPending, retrySessionRecovery, token, user, updateUser, setActiveBrandId, validateToken, signIn, signUp, signInWithGoogle, signOut],
   );
 
   const sessionValue = useMemo<AuthSessionContextValue>(
@@ -1120,6 +1134,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       status,
       localSessionReady,
       sessionSettled,
+      sessionRecoveryPending,
+      retrySessionRecovery,
       isAuthenticated: status === 'authenticated',
       token,
       userId: user?.id ?? null,
@@ -1139,7 +1155,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signInWithGoogle,
       signOut,
     }),
-    [status, localSessionReady, sessionSettled, token, user?.id, user?.type, user?.isEmailVerified, user?.activeBrandId, user?.brandMemberships, selectedActiveBrandId, setActiveBrandId, updateUser, validateToken, signIn, signUp, signInWithGoogle, signOut],
+    [status, localSessionReady, sessionSettled, sessionRecoveryPending, retrySessionRecovery, token, user?.id, user?.type, user?.isEmailVerified, user?.activeBrandId, user?.brandMemberships, selectedActiveBrandId, setActiveBrandId, updateUser, validateToken, signIn, signUp, signInWithGoogle, signOut],
   );
 
   /*

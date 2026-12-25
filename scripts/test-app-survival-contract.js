@@ -152,19 +152,35 @@ check('a snapshot is consumed on read, so a crash on restore cannot loop', async
   const storage = createStorage();
   const restoration = loadRestoration(storage);
   const build = restoration.currentBuildId();
-  await restoration.saveRouteSnapshot({ href: '/catalog', userId: 'u1', savedAt: 1, build });
-  assert.deepEqual(JSON.parse(JSON.stringify(await restoration.takeRouteSnapshot())), { href: '/catalog', savedAt: 1, userId: 'u1', build });
+  await restoration.saveRouteSnapshot({ href: '/catalog', userId: 'u1', savedAt: 1, build, environment: 'sit', brandId: 'brand1' });
+  assert.deepEqual(JSON.parse(JSON.stringify(await restoration.takeRouteSnapshot())), { href: '/catalog', savedAt: 1, userId: 'u1', build, environment: 'sit', brandId: 'brand1' });
   assert.equal(await restoration.takeRouteSnapshot(), null);
 });
 
 // Reported 17 Nov 2026: "This screen doesn't exist" right after installing an
 // update. A route saved by the previous build was restored into a build that
 // no longer had it. Preview APKs are all 1.0.0, so the commit decides.
+check('unsafe route snapshots are rejected and old writes cannot overtake logout clear', async()=>{
+  const storage=createStorage(); const restoration=loadRestoration(storage);
+  const build=restoration.currentBuildId(), valid={href:'/catalog',userId:'u1',brandId:null,environment:'sit',savedAt:Date.now(),build};
+  for(const href of ['https://example.invalid','//example.invalid','/orders/../payment','/orders/%2Fpayment','/settings?%74oken=secret','/verify-email?x=1','/%70ayment','/%6cogin','/login?next=bad','/catalog#fragment']){
+    storage.map.set(restoration.ROUTE_SNAPSHOT_KEY,JSON.stringify({...valid,href}));
+    assert.equal(await restoration.takeRouteSnapshot(),null,href);
+  }
+  for(const savedAt of [null,-1,Date.now()+60000]){
+    storage.map.set(restoration.ROUTE_SNAPSHOT_KEY,JSON.stringify({...valid,savedAt}));
+    assert.equal(await restoration.takeRouteSnapshot(),null);
+  }
+  const set=storage.setItem;let finish;storage.setItem=(key,value)=>new Promise(resolve=>{finish=()=>{void set(key,value).then(resolve)}});
+  const write=restoration.saveRouteSnapshot(valid);await Promise.resolve();const clear=restoration.clearRouteSnapshot();finish();await Promise.all([write,clear]);
+  assert.equal(await restoration.takeRouteSnapshot(),null,'clear wins over in-flight old snapshot');
+});
+
 check('a snapshot from another build is never restored', async () => {
   const storage = createStorage();
   const restoration = loadRestoration(storage);
   assert.equal(restoration.currentBuildId(), `1.0.0+${BUILD_SHA}`);
-  await restoration.saveRouteSnapshot({ href: '/studio/webview', userId: 'u1', savedAt: 1, build: '1.0.0+0000000' });
+  await restoration.saveRouteSnapshot({ href: '/studio/webview', userId: 'u1', savedAt: 1, build: '1.0.0+0000000', environment: 'sit', brandId: null });
   assert.equal(await restoration.takeRouteSnapshot(), null);
   assert.equal(storage.map.size, 0, 'the stale snapshot is consumed, not kept for later');
 });
@@ -174,6 +190,14 @@ check('a snapshot written before builds were recorded is never restored', async 
   const restoration = loadRestoration(storage);
   await restoration.saveRouteSnapshot({ href: '/catalog', userId: 'u1', savedAt: 1 });
   assert.equal(await restoration.takeRouteSnapshot(), null);
+});
+
+check('a legacy route snapshot lacking environment/workspace scope is not restored', async () => {
+  const storage = createStorage();
+  const restoration = loadRestoration(storage);
+  await restoration.saveRouteSnapshot({ href: '/catalog', userId: 'u1', savedAt: 1, build: restoration.currentBuildId() });
+  assert.equal(await restoration.takeRouteSnapshot(), null);
+  assert.equal(storage.map.size, 0);
 });
 
 check('the Runway root is never restored under either of its names', () => {

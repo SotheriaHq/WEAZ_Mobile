@@ -60,6 +60,7 @@ function fixture(root, native) {
   } };
   dependencies['@/src/features/feed/utils/feedDiagnostics'] = { apiHostDevLog() {}, apiHostDevWarn() {}, isWiezDebugEnabled: () => false };
   dependencies['@/src/perf/wiezPerf'] = { perfEnabled: () => false, perfNote() {} };
+  if (native) dependencies['@/src/query/transportRecoverySignal'] = load(path.join(root,'src/query/transportRecoverySignal.ts'), {});
   const api = load(path.join(root, 'src/api/httpClient.ts'), dependencies, {
     __DEV__: false, process: { env: { EXPO_PUBLIC_API_URL: 'https://example.invalid' } },
     window: { dispatchEvent(event) { expired++; expiredDetails.push(event.detail); } },
@@ -287,6 +288,23 @@ for (const [surface, root, native] of [['web', webRoot, false], ['native', nativ
     f.api.setUnauthorizedHandler(() => { signOuts++; f.clear(); });
     const refresh = f.api.refreshRealtimeAccessToken(); await sent(f, 1); f.pending[0].reject();
     assert.equal(await refresh, null); assert.equal(signOuts, 1); assert.equal(f.get(), null);
+  });
+  if (native) run('expired access followed by offline refresh is not a denial; same actor reconnects and retries', async f => {
+    f.set(token()); f.api.setApiRefreshToken('old-refresh');
+    let signOuts = 0; f.api.setUnauthorizedHandler(() => {signOuts++; f.clear();});
+    const identity = f.get();
+    const first = f.api.apiClient.get('/private-catalog');
+    const outcome = assert.rejects(first, error => error?.code === 'AUTH_REFRESH_UNAVAILABLE' && !error?.response);
+    await sent(f,1); f.pending[0].reject(401); await sent(f,2); f.pending[1].offline(); await outcome;
+    assert.equal(f.get(), identity); assert.equal(signOuts, 0); assert.equal(f.api.wasRefreshTokenRejected(),false);
+    const second = f.api.apiClient.get('/private-catalog');
+    await sent(f,3); f.pending[2].reject(401); await sent(f,4);
+    f.pending[3].resolve({accessToken:token(undefined,2),refreshToken:'new-refresh'});
+    await sent(f,5); f.pending[4].resolve({items:[{id:'last-good'}]});
+    assert.equal((await second).data.items[0].id,'last-good'); assert.equal(f.get(),identity); assert.equal(signOuts,0);
+    const rejected = f.api.apiClient.get('/actual-revocation');
+    const refusal = assert.rejects(rejected); await sent(f,6); f.pending[5].reject(401); await sent(f,7);
+    f.pending[6].reject(401); await refusal; assert.equal(signOuts,1); assert.equal(f.get(),null);
   });
   if (native) run('late realtime rejection cannot sign out a later account', async f => {
     f.set(token()); f.api.setApiRefreshToken('old-refresh'); let signOuts = 0;

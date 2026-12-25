@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import * as Linking from 'expo-linking';
 import { router, useGlobalSearchParams, usePathname, useRootNavigationState } from 'expo-router';
 
+import { getApiEnvironmentKey, getApiSessionScope } from '@/src/api/httpClient';
 import { useAuthSession } from '@/src/auth/AuthContext';
 import { isNonDestinationUrl, isReplayedLaunchUrl } from '@/src/navigation/launchLinkLedger';
 import {
@@ -10,6 +11,7 @@ import {
   buildRestorableHref,
   clearRouteSnapshot,
   currentBuildId,
+  isSafeSnapshotScopeRoot,
   saveRouteSnapshot,
   takeRouteSnapshot,
 } from '@/src/navigation/routeRestoration';
@@ -33,25 +35,38 @@ import { handleInitialNotification } from '@/src/utils/notificationRouting';
 export function RouteRestorationGate() {
   const pathname = usePathname();
   const params = useGlobalSearchParams();
-  const { localSessionReady, status, userId } = useAuthSession();
+  const { localSessionReady, status, userId, activeBrandId, sessionRecoveryPending } = useAuthSession();
   const navigationReady = Boolean(useRootNavigationState()?.key);
 
-  const latestRef = useRef({ pathname, params, userId });
-  latestRef.current = { pathname, params, userId };
+  const currentScope=getApiSessionScope(),environment=getApiEnvironmentKey();
+  const scopeKey=JSON.stringify([currentScope,userId,activeBrandId,environment]);
+  const latestRef=useRef({pathname,params,userId,activeBrandId,environment,sessionRecoveryPending,currentScope,scopeKey});
+  latestRef.current={pathname,params,userId,activeBrandId,environment,sessionRecoveryPending,currentScope,scopeKey};
+  // A private path can linger through an account/brand transition. Do not
+  // relabel it for the new actor; wait until navigation reaches a safe root.
+  const scopeFence=useRef({scopeKey,ready:isSafeSnapshotScopeRoot(pathname,params)});
+  if(scopeFence.current.scopeKey!==scopeKey) scopeFence.current={scopeKey,ready:isSafeSnapshotScopeRoot(pathname,params)};
+  else if(!scopeFence.current.ready&&isSafeSnapshotScopeRoot(pathname,params))scopeFence.current.ready=true;
 
   const restoreAttemptedRef = useRef(false);
   // Until the restore decision is made the app is sitting on its cold-start
   // route; backgrounding during that window must not overwrite the snapshot we
   // are about to restore with "/".
   const restoreSettledRef = useRef(false);
+  const lastClearedScope=useRef(scopeKey);
+  useEffect(()=>{
+    if(lastClearedScope.current!==scopeKey&&restoreSettledRef.current) void clearRouteSnapshot();
+    lastClearedScope.current=scopeKey;
+  },[scopeKey]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState !== 'background' || !restoreSettledRef.current) return;
+      if (nextState !== 'background' || !restoreSettledRef.current || latestRef.current.sessionRecoveryPending) return;
       const current = latestRef.current;
+      if(current.currentScope!==getApiSessionScope()||current.environment!==getApiEnvironmentKey()||scopeFence.current.scopeKey!==current.scopeKey||!scopeFence.current.ready){void clearRouteSnapshot();return;}
       const href = buildRestorableHref(current.pathname, current.params);
       if (href) {
-        void saveRouteSnapshot({ href, userId: current.userId, savedAt: Date.now(), build: currentBuildId() });
+        void saveRouteSnapshot({ href, userId: current.userId, brandId: current.activeBrandId, environment: current.environment, savedAt: Date.now(), build: currentBuildId() });
       } else {
         void clearRouteSnapshot();
       }
@@ -61,8 +76,9 @@ export function RouteRestorationGate() {
 
   useEffect(() => {
     if (restoreAttemptedRef.current) return;
-    if (!navigationReady || !localSessionReady || status === 'loading') return;
+    if (!navigationReady || !localSessionReady || status === 'loading' || sessionRecoveryPending) return;
     restoreAttemptedRef.current = true;
+    const restoreScope=currentScope;
 
     void (async () => {
       try {
@@ -70,7 +86,7 @@ export function RouteRestorationGate() {
         if (!snapshot) return;
         if (Date.now() - snapshot.savedAt > ROUTE_RESTORE_MAX_AGE_MS) return;
         // Signed out, or a different account, since: their old screen is not theirs.
-        if (snapshot.userId !== latestRef.current.userId) return;
+        if (latestRef.current.currentScope!==restoreScope || getApiSessionScope()!==restoreScope || snapshot.userId !== latestRef.current.userId || snapshot.brandId !== latestRef.current.activeBrandId || snapshot.environment !== latestRef.current.environment) return;
 
         // A fresh link or notification tap is a destination the person just
         // chose; it wins over where they used to be. A REPLAYED launch link is
@@ -87,9 +103,10 @@ export function RouteRestorationGate() {
         if (notification) return;
 
         // Something already moved the app off its cold-start route.
-        if (latestRef.current.pathname !== '/') return;
+        if (latestRef.current.currentScope!==restoreScope || getApiSessionScope()!==restoreScope || latestRef.current.environment!==getApiEnvironmentKey() || latestRef.current.pathname !== '/' || latestRef.current.userId !== snapshot.userId || latestRef.current.activeBrandId !== snapshot.brandId || latestRef.current.environment !== snapshot.environment || latestRef.current.sessionRecoveryPending) return;
         if (snapshot.href === latestRef.current.pathname) return;
 
+        scopeFence.current.ready=true; // exact same actor/session authorized the restored route
         router.navigate(snapshot.href as never);
       } catch {
         // Restoration is a convenience; failing to restore is today's behaviour.
@@ -97,7 +114,7 @@ export function RouteRestorationGate() {
         restoreSettledRef.current = true;
       }
     })();
-  }, [localSessionReady, navigationReady, status]);
+  }, [localSessionReady, navigationReady, status, sessionRecoveryPending]);
 
   return null;
 }

@@ -7,8 +7,11 @@ export async function refreshCatalogQueries(
   profileId: string | null | undefined,
   staleOnly = false,
 ) {
-  if (!ownerId || !profileId) return;
-  const keys = [['brand', 'collections', ownerId], ['brand', 'profile', profileId]];
+  const keys: string[][] = [];
+  if (ownerId) keys.push(['brand', 'collections', ownerId]);
+  // The profile resolves the canonical owner. Never require its answer before
+  // retrying it, or an offline cold catalogue cannot recover.
+  if (profileId) keys.push(['brand', 'profile', profileId]);
   await Promise.all(keys.map(queryKey => staleOnly
     ? queryClient.refetchQueries({ queryKey, type: 'active', stale: true }, { cancelRefetch: false })
     : queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false })));

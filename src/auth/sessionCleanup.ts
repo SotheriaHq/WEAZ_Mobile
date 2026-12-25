@@ -28,6 +28,7 @@ import { queryKeys, PRIVATE_QUERY_ROOTS } from '@/src/query/queryKeys';
 import { clearMessagingRealtimeSession } from '@/src/realtime/messaging';
 import { clearNotificationRealtimeSession } from '@/src/realtime/notifications';
 import { resetCustomOrdersAvailability } from '@/src/api/BuyerOrdersApi';
+import { clearRouteSnapshot } from '@/src/navigation/routeRestoration';
 import { clearMobileMarketSignalQueue } from '@/src/services/marketSignals';
 import { clearWarmScreenStateCache } from '@/src/state/screenWarmState';
 import { clearPersistentScreenCache } from '@/src/state/persistentScreenCache';
@@ -53,6 +54,7 @@ export function clearMobilePrivateQueryCache(client: QueryClient = defaultQueryC
 }
 
 export async function clearMobilePrivateAsyncStorage() {
+  const routeClear=clearRouteSnapshot(); // ordered with background snapshot writes
   try {
     const keys = await AsyncStorage.getAllKeys();
     const privateKeys = keys.filter(
@@ -70,7 +72,7 @@ export async function clearMobilePrivateAsyncStorage() {
     }
   } catch {
     // AsyncStorage cleanup must not block logout.
-  }
+  } finally { await routeClear; }
 }
 
 /**
