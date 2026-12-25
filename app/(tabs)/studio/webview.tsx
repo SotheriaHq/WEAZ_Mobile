@@ -844,7 +844,7 @@ function StudioWebViewContent() {
         trackStudioWebViewEvent('route-open', { routeKey: flight.entryRoute, cold: true, handoffMs: Date.now() - flight.startedAt });
         setLoadState('loading');
       } catch (error) {
-        if (!mounted || loadStateRef.current === 'error' || currentStudioScopeRef.current !== studioScope || getApiSecurityIdentity() !== nativeIdentity) return;
+        if (!mounted || (loadStateRef.current as LoadState) === 'error' || currentStudioScopeRef.current !== studioScope || getApiSecurityIdentity() !== nativeIdentity) return;
         handoffFlightRef.current = null;
         sessionEstablishedRef.current = false;
         const message = error instanceof Error ? error.message : '';
