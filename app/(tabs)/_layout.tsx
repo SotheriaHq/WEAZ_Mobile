@@ -10,13 +10,13 @@ import {
   WiezLiquidGlassBackdrop,
   useLiquidGlassBlurTarget,
 } from '@/components/ui/WiezLiquidGlass';
+import { getApiSecurityIdentity, getApiSessionScope } from '@/src/api/httpClient';
 import { useAuth } from '@/src/auth/AuthContext';
 import { hasActiveBrandMembership, isBrandAccount } from '@/src/auth/brandAccess';
 import {
   shouldConsiderStudioWarm,
   STUDIO_WARM_DELAY_MS,
   STUDIO_WARM_SURFACES,
-  wasStudioOpenedRecently,
 } from '@/src/features/studio/studioWarmEntry';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useBagCount } from '@/src/features/bagging/BagCountContext';
@@ -244,6 +244,16 @@ export default function TabLayout() {
     `400 Endpoint requires user type REGULAR`.
   */
   const isBrand = isBrandAccount(user);
+  const hasBrandWorkspace = hasActiveBrandMembership(user);
+  const studioWarmScope = status === 'authenticated' && sessionSettled && isBrand
+    ? JSON.stringify([user?.id ?? null, user?.activeBrandId ?? null, getApiSessionScope(), getApiSecurityIdentity()])
+    : null;
+  const studioWarmOwnerRef = useRef<string | null>(null);
+  React.useLayoutEffect(() => {
+    if (studioWarmOwnerRef.current === studioWarmScope) return;
+    studioWarmOwnerRef.current = studioWarmScope;
+    preloadedTabNamesRef.current.delete('studio');
+  }, [studioWarmScope]);
   /*
     Bag is a shopper surface. Guests and brands do not get the chip at all.
 
@@ -434,6 +444,7 @@ export default function TabLayout() {
     // Only Market. Mounting Inbox, Me, and Charts beside a live Runway feed
     // saturated the JavaScript thread, so a tap's route could not run and the
     // pill sat on the screen being left. Those tabs mount on the tap itself.
+    if (status === 'loading' || isBrand) return undefined;
     const nextTabsToWarm = ['discover'];
 
     let cancelled = false;
@@ -484,43 +495,55 @@ export default function TabLayout() {
       if (earlyTimer) clearTimeout(earlyTimer);
       preloadTimers.forEach((timer) => clearTimeout(timer));
     };
-  }, [preloadIslandTab]);
+  }, [isBrand, preloadIslandTab, status]);
 
-  /*
-    Warm Studio from the brand's profile — see `studioWarmEntry.ts`.
-
-    The first Studio entry after launch was ~5s of splash (handoff, then the
-    web app booting in the WebView). Booting it hidden while the brand is on
-    their profile, the screen the Studio entry lives on, turns that tap into
-    an instant switch. Never from the Runway; never for a store still in
-    setup; only for a brand who opened Studio in the last two weeks.
-  */
-  const hasBrandWorkspace = hasActiveBrandMembership(user);
   useEffect(() => {
-    const eligible = shouldConsiderStudioWarm({
-      authenticated: status === 'authenticated',
+    if (!studioWarmScope || !getApiSecurityIdentity()) return undefined;
+    const owner = studioWarmScope;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let fallback: ReturnType<typeof setTimeout> | null = null;
+    let runwayReady = Boolean(getRunwayFirstMediaVisible());
+    const eligible = (runwayReady: boolean) => shouldConsiderStudioWarm({
+      authenticated: status === 'authenticated' && sessionSettled,
       isBrand,
       hasBrandWorkspace,
       storeSetupComplete,
-      pathname,
+      pathname: pathnameRef.current,
       alreadyWarmed: preloadedTabNamesRef.current.has('studio'),
+      runwayReady,
     });
-    if (!eligible) return undefined;
-
-    let cancelled = false;
-    const userId = user?.id ?? null;
-    const timer = setTimeout(() => {
-      void wasStudioOpenedRecently(userId).then((recent) => {
-        // Still on the profile when the answer lands; otherwise do nothing.
-        if (cancelled || !recent || !STUDIO_WARM_SURFACES.has(pathnameRef.current)) return;
+    const schedule = (ready: boolean) => {
+      runwayReady = runwayReady || ready;
+      if (cancelled || timer || !eligible(runwayReady) || AppState.currentState !== 'active') return;
+      if (fallback) { clearTimeout(fallback); fallback = null; }
+      timer = setTimeout(() => {
+        timer = null;
+        if (cancelled || studioWarmOwnerRef.current !== owner || AppState.currentState !== 'active' ||
+            !STUDIO_WARM_SURFACES.has(pathnameRef.current) || !eligible(runwayReady)) return;
         preloadIslandTab('studio');
-      });
-    }, STUDIO_WARM_DELAY_MS);
+      }, STUDIO_WARM_DELAY_MS);
+    };
+    const resume = () => {
+      if (AppState.currentState !== 'active') {
+        if (timer) clearTimeout(timer);
+        timer = null;
+        return;
+      }
+      schedule(runwayReady || Boolean(getRunwayFirstMediaVisible()));
+    };
+    resume();
+    const unsubscribe = subscribeRunwayFirstMediaVisible(() => schedule(true));
+    fallback = setTimeout(() => { fallback = null; schedule(true); }, TAB_PRELOAD_FALLBACK_DELAY_MS);
+    const subscription = AppState.addEventListener('change', resume);
     return () => {
       cancelled = true;
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
+      if (fallback) clearTimeout(fallback);
+      unsubscribe();
+      subscription.remove();
     };
-  }, [hasBrandWorkspace, isBrand, pathname, preloadIslandTab, status, storeSetupComplete, user?.id]);
+  }, [hasBrandWorkspace, isBrand, pathname, preloadIslandTab, sessionSettled, status, storeSetupComplete, studioWarmScope]);
 
   /*
     Warm the Notifications list after Runway has painted.

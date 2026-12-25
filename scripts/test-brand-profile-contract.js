@@ -580,7 +580,9 @@ async function main() {
     'store setup gate must run before the warm-session shortcut',
   );
   // An unknown status must never lock out a brand whose store is live.
-  assert.doesNotMatch(studioSource, /storeSetupComplete !== true/);
+  const hiddenWarmGate = 'if (!isFocusedRef.current && storeSetupComplete !== true) return;';
+  assert.ok(studioSource.includes(hiddenWarmGate), 'unknown setup only fences hidden preload');
+  assert.doesNotMatch(studioSource.replace(hiddenWarmGate, ''), /storeSetupComplete !== true/);
 
   /*
     The canonical owner id comes from the fetched profile, not from the route.
