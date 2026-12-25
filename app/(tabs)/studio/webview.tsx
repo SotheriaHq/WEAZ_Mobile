@@ -501,6 +501,7 @@ function StudioWebViewContent() {
   const bootStartedAtRef = useRef<number | null>(null);
 
   const lastInjectedRouteRef = useRef<string | null>(null);
+  const lastInjectedAtRef = useRef(0);
   const pendingRouteRef = useRef<{
     routeKey: StudioRouteKey;
     productId?: string;
@@ -670,8 +671,11 @@ function StudioWebViewContent() {
       try {
         const path = buildStudioPath(route, params);
         const signature = getStudioRouteSignature(route, params);
-        if (lastInjectedRouteRef.current === signature) return true;
+        const acknowledged = lastWebPathRef.current ? getStudioRouteReport(lastWebPathRef.current)?.studioRouteReport : null;
+        if (lastInjectedRouteRef.current === signature &&
+            (acknowledged === signature || Date.now() - lastInjectedAtRef.current < 2_000)) return true;
         lastInjectedRouteRef.current = signature;
+        lastInjectedAtRef.current = Date.now();
         const record = options?.record ?? visitMovedRef.current;
         const script = `
           (function() {

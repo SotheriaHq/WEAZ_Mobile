@@ -768,10 +768,6 @@ export default function TabLayout() {
           if (canInjectWebView && isStudioRouteKey(webviewRouteKey)) {
             const injected = requestStudioInPlaceNav(webviewRouteKey);
             if (injected && onStudioWebView) {
-              router.setParams({
-                routeKey: webviewRouteKey === 'overview' ? '' : webviewRouteKey,
-                studioRouteReport: '',
-              } as any);
               releaseNavigationLock('studio_in_place');
               navPerf.routeCallEnd(navFlow, { target: lockKey });
               return true;
