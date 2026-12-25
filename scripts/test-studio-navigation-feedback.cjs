@@ -67,6 +67,8 @@ assert.equal(run('editProduct', product.studioRouteReport, { productId: 'product
 assert.equal(run('customers', '').length, 1, 'An explicit island intent must still navigate.');
 assert.equal(run('customers', '', {}, { isFocusedRef: { current: false }, storeSetupComplete: null }).length, 0,
   'A hidden retained document must not start while store ownership readiness is unresolved.');
+assert.equal(run('customers', '', {}, { isFocusedRef: { current: true }, storeSetupComplete: null }).length, 1,
+  'Unknown setup does not suppress an explicit foreground Studio intent.');
 assert.equal(run('analytics', getStudioRouteSignature('customers')).length, 1,
   'An external destination must not be swallowed by an older web report.');
 assert.equal(run('customers', '', {}, { getApiSecurityIdentity: () => 'next:session:1:User' }).length, 0,
