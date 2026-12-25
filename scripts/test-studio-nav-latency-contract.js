@@ -23,11 +23,11 @@ assert.match(
   /requestStudioInPlaceNav/,
   'The Studio dock must call the in-place injector on chip press.',
 );
-assert.match(
-  tabLayout,
-  /router\.setParams/,
-  'A successful in-place hop must update native chrome via setParams, not navigate/push.',
-);
+const visibleHop = tabLayout.slice(tabLayout.indexOf('if (injected && onStudioWebView)'), tabLayout.indexOf('if (injected) {', tabLayout.indexOf('if (injected && onStudioWebView)')));
+assert.ok(visibleHop.includes("releaseNavigationLock('studio_in_place')"));
+assert.doesNotMatch(visibleHop, /router\.setParams|router\.navigate|router\.push/, 'Injection acceptance alone cannot select the target');
+assert.match(webview, /if \(isFocusedRef\.current\) router\.setParams\(report as never\)/, 'Trusted visible WebView route report updates native chrome');
+assert.match(webview, /acknowledged === signature \|\| Date\.now\(\) - lastInjectedAtRef\.current < 2_000/, 'Unconfirmed routes can be explicitly retried after the dedupe period');
 
 assert.doesNotMatch(
   webview,
