@@ -87,7 +87,7 @@ export const FeedMediaSlide = React.memo(function FeedMediaSlide({
     <Pressable
       onPress={onPress}
       disabled={!onPress}
-      style={[StyleSheet.absoluteFill, { backgroundColor: placeholderSurface }]}
+      style={[StyleSheet.absoluteFill, styles.mediaFrame, { backgroundColor: placeholderSurface }]}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={onPress ? `Show details for ${media.label || 'this design'}` : undefined}
     >
@@ -105,8 +105,8 @@ export const FeedMediaSlide = React.memo(function FeedMediaSlide({
         style={styles.pageImage}
         sourceType={media.fileId ? 'feed-media-file' : 'feed-media-url'}
         imageIndex={imageIndex}
-        viewportWidth={viewportWidth}
-        viewportHeight={viewportHeight}
+        viewportWidth={viewportWidth == null ? viewportWidth : Math.max(1,viewportWidth-8)}
+        viewportHeight={viewportHeight == null ? viewportHeight : Math.max(1,viewportHeight-8)}
         naturalWidth={media.width}
         naturalHeight={media.height}
         aspectRatio={aspectRatio}
@@ -119,8 +119,10 @@ export const FeedMediaSlide = React.memo(function FeedMediaSlide({
 });
 
 const styles = StyleSheet.create({
+  mediaFrame: { borderRadius:10, overflow:'hidden' },
   pageImage: {
     ...StyleSheet.absoluteFill,
+    top:4,left:4,right:4,bottom:4,
     width: undefined,
     height: undefined,
   },

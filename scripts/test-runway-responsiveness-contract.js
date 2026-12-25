@@ -163,7 +163,7 @@ expectNotMatches(threadAction, /<Animated\.View style=\{styles\.countBlock/, 'Th
 expectIncludes(threadAction, 'Math.round(turns.value) + (threaded ? 1 : -1)', 'Only the spool winds in either direction');
 
 expectIncludes(feedScreen, 'surface="bare"', 'Runway bag uses only its glyph');
-expectIncludes(feedScreen, 'animated={!reduceMotion}', 'Runway bag respects reduced motion');
+expectIncludes(feedScreen, 'animated={!reduceMotion && active && !ordersOff}', 'Runway bag respects reduced motion, active page and order availability');
 expectIncludes(feedScreen, 'style={styles.railBagButton} accessibilityRole="button"', 'Runway bare bag preserves accessible touch target');
 expectIncludes(feedScreen, 'style={[styles.railCommentsLabel, { textShadowColor: railTextHalo(scheme) }]}', 'Comments label gets a readable centered slot and scheme-specific halo');
 expectIncludes(feedScreen, '        stacked\n        onPress={handleThreadActionPress}', 'Runway count belongs below its thread emoji');

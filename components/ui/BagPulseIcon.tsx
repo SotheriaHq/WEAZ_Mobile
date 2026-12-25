@@ -33,6 +33,8 @@ type Props = {
    * existing caller keeps the default and its bounded pulse.
    */
   animated?: boolean;
+  /** Contrast-safe glyph on a solid primary action; rail remains bare. */
+  onBrand?: boolean;
 };
 
 const resolveScale = (status: BagPulseStatus, context: BagPulseContext) => {
@@ -55,6 +57,7 @@ export function BagPulseIcon({
   style,
   surface = 'filled',
   animated = true,
+  onBrand = false,
 }: Props) {
   const pulse = useRef(new Animated.Value(0)).current;
   const maxScale = useMemo(() => resolveScale(status, context), [context, status]);
@@ -128,6 +131,7 @@ export function BagPulseIcon({
           name="bag-it"
           size={glyphSize}
           active={active}
+          onBrand={onBrand}
           theme={bare ? 'dark' : undefined}
         />
       </Animated.View>

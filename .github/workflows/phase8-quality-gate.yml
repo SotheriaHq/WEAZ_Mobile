@@ -150,6 +150,8 @@ jobs:
 
       - name: Runway transit curves
         run: npm run test:runway-transit-curves
+      - name: Runway commerce and guide parity
+        run: node scripts/test-runway-commerce-guide.cjs
 
       # Pure-logic too, and guarding a failure nobody can see: the server stores
       # one measurement under several keys on purpose, so a missing alias here
@@ -225,6 +227,8 @@ jobs:
 
       - name: Runway transit curves
         run: npm run test:runway-transit-curves
+      - name: Runway commerce and guide parity
+        run: node scripts/test-runway-commerce-guide.cjs
 
       - name: Release API transport contract
         run: npm run test:base-url-candidates
