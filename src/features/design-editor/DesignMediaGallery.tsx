@@ -81,7 +81,7 @@ export function DesignMediaGallery({ visible, assets, initialIndex, coverAssetId
               <ExpoImage
                 source={{ uri: item.remoteUrl ?? item.uri }}
                 contentFit="contain"
-                cachePolicy="memory-disk"
+                cachePolicy="memory"
                 transition={0}
                 style={StyleSheet.absoluteFill}
                 accessibilityLabel={item.viewSlot ? `${getMediaViewSlotLabel(item.viewSlot)} photo` : 'Design photo'}

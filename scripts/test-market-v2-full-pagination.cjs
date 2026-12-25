@@ -61,3 +61,16 @@ test('a repeated cursor stops only the malformed continuation and keeps accepted
   await controller.more();
   assert.equal(requests, 2);
 });
+
+test('restored public cards survive offline but explicit 401/403 revokes the visible cache', async()=>{
+  for(const code of [401,403]) {
+    let error = new Error('Network error');
+    const controller=controllerWith(async()=>{throw error});
+    controller.restore({items:[piece(1)],facets:null,sortMenu:[],effectiveSort:null,savedAt:1});
+    await controller.load({},null);
+    assert.equal(controller.getState().items.length,1);assert.equal(controller.getState().restored,true);
+    error={response:{status:code}};
+    const denied=await controller.load({},null);
+    assert.equal(denied.status,code);assert.equal(controller.getState().items.length,0);assert.equal(controller.getState().restored,false);assert.equal(controller.getState().phase,'error');
+  }
+});

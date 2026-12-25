@@ -61,8 +61,20 @@ assertIncludes('src/query/queryClient.ts', 'staleTime: WIEZ_QUERY_STALE_TIME_MS'
 assertIncludes('src/query/queryClient.ts', 'gcTime: WIEZ_QUERY_GC_TIME_MS', 'query defaults must keep shared gcTime');
 
 assertNotMatches('src/query/queryKeys.ts', /Date\.now\(|Math\.random\(/, 'query keys must stay deterministic');
-assertIncludes('src/query/queryKeys.ts', "scope === 'publicUrl'", 'public media URLs should remain persistable');
-assertNotMatches('src/query/queryKeys.ts', /scope\s*===\s*['"]signedUrl['"]/, 'private signed URLs must not be persisted');
+// The public-media gateway also returns short-lived bearer URLs. Neither public
+// nor private capabilities may persist globally; only actor-independent references may.
+const { transpileModule, ModuleKind, ScriptTarget } = require('typescript');
+const queryPolicyModule = { exports: {} };
+require('node:vm').runInNewContext(transpileModule(read('src/query/queryKeys.ts'), {
+  compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2020 },
+}).outputText, { module: queryPolicyModule, exports: queryPolicyModule.exports });
+const { isPersistableWiezQueryKey } = queryPolicyModule.exports;
+for (const scope of ['publicUrl', 'signedUrl']) {
+  if (isPersistableWiezQueryKey(['media', scope, 'test-file'])) fail('src/query/queryKeys.ts: media capability URLs must remain memory-only: ' + scope);
+}
+for (const key of [['categories'], ['measurementPoints'], ['config', 'uploadLimits'], ['tags', 'popular']]) {
+  if (!isPersistableWiezQueryKey(key)) fail('src/query/queryKeys.ts: reference cache must remain persistable: ' + key.join('/'));
+}
 
 assertIncludes('src/query/QueryProvider.tsx', 'focusManager.setEventListener', 'AppState must use the TanStack focus bridge');
 assertNotMatches('src/query/QueryProvider.tsx', /invalidateQueries\s*\(/, 'AppState bridge must not invalidate queries broadly');

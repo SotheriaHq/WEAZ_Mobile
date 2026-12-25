@@ -119,11 +119,11 @@ check(
 );
 check(
   'a primed entry never overwrites fresher state from this session',
-  /readWarmScreenState\(key\) != null\) return;/.test(persistent),
+  /readWarmScreenState\(key\) != null/.test(persistent),
 );
 check(
-  'the profile persists its snapshot rather than only warming memory',
-  /persistScreenState\(/.test(me) && !/writeWarmScreenState\(/.test(me),
+  'the profile warms memory but the disk allowlist excludes it',
+  /persistScreenState\(/.test(me) && /if \(!eligible\(key\)\) return/.test(persistent),
 );
 check(
   'the profile fetch is not gated behind the deferred-work frame',

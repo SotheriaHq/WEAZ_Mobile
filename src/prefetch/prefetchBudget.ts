@@ -30,6 +30,8 @@ export type PrefetchTaskInput = {
 const LANE_LIMITS: Record<PrefetchLane, number> = { route: 1, query: 3, media: 4 };
 const PRIORITY_RANK: Record<PrefetchPriority, number> = { tap: 0, visible: 1, near: 2, idle: 3 };
 const COMPLETED_TTL_MS = 60 * 1000;
+const MAX_COMPLETED = 256;
+const MAX_LANE_QUEUE = 24;
 
 type ScheduledTask = {
   key: string;
@@ -101,9 +103,13 @@ function pump(lane: PrefetchLane) {
       .finally(() => {
         if (active[lane].get(task.key) === task) {
           active[lane].delete(task.key);
+          tracked.delete(task.key);
+          if (!task.controller.signal.aborted) {
+            for (const [key, until] of completedUntil) if (until <= Date.now()) completedUntil.delete(key);
+            completedUntil.set(task.key, Date.now() + COMPLETED_TTL_MS);
+            while (completedUntil.size > MAX_COMPLETED) completedUntil.delete(completedUntil.keys().next().value!);
+          }
         }
-        tracked.delete(task.key);
-        completedUntil.set(task.key, Date.now() + COMPLETED_TTL_MS);
         pump(lane);
       });
   }
@@ -114,6 +120,11 @@ export function schedulePrefetch(input: PrefetchTaskInput): void {
   const { key, lane } = input;
 
   if (tracked.has(key) || isRecentlyCompleted(key)) return;
+  if (queues[lane].length >= MAX_LANE_QUEUE) {
+    const victim = queues[lane][queues[lane].length - 1];
+    if (!victim || PRIORITY_RANK[victim.priority] <= PRIORITY_RANK[priority]) return;
+    cancelPrefetch(victim.key);
+  }
 
   const task: ScheduledTask = {
     key,

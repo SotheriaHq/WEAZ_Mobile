@@ -40,6 +40,7 @@ type StableImageProps = {
    * instead of being downloaded again.
    */
   cacheKey?: string | null;
+  cachePolicy?: 'memory' | 'memory-disk' | 'none';
 };
 
 /** One painted picture: its address and the cache identity it was given with. */
@@ -74,6 +75,7 @@ export function StableImage({
   dominantColor,
   strategyOverride,
   cacheKey = null,
+  cachePolicy = 'memory-disk',
 }: StableImageProps) {
   const { uri, refreshUri } = useResolvedImageAsset({ src: sourceUri });
   const mounted = useRef(true);
@@ -185,6 +187,7 @@ export function StableImage({
             imageAspectRatio={imageAspectRatio}
             blurhash={blurhash}
             dominantColor={dominantColor}
+            cachePolicy={cachePolicy}
             style={[styles.imageLayer, imageStyle as StyleProp<ViewStyle>]}
             imageStyle={imageStyle}
             strategyOverride={aspectStrategyOverride}
@@ -203,7 +206,7 @@ export function StableImage({
         <AnimatedExpoImage
           source={layerSource(display)}
           contentFit={contentFit}
-          cachePolicy="memory-disk"
+          cachePolicy={isRenewableMediaUrl(display.uri) || !/^https:\/\//i.test(display.uri) ? (cachePolicy === 'none' ? 'none' : 'memory') : cachePolicy}
           recyclingKey={display.uri}
           onLoad={handleDisplayLoad}
           onError={handleImageError}
@@ -214,7 +217,7 @@ export function StableImage({
         <AnimatedExpoImage
           source={layerSource(incoming)}
           contentFit={contentFit}
-          cachePolicy="memory-disk"
+          cachePolicy={isRenewableMediaUrl(incoming.uri) || !/^https:\/\//i.test(incoming.uri) ? (cachePolicy === 'none' ? 'none' : 'memory') : cachePolicy}
           recyclingKey={incoming.uri}
           onLoad={handleIncomingLoad}
           onError={handleImageError}

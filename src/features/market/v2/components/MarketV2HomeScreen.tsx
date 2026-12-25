@@ -21,6 +21,7 @@ import { FilterChip } from '@/components/ui/FilterChip';
 import { LiquidGlassFill } from '@/components/ui/LiquidGlassFill';
 import { QuickPressable } from '@/components/ui/QuickPressable';
 import { ScreenState } from '@/components/ui/ScreenState';
+import { getApiEnvironmentKey } from '@/src/api/httpClient';
 import { getMarketV2Catalog, getMarketV2Page } from '@/src/api/MarketV2Api';
 import { MarketSkeleton } from '@/src/features/market/components/MarketSkeleton';
 import { useDeferredScreenWork } from '@/src/hooks/useDeferredScreenWork';
@@ -28,9 +29,9 @@ import { useCommitCost } from '@/src/perf/commitCost';
 import { useScreenArrival, useSkeletonTiming } from '@/src/perf/usePerfStages';
 import { startMarketSignalRuntime, trackMarketSignal } from '@/src/services/marketSignals';
 import {
-  isPersistentScreenCachePrimed,
-  persistentScreenCacheReady,
   persistScreenState,
+  restorePersistentScreenState,
+  removePersistentScreenState,
 } from '@/src/state/persistentScreenCache';
 import { readWarmScreenState } from '@/src/state/screenWarmState';
 import { tokens } from '@/src/styles/tokens';
@@ -99,18 +100,6 @@ const formatPrice = (amount: number) => formatMarketV2Price(amount);
  * or the retained Market when the server has not enabled it here.
  */
 export function MarketV2Gate() {
-  const [primed, setPrimed] = useState(isPersistentScreenCachePrimed);
-  useEffect(() => {
-    if (primed) return undefined;
-    let live = true;
-    void persistentScreenCacheReady().then(() => {
-      if (live) setPrimed(true);
-    });
-    return () => {
-      live = false;
-    };
-  }, [primed]);
-  if (!primed) return <MarketV2Loading />;
   return <MarketV2Router />;
 }
 
@@ -148,10 +137,18 @@ function MarketV2Home() {
   if (isFocused && shownViewer !== viewer.viewerKey) setShownViewer(viewer.viewerKey);
   const viewerKey = shownViewer === viewer.viewerKey ? shownViewer : null;
   const actions = useMarketV2CardActions(viewerKey, viewer.signedIn);
-  if (!viewerKey) return <MarketV2Loading />;
+  const displayScope = viewerKey ? `${marketV2SnapshotKey(viewerKey)}:${getApiEnvironmentKey()}` : null;
+  const [restoredViewer, setRestoredViewer] = useState<string | null>(() => displayScope && readWarmScreenState(displayScope) != null ? displayScope : null);
+  useEffect(() => {
+    if (!displayScope) return;
+    let live = true;
+    void restorePersistentScreenState(displayScope).finally(() => { if (live) setRestoredViewer(displayScope); });
+    return () => { live = false; };
+  }, [displayScope]);
+  if (!viewerKey || restoredViewer !== displayScope) return <MarketV2Loading />;
   return (
     <MarketV2HomeBody
-      key={viewerKey}
+      key={displayScope}
       viewerKey={viewerKey}
       signedIn={viewer.signedIn}
       canBag={!viewer.isBrandAccount}
@@ -203,7 +200,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
   const { insets, standardScreenBottomPadding } = useScreenChrome();
   const { width } = useWindowDimensions();
   const deferredReady = useDeferredScreenWork();
-  const snapshotKey = marketV2SnapshotKey(viewerKey);
+  const snapshotKey = `${marketV2SnapshotKey(viewerKey)}:${getApiEnvironmentKey()}`;
 
   // The saved copy is read once, before the first frame.
   const [restored] = useState(() =>
@@ -224,6 +221,10 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
       sessionEpoch: marketV2SessionEpoch,
       includeFacets: true,
       limit: MARKET_V2_LIST_LIMIT,
+      onAccessDenied: error => {
+        setSectionsState({ phase: 'error', sections: [], epoch: null, error, restored: false });
+        void removePersistentScreenState(snapshotKey);
+      },
     });
     if (restored) {
       controller.restore({
@@ -279,6 +280,15 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
       if (seq !== loadSeq.current || epoch !== marketV2SessionEpoch()) return;
       loadingRef.current = false;
       setFirstSettled(true);
+      const sectionCode = sections.ok ? null : (sections.error as { response?: { status?: number } })?.response?.status;
+      const listCode = catalogue.kind === 'error' ? catalogue.status : null;
+      if (sectionCode === 401 || sectionCode === 403 || listCode === 401 || listCode === 403) {
+        const error = sectionCode === 401 || sectionCode === 403
+          ? classifyMarketV2Error(sections.ok ? null : sections.error)
+          : catalogue.kind === 'error' ? catalogue.error : classifyMarketV2Error(null);
+        list.discard(error);
+        return;
+      }
       let sectionsStatus: number | null | 'ok' = 'ok';
       if (sections.ok) {
         setSectionsState({ phase: 'ready', sections: sections.page.sections, epoch: sections.page.epoch, error: null, restored: false });
@@ -427,10 +437,11 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
 
   // Saved cards whose addresses expired wait for the first refresh; if it
   // fails they resolve their pictures by file instead.
-  const mediaPending = (sectionsState.restored || listState.restored) && !firstSettled;
+  const cachedOnly = sectionsState.restored || listState.restored;
+  const mediaPending = cachedOnly && !firstSettled;
   const cardContext = useMemo<MarketV2CardContext>(
-    () => ({ isClipped, busy, canBag, ownBrandId, mediaPending, onOpen, onBag: bag, onClip: clip }),
-    [bag, busy, canBag, clip, isClipped, mediaPending, onOpen, ownBrandId],
+    () => ({ isClipped, busy, canBag: canBag && !cachedOnly, ownBrandId, mediaPending, onOpen, onBag: bag, onClip: clip }),
+    [bag, busy, canBag, cachedOnly, clip, isClipped, mediaPending, onOpen, ownBrandId],
   );
 
   // ── Filters ──────────────────────────────────────────────────────────

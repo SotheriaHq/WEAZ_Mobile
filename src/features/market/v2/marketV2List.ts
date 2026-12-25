@@ -73,6 +73,7 @@ type Options<P extends MarketV2ListPage> = {
   includeFacets: boolean;
   /** Called with each accepted page (section titles, telemetry context). */
   onPage?: (page: P, reset: boolean) => void;
+  onAccessDenied?: (error: MarketV2ErrorInfo) => void;
   limit?: number;
 };
 
@@ -97,7 +98,8 @@ const initialState = (filters: MarketV2Filters, sort: MarketV2Sort | null): Mark
 });
 
 const statusOf = (error: unknown): number | null => {
-  const status = (error as { response?: { status?: unknown } } | null)?.response?.status;
+  const result = error as {status?:unknown;response?: { status?: unknown }} | null;
+  const status = result?.response?.status ?? result?.status;
   return typeof status === 'number' ? status : null;
 };
 
@@ -205,6 +207,7 @@ export class MarketV2ListController<P extends MarketV2ListPage = MarketV2ListPag
       if (!this.current(token)) return { kind: 'superseded' };
       const info = classifyMarketV2Error(error);
       if (info.kind === 'aborted') return { kind: 'superseded' };
+      if (statusOf(error) === 401 || statusOf(error) === 403) { this.discard(info); return {kind:'error',error:info,status:statusOf(error)}; }
       this.set({ pending: false });
       if (info.kind === 'unsupported-sort' && sort !== null) {
         // The sort lost its evidence since the menu was built: show the
@@ -217,6 +220,13 @@ export class MarketV2ListController<P extends MarketV2ListPage = MarketV2ListPag
       });
       return { kind: 'error', error: info, status: statusOf(error) };
     }
+  }
+
+  discard(error: MarketV2ErrorInfo) {
+    this.controller?.abort(); this.generation += 1;
+    this.cursor = null; this.seenCursors.clear();
+    this.set({ ...initialState(this.state.filters, this.state.sort), phase: 'error', error });
+    this.options.onAccessDenied?.(error);
   }
 
   refresh(): Promise<MarketV2LoadOutcome> {
@@ -247,6 +257,7 @@ export class MarketV2ListController<P extends MarketV2ListPage = MarketV2ListPag
       if (!this.current(token)) return;
       const info = classifyMarketV2Error(error);
       if (info.kind === 'aborted') return;
+      if (statusOf(error) === 401 || statusOf(error) === 403) { this.discard(info); return; }
       if (info.kind === 'invalid-cursor') {
         // The server no longer honours this cursor (rollback, expiry): start
         // again from the top with the same choices.
