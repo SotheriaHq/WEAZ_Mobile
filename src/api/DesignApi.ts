@@ -21,6 +21,7 @@ import {
   assertValidPickedUploadAssets,
 } from '@/src/utils/uploadValidation';
 import { compressPickedImage } from '@/src/utils/imageCompression';
+import { designMediaPreparationKey, type PreparedDesignImages } from '@/src/features/design-editor/designEditorMediaPreparation';
 
 export type MobileDesignAsset = {
   id: string;
@@ -1071,6 +1072,7 @@ export async function saveDesignEditor(
   onProgress?: (value: number, message: string) => void,
   onDesignCreated?: (designId: string) => void,
   initiatingScope = getApiSessionScope(),
+  preparedMedia?: PreparedDesignImages,
 ): Promise<{ id: string; detail: DesignDetail }> {
   /**
    * No silent "Untitled design" fallback.
@@ -1104,7 +1106,9 @@ export async function saveDesignEditor(
     payload.assets.slice(0, DESIGN_EDITOR_MAX_MEDIA).map(async (asset) => {
       if (asset.mediaKind === 'video' || asset.existingMediaId) return asset;
       try {
-        const compressed = await compressPickedImage(
+        const warmed = await preparedMedia?.get(designMediaPreparationKey(asset,initiatingScope));
+        scope();
+        const compressed = warmed ?? await compressPickedImage(
           asset.uri,
           asset.width ?? 0,
           asset.height ?? 0,
@@ -1112,6 +1116,7 @@ export async function saveDesignEditor(
           'designMedia',
           { mimeType: asset.mimeType, fileSize: asset.fileSize },
         );
+        scope();
         return {
           ...asset,
           uri: compressed.uri,

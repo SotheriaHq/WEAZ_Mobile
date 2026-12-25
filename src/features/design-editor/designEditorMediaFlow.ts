@@ -137,7 +137,7 @@ export async function pickDesignEditorMediaAssets({
 
   return {
     status: 'success',
-    assets: buildDesignEditorAssets(processedAssets, existingCount),
+    assets: buildDesignEditorAssets(result.assets, existingCount),
     isCurrent: result.isCurrent,
   };
 }

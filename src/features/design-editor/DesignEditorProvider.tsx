@@ -1,5 +1,6 @@
 import { useScopedMediaPicker } from '@/src/hooks/useScopedMediaPicker';
 import { normalizeCategoryProposal, type CategoryProposal } from '@/src/api/CategorySuggestionsApi';
+import { createDesignMediaPreparation } from './designEditorMediaPreparation';
 import { getApiSessionScope } from '@/src/api/httpClient';
 import React, {
   createContext,
@@ -10,7 +11,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Linking, LayoutAnimation } from 'react-native';
+import { AppState, InteractionManager, Linking, LayoutAnimation } from 'react-native';
+import { useIsFocused } from 'expo-router';
 import { router } from 'expo-router';
 
 import { drillDownPush } from '@/src/utils/mobileNavigation';
@@ -626,6 +628,36 @@ export function DesignEditorProvider({
     }
     return [];
   });
+
+  const editorFocused = useIsFocused();
+  const mediaPreparation = useMemo(() => createDesignMediaPreparation({
+    currentScope: getApiSessionScope,
+    mayStart: () => AppState.currentState === 'active',
+    schedule: (start) => {
+      let nextFrame: number | null = null;
+      let interaction: ReturnType<typeof InteractionManager.runAfterInteractions> | null = null;
+      const frame=requestAnimationFrame(()=>{
+        nextFrame=requestAnimationFrame(()=>{interaction=InteractionManager.runAfterInteractions(start);});
+      });
+      return {cancel:()=>{cancelAnimationFrame(frame);if(nextFrame!==null)cancelAnimationFrame(nextFrame);interaction?.cancel();}};
+    },
+  }), []);
+  const preparationScope = getApiSessionScope();
+  useEffect(() => {
+    if (!editorFocused || !user?.id) {
+      mediaPreparation.invalidate();
+      return;
+    }
+    mediaPreparation.update(assets,preparationScope);
+    if (AppState.currentState === 'active') mediaPreparation.resume();
+    const subscription=AppState.addEventListener('change',state=>{
+      if(state==='active') mediaPreparation.resume();
+      else mediaPreparation.pause();
+    });
+    const memoryWarning=AppState.addEventListener('memoryWarning',()=>mediaPreparation.invalidate());
+    return ()=>{subscription.remove();memoryWarning.remove();mediaPreparation.pause();};
+  }, [assets, editorFocused, mediaPreparation, preparationScope, user?.id]);
+  useEffect(()=>()=>mediaPreparation.invalidate(),[mediaPreparation]);
 
   const [coverAssetId, setCoverAssetIdState] = useState<string | null>(() => {
     if (initialStagedAssets?.length) {
@@ -1338,6 +1370,7 @@ export function DesignEditorProvider({
         if (normalizedRecoveryTaskId && normalizedRecoveryTaskId !== task.id) {
           removeDesignEditorBackgroundTask(normalizedRecoveryTaskId);
         }
+        const preparedMedia = mediaPreparation.claim(assets, initiatingScope);
         router.replace({
           pathname: '/catalog',
           params: {
@@ -1395,6 +1428,7 @@ export function DesignEditorProvider({
               }
             },
             initiatingScope,
+            preparedMedia,
           );
 
           if (initiatingScope !== getApiSessionScope()) return;
@@ -1515,6 +1549,7 @@ export function DesignEditorProvider({
       originalMediaIds,
       normalizedRecoveryTaskId,
       publishValidationMessage,
+      mediaPreparation,
       saveAction,
       selectedCustomOrderConfigurationId,
       selectedFilterValueIds,
