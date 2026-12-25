@@ -192,6 +192,7 @@ jobs:
       - name: Brand profile contract
         run: |
           npm run test:brand-profile-contract
+          node scripts/test-brand-social-profile-input.cjs
           node scripts/test-catalog-scroll-restore.cjs
           node scripts/test-owner-public-media-cache.cjs
           node scripts/test-stable-image-identity.cjs
