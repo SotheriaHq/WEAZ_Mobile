@@ -143,7 +143,7 @@ jobs:
       # describe the old progressive card->detail path), which would otherwise
       # mask these entirely.
       - name: Runway responsiveness contract
-        run: npm run test:runway-responsiveness-contract
+        run: npm run test:runway-responsiveness-contract && node scripts/test-runway-pager-physics.cjs
 
       - name: Runway transit curves
         run: npm run test:runway-transit-curves
@@ -218,7 +218,7 @@ jobs:
       # when it was written, so both were enforceable only by remembering to run
       # them locally.
       - name: Runway responsiveness contract
-        run: npm run test:runway-responsiveness-contract
+        run: npm run test:runway-responsiveness-contract && node scripts/test-runway-pager-physics.cjs
 
       - name: Runway transit curves
         run: npm run test:runway-transit-curves

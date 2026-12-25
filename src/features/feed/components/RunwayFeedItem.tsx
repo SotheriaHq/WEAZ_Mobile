@@ -22,6 +22,8 @@ type RunwayFeedItemProps = {
    * *instead of* movement, not another thing to strip.
    */
   pageScaleEnabled: boolean;
+  nativePagingFallback: boolean;
+  reduceMotion: boolean;
   mediaItems: FeedViewerMedia[];
   activeMediaIndex: number;
   isActive: boolean;
@@ -40,6 +42,8 @@ function RunwayFeedItemComponent({
   scrollY,
   scrimColor,
   pageScaleEnabled,
+  nativePagingFallback,
+  reduceMotion,
   mediaItems,
   activeMediaIndex,
   isActive,
@@ -66,6 +70,8 @@ function RunwayFeedItemComponent({
     scrollY,
     scrimColor,
     pageScaleEnabled,
+    nativePagingFallback,
+    reduceMotion,
     mediaItems,
     activeMediaIndex,
     isActive,
@@ -116,6 +122,8 @@ function RunwayFeedItemComponent({
         mediaItems={mediaItems}
         pageHeight={pageHeight}
         isActive={isActive}
+        nativePagingFallback={nativePagingFallback}
+        reduceMotion={reduceMotion}
         initialActiveIndex={activeMediaIndex}
         /* The dot row is chrome that happens to live inside the carousel, so it
            has to be handed the fade rather than wrapped by it — nesting the
@@ -156,6 +164,7 @@ export const RunwayFeedItem = React.memo(
     previous.scrollY === next.scrollY &&
     previous.scrimColor === next.scrimColor &&
     previous.pageScaleEnabled === next.pageScaleEnabled &&
+    previous.nativePagingFallback === next.nativePagingFallback && previous.reduceMotion === next.reduceMotion &&
     previous.mediaItems === next.mediaItems &&
     previous.activeMediaIndex === next.activeMediaIndex &&
     previous.isActive === next.isActive &&

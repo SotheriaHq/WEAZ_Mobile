@@ -6,13 +6,13 @@ import { QueueBrandNotices } from '@/components/orders/QueueBrandNotices';
  * Backend domain: Design. Not the commerce Market tab (`MarketScreen` / discover).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, FlatList, InteractionManager, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { ActivityIndicator, Animated, Easing, FlatList, InteractionManager, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from 'expo-router';
-import { Image as ExpoImage } from 'expo-image';
+import { PublicOwnerMediaImage } from '@/components/ui/PublicOwnerMediaImage';
 
 import { useAuth } from '@/src/auth/AuthContext';
 import { isBrandAccount, isOwnCatalogueTarget } from '@/src/auth/brandAccess';
@@ -24,7 +24,9 @@ import {
   clipActionLabel,
 } from '@/src/constants/clipping';
 import { useAruMicroBounce } from '@/src/icons/useAruMicroBounce';
-import Reanimated from 'react-native-reanimated';
+import Reanimated, { useAnimatedRef } from 'react-native-reanimated';
+import { GestureDetector } from 'react-native-gesture-handler';
+import { useRunwayNativePagingFallback, useRunwayPagerGesture, type RunwayPagerSettle } from '@/src/features/feed/hooks/useRunwayPagerGesture';
 import { useToast } from '@/src/toast/ToastContext';
 import { useShopperOnlyAction } from '@/src/features/bagging/useShopperOnlyAction';
 import { useAuthAction } from '@/src/hooks/useAuthAction';
@@ -52,7 +54,7 @@ import type { MarketItem } from '@/src/types/market';
 import { FeedEmptyState } from '@/components/designs/FeedEmptyState';
 import { NetworkErrorState } from '@/components/designs/NetworkErrorState';
 import { ScreenState } from '@/components/ui/ScreenState';
-import { useResolvedImageAsset } from '@/src/hooks/useResolvedImageUri';
+import { usePublicOwnerMedia } from '@/src/hooks/usePublicOwnerMedia';
 import { prefetchFeedImage } from '@/src/features/feed/media/mediaCache';
 import { resolveFeedImagePrefetchTarget } from '@/src/features/feed/media/feedImageSourcePolicy';
 import { useDeferredScreenWork } from '@/src/hooks/useDeferredScreenWork';
@@ -320,12 +322,14 @@ const FeedBrandAvatar = React.memo(function FeedBrandAvatar({
   onPress: () => void;
 }) {
   const { theme } = useTheme();
-  const { uri, loading } = useResolvedImageAsset({
-    src: brandLogo,
-    fileId: brandLogoFileId,
-    enabled: Boolean(brandId || brandLogo || brandLogoFileId),
-    allowSignedFallback: false,
+  const { status, user } = useAuth();
+  const media = usePublicOwnerMedia({
+    actorId: status === 'authenticated' ? user?.id : status === 'unauthenticated' ? 'guest' : null,
+    subjectId: brandId, fileId: brandLogoFileId, slot: 'avatar', sourceUri: brandLogo,
+    enabled: Boolean(brandId && (brandLogo || brandLogoFileId)),
+    authorizedOwnerFallback: false,
   });
+  const uri = media.uri;
   const initials = getAvatarFallback(brandName, brandName);
 
   useEffect(() => {
@@ -356,16 +360,7 @@ const FeedBrandAvatar = React.memo(function FeedBrandAvatar({
     >
       <View style={[styles.ownerAvatarCircle, { backgroundColor: theme.colors.primary, borderColor: theme.colors.primarySoft }]}>
         {uri ? (
-          <ExpoImage
-            source={{ uri }}
-            style={styles.ownerAvatarImage}
-            contentFit="cover"
-            cachePolicy="memory-disk"
-            recyclingKey={uri}
-            transition={80}
-          />
-        ) : loading ? (
-          <MuseLoader size={26} />
+          <PublicOwnerMediaImage media={media} containerStyle={styles.ownerAvatarImage} />
         ) : (
           <AppText variant="captionBold" tone="inverse">{initials}</AppText>
         )}
@@ -926,7 +921,7 @@ function RunwayFeedSession() {
   }
   const initialFeedSnapshot = initialFeedCacheRef.current?.snapshot ?? null;
   
-  const feedListRef = useRef<FlatList<FeedListEntry> | null>(null);
+  const feedListRef = useAnimatedRef<FlatList<FeedListEntry>>();
   // Drives the per-page transit scrim (see RunwayFeedItem). Native-driven, so it
   // never touches the JS thread and cannot regress the paging work above.
   const feedScrollY = useRef(new Animated.Value(0)).current;
@@ -944,6 +939,11 @@ function RunwayFeedSession() {
   const [filterChips, setFilterChips] = useState<MarketFilterChip[]>(DEFAULT_MARKET_FILTER_CHIPS);
   const [selectedFilterId, setSelectedFilterId] = useState(initialFeedChip.id);
   const [activePageIndex, setActivePageIndex] = useState(0);
+  const [carouselRevision, setCarouselRevision] = useState(0);
+  const nativePagingFallback = useRunwayNativePagingFallback();
+  const feedGestureActiveRef = useRef(false);
+  const deferredFeedRefreshRef = useRef<(() => void) | null>(null);
+  const deferredPaginationRef = useRef<(() => void) | null>(null);
   const [measuredFeedViewportHeight, setFeedViewportHeight] = useState(0);
   const [commentsTarget, setCommentsTarget] = useState<{ collectionId: string; title: string } | null>(null);
   /**
@@ -1492,6 +1492,9 @@ function RunwayFeedSession() {
     setCollectionMediaMap({});
     collectionMediaMapRef.current = {};
     carouselIndexMap.clear();
+    feedGestureActiveRef.current = false;
+    deferredFeedRefreshRef.current = null;
+    deferredPaginationRef.current = null;
     feedScrollOffset = 0;
     feedActiveIndex = 0;
     setThreadStateByMedia({});
@@ -1548,25 +1551,33 @@ function RunwayFeedSession() {
         const result = await fetchMarketFeedPage({ cursor: null, tag: activeTag, counts: 'combined' });
         if (!requestScope.live) return;
         const incoming = sortFeedItemsForDisplay(result.items);
-        const previous = paintedFeedKey.current === feedKey ? itemsRef.current : [];
-        const next = reconcileFeedItems(previous, incoming, feedActiveIndex, flight.mode);
-        cursorGeneration.current += 1;
-        lastRevalidatedFeedKey = feedKey;
-        paintedFeedKey.current = feedKey;
-        itemsRef.current = next;
-        setItems(next);
-        setNextCursor(result.nextCursor ?? null);
-        setHasNextPage(result.hasNextPage);
-        setHasLoadedFirstPage(true);
-        void writeCachedMarketFeed(cacheIdentity, {
-          items: next,
-          nextCursor: result.nextCursor ?? null,
-          hasNextPage: result.hasNextPage,
-        }).catch(() => {});
+        const paint = () => {
+          if (!requestScope.live) return;
+          const previous = paintedFeedKey.current === feedKey ? itemsRef.current : [];
+          const next = reconcileFeedItems(previous, incoming, feedActiveIndex, flight.mode);
+          cursorGeneration.current += 1;
+          lastRevalidatedFeedKey = feedKey;
+          paintedFeedKey.current = feedKey;
+          itemsRef.current = next;
+          setItems(next);
+          setNextCursor(result.nextCursor ?? null);
+          setHasNextPage(result.hasNextPage);
+          setHasLoadedFirstPage(true);
+          void writeCachedMarketFeed(cacheIdentity, {
+            items: next,
+            nextCursor: result.nextCursor ?? null,
+            hasNextPage: result.hasNextPage,
+          }).catch(() => {});
+        };
+        if (feedGestureActiveRef.current && paintedFeedKey.current === feedKey && itemsRef.current.length) {
+          deferredFeedRefreshRef.current = paint;
+        } else paint();
       } catch (failure) {
         if (!requestScope.live) return;
         const denied = isSessionReadDenied(failure);
         if (denied) {
+          deferredFeedRefreshRef.current = null;
+          deferredPaginationRef.current = null;
           lastRevalidatedFeedKey = null;
           void clearMarketFeedSnapshot(cacheIdentity);
           paintedFeedKey.current = null;
@@ -2145,7 +2156,9 @@ function RunwayFeedSession() {
   }, [activePageIndex, requireAuth, toast]);
 
   const handleCarouselIndexChange = useCallback((collectionId: string, nextIndex: number) => {
+    if ((carouselIndexMap.get(collectionId) ?? 0) === nextIndex) return;
     carouselIndexMap.set(collectionId, nextIndex);
+    setCarouselRevision(value => value + 1);
   }, []);
 
   const hideMetaOverlay = useCallback(() => {
@@ -2317,6 +2330,8 @@ function RunwayFeedSession() {
           // in light rather than paper white for the same reason.
           scrimColor={theme.colors.runwayStage}
           pageScaleEnabled={pageScaleEnabled}
+          nativePagingFallback={nativePagingFallback}
+          reduceMotion={reduceMotion}
           mediaItems={mediaItems}
           activeMediaIndex={activeMediaIndex}
           isActive={isActiveFeedItem}
@@ -2376,6 +2391,9 @@ function RunwayFeedSession() {
     },
     [
       activePageIndex,
+      carouselRevision,
+      nativePagingFallback,
+      reduceMotion,
       bottomClearance,
       canPatchBrands,
       collectionMediaMap,
@@ -2402,24 +2420,26 @@ function RunwayFeedSession() {
   );
 
   const handleFeedScrollBeginDrag = useCallback(() => {
+    feedGestureActiveRef.current = true;
     scrollStartedAtRef.current = Date.now();
     hideMetaOverlay();
   }, [hideMetaOverlay]);
 
-  const handleFeedMomentumEnd = useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+  const commitFeedSettledOffset = useCallback(
+    (offset: number, result?: RunwayPagerSettle) => {
+      feedGestureActiveRef.current = false;
       const rawIndex = Math.max(
         0,
-        Math.min(feedItems.length - 1, Math.round(e.nativeEvent.contentOffset.y / pageHeight)),
+        Math.min(feedItems.length - 1, Math.round(offset / pageHeight)),
       );
-      const previousIndex = activePageIndex;
+      const previousIndex = feedActiveIndex;
       const measuredRealIndex = feedItems[rawIndex]?.realIndex ?? rawIndex;
       const jumpDistance = Math.abs(measuredRealIndex - previousIndex);
       const settleDurationMs = scrollStartedAtRef.current > 0
         ? Date.now() - scrollStartedAtRef.current
         : null;
       const latestViewableIndex = latestViewableIndexRef.current;
-      feedScrollOffset = e.nativeEvent.contentOffset.y;
+      feedScrollOffset = offset;
 
       scrollDevLog('vertical-momentum', {
         measuredIndex: measuredRealIndex,
@@ -2432,12 +2452,15 @@ function RunwayFeedSession() {
         pageHeight,
         snapInterval: pageHeight,
         rowHeight: pageHeight,
-        contentOffsetY: e.nativeEvent.contentOffset.y,
+        contentOffsetY: offset,
+        pagerOwner: result ? 'ui-gesture' : 'native-accessibility',
+        gestureAnchor: result?.anchor ?? null,
+        velocity: result?.velocity ?? null,
         settleDurationMs,
         latestViewableIndex,
       });
 
-      if (jumpDistance > 1 || latestViewableIndex !== measuredRealIndex || (settleDurationMs ?? 0) > 1200) {
+      if (jumpDistance > 1 || (SCROLL_DIAGNOSTICS_ENABLED && latestViewableIndex !== measuredRealIndex) || (settleDurationMs ?? 0) > 1200) {
         scrollDevLog('vertical-settle-warning', {
           previousIndex,
           targetIndex: measuredRealIndex,
@@ -2484,6 +2507,12 @@ function RunwayFeedSession() {
       settledFromIndexRef.current = previousIndex;
       feedActiveIndex = measuredRealIndex;
       setActivePageIndex(measuredRealIndex);
+      const refreshPaint = deferredFeedRefreshRef.current;
+      const pagePaint = deferredPaginationRef.current;
+      deferredFeedRefreshRef.current = null;
+      deferredPaginationRef.current = null;
+      refreshPaint?.();
+      pagePaint?.();
       // Four pages of runway, not two. `loadMore` resolves into `setItems`,
       // which rebuilds `fallbackMediaByCollection`, `feedItems` and therefore
       // every mounted row. At a two-page lead that landed while the next swipe
@@ -2505,13 +2534,20 @@ function RunwayFeedSession() {
   // then froze detail upgrades, prefetch, and settled work until the next full
   // fling. Drag end with ~zero vertical velocity is the missing settle signal;
   // the index math is idempotent with the momentum handler.
+  const handleFeedMomentumEnd = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (nativePagingFallback) commitFeedSettledOffset(e.nativeEvent.contentOffset.y);
+    }, [nativePagingFallback, commitFeedSettledOffset],
+  );
   const handleFeedScrollEndDrag = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const velocityY = e.nativeEvent.velocity?.y ?? 0;
-      if (Math.abs(velocityY) > 0.05) return;
-      handleFeedMomentumEnd(e);
+      const offset = e.nativeEvent.contentOffset.y;
+      const velocityY = e.nativeEvent.velocity?.y;
+      if (!nativePagingFallback || (typeof velocityY === 'number' && Math.abs(velocityY) > 0.05)) return;
+      if (Math.abs(offset - Math.round(offset / pageHeight) * pageHeight) > 1) return;
+      commitFeedSettledOffset(offset);
     },
-    [handleFeedMomentumEnd],
+    [nativePagingFallback, pageHeight, commitFeedSettledOffset],
   );
 
   const getFeedItemLayout = useCallback(
@@ -2560,7 +2596,7 @@ function RunwayFeedSession() {
   }, [pageHeight]);
 
   const loadMore = useCallback(async () => {
-    if (!hasNextPage || !nextCursor || loading || refreshing || loadingMoreInFlightRef.current) return;
+    if (!hasNextPage || !nextCursor || loading || refreshing || loadingMoreInFlightRef.current || deferredPaginationRef.current) return;
     if (!requestScope.live || paintedFeedKey.current !== feedKey) return;
     const generation = cursorGeneration.current;
     loadingMoreInFlightRef.current = true;
@@ -2568,13 +2604,18 @@ function RunwayFeedSession() {
     try {
       const res = await fetchMarketFeedPage({ cursor: nextCursor, tag: activeTag, counts: 'combined' });
       if (!requestScope.live || generation !== cursorGeneration.current) return;
-      setItems((prev) => {
-        const seenCollectionIds = new Set(prev.map((item) => item.collectionId));
-        const nextItems = res.items.filter((item) => !seenCollectionIds.has(item.collectionId));
-        return [...prev, ...nextItems];
-      });
-      setNextCursor(res.nextCursor ?? null);
-      setHasNextPage(res.hasNextPage);
+      const paint = () => {
+        if (!requestScope.live || generation !== cursorGeneration.current) return;
+        setItems((prev) => {
+          const seenCollectionIds = new Set(prev.map((item) => item.collectionId));
+          const nextItems = res.items.filter((item) => !seenCollectionIds.has(item.collectionId));
+          return [...prev, ...nextItems];
+        });
+        setNextCursor(res.nextCursor ?? null);
+        setHasNextPage(res.hasNextPage);
+      };
+      if (feedGestureActiveRef.current) deferredPaginationRef.current = paint;
+      else paint();
     } catch {
       // Best-effort pagination; keep current items.
     } finally {
@@ -2583,6 +2624,32 @@ function RunwayFeedSession() {
   }, [activeTag, feedKey, hasNextPage, loading, nextCursor, refreshing, requestScope]);
 
   const onRefresh = useCallback(() => loadFirstPage('pull'), [loadFirstPage]);
+  const feedGestureScope = `${status}:${user?.id ?? 'guest'}:${feedListKey}`;
+  const feedGestureIdentity = `${feedGestureScope}:${pageHeight}`;
+  const previousGestureScope = useRef(feedGestureScope);
+  useEffect(() => {
+    const sameScope = previousGestureScope.current === feedGestureScope;
+    previousGestureScope.current = feedGestureScope;
+    if (!feedGestureActiveRef.current) return;
+    feedGestureActiveRef.current = false;
+    const refreshPaint = deferredFeedRefreshRef.current;
+    const pagePaint = deferredPaginationRef.current;
+    deferredFeedRefreshRef.current = null;
+    deferredPaginationRef.current = null;
+    if (sameScope) {
+      refreshPaint?.();
+      pagePaint?.();
+    }
+  }, [feedGestureIdentity, feedGestureScope, nativePagingFallback]);
+
+  const feedPagerGesture = useRunwayPagerGesture({ axis: 'vertical', scrollRef: feedListRef, pageSize: pageHeight,
+    count: feedItems.length, identity: feedGestureIdentity, enabled: !nativePagingFallback && feedViewportReady && !commentsTarget && feedItems.length > 0,
+    reduceMotion, refreshEnabled: !refreshing && activePageIndex === 0,
+    onStart: handleFeedScrollBeginDrag, onSettled: result => {
+      commitFeedSettledOffset(result.offset, result);
+      if (result.refresh) void onRefresh();
+    },
+  });
 
   /*
     Hoisted out of the list's props, where it was a fresh element every render.
@@ -2593,15 +2660,15 @@ function RunwayFeedSession() {
     as though it was fixed. See the note on the memo itself.
   */
   const feedRefreshControl = useMemo(
-    () => (
+    () => nativePagingFallback ? (
       <RefreshControl
         refreshing={refreshing}
         onRefresh={onRefresh}
         tintColor={theme.colors.primary}
         enabled={activePageIndex === 0}
       />
-    ),
-    [activePageIndex, onRefresh, refreshing, theme.colors.primary],
+    ) : undefined,
+    [nativePagingFallback, activePageIndex, onRefresh, refreshing, theme.colors.primary],
   );
 
   useEffect(() => {
@@ -2746,7 +2813,7 @@ function RunwayFeedSession() {
                   </QuickPressable>
                 </View>
             </View>
-            <QueueBrandNotices enabled={status === 'authenticated' && isBrandAccount(user)} />
+            <QueueBrandNotices key={user?.id ?? 'guest'} enabled={status === 'authenticated' && isBrandAccount(user)} />
           </View>
         </>
       ) : null}
@@ -2792,39 +2859,13 @@ function RunwayFeedSession() {
           {!feedViewportReady ? (
             <FeedSkeleton pageHeight={fallbackPageHeight} topOffset={insets.top} bottomClearance={bottomClearance} />
           ) : (
-          /* Two initial rows so the next page is already painted when the first
-             swipe starts (IG-style). A five-row window keeps previous/next fully
-             rendered; clipping stays off because detached full-screen Android
-             image rows can flash blank when reattached. */
+          <GestureDetector gesture={feedPagerGesture}>
           <RunwayFeedList
             ref={feedListRef}
             key={feedListKey}
             data={feedItems}
             keyExtractor={feedKeyExtractor}
-            /* Native paging — NOT snapToInterval + disableIntervalMomentum.
-               That combination is what made every swipe track the finger
-               smoothly and then speed up and slam into the next page:
-                 · Android (ReactScrollView.flingAndSnap) — disableIntervalMomentum
-                   throws away the velocity projection and uses the raw offset at
-                   finger-lift, then the snap branch runs
-                   `velocityY += (largerOffset - targetOffset) * 10`. That boost is
-                   sized for small carousel items; here the term is up to a FULL
-                   PAGE of remaining travel, so it injects ~10x the page remainder
-                   as synthetic velocity into an OverScroller fling clamped to
-                   min=max=target. The last leg rockets, then stops dead.
-                 · iOS (RCTEnhancedScrollView) — the same flag retargets from the
-                   raw lift offset and ceil()s on any positive velocity, so a 5%
-                   flick commits to a whole page that UIScrollView then has to
-                   cover under decelerationRate="fast".
-               pagingEnabled routes iOS to UIScrollView's own paging curve and
-               Android to smoothScrollAndSnap (one-page clamp, no boost), so the
-               drag and the settle are one continuous motion.
-               snapToAlignment must stay off as well: any explicit value keeps
-               Android on the boosted branch even with no interval set. And
-               decelerationRate stays default — "fast" shortens Android's fling
-               projection, which biases smoothScrollAndSnap into snapping BACK on
-               gentle flicks ("the swipe didn't take"). */
-            pagingEnabled
+            pagingEnabled={nativePagingFallback}
             getItemLayout={getFeedItemLayout}
             directionalLockEnabled
             nestedScrollEnabled={false}
@@ -2846,7 +2887,7 @@ function RunwayFeedSession() {
             updateCellsBatchingPeriod={16}
             windowSize={5}
             initialScrollIndex={feedActiveIndex > 0 ? Math.min(feedActiveIndex, feedItems.length - 1) : undefined}
-            scrollEnabled={!commentsTarget}
+            scrollEnabled={!commentsTarget && nativePagingFallback}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             onScrollBeginDrag={handleFeedScrollBeginDrag}
@@ -2868,7 +2909,13 @@ function RunwayFeedSession() {
             refreshControl={feedRefreshControl}
             renderItem={renderFeedItem}
           />
+          </GestureDetector>
           )}
+          {!nativePagingFallback && refreshing && activePageIndex === 0 ? (
+            <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 8, alignSelf: 'center', zIndex: 120 }}>
+              <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Refreshing Runway" />
+            </View>
+          ) : null}
         </Animated.View>
       )}
 
@@ -3173,7 +3220,7 @@ const styles = StyleSheet.create({
   railItem: {
     width: 56,
     alignItems: 'center',
-    gap: 4,
+    gap: 0,
   },
   railBagButton: {
     width: 44,
@@ -3187,7 +3234,8 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
+    paddingBottom: 2,
     backgroundColor: 'transparent',
     overflow: 'visible',
   },

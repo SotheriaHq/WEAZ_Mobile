@@ -1,6 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { Animated, ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
+import { GestureDetector } from 'react-native-gesture-handler';
+import { useAnimatedRef } from 'react-native-reanimated';
+import { useRunwayPagerGesture, type RunwayPagerSettle } from '@/src/features/feed/hooks/useRunwayPagerGesture';
+import { shouldMountRunwayAngle } from '@/src/features/feed/utils/runwayPagerPhysics';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { isUsableImageHttpUrl, prefetchResolvedImageAsset } from '@/src/hooks/useResolvedImageUri';
 import { resolveFeedImagePrefetchTarget } from '@/src/features/feed/media/feedImageSourcePolicy';
@@ -21,27 +25,13 @@ const getAspectClass = (aspectRatio?: number | null) => {
   return 'square';
 };
 
-/*
-  Active page: mount EVERY angle when the design has a normal count (a design
-  has ~5), so any swipe lands on an image that is already mounted and loading.
-  The old ±2 window moved only when a swipe "settled", and Android drops that
-  settle signal on some releases, so the 3rd-5th angle could still be
-  unmounted (blank / still loading) when the finger got there. Larger sets
-  keep the bounded ±2 window. Inactive pages (above/below the vertical feed):
-  mount ONLY the current angle — five full-bleed pages each mounting five
-  images was the progressive "gets shakier after a few scrolls" tax.
-*/
-const EAGER_MOUNT_MAX_ANGLES = 6;
-const shouldMountSlide = (index: number, activeIndex: number, isActivePage: boolean, count: number) => {
-  if (!isActivePage) return index === activeIndex;
-  return count <= EAGER_MOUNT_MAX_ANGLES || Math.abs(index - activeIndex) <= 2;
-};
-
 type FeedMediaCarouselProps = {
   collectionId: string;
   mediaItems: FeedViewerMedia[];
   pageHeight: number;
   isActive: boolean;
+  nativePagingFallback: boolean;
+  reduceMotion: boolean;
   initialActiveIndex?: number;
   /**
    * The owning page's chrome fade, from RunwayFeedItem. The dot row is the one
@@ -75,6 +65,8 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
   mediaItems,
   pageHeight,
   isActive,
+  nativePagingFallback,
+  reduceMotion,
   initialActiveIndex = 0,
   chromeOpacity,
   onActiveIndexChange,
@@ -82,15 +74,16 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
 }: FeedMediaCarouselProps) {
   const { theme } = useTheme();
   const { width } = useWindowDimensions();
-  const carouselRef = useRef<ScrollView>(null);
+  const carouselRef = useAnimatedRef<ScrollView>();
+  const horizontalGestureActiveRef = useRef(false);
+  const pendingStructureRef = useRef<{ key: string; items: FeedViewerMedia[] } | null>(null);
+  const selectedMediaIdRef = useRef<string | null>(mediaItems[initialActiveIndex]?.id ?? null);
   const previousIndexRef = useRef(initialActiveIndex);
   const initialActiveIndexRef = useRef(initialActiveIndex);
   const prevCollectionIdRef = useRef<string>(collectionId);
   const prevMediaIdentityRef = useRef<string>('');
   const prevWidthRef = useRef<number>(width);
-  const hasMultipleItems = mediaItems.length > 1;
   const [activeIndex, setActiveIndex] = useState(initialActiveIndex);
-  const safeActiveIndex = mediaItems.length > 0 ? Math.min(activeIndex, mediaItems.length - 1) : 0;
   // Slide frames sit on the runway stage. `runwayStage` rather than `bg`: a
   // not-yet-painted slide entering the viewport shows this colour, so it has to
   // be the stage matte exactly, and in the light theme the stage is a settled
@@ -100,7 +93,7 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
     [theme.colors.runwayStage, width],
   );
 
-  const stableMediaItems = useMemo(
+  const incomingMediaItems = useMemo(
     () =>
       mediaItems.map((item) => ({
         ...item,
@@ -113,10 +106,25 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
     [mediaItems],
   );
 
-  const mediaIdentity = useMemo(
-    () => stableMediaItems.map((item) => `${item.id}:${item.fileId ?? ''}:${item.displayUrl ?? item.url}`).join('|'),
-    [stableMediaItems],
+  const incomingIdentity = useMemo(
+    () => JSON.stringify([collectionId, incomingMediaItems.map(item => item.id)]),
+    [collectionId, incomingMediaItems],
   );
+  const [presentedStructure, setPresentedStructure] = useState<{ collectionId: string; key: string; items: FeedViewerMedia[] }>(() => ({ collectionId, key: incomingIdentity, items: incomingMediaItems }));
+  const structureMatches = presentedStructure.key === incomingIdentity || presentedStructure.collectionId !== collectionId;
+  const stableMediaItems = structureMatches ? incomingMediaItems : presentedStructure.items;
+  const mediaIdentity = structureMatches ? incomingIdentity : presentedStructure.key;
+  const hasMultipleItems = stableMediaItems.length > 1;
+  const safeActiveIndex = stableMediaItems.length ? Math.max(0, Math.min(activeIndex, stableMediaItems.length - 1)) : 0;
+  useLayoutEffect(() => {
+    if (presentedStructure.key === incomingIdentity) return;
+    if (horizontalGestureActiveRef.current && presentedStructure.collectionId === collectionId) {
+      pendingStructureRef.current = { key: incomingIdentity, items: incomingMediaItems };
+      return;
+    }
+    pendingStructureRef.current = null;
+    setPresentedStructure({ collectionId, key: incomingIdentity, items: incomingMediaItems });
+  }, [collectionId, incomingIdentity, incomingMediaItems, presentedStructure.key, presentedStructure.collectionId]);
 
   const uniqueMediaIds = useMemo(
     () => Array.from(new Set(stableMediaItems.map((item) => item.id))),
@@ -139,51 +147,31 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
       nextIndex: stableMediaItems.length > 1 ? Math.min(stableMediaItems.length - 1, safeActiveIndex + 1) : null,
       mountedIndices: stableMediaItems
         .map((_, index) => index)
-        .filter((index) => shouldMountSlide(index, safeActiveIndex, isActive, stableMediaItems.length)),
+        .filter((index) => shouldMountRunwayAngle(index, safeActiveIndex, isActive)),
     });
   }, [collectionId, isActive, safeActiveIndex, stableMediaItems.length, uniqueDisplayUrls, uniqueMediaIds]);
 
-  // Prefetch adjacent images in BOTH directions (and one extra ahead) so a
-  // swipe left or right always reveals an already-cached image — never a
-  // shimmer that resolves seconds later.
   useEffect(() => {
-    if (stableMediaItems.length < 2) return;
-    // On the page being viewed, warm EVERY angle (nearest first) so later
-    // angles are cached before the finger reaches them; off-screen pages only
-    // warm their immediate neighbours.
-    const candidateIndices = (
-      isActive && stableMediaItems.length <= EAGER_MOUNT_MAX_ANGLES
-        ? stableMediaItems
-            .map((_, index) => index)
-            .filter((index) => index !== safeActiveIndex)
-            .sort((a, b) => Math.abs(a - safeActiveIndex) - Math.abs(b - safeActiveIndex))
-        : [safeActiveIndex + 1, safeActiveIndex - 1, safeActiveIndex + 2, safeActiveIndex - 2]
-    ).filter((index) => index >= 0 && index <= stableMediaItems.length - 1);
-    candidateIndices.forEach((candidateIndex) => {
+    if (!isActive || stableMediaItems.length < 2) return;
+    let canceled = false;
+    const warm = async (candidateIndex: number) => {
+      if (canceled || candidateIndex < 0 || candidateIndex >= stableMediaItems.length) return;
       const candidate = stableMediaItems[candidateIndex];
-      if (!candidate) return;
-      // Keyed exactly as the slide's `FeedImage` renders it. This used to pass
-      // `fileId: null` and the raw URL, while the slide reads
-      // `runway:<fileId>:detail` — so every side-swipe downloaded again.
       const target = resolveFeedImagePrefetchTarget({
-        displayUrl: candidate.displayUrl ?? candidate.url,
-        previewUrl: candidate.previewUrl,
-        thumbnailUrl: candidate.thumbnailUrl,
-        fileId: candidate.fileId,
+        displayUrl: candidate.displayUrl ?? candidate.url, previewUrl: candidate.previewUrl,
+        thumbnailUrl: candidate.thumbnailUrl, fileId: candidate.fileId,
       });
       if (!target.src || !isUsableImageHttpUrl(target.src)) return;
-      void prefetchResolvedImageAsset({
-        src: target.src,
-        cacheKey: target.cacheKey,
-        fileId: null,
-        allowSignedFallback: false,
-        debugContext: {
-          designId: candidate.id,
-          mediaIndex: candidateIndex,
-          sourceField: 'feed.media.adjacent-preview',
+      await prefetchResolvedImageAsset({ src: target.src, cacheKey: target.cacheKey,
+        fileId: null, allowSignedFallback: false, debugContext: {
+          designId: candidate.id, mediaIndex: candidateIndex, sourceField: 'feed.media.adjacent-preview',
         },
       });
+    };
+    void Promise.allSettled([warm(safeActiveIndex + 1), warm(safeActiveIndex - 1)]).then(() => {
+      if (!canceled) void Promise.allSettled([warm(safeActiveIndex + 2), warm(safeActiveIndex - 2)]);
     });
+    return () => { canceled = true; };
   }, [isActive, safeActiveIndex, stableMediaItems]);
 
   // Keep initialActiveIndex accessible in the reset effect without making it a dep.
@@ -203,15 +191,24 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
     prevWidthRef.current = width;
 
     if (!collectionChanged && !identityChanged && !widthChanged) return;
+    if (collectionChanged || widthChanged) {
+      horizontalGestureActiveRef.current = false;
+      const pending = pendingStructureRef.current;
+      pendingStructureRef.current = null;
+      if (!collectionChanged && pending) setPresentedStructure({ collectionId, key: pending.key, items: pending.items });
+    }
     if (!carouselRef.current || !stableMediaItems.length) return;
 
-    const targetIndex = Math.max(0, Math.min(stableMediaItems.length - 1, initialActiveIndexRef.current));
+    const selectedIndex = collectionChanged ? -1 : stableMediaItems.findIndex(item => item.id === selectedMediaIdRef.current);
+    const targetIndex = selectedIndex >= 0 ? selectedIndex : Math.max(0, Math.min(stableMediaItems.length - 1, initialActiveIndexRef.current));
+    selectedMediaIdRef.current = stableMediaItems[targetIndex]?.id ?? null;
     previousIndexRef.current = targetIndex;
     setActiveIndex(targetIndex);
+    onActiveIndexChange(targetIndex);
     requestAnimationFrame(() => {
       carouselRef.current?.scrollTo({ x: targetIndex * width, y: 0, animated: false });
     });
-  }, [collectionId, mediaIdentity, stableMediaItems.length, width]);
+  }, [collectionId, mediaIdentity, stableMediaItems.length, width, onActiveIndexChange]);
 
   // Clamp active index when media item count shrinks below current position.
   useEffect(() => {
@@ -232,17 +229,19 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const settleToMeasuredIndex = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+  const commitCarouselOffset = useCallback(
+    (offset: number, result?: RunwayPagerSettle) => {
+      horizontalGestureActiveRef.current = false;
       const measuredIndex = Math.max(
         0,
-        Math.min(stableMediaItems.length - 1, Math.round(event.nativeEvent.contentOffset.x / width)),
+        Math.min(stableMediaItems.length - 1, Math.round(offset / width)),
       );
       const previousIndex = previousIndexRef.current;
       const jumpDistance = Math.abs(measuredIndex - previousIndex);
       const nextIndex = measuredIndex;
 
       previousIndexRef.current = nextIndex;
+      selectedMediaIdRef.current = stableMediaItems[nextIndex]?.id ?? null;
       scrollDevLog('horizontal-carousel-index', {
         collectionId: stableMediaItems[nextIndex]?.collectionId ?? null,
         mediaId: stableMediaItems[nextIndex]?.id ?? null,
@@ -250,9 +249,12 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
         nextIndex,
         jumpDistance,
         corrected: false,
+        pagerOwner: result ? 'ui-gesture' : 'native-accessibility',
+        gestureAnchor: result?.anchor ?? null,
+        velocity: result?.velocity ?? null,
         mountedIndices: stableMediaItems
           .map((_, index) => index)
-          .filter((index) => shouldMountSlide(index, nextIndex, true, stableMediaItems.length)),
+          .filter((index) => shouldMountRunwayAngle(index, nextIndex, true)),
       });
       if (nextIndex !== previousIndex) {
         const nextMedia = stableMediaItems[nextIndex] ?? null;
@@ -267,27 +269,34 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
         });
       }
       setActiveIndex(nextIndex);
-      onActiveIndexChange(nextIndex);
+      if (nextIndex !== previousIndex) onActiveIndexChange(nextIndex);
+      const pending = pendingStructureRef.current;
+      if (pending) {
+        pendingStructureRef.current = null;
+        setPresentedStructure({ collectionId, key: pending.key, items: pending.items });
+      }
     },
-    [onActiveIndexChange, stableMediaItems, width],
+    [collectionId, onActiveIndexChange, stableMediaItems, width],
   );
 
-  // Momentum end is the primary settle signal, but Android drops it when the
-  // finger releases exactly on a page boundary (zero velocity → no momentum
-  // phase). A stale activeIndex then left the upcoming slide unmounted and the
-  // dots frozen until the NEXT full swipe — the "swipe waits/holds" symptom.
-  // Drag end with ~zero horizontal velocity is that missing settle signal; the
-  // index math is idempotent, so double-firing with momentum end is harmless.
-  const handleScrollEndDrag = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const velocityX = event.nativeEvent.velocity?.x ?? 0;
-      if (Math.abs(velocityX) > 0.05) return;
-      settleToMeasuredIndex(event);
-    },
-    [settleToMeasuredIndex],
-  );
+  const handleScrollBeginDrag = useCallback(() => { horizontalGestureActiveRef.current = true; }, []);
+  const settleToMeasuredIndex = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (nativePagingFallback) commitCarouselOffset(event.nativeEvent.contentOffset.x);
+  }, [nativePagingFallback, commitCarouselOffset]);
+  const handleScrollEndDrag = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const offset = event.nativeEvent.contentOffset.x;
+    const velocityX = event.nativeEvent.velocity?.x;
+    if (!nativePagingFallback || (typeof velocityX === 'number' && Math.abs(velocityX) > 0.05)) return;
+    if (Math.abs(offset - Math.round(offset / width) * width) > 1) return;
+    commitCarouselOffset(offset);
+  }, [nativePagingFallback, width, commitCarouselOffset]);
+  const carouselGesture = useRunwayPagerGesture({ axis: 'horizontal', scrollRef: carouselRef, pageSize: width,
+    count: stableMediaItems.length, identity: `${mediaIdentity}:${width}`,
+    enabled: isActive && hasMultipleItems && !nativePagingFallback, reduceMotion,
+    onStart: handleScrollBeginDrag, onSettled: result => commitCarouselOffset(result.offset, result),
+  });
 
-  if (!mediaItems.length) {
+  if (!stableMediaItems.length) {
     return (
       <View style={StyleSheet.absoluteFill}>
         <FeedMediaSlide media={null} imageIndex={0} viewportWidth={width} viewportHeight={pageHeight} onPress={onContentPress} />
@@ -312,19 +321,12 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
 
   return (
     <View style={StyleSheet.absoluteFill}>
-      {/* No `disableIntervalMomentum` here. With pagingEnabled and no
-          snapToInterval it is dead on both platforms (iOS only reads it inside
-          the snapToInterval/snapToOffsets branches of scrollViewWillEndDragging;
-          Android short-circuits to smoothScrollAndSnap before reading it), and
-          it was dropped so the flag does not get copied back onto the vertical
-          feed — there it caused the slam-into-page settle. See the paging
-          comment on RunwayFeedScreen's list. */}
+      <GestureDetector gesture={carouselGesture}>
       <ScrollView
         ref={carouselRef}
         horizontal
-        pagingEnabled
+        pagingEnabled={nativePagingFallback}
         bounces={false}
-        decelerationRate="fast"
         directionalLockEnabled
         nestedScrollEnabled={false}
         overScrollMode="never"
@@ -333,13 +335,14 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
         // rows would otherwise compete with the outer FlatList for the
         // gesture at the start of a vertical drag — the "drags then goes"
         // feel that horizontal swipes never had.
-        scrollEnabled={isActive}
+        scrollEnabled={isActive && nativePagingFallback}
+        onScrollBeginDrag={handleScrollBeginDrag}
         onMomentumScrollEnd={settleToMeasuredIndex}
         onScrollEndDrag={handleScrollEndDrag}
       >
         {stableMediaItems.map((item, index) => (
           <View key={item.id} style={slideFrameStyle}>
-            {shouldMountSlide(index, safeActiveIndex, isActive, stableMediaItems.length) ? (
+            {shouldMountRunwayAngle(index, safeActiveIndex, isActive) ? (
               <FeedMediaSlide
                 media={item}
                 exposureActive={isActive && index === safeActiveIndex}
@@ -353,6 +356,7 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
           </View>
         ))}
       </ScrollView>
+      </GestureDetector>
 
       {/* Dots update on momentum end only; no JS state during drag keeps the
           thread free and touch fully responsive on low-end Android devices.
