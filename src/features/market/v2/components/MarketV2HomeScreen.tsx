@@ -82,7 +82,7 @@ import {
   type MarketV2SignalContext,
 } from '../marketV2Runtime';
 import type { MarketV2CardContext } from './MarketV2Cards';
-import { MarketV2FilterSheet } from './MarketV2FilterSheet';
+import { MarketV2FilterHost, type MarketV2FilterHostHandle } from './MarketV2FilterSheet';
 import {
   MARKET_V2_SIDE_PADDING,
   MARKET_V2_VIEWABILITY,
@@ -262,7 +262,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
     [baselineCategories, listState.facets, listState.filters.categoryIds],
   );
 
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const filterHostRef = useRef<MarketV2FilterHostHandle>(null);
   const [refreshing, setRefreshing] = useState(false);
   const sectionsAbort = useRef<AbortController | null>(null);
   const loadSeq = useRef(0);
@@ -667,7 +667,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
             <AruIcon name="search" size={18} />
           </QuickPressable>
           <QuickPressable
-            onPress={() => setSheetOpen(true)}
+            onPress={() => filterHostRef.current?.open()}
             style={({ pressed }) => [styles.roundButton, pressed && styles.pressed]}
             accessibilityRole="button"
             accessibilityState={{ selected: applied.length > 0 }}
@@ -750,8 +750,8 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
         windowSize={7}
         keyboardDismissMode="on-drag"
       />
-      <MarketV2FilterSheet
-        visible={sheetOpen}
+      <MarketV2FilterHost
+        ref={filterHostRef}
         filters={listState.filters}
         sort={listState.sort}
         sortMenu={listState.sortMenu}
@@ -760,12 +760,8 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
         facetsLoading={listState.pending && !stableFacets}
         facetsError={stableFacets ? null : listState.error}
         onRetryFacets={retry}
-        onClose={() => setSheetOpen(false)}
         onSearch={() => drillDownPush({ pathname: '/search', params: { type: 'product' } } as never)}
-        onApply={(filters, sort) => {
-          setSheetOpen(false);
-          applySort(filters, sort);
-        }}
+        onApply={applySort}
       />
     </View>
   );

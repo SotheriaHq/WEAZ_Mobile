@@ -37,7 +37,7 @@ function load(rel){
 }
 const policy=load('src/features/market/v2/marketV2Contract.ts');
 const {MarketV2PiecesPreview,MarketV2StyleRail}=load('src/features/market/v2/components/MarketV2Sections.tsx');
-const {MarketV2FilterSheet}=load('src/features/market/v2/components/MarketV2FilterSheet.tsx');
+const {MarketV2FilterSheet,MarketV2FilterHost}=load('src/features/market/v2/components/MarketV2FilterSheet.tsx');
 const {FilterChip}=load('components/ui/FilterChip.tsx');
 const item=(id,entityType='PRODUCT')=>({id,entityType,title:id,target:{type:entityType,id},position:null,category:entityType==='CATEGORY'?{id}:null});
 const facet=(value,label,count=1,disabled=false)=>({value,label,count,disabled,categoryId:null});
@@ -108,6 +108,20 @@ async function run(){
   const search=view.root.findAllByType('Button').find(x=>x.props.title==='Search the Market');
   await act(async()=>search.props.onPress());assert.equal(searches,0);
   await act(async()=>sheet.props.onDismiss());assert.equal(searches,1);
+  await act(async()=>view.unmount());
+  let parentRenders=0;
+  const hostRef=React.createRef();
+  const hostProps=makeProps();delete hostProps.visible;delete hostProps.onClose;
+  const Parent=()=>{parentRenders++;return React.createElement(MarketV2FilterHost,{...hostProps,ref:hostRef});};
+  await act(async()=>{view=create(React.createElement(Parent));});
+  assert.equal(view.root.findAllByType('AppBottomSheet').length,0);
+  await act(async()=>hostRef.current.open());
+  assert.equal(parentRenders,1,'opening filters does not render the feed parent again');
+  const hosted=view.root.findByType('AppBottomSheet');
+  assert.equal(hosted.props.visible,true);
+  await act(async()=>hosted.props.onClose());
+  assert.equal(view.root.findByType('AppBottomSheet').props.visible,false);
+  assert.equal(parentRenders,1);
   await act(async()=>view.unmount());
   const home=fs.readFileSync(path.join(root,'src/features/market/v2/components/MarketV2HomeScreen.tsx'),'utf8');
   assert.match(home,/activeRequest.current\?\.key===key\)return activeRequest.current.promise/);
