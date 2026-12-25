@@ -43,7 +43,9 @@ import { navPerf } from '@/src/utils/navPerf';
 
 import {
   MARKET_V2_AUDIENCE_LABELS,
-  MARKET_V2_LIST_LIMIT,
+  MARKET_V2_HOME_PREVIEW_LIMIT,
+  marketV2HomeRetryPlan,
+  marketV2HomePreview,
   classifyMarketV2Error,
   createMarketV2HomeSnapshot,
   describeMarketV2Filters,
@@ -87,6 +89,8 @@ import {
   MarketV2Hero,
   MarketV2SectionRow,
   MarketV2SectionSkeleton,
+  MarketV2PiecesPreview,
+  MarketV2StyleRail,
 } from './MarketV2Sections';
 
 const CATALOGUE_KEY = 'market-catalogue';
@@ -160,6 +164,9 @@ function MarketV2Home() {
   );
 }
 
+type HomeReadParts={sections:boolean;catalogue:boolean};
+const ALL_HOME_READS:HomeReadParts={sections:true,catalogue:true};
+
 type BodyProps = {
   viewerKey: string;
   signedIn: boolean;
@@ -182,6 +189,8 @@ type SectionsState = {
 type Row =
   | { key: string; type: 'hero'; section: MarketV2Section }
   | { key: string; type: 'section'; section: MarketV2Section; skipFirst: boolean }
+  | { key: string; type: 'pieces'; items: MarketV2Item[] }
+  | { key: string; type: 'style'; section: MarketV2Section | null }
   | { key: string; type: 'sections-loading' }
   | { key: string; type: 'sections-error'; error: MarketV2ErrorInfo }
   | { key: string; type: 'market-empty' };
@@ -220,7 +229,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
       guestSession: () => marketV2GuestSessionFor(viewerKey),
       sessionEpoch: marketV2SessionEpoch,
       includeFacets: true,
-      limit: MARKET_V2_LIST_LIMIT,
+      limit: MARKET_V2_HOME_PREVIEW_LIMIT,
       onAccessDenied: error => {
         setSectionsState({ phase: 'error', sections: [], epoch: null, error, restored: false });
         void removePersistentScreenState(snapshotKey);
@@ -259,39 +268,54 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
   const loadSeq = useRef(0);
   const fullSuccessAt = useRef<number | null>(restored ? restored.snapshot.savedAt : null);
   const loadingRef = useRef(false);
+  const focusedRef = useRef(false);
+  const retryTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const retryAttempt=useRef(0);
+  const activeRequest=useRef<{key:string;promise:Promise<void>}|null>(null);
+  const [backgroundFailure,setBackgroundFailure]=useState(false);
+  const cancelBackgroundRetry=useCallback(()=>{if(retryTimer.current)clearTimeout(retryTimer.current);retryTimer.current=null;},[]);
+  const loadRef=useRef<(filters:MarketV2Filters,sort:MarketV2Sort|null,reason?:'background'|'user'|'retry',parts?:HomeReadParts)=>Promise<void>>(async()=>{});
+
   /** The first refresh has settled, whatever its outcome. */
   const [firstSettled, setFirstSettled] = useState(false);
 
   /** Both home reads, in parallel: the composed sections and the catalogue. */
   const load = useCallback(
-    async (filters: MarketV2Filters, sort: MarketV2Sort | null) => {
+    (filters: MarketV2Filters, sort: MarketV2Sort | null,reason:'background'|'user'|'retry'='background',parts:HomeReadParts=ALL_HOME_READS):Promise<void> => {
+      const key=JSON.stringify([marketV2SessionEpoch(),marketV2FilterSignature(filters),sort]);
+      if(activeRequest.current?.key===key)return activeRequest.current.promise;
+      cancelBackgroundRetry();
+      if(reason!=='retry')retryAttempt.current=0;
+      const task=async()=>{
       const seq = ++loadSeq.current;
       const epoch = marketV2SessionEpoch();
       sectionsAbort.current?.abort();
       const controller = new AbortController();
       sectionsAbort.current = controller;
       loadingRef.current = true;
-      setSectionsState((current) => ({ ...current, phase: current.sections.length ? 'ready' : 'loading', error: null }));
-      const sectionsRead = getMarketV2Page(filters, marketV2GuestSessionFor(viewerKey), controller.signal).then(
+      if(parts.sections)setSectionsState((current) => ({ ...current, phase: current.sections.length ? 'ready' : 'loading', error: null }));
+      const sectionsRead = parts.sections ? getMarketV2Page(filters, marketV2GuestSessionFor(viewerKey), controller.signal).then(
         (page) => ({ ok: true as const, page }),
         (error: unknown) => ({ ok: false as const, error }),
-      );
-      const [sections, catalogue] = await Promise.all([sectionsRead, list.load(filters, sort)]);
+      ) : Promise.resolve({ok:true as const,page:{sections:sectionsRef.current.sections,epoch:sectionsRef.current.epoch}});
+      const [sections, catalogue] = await Promise.all([sectionsRead, parts.catalogue?list.load(filters,sort):Promise.resolve({kind:'ok' as const})]);
       if (seq !== loadSeq.current || epoch !== marketV2SessionEpoch()) return;
       loadingRef.current = false;
       setFirstSettled(true);
-      const sectionCode = sections.ok ? null : (sections.error as { response?: { status?: number } })?.response?.status;
+      const sectionCode = sections.ok ? null : ((sections.error as { response?: { status?: number } })?.response?.status ?? null);
       const listCode = catalogue.kind === 'error' ? catalogue.status : null;
       if (sectionCode === 401 || sectionCode === 403 || listCode === 401 || listCode === 403) {
         const error = sectionCode === 401 || sectionCode === 403
           ? classifyMarketV2Error(sections.ok ? null : sections.error)
           : catalogue.kind === 'error' ? catalogue.error : classifyMarketV2Error(null);
+        setBackgroundFailure(false);
+        cancelBackgroundRetry();
         list.discard(error);
         return;
       }
       let sectionsStatus: number | null | 'ok' = 'ok';
       if (sections.ok) {
-        setSectionsState({ phase: 'ready', sections: sections.page.sections, epoch: sections.page.epoch, error: null, restored: false });
+        if(parts.sections)setSectionsState({ phase: 'ready', sections: sections.page.sections, epoch: sections.page.epoch, error: null, restored: false });
       } else {
         const info = classifyMarketV2Error(sections.error);
         if (info.kind === 'aborted') return;
@@ -300,7 +324,21 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
       }
       if (catalogue.kind === 'superseded') return;
       const catalogueStatus = catalogue.kind === 'ok' ? 'ok' : catalogue.status;
+      const sectionFailure=sections.ok?null:classifyMarketV2Error(sections.error);
+      const listFailure=catalogue.kind==='error'?catalogue.error:null;
+      const {parts:retryParts,transient,delay}=marketV2HomeRetryPlan(retryAttempt.current,sectionFailure,sectionCode,listFailure,listCode);
+      const warm=Boolean(sectionsRef.current.sections.length||list.getState().items.length);
+      setBackgroundFailure(reason!=='user' && warm && transient);
+      if(reason!=='user' && warm && delay!==null && focusedRef.current && AppState.currentState==='active'){
+        retryAttempt.current++;
+        retryTimer.current=setTimeout(()=>{
+          retryTimer.current=null;
+          if(focusedRef.current && AppState.currentState==='active' && !loadingRef.current && marketV2SessionEpoch()===epoch)
+            void loadRef.current(filters,sort,'retry',retryParts);
+        },delay);
+      }
       if (sectionsStatus === 'ok' && catalogueStatus === 'ok') {
+        retryAttempt.current=0;
         fullSuccessAt.current = Date.now();
         if (!hasMarketV2Filters(filters) && sort === null && sections.ok) {
           const state = list.getState();
@@ -317,33 +355,41 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
           );
         }
       }
+      };
+      const promise=task();
+      activeRequest.current={key,promise};
+      void promise.finally(()=>{if(activeRequest.current?.promise===promise)activeRequest.current=null;}).catch(()=>undefined);
+      return promise;
     },
-    [list, sectionsRef, snapshotKey, viewerKey],
+    [cancelBackgroundRetry,list, sectionsRef, snapshotKey, viewerKey],
   );
+  useEffect(()=>{loadRef.current=load;},[load]);
 
   const filtersRef = useLatest(listState.filters);
   const sortRef = useLatest(listState.sort);
 
   useEffect(() => {
     void load(filtersRef.current, sortRef.current);
-    return () => sectionsAbort.current?.abort();
-  }, [filtersRef, load, sortRef]);
+    return () => {cancelBackgroundRetry();sectionsAbort.current?.abort();loadSeq.current++;activeRequest.current=null;loadingRef.current=false;};
+  }, [cancelBackgroundRetry,filtersRef, load, sortRef]);
 
   // Coming back to Market, or to the app on Market, refreshes stale content
   // behind what is on screen. Nothing runs while the tab is hidden.
   useFocusEffect(
     useCallback(() => {
+      focusedRef.current=true;
       const refreshIfStale = () => {
-        if (!loadingRef.current && marketV2NeedsRefresh(fullSuccessAt.current, Date.now())) {
+        if (!loadingRef.current && (marketV2NeedsRefresh(fullSuccessAt.current,Date.now()) || sectionsRef.current.error || list.getState().error)) {
           void load(filtersRef.current, sortRef.current);
         }
       };
       refreshIfStale();
       const subscription = AppState.addEventListener('change', (state) => {
         if (state === 'active') refreshIfStale();
+        else cancelBackgroundRetry();
       });
-      return () => subscription.remove();
-    }, [filtersRef, load, sortRef]),
+      return () => {focusedRef.current=false;cancelBackgroundRetry();subscription.remove();};
+    }, [cancelBackgroundRetry,filtersRef,list,load,sectionsRef,sortRef]),
   );
 
   useEffect(() => {
@@ -396,7 +442,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
     for (const token of changed) {
       const row = token.item as Row | null;
       if (!row) continue;
-      if (row.type === 'section' || row.type === 'hero') {
+      if (row.type === 'section' || row.type === 'hero' || (row.type === 'style' && row.section)) {
         if (row.type === 'hero') {
           const lead = row.section.items[0];
           if (token.isViewable && lead) {
@@ -404,7 +450,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
           }
         }
         tracker.setRowVisible(row.key, token.isViewable);
-        if (token.isViewable && !telemetry.current.restored && !viewedSections.current.has(row.section.key)) {
+        if (row.section && token.isViewable && !telemetry.current.restored && !viewedSections.current.has(row.section.key)) {
           viewedSections.current.add(row.section.key);
           trackMarketSignal({
             targetType: 'SECTION',
@@ -421,12 +467,10 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
   // ── Card actions ─────────────────────────────────────────────────────
   const designIds = useMemo(
     () =>
-      sectionsState.sections
-        .flatMap((section) => section.items)
+      Array.from(new Set([...sectionsState.sections.flatMap((section) => section.items),...marketV2HomePreview(listState.items)]
         .filter((item) => item.entityType === 'DESIGN')
-        .map((item) => item.id)
-        .slice(0, 50),
-    [sectionsState.sections],
+        .map((item) => item.id))).slice(0, 50),
+    [listState.items,sectionsState.sections],
   );
   const isClipped = useMarketV2Clips(viewerKey, signedIn, deferredReady && listState.phase === 'ready', designIds);
 
@@ -448,20 +492,29 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
   const applyFilters = useCallback(
     (filters: MarketV2Filters, sort: MarketV2Sort | null) => {
       const next = normalizeMarketV2Filters(filters);
-      void load(next, sort);
+      if(marketV2FilterSignature(next)===marketV2FilterSignature(filtersRef.current)&&sort===sortRef.current)return;
+      void load(next, sort,'user');
     },
-    [load],
+    [filtersRef,load,sortRef],
   );
   const applySort = useCallback(
     (filters: MarketV2Filters, sort: MarketV2Sort | null) => {
       // A sort changes the catalogue only; the composed sections do not depend on it.
       if (marketV2FilterSignature(filters) === marketV2FilterSignature(filtersRef.current)) {
-        void list.load(filtersRef.current, sort);
+        if(sort===sortRef.current)return;
+        if(activeRequest.current){void load(filtersRef.current,sort,'user');return;}
+        cancelBackgroundRetry();
+        setBackgroundFailure(false);
+        const key=JSON.stringify([marketV2SessionEpoch(),marketV2FilterSignature(filtersRef.current),sort]);
+        loadingRef.current=true;
+        const promise=list.load(filtersRef.current,sort).then(()=>undefined);
+        activeRequest.current={key,promise};
+        void promise.finally(()=>{if(activeRequest.current?.promise===promise){activeRequest.current=null;loadingRef.current=false;}}).catch(()=>undefined);
         return;
       }
       applyFilters(filters, sort);
     },
-    [applyFilters, filtersRef, list],
+    [applyFilters, cancelBackgroundRetry,filtersRef, list,load,sortRef],
   );
   const toggleAudience = useCallback(
     (audience: MarketV2Audience | null) => {
@@ -482,7 +535,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await load(filtersRef.current, sortRef.current);
+    await load(filtersRef.current, sortRef.current,'background');
     setRefreshing(false);
   }, [filtersRef, load, sortRef]);
 
@@ -497,6 +550,9 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
     openMarketV2Section(section.key, filtersRef.current, sortRef.current);
   }, [filtersRef, sortRef]);
 
+  const openAllPieces=useCallback(()=>openMarketV2Catalogue('All Pieces', filtersRef.current, sortRef.current),[filtersRef,sortRef]);
+  const openStyle=useCallback((category:MarketV2FacetOption)=>openMarketV2Catalogue(category.label,{categoryIds:[category.value]}),[]);
+
   // ── Rows ─────────────────────────────────────────────────────────────
   const rows = useMemo<Row[]>(() => {
     const result: Row[] = [];
@@ -504,7 +560,11 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
     if (sectionsState.phase === 'loading' && !sections.length) {
       result.push({ key: 'sections-loading-1', type: 'sections-loading' }, { key: 'sections-loading-2', type: 'sections-loading' });
     }
+    let hasStyle=false;
     sections.forEach((section, index) => {
+      if(section.key==='shop-by-style' && section.items.every(item=>item.entityType==='CATEGORY')){
+        hasStyle=true;result.push({key:section.key,type:'style',section});return;
+      }
       // Only a curated first section leads with a hero; never a pick the app makes.
       const hero = index === 0 && section.template === 'CURATED_LIST' && section.items.length > 0;
       if (hero) result.push({ key: `hero:${section.key}`, type: 'hero', section });
@@ -512,16 +572,21 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
         result.push({ key: section.key, type: 'section', section, skipFirst: hero });
       }
     });
+    if(!hasStyle && stableFacets?.categories.some(category=>!category.disabled&&category.count>0))
+      result.push({key:'market-style-categories',type:'style',section:null});
+    const preview=marketV2HomePreview(listState.items);
+    if(preview.length||listState.phase==='ready'&&sections.length)
+      result.push({key:CATALOGUE_KEY,type:'pieces',items:preview});
     const failure = sectionsState.error ?? listState.error;
-    if (failure && !sections.length) {
+    if (failure && !sections.length && !preview.length) {
       result.push({ key: 'sections-error', type: 'sections-error', error: failure });
     } else if (!sections.length && listState.phase === 'ready' && !listState.items.length && !hasMarketV2Filters(listState.filters)) {
       result.push({ key: 'market-empty', type: 'market-empty' });
     }
     return result;
-  }, [listState.error, listState.filters, listState.items.length, listState.phase, sectionsState]);
+  }, [listState.error, listState.filters, listState.items, listState.phase, sectionsState,stableFacets?.categories]);
 
-  const retry = useCallback(() => void load(filtersRef.current, sortRef.current), [filtersRef, load, sortRef]);
+  const retry = useCallback(() => void load(filtersRef.current, sortRef.current,'user'), [filtersRef, load, sortRef]);
 
   const renderRowContent = useCallback((row: Row) => {
       switch (row.type) {
@@ -538,6 +603,10 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
               skipFirst={row.skipFirst}
             />
           );
+        case 'pieces':
+          return <MarketV2PiecesPreview items={row.items} screenWidth={width} context={cardContext} onViewAll={openAllPieces} />;
+        case 'style':
+          return <MarketV2StyleRail section={row.section} facets={stableFacets?.categories??[]} screenWidth={width} context={cardContext} onOpenCategory={openStyle} onViewAll={onViewAll} impressions={tracker} />;
         case 'sections-loading':
           return <MarketV2SectionSkeleton screenWidth={width} />;
         case 'sections-error':
@@ -563,7 +632,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
             />
           );
       }
-  }, [cardContext, onViewAll, retry, tracker, width]);
+  }, [cardContext, onViewAll, openAllPieces,openStyle,retry,stableFacets?.categories,tracker, width]);
 
   const renderRow = useCallback(
     ({ item: row }: { item: Row }) => (
@@ -576,7 +645,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
 
   // ── Header ───────────────────────────────────────────────────────────
   const selectedAudience = listState.filters.audience ?? [];
-  const showBanner = (sectionsState.error || listState.error) && (sectionsState.sections.length || listState.items.length);
+  const showBanner = !backgroundFailure && (sectionsState.error || listState.error) && (sectionsState.sections.length || listState.items.length);
   const header = (
     <View style={styles.headerStack}>
       <View style={styles.topRow}>
@@ -611,10 +680,11 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-        <FilterChip label="All" selected={selectedAudience.length === 0} onPress={() => toggleAudience(null)} />
+        <FilterChip solidSelection label="All" selected={selectedAudience.length === 0} onPress={() => toggleAudience(null)} />
         {AUDIENCES.map((audience) => (
           <FilterChip
             key={audience}
+            solidSelection
             label={MARKET_V2_AUDIENCE_LABELS[audience]}
             selected={selectedAudience.includes(audience)}
             onPress={() => toggleAudience(audience)}
@@ -631,8 +701,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
         </ScrollView>
       ) : null}
 
-      <Button title="All Pieces" variant="secondary" size="sm"
-        onPress={() => openMarketV2Catalogue('All Pieces', filtersRef.current, sortRef.current)} />
       {listState.notice ? (
         <View style={styles.notice} accessibilityLiveRegion="polite">
           <LiquidGlassFill glassRole="brandSoft" borderRadius={tokens.radius.full} />
@@ -643,11 +711,6 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
             </AppText>
           </QuickPressable>
         </View>
-      ) : null}
-      {(sectionsState.restored || listState.restored) && !showBanner ? (
-        <AppText variant="smallBold" tone="muted" accessibilityLiveRegion="polite">
-          Updating…
-        </AppText>
       ) : null}
       {showBanner ? (
         <View style={styles.banner} accessibilityLiveRegion="polite">
