@@ -2660,15 +2660,15 @@ function RunwayFeedSession() {
     as though it was fixed. See the note on the memo itself.
   */
   const feedRefreshControl = useMemo(
-    () => (
+    () => nativePagingFallback ? (
       <RefreshControl
         refreshing={refreshing}
         onRefresh={onRefresh}
         tintColor={theme.colors.primary}
         enabled={activePageIndex === 0}
       />
-    ),
-    [activePageIndex, onRefresh, refreshing, theme.colors.primary],
+    ) : undefined,
+    [nativePagingFallback, activePageIndex, onRefresh, refreshing, theme.colors.primary],
   );
 
   useEffect(() => {
@@ -2906,7 +2906,7 @@ function RunwayFeedSession() {
                RefreshControl on a paging FlatList steals the start of many
                downward drags ("it drags, then scrolls"), which is the exact
                asymmetry vs the horizontal angle carousel that has no PTR. */
-            refreshControl={nativePagingFallback ? feedRefreshControl : undefined}
+            refreshControl={feedRefreshControl}
             renderItem={renderFeedItem}
           />
           </GestureDetector>
