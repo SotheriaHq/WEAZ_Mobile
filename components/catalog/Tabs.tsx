@@ -20,6 +20,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { useTheme } from '@/src/theme/ThemeProvider';
+import { AruIcon } from '@/components/icons/AruIcon';
 import { AppText } from '@/components/ui/AppText';
 import { tokens } from '@/src/styles/tokens';
 
@@ -100,13 +101,6 @@ function TabItem({ tab, tabIndex, activeTab, swipeProgress, handlePress, handleT
       accessibilityLabel={tab.availability ? `${tab.label}, store ${tab.availability.toLowerCase()}` : tab.label}
       accessibilityState={{ selected: isActiveReact }}
     >
-      {tab.availability ? (
-        <View
-          importantForAccessibility="no"
-          style={{ width: 8, height: 8, borderRadius: 4, marginRight: 5,
-            backgroundColor: tab.availability === 'Open' ? '#22a06b' : tab.availability === 'Closed' ? '#d45965' : '#cf8a26' }}
-        />
-      ) : null}
       <Animated.Text
         style={[
           styles.tabLabel,
@@ -116,6 +110,11 @@ function TabItem({ tab, tabIndex, activeTab, swipeProgress, handlePress, handleT
       >
         {tab.label}
       </Animated.Text>
+      {tab.availability ? (
+        <View importantForAccessibility="no" accessibilityElementsHidden>
+          <AruIcon name={tab.availability === 'Open' ? 'store-open' : tab.availability === 'Closed' ? 'store-closed' : 'store-limited'} size={16} active />
+        </View>
+      ) : null}
 
       {typeof tab.badge === 'number' && tab.badge > 0 && (
         <View style={[styles.badge, { backgroundColor: theme.colors.actionBrand ?? theme.colors.primary }]}>
