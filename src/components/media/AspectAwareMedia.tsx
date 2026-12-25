@@ -329,7 +329,7 @@ export function AspectAwareMedia({
     setHasRevealed(false);
   }, [sourceIdentity]);
 
-  const privateSource = Boolean(imageSource?.uri && (isRenewableMediaUrl(imageSource.uri) || !/^https:\/\//i.test(imageSource.uri)));
+  const privateSource = [imageSource?.uri,normalizedPlaceholderSource?.uri].some(uri=>Boolean(uri && (isRenewableMediaUrl(uri) || !/^https:\/\//i.test(uri))));
   const effectiveCachePolicy = privateSource && cachePolicy !== 'none' ? 'memory' : cachePolicy;
   const placeholder = blurhash ? { blurhash } : normalizedPlaceholderSource ?? undefined;
   const foreground = imageSource ? (

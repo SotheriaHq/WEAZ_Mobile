@@ -971,7 +971,7 @@ function BuyerProfileContent() {
     enabled: Boolean(profileIdentity.avatarSrc || profileIdentity.avatarFileId),
   });
 
-  const ownerAvatarMedia = usePublicOwnerMedia({actorId:user?.id,subjectId:user?.id,fileId:profileIdentity.avatarFileId,slot:'avatar',fallbackUri:status==='authenticated' && profileRecord?.id===user?.id ? avatarUri : null,enabled:status==='authenticated' && profileRecord?.id===user?.id});
+  const ownerAvatarMedia = usePublicOwnerMedia({actorId:user?.id,subjectId:user?.id,fileId:profileIdentity.avatarFileId,slot:'avatar',revision:profileRecord?.profilePhotoViewState?.profilePhotoUpdatedAt,fallbackUri:status==='authenticated' && profileRecord?.id===user?.id ? avatarUri : null,enabled:status==='authenticated' && profileRecord?.id===user?.id});
 
   const handleViewAvatar = useCallback(() => {
     if (!avatarUri && !profileIdentity.avatarSrc && !profileIdentity.avatarFileId) return;

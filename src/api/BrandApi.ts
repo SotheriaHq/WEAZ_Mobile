@@ -5,7 +5,7 @@ import { getMediaSessionEpoch, advanceMediaSessionEpoch } from '@/src/utils/medi
  * Handles all brand-related API calls for catalog, collections, profile management
  */
 
-import { apiClient } from './httpClient';
+import { apiClient, getApiEnvironmentKey } from './httpClient';
 import { invalidateCoalesced } from '@/src/api/coalesceRequest';
 import type { CatalogEntityType } from '@/src/features/catalog/catalogDomain';
 import { resolveCatalogEntityType } from '@/src/features/catalog/catalogEntity';
@@ -298,46 +298,48 @@ function cacheSignedUrl(key: string, value: { url: string; expiresAt: number }) 
 
 
 const SOURCE_BATCH_UNAVAILABLE = Symbol('source-batch-unavailable');
-const sourceBatchQueues = new Map<string, Array<{ source: string; epoch: number; resolve: (value: string | null | typeof SOURCE_BATCH_UNAVAILABLE) => void }>>();
+const sourceBatchQueues = new Map<string, Array<{ path:string; environment:string; source: string; epoch: number; resolve: (value: string | null | typeof SOURCE_BATCH_UNAVAILABLE) => void }>>();
 const sourceBatchActive = new Map<string, number>();
 const sourceBatchDisabled = new Set<string>();
 let sourceBatchTimer: ReturnType<typeof setTimeout> | null = null;
 
 function flushSourceBatches() {
   sourceBatchTimer = null;
-  for (const [path, queue] of sourceBatchQueues) {
-    if ((sourceBatchActive.get(path) ?? 0) >= 2 || !queue.length) continue;
+  for (const [scope, queue] of sourceBatchQueues) {
+    if ((sourceBatchActive.get(scope) ?? 0) >= 2 || !queue.length) continue;
     const batch = queue.splice(0, 50).filter((entry) => {
-      if (entry.epoch === getMediaSessionEpoch()) return true;
+      if (entry.epoch === getMediaSessionEpoch() && entry.environment === getApiEnvironmentKey()) return true;
       entry.resolve(null); return false;
     });
     if (!batch.length) continue;
-    sourceBatchActive.set(path, (sourceBatchActive.get(path) ?? 0) + 1);
-    void apiClient.post(path, { urls: [...new Set(batch.map((entry) => entry.source))] })
+    sourceBatchActive.set(scope, (sourceBatchActive.get(scope) ?? 0) + 1);
+    void apiClient.post(batch[0].path, { urls: [...new Set(batch.map((entry) => entry.source))] })
       .then((response) => {
         const payload = response.data?.data ?? response.data;
         const bySource = new Map<string, string | null>((payload?.items ?? []).map((item: { source: string; url?: string | null }) => [item.source, item.url ?? null]));
-        batch.forEach((entry) => entry.resolve(entry.epoch === getMediaSessionEpoch() ? (bySource.get(entry.source) ?? null) : null));
+        batch.forEach((entry) => entry.resolve(entry.epoch === getMediaSessionEpoch() && entry.environment === getApiEnvironmentKey() ? (bySource.get(entry.source) ?? null) : null));
       })
       .catch((error) => {
-        if (error?.response?.status === 404 || error?.response?.status === 405) sourceBatchDisabled.add(path);
+        if (error?.response?.status === 404 || error?.response?.status === 405) sourceBatchDisabled.add(scope);
         const compatible = !error?.response || error.response.status === 404 || error.response.status === 405;
-        batch.forEach((entry) => entry.resolve(entry.epoch === getMediaSessionEpoch() && compatible ? SOURCE_BATCH_UNAVAILABLE : null));
+        batch.forEach((entry) => entry.resolve(entry.epoch === getMediaSessionEpoch() && entry.environment === getApiEnvironmentKey() && compatible ? SOURCE_BATCH_UNAVAILABLE : null));
       })
       .finally(() => {
-        sourceBatchActive.set(path, Math.max(0, (sourceBatchActive.get(path) ?? 1) - 1));
+        sourceBatchActive.set(scope, Math.max(0, (sourceBatchActive.get(scope) ?? 1) - 1));
         if ([...sourceBatchQueues.values()].some((pending) => pending.length) && sourceBatchTimer === null) sourceBatchTimer = setTimeout(flushSourceBatches, 0);
       });
   }
 }
 
 function requestSourceBatch(path: string, source: string): Promise<string | null | typeof SOURCE_BATCH_UNAVAILABLE> {
-  if (sourceBatchDisabled.has(path)) return Promise.resolve(SOURCE_BATCH_UNAVAILABLE);
-  const queue = sourceBatchQueues.get(path) ?? [];
-  sourceBatchQueues.set(path, queue);
+  const environment=getApiEnvironmentKey();
+  const scope=JSON.stringify([environment,path]);
+  if (sourceBatchDisabled.has(scope)) return Promise.resolve(SOURCE_BATCH_UNAVAILABLE);
+  const queue = sourceBatchQueues.get(scope) ?? [];
+  sourceBatchQueues.set(scope, queue);
   if ([...sourceBatchQueues.values()].reduce((sum, items) => sum + items.length, 0) >= 2048) return Promise.resolve(null);
   return new Promise((resolve) => {
-    queue.push({ source, epoch: getMediaSessionEpoch(), resolve });
+    queue.push({ path,environment,source, epoch: getMediaSessionEpoch(), resolve });
     if (sourceBatchTimer === null) sourceBatchTimer = setTimeout(flushSourceBatches, 25);
   });
 }
@@ -395,11 +397,11 @@ function asString(value: unknown): string | null {
 }
 
 function getPublicUrlCacheKey(fileId: string): string {
-  return `public:${fileId}`;
+  return JSON.stringify(['public',getApiEnvironmentKey(),getMediaSessionEpoch(),fileId]);
 }
 
 function getPrivateSignedUrlCacheKey(fileId: string): string {
-  return `private:${fileId}`;
+  return JSON.stringify(['private',getApiEnvironmentKey(),getMediaSessionEpoch(),fileId]);
 }
 
 const getSignedUrlCacheExpiresAt = (url: string): number => mediaUrlCacheExpiresAt(url, SIGNED_URL_TTL_MS);
@@ -1311,8 +1313,9 @@ export const brandApi = {
   async getSignedMediaSourceUrl(source: string, options?: SignedFileUrlDebugContext & { allowSignedFallback?: boolean }): Promise<string | null> {
     if (!source || !isRenewableMediaUrl(source)) return null;
     const epoch = getMediaSessionEpoch();
+    const environment=getApiEnvironmentKey();
     const identity = getMediaUrlIdentity(source);
-    const cacheKey = `source:${options?.allowSignedFallback === false ? 'public' : 'authorized'}:${identity}`;
+    const cacheKey = JSON.stringify(['source',environment,epoch,options?.allowSignedFallback === false ? 'public' : 'authorized',identity]);
     if (options?.forceRefresh) { signedUrlCache.delete(cacheKey); signedUrlMissingCache.delete(cacheKey); }
     const cached = signedUrlCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now() && isUsableMediaUrl(cached.url)) return cached.url;
@@ -1326,7 +1329,7 @@ export const brandApi = {
         try {
           const batchPath = path === '/uploads/public-url-by-key' ? '/uploads/public-urls-by-source' : '/uploads/signed-urls-by-source';
           const batched = await requestSourceBatch(batchPath, identity);
-          if (epoch !== getMediaSessionEpoch()) return null;
+          if (epoch !== getMediaSessionEpoch() || environment !== getApiEnvironmentKey()) return null;
           if (batched !== SOURCE_BATCH_UNAVAILABLE) {
             if (batched && isUsableMediaUrl(batched, Date.now(), 0)) {
               cacheSignedUrl(cacheKey, { url: batched, expiresAt: getSignedUrlCacheExpiresAt(batched) });
@@ -1340,13 +1343,13 @@ export const brandApi = {
             params: { url: identity, ...(options?.forceRefresh ? { _cb: Date.now() } : {}) },
             ...(options?.forceRefresh ? { headers: { 'Cache-Control': 'no-cache' } } : {}),
           });
-          if (epoch !== getMediaSessionEpoch()) return null;
+          if (epoch !== getMediaSessionEpoch() || environment !== getApiEnvironmentKey()) return null;
           const url = unwrapData<any>(response.data)?.url ?? null;
           if (typeof url === 'string' && isUsableMediaUrl(url, Date.now(), 0)) {
             cacheSignedUrl(cacheKey, { url, expiresAt: getSignedUrlCacheExpiresAt(url) });
             return url;
           }
-        } catch { if (epoch !== getMediaSessionEpoch()) return null; }
+        } catch { if (epoch !== getMediaSessionEpoch() || environment !== getApiEnvironmentKey()) return null; }
       }
       return null;
     })();
@@ -1357,6 +1360,7 @@ export const brandApi = {
 
   async getPublicFileUrl(fileId: string, context?: SignedFileUrlDebugContext): Promise<string | null> {
     const epoch = getMediaSessionEpoch();
+    const environment=getApiEnvironmentKey();
     const normalizedFileId = asString(fileId);
     if (!normalizedFileId) {
       return null;
@@ -1393,14 +1397,14 @@ export const brandApi = {
       try {
         const response = await apiClient.get(`/uploads/public-url/${fileId}`, context?.forceRefresh ? { params: { _cb: Date.now() }, headers: { 'Cache-Control': 'no-cache' } } : undefined);
         const url = unwrapData<any>(response.data)?.url ?? null;
-        if (epoch !== getMediaSessionEpoch()) return null;
+        if (epoch !== getMediaSessionEpoch() || environment !== getApiEnvironmentKey()) return null;
         if (url && isUsableMediaUrl(url, Date.now(), 0)) {
           signedUrlMissingCache.delete(cacheKey);
           cacheSignedUrl(cacheKey, { url, expiresAt: getSignedUrlCacheExpiresAt(url) });
         }
         return isUsableMediaUrl(url, Date.now(), 0) ? url : null;
       } catch (error: any) {
-        if (epoch !== getMediaSessionEpoch()) return null;
+        if (epoch !== getMediaSessionEpoch() || environment !== getApiEnvironmentKey()) return null;
         const publicStatus = error?.response?.status;
         if (publicStatus === 400 || publicStatus === 404) {
           signedUrlMissingCache.set(cacheKey, Date.now() + MISSING_SIGNED_URL_TTL_MS);
@@ -1423,6 +1427,7 @@ export const brandApi = {
 
   async getPrivateSignedFileUrl(fileId: string, context?: SignedFileUrlDebugContext): Promise<string | null> {
     const epoch = getMediaSessionEpoch();
+    const environment=getApiEnvironmentKey();
     const normalizedFileId = asString(fileId);
     if (!normalizedFileId) {
       return null;
@@ -1459,14 +1464,14 @@ export const brandApi = {
       try {
         const response = await apiClient.get(`/uploads/signed-url/${fileId}`, context?.forceRefresh ? { params: { _cb: Date.now() }, headers: { 'Cache-Control': 'no-cache' } } : undefined);
         const url = unwrapData<any>(response.data)?.url ?? null;
-        if (epoch !== getMediaSessionEpoch()) return null;
+        if (epoch !== getMediaSessionEpoch() || environment !== getApiEnvironmentKey()) return null;
         if (url && isUsableMediaUrl(url, Date.now(), 0)) {
           signedUrlMissingCache.delete(cacheKey);
           cacheSignedUrl(cacheKey, { url, expiresAt: getSignedUrlCacheExpiresAt(url) });
         }
         return isUsableMediaUrl(url, Date.now(), 0) ? url : null;
       } catch (error: any) {
-        if (epoch !== getMediaSessionEpoch()) return null;
+        if (epoch !== getMediaSessionEpoch() || environment !== getApiEnvironmentKey()) return null;
         const status = error?.response?.status;
         if (status === 400 || status === 401 || status === 403 || status === 404) {
           signedUrlMissingCache.set(cacheKey, Date.now() + MISSING_SIGNED_URL_TTL_MS);

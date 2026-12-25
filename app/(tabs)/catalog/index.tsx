@@ -2590,6 +2590,7 @@ function CatalogScreenContent() {
             badges={headerBadges}
             avatarUrl={visitorAvatarUri ?? visitorAvatar.src ?? undefined}
             avatarFileId={visitorAvatar.fileId ?? undefined}
+            publicMediaScope={effectiveProfile?.id && targetBrandId ? {actorId:userId ?? 'guest',subjectId:effectiveProfile.id,workspaceId:effectiveProfile.id} : null}
             profilePhotoViewState={effectiveProfile?.profilePhotoViewState ?? null}
             bannerUrl={visitorBanner.src ?? undefined}
             bannerFileId={visitorBanner.fileId ?? undefined}

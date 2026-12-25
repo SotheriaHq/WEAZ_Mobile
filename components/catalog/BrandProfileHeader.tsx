@@ -73,7 +73,8 @@ export type BrandProfileHeaderProps = {
   badges?: ProfileBadgeModel[];
   avatarUrl?: string;
   avatarFileId?: string | null;
-  ownerMediaScope?: { actorId: string; subjectId: string } | null;
+  ownerMediaScope?: { actorId: string; subjectId: string; workspaceId?: string | null } | null;
+  publicMediaScope?: { actorId: string; subjectId: string; workspaceId?: string | null } | null;
   profilePhotoViewState?: ProfilePhotoViewState | null;
   bannerUrl?: string;
   bannerFileId?: string | null;
@@ -254,7 +255,7 @@ function BannerHeader({
     fileId: bannerFileId ?? undefined,
     allowSignedFallback: isOwner,
   });
-  const bannerMedia = usePublicOwnerMedia({...ownerMediaScope,fileId:bannerFileId,slot:'banner',fallbackUri:resolvedBanner,enabled:Boolean(isOwner && ownerMediaScope)});
+  const bannerMedia = usePublicOwnerMedia({...ownerMediaScope,fileId:bannerFileId,sourceUri:!isOwner?bannerUrl:null,slot:'banner',fallbackUri:resolvedBanner,authorizedOwnerFallback:isOwner,enabled:Boolean(ownerMediaScope)});
 
   return (
     <View style={[styles.bannerWrap, { backgroundColor: theme.colors.surfaceAlt }]}>
@@ -404,7 +405,7 @@ function OverlayAvatar({
     fileId: avatarFileId ?? undefined,
     allowSignedFallback: isOwner,
   });
-  const avatarMedia = usePublicOwnerMedia({...ownerMediaScope,fileId:avatarFileId,slot:'avatar',fallbackUri:resolvedAvatar,enabled:Boolean(isOwner && ownerMediaScope)});
+  const avatarMedia = usePublicOwnerMedia({...ownerMediaScope,fileId:avatarFileId,sourceUri:!isOwner?avatarUrl:null,slot:'avatar',revision:profilePhotoViewState?.profilePhotoUpdatedAt,fallbackUri:resolvedAvatar,authorizedOwnerFallback:isOwner,enabled:Boolean(ownerMediaScope)});
   const initials = useMemo(() => compactInitials(brandName), [brandName]);
   const avatarAction = onViewAvatar;
   const hasVersion = Boolean(profilePhotoViewState?.profilePhotoUpdatedAt);
@@ -986,6 +987,7 @@ export function BrandProfileHeader({
   avatarUrl,
   avatarFileId,
   ownerMediaScope,
+  publicMediaScope,
   profilePhotoViewState,
   bannerUrl,
   bannerFileId,
@@ -1030,7 +1032,7 @@ export function BrandProfileHeader({
         badges={badges}
         bannerUrl={bannerUrl}
         bannerFileId={bannerFileId}
-        ownerMediaScope={ownerMediaScope}
+        ownerMediaScope={ownerMediaScope ?? publicMediaScope}
         bannerLoading={bannerLoading}
         isOwner={isOwner}
         onBack={onBack}
@@ -1050,7 +1052,7 @@ export function BrandProfileHeader({
           brandName={effectiveName}
           avatarUrl={avatarUrl}
           avatarFileId={avatarFileId}
-          ownerMediaScope={ownerMediaScope}
+          ownerMediaScope={ownerMediaScope ?? publicMediaScope}
           profilePhotoViewState={profilePhotoViewState}
           avatarLoading={avatarLoading}
           isOwner={isOwner}
