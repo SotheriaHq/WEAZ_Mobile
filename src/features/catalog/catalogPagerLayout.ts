@@ -32,10 +32,24 @@ export function catalogPagerHeight(
   current: number | undefined,
   estimate: number,
   transitioning: boolean,
+  minimumVisibleHeight = 0,
 ): number {
-  return transitioning
-    ? Math.max(current ?? estimate, target ?? estimate, estimate)
-    : target ?? current ?? estimate;
+  // Do not inflate two known short pages merely because their horizontal
+  // animation started. An unknown target uses the source page until measured.
+  const targetOrCurrent = target ?? current ?? estimate;
+  const settled = transitioning ? Math.max(current ?? targetOrCurrent, targetOrCurrent) : targetOrCurrent;
+  return Math.max(settled, minimumVisibleHeight);
+}
+
+/** Only reserve the visible viewport below the current tab header, never an
+ * inert full-screen estimate. This prevents outer ScrollView clamping its
+ * reading position on a switch from a long list to a short or empty one. */
+export function catalogMinimumVisiblePagerHeight(args: {
+  viewportHeight: number; pageTop: number; scrollOffset: number; endInset: number;
+}): number {
+  const {viewportHeight,pageTop,scrollOffset,endInset}=args;
+  if (![viewportHeight,pageTop,scrollOffset,endInset].every(Number.isFinite) || viewportHeight <= 0) return 0;
+  return Math.max(0, Math.ceil(viewportHeight - Math.max(0,pageTop - Math.max(0,scrollOffset)) - Math.max(0,endInset)));
 }
 
 export function catalogPagerIndex(offset: number, width: number, count: number): number {

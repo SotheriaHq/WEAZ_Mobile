@@ -21,6 +21,7 @@ import {
   assertValidPickedUploadAssets,
 } from '@/src/utils/uploadValidation';
 import { compressPickedImage } from '@/src/utils/imageCompression';
+import { designMediaPreparationKey, type PreparedDesignImages } from '@/src/features/design-editor/designEditorMediaPreparation';
 
 export type MobileDesignAsset = {
   id: string;
@@ -1042,8 +1043,9 @@ async function uploadDesignAssetsConcurrently(
   const completions = new Array<UploadCompletion>(pairs.length);
   let nextIndex = 0;
   let doneCount = 0;
+  let stopped = false;
   const runLane = async () => {
-    while (nextIndex < pairs.length) {
+    while (!stopped && nextIndex < pairs.length) {
       const index = nextIndex;
       nextIndex += 1;
       scope();
@@ -1053,9 +1055,14 @@ async function uploadDesignAssetsConcurrently(
       onAssetDone(doneCount, pairs.length);
     }
   };
-  await Promise.all(
-    Array.from({ length: Math.min(DESIGN_UPLOAD_CONCURRENCY, pairs.length) }, runLane),
+  const settled = await Promise.allSettled(
+    Array.from({ length: Math.min(DESIGN_UPLOAD_CONCURRENCY, pairs.length) }, async () => {
+      try { await runLane(); }
+      catch (error) { stopped = true; throw error; }
+    }),
   );
+  const failed = settled.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+  if (failed) throw failed.reason;
   return completions;
 }
 
@@ -1071,6 +1078,21 @@ export async function saveDesignEditor(
   onProgress?: (value: number, message: string) => void,
   onDesignCreated?: (designId: string) => void,
   initiatingScope = getApiSessionScope(),
+  preparedMedia?: PreparedDesignImages,
+): Promise<{ id: string; detail: DesignDetail }> {
+  try {
+    return await saveDesignEditorWithMedia(payload,onProgress,onDesignCreated,initiatingScope,preparedMedia);
+  } finally {
+    void preparedMedia?.dispose();
+  }
+}
+
+async function saveDesignEditorWithMedia(
+  payload: DesignSavePayload,
+  onProgress?: (value: number, message: string) => void,
+  onDesignCreated?: (designId: string) => void,
+  initiatingScope = getApiSessionScope(),
+  preparedMedia?: PreparedDesignImages,
 ): Promise<{ id: string; detail: DesignDetail }> {
   /**
    * No silent "Untitled design" fallback.
@@ -1104,7 +1126,9 @@ export async function saveDesignEditor(
     payload.assets.slice(0, DESIGN_EDITOR_MAX_MEDIA).map(async (asset) => {
       if (asset.mediaKind === 'video' || asset.existingMediaId) return asset;
       try {
-        const compressed = await compressPickedImage(
+        const warmed = await preparedMedia?.get(designMediaPreparationKey(asset,initiatingScope));
+        scope();
+        const compressed = warmed ?? await compressPickedImage(
           asset.uri,
           asset.width ?? 0,
           asset.height ?? 0,
@@ -1112,6 +1136,7 @@ export async function saveDesignEditor(
           'designMedia',
           { mimeType: asset.mimeType, fileSize: asset.fileSize },
         );
+        scope();
         return {
           ...asset,
           uri: compressed.uri,

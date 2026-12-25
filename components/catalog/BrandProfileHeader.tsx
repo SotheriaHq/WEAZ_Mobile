@@ -889,7 +889,7 @@ function BrandProfileActions({
         </View>
         {onCreate ? (
           <View ref={createAnchorRef} onLayout={onCreateAnchorLayout} collapsable={false}>
-            <Pressable
+            <QuickPressable
               onPress={(e) => onCreate?.(e)}
               style={({ pressed }) => [
                 styles.squareAction,
@@ -905,7 +905,7 @@ function BrandProfileActions({
               <AppText variant="title" tone="primary">
                 +
               </AppText>
-            </Pressable>
+            </QuickPressable>
           </View>
         ) : null}
       </View>
