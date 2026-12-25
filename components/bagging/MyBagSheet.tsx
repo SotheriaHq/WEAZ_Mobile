@@ -1,7 +1,7 @@
 import { CustomOrderPriceBreakdown } from '@/components/orders/CustomOrderPriceBreakdown';
 import { CurrencyChargeNote, PriceEstimateText } from '@/components/currency/PriceEstimateText';
 import { Card } from '@/components/ui/Card';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
@@ -14,9 +14,10 @@ import { Button } from '@/components/ui/Button';
 import { StableImage } from '@/components/ui/StableImage';
 import {
   MobileStoreApi,
-  type CartState,
   type CustomBagState,
 } from '@/src/api/StoreApi';
+import { useScopedStandardCart } from '@/src/features/bagging/useScopedStandardCart';
+import { cartLineQuantityBlocked } from '@/src/features/bagging/cartQuantity';
 import { useBagCount } from '@/src/features/bagging/BagCountContext';
 import { formatMarketPrice } from '@/src/features/market/marketUtils';
 import { tokens } from '@/src/styles/tokens';
@@ -86,53 +87,49 @@ function BagLineRow({
 export default function MyBagSheet({ visible, onClose }: Props) {
   const { theme } = useTheme();
   const { count, loading, refreshGlobalBagCount } = useBagCount();
-  const [linesLoading, setLinesLoading] = useState(false);
-  const [cart, setCart] = useState<CartState | null>(null);
-  const [customBag, setCustomBag] = useState<CustomBagState | null>(null);
+  const standard = useScopedStandardCart(visible);
+  const { key, config, current, refresh: refreshStandard } = standard;
+  const cart = standard.cart;
+  const [customSnapshot, setCustomSnapshot] = useState<{key:string;bag:CustomBagState | null;state:'loading'|'ready'|'error'} | null>(null);
+  const customRead = useRef(0);
+  const customBag = visible && customSnapshot?.key === key ? customSnapshot.bag : null;
+  const customReady = Boolean(key && visible && customSnapshot?.key === key && customSnapshot.state === 'ready');
+  const linesLoading = standard.loading || (visible && Boolean(key) && (!customSnapshot || customSnapshot.key !== key || customSnapshot.state === 'loading'));
   const [relockingSessionId, setRelockingSessionId] = useState<string | null>(null);
   const [relockError, setRelockError] = useState<string | null>(null);
-  const hasItems = count.combinedCount > 0;
+  const confirmedCount = cart && customBag ? cart.totalQuantity + customBag.items.length : null;
+  const combinedCount = confirmedCount ?? ((cart?.totalQuantity ?? 0) + (customBag?.items.length ?? 0));
+  const hasItems = combinedCount > 0;
 
   const loadLines = useCallback(async () => {
-    setLinesLoading(true);
+    if (!current()) return;
+    const request = ++customRead.current;
+    const valid = () => current() && customRead.current === request;
+    setCustomSnapshot(previous => ({key, bag:previous?.key === key ? previous.bag : null, state:'loading'}));
     try {
-      const [cartResult, customResult] = await Promise.allSettled([
-        MobileStoreApi.getCart(),
-        MobileStoreApi.listCustomBag(),
-      ]);
-      if (cartResult.status === 'fulfilled') setCart(cartResult.value);
-      if (customResult.status === 'fulfilled') setCustomBag(customResult.value);
-    } finally {
-      setLinesLoading(false);
+      const bag = await MobileStoreApi.listCustomBag(config());
+      if (valid()) setCustomSnapshot({key,bag,state:'ready'});
+    } catch {
+      if (valid()) setCustomSnapshot(previous => ({key,bag:previous?.key === key ? previous.bag : null,state:'error'}));
     }
-  }, []);
+  }, [config, current, key]);
 
   useEffect(() => {
-    if (visible) void loadLines();
-    if (!visible) setRelockError(null);
-  }, [visible, loadLines]);
+    if (visible && key) void loadLines();
+    setRelockError(null);
+    return () => { customRead.current++; };
+  }, [visible, key, loadLines]);
 
   const handleRelock = useCallback(
     async (sessionId: string) => {
+      if (!current() || !customReady) return;
       setRelockingSessionId(sessionId);
       setRelockError(null);
       try {
-        const updated = await MobileStoreApi.relockCustomBagLine(sessionId);
-        if (updated) {
-          setCustomBag((current) =>
-            current
-              ? {
-                  ...current,
-                  items: current.items.map((item) =>
-                    item.sessionId === sessionId ? updated : item,
-                  ),
-                }
-              : current,
-          );
-        } else {
-          await loadLines();
-        }
+        await MobileStoreApi.relockCustomBagLine(sessionId, config());
+        if (current()) await loadLines();
       } catch (error) {
+        if (!current()) return;
         const message =
           (error as { response?: { data?: { message?: string } } })?.response?.data?.message;
         setRelockError(
@@ -144,10 +141,15 @@ export default function MyBagSheet({ visible, onClose }: Props) {
         setRelockingSessionId(null);
       }
     },
-    [loadLines],
+    [config, current, customReady, loadLines],
   );
 
+  const changeStandardLine = async (id:string, mode:'reduce'|'remove') => {
+    await standard.change(id, mode);
+    if (current()) void refreshGlobalBagCount({forceRefresh:true}).catch(() => undefined);
+  };
   const standardItems = cart?.items ?? [];
+  const canCheckout = standard.canCheckout && customReady && !relockingSessionId;
   const customItems = customBag?.items ?? [];
   const showLineSkeleton = linesLoading && standardItems.length === 0 && customItems.length === 0;
 
@@ -166,7 +168,9 @@ export default function MyBagSheet({ visible, onClose }: Props) {
               variant="brand"
               fullWidth
               testID="mobile-checkout-cta"
+              disabled={!canCheckout}
               onPress={() => {
+                if (!canCheckout || !current()) return;
                 onClose();
                 navPerf.tap('bag→checkout');
                 navPerf.navigationCalled();
@@ -181,6 +185,7 @@ export default function MyBagSheet({ visible, onClose }: Props) {
               style={styles.footerRowButton}
               onPress={() => {
                 void refreshGlobalBagCount({ forceRefresh: true });
+                void refreshStandard();
                 void loadLines();
               }}
             />
@@ -210,9 +215,13 @@ export default function MyBagSheet({ visible, onClose }: Props) {
           <AppText variant="body" tone="muted">Loading your bag…</AppText>
         ) : null}
 
+        {standard.error || standard.mutationError || (customSnapshot?.key === key && customSnapshot.state === 'error') ? (
+          <AppText variant="caption" tone="danger" accessibilityRole="alert">{standard.error || standard.mutationError || 'Unable to confirm custom requests. Refresh your bag.'}</AppText>
+        ) : null}
+
         {standardItems.length > 0 ? (
           <View style={styles.section}>
-            <AppText variant="bodyBold">Standard items · {loading ? '…' : count.standardQuantity}</AppText>
+            <AppText variant="bodyBold">Standard items · {loading ? '…' : (cart?.totalQuantity ?? count.standardQuantity)}</AppText>
             <View style={styles.sectionList}>
               {standardItems.map((item) => {
                 const metaParts = [`Qty ${item.quantity}`];
@@ -225,6 +234,11 @@ export default function MyBagSheet({ visible, onClose }: Props) {
                     title={item.name ?? 'Store item'}
                     brandName={item.brandName}
                     meta={metaParts.join(' · ')}
+                    warning={cartLineQuantityBlocked(item) ? item.maxQuantity === null ? 'Stock could not be confirmed. Refresh your bag.' : item.maxQuantity === 0 ? 'This selection is unavailable. Remove it before checkout.' : `Only ${item.maxQuantity} available for this selection.` : null}
+                    action={cartLineQuantityBlocked(item) ? <View style={styles.footerRow}>
+                      {typeof item.maxQuantity === 'number' && item.maxQuantity > 0 ? <Button title={`Reduce to ${item.maxQuantity}`} size="xs" variant="secondary" disabled={standard.loading || !!standard.mutatingId || !!standard.error} onPress={() => void changeStandardLine(item.id,'reduce')} /> : null}
+                      <Button title="Remove item" size="xs" variant="outline" disabled={standard.loading || !!standard.mutatingId || !!standard.error} onPress={() => void changeStandardLine(item.id,'remove')} />
+                    </View> : null}
                     price={formatMarketPrice(item.itemTotal ?? item.unitPrice, cart?.currency)}
                     breakdown={
                       <PriceEstimateText amount={item.itemTotal ?? item.unitPrice} currency={cart?.currency} />
@@ -238,7 +252,7 @@ export default function MyBagSheet({ visible, onClose }: Props) {
 
         {customItems.length > 0 ? (
           <View style={styles.section}>
-            <AppText variant="bodyBold">Custom requests · {loading ? '…' : count.customLineCount}</AppText>
+            <AppText variant="bodyBold">Custom requests · {loading ? '…' : (customBag?.items.length ?? count.customLineCount)}</AppText>
             {relockError ? (
               <AppText variant="caption" tone="secondary">⚠️ {relockError}</AppText>
             ) : null}
@@ -290,18 +304,18 @@ export default function MyBagSheet({ visible, onClose }: Props) {
           <View style={styles.totalBlock}>
             <View style={[styles.totalRow, { borderColor: theme.colors.border }]}>
               <AppText variant="bodyBold">Total bag count</AppText>
-              <AppText variant="bodyBold">{loading ? '…' : String(count.combinedCount)}</AppText>
+              <AppText variant="bodyBold">{loading ? '…' : String(combinedCount)}</AppText>
             </View>
             <CurrencyChargeNote />
             <AppText variant="caption" tone="muted">
               Payment opens through the secure provider and is verified by ARU before orders update.
             </AppText>
           </View>
-        ) : (
+        ) : canCheckout ? (
           <AppText variant="caption" tone="muted">
             Your bag is empty. Add a product or custom design request to save it for checkout.
           </AppText>
-        )}
+        ) : null}
 
         <Button
           title="View all orders"

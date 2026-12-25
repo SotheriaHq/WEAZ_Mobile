@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppBottomSheet } from '@/components/ui/AppBottomSheet';
@@ -11,6 +11,7 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 import { MobileStoreApi, type ProductBagStatus, type StoreProductVariant } from '@/src/api/StoreApi';
 import { useToast } from '@/src/toast/ToastContext';
 import { useAuth } from '@/src/auth/AuthContext';
+import { captureBagSessionScope } from '@/src/features/bagging/bagSessionScope';
 import { BAG_IT_LABEL } from '@/src/constants/bagging';
 import { ProfileApi, type AutoSizeRecommendationMode, type SizeRecommendationResponse } from '@/src/api/ProfileApi';
 import {
@@ -47,11 +48,25 @@ export default function ProductBagSelectorSheet({
 }: Props) {
   const { theme } = useTheme();
   const toast = useToast();
-  const { status: authStatus } = useAuth();
+  const { status: authStatus, user } = useAuth();
+  const renderScope = captureBagSessionScope(authStatus === 'authenticated' ? user?.id ?? null : null);
   const { addStandard, loadingByProductId } = useMobileBagging();
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
+  const [submitting, setSubmitting] = useState(false);
+  const [submissionUnconfirmed, setSubmissionUnconfirmed] = useState(false);
+  const pendingSubmission = useRef(false);
+  const submissionGeneration = useRef(0);
+  const submissionOwnerRef=useRef('');
+  const submissionOwner=JSON.stringify([visible, product?.id,renderScope.key]);
+  submissionOwnerRef.current=submissionOwner;
+
+  useEffect(() => {
+    submissionGeneration.current += 1;
+    setSubmissionUnconfirmed(false);
+    return () => { submissionGeneration.current += 1; };
+  }, [visible, product?.id,renderScope.key]);
   const [variants, setVariants] = useState<StoreProductVariant[]>([]);
   const [selectionError, setSelectionError] = useState<string | null>(null);
   const [autoMode, setAutoMode] = useState<AutoSizeRecommendationMode | null>(null);
@@ -75,7 +90,7 @@ export default function ProductBagSelectorSheet({
     setAutoMode(null);
     setSizeSelectionTouched(Boolean(suppliedSize));
     setWhyOpen(false);
-  }, [product, status, visible]);
+  }, [product, status, visible,renderScope.key]);
 
   useEffect(() => {
     if (!visible || !product) {
@@ -84,9 +99,11 @@ export default function ProductBagSelectorSheet({
     }
 
     let active = true;
-    void MobileStoreApi.getProductById(product.id)
+    const current=()=>active && renderScope.current();
+    if(!current())return;
+    void MobileStoreApi.getProductById(product.id,renderScope.config)
       .then((detail) => {
-        if (active) setVariants(Array.isArray(detail.variants) ? detail.variants : []);
+        if (current()) setVariants(Array.isArray(detail.variants) ? detail.variants : []);
       })
       .catch(() => {
         if (active) setVariants([]);
@@ -95,7 +112,7 @@ export default function ProductBagSelectorSheet({
     return () => {
       active = false;
     };
-  }, [product, visible]);
+  }, [product, visible,renderScope.key]);
 
   useEffect(() => {
     if (!visible || !product || authStatus !== 'authenticated') {
@@ -106,35 +123,37 @@ export default function ProductBagSelectorSheet({
       return;
     }
     let active = true;
+    const current=()=>active && renderScope.current();
+    if(!current())return;
     setRecommendationLoading(true);
     setRecommendationError(null);
 
     void Promise.all([
-      ProfileApi.getSizeFit().catch(() => null),
-      MobileStoreApi.getProductSizeRecommendation(product.id).catch((error) => {
+      ProfileApi.getSizeFit(renderScope.config).catch(() => null),
+      MobileStoreApi.getProductSizeRecommendation(product.id,undefined,renderScope.config).catch((error) => {
         const statusCode = Number(error?.response?.status);
         if (statusCode === 404 || statusCode === 422) return null;
         throw error;
       }),
     ])
       .then(([profile, nextRecommendation]) => {
-        if (!active) return;
+        if (!current()) return;
         setAutoMode(profile?.autoSizeRecommendation ?? null);
         setRecommendation(nextRecommendation);
       })
       .catch(() => {
-        if (active) setRecommendationError('Size recommendation is temporarily unavailable.');
+        if (current()) setRecommendationError('Size recommendation is temporarily unavailable.');
       })
       .finally(() => {
-        if (active) setRecommendationLoading(false);
+        if (current()) setRecommendationLoading(false);
       });
 
     return () => {
       active = false;
     };
-  }, [authStatus, product, visible]);
+  }, [authStatus, product, visible,renderScope.key]);
 
-  const isLoading = Boolean(product && loadingByProductId[product.id]);
+  const isLoading = submitting || Boolean(product && loadingByProductId[product.id]);
   const requiresSize = Boolean(status?.standard.requiresSize);
   const requiresColor = Boolean(status?.standard.requiresColor);
 
@@ -174,15 +193,15 @@ export default function ProductBagSelectorSheet({
   }, [autoMode, recommendation, sizeOptions, sizeSelectionTouched]);
 
   const canSubmit = useMemo(() => {
-    if (!product || !status) return false;
+    if (!product || !status?.standard.enabled || !renderScope.current() || authStatus!=='authenticated') return false;
     if (requiresSize && !selectedSize) return false;
     if (requiresColor && !selectedColor) return false;
     if (!selectedVariantValid) return false;
-    return !isLoading;
-  }, [isLoading, product, requiresColor, requiresSize, selectedColor, selectedSize, selectedVariantValid, status]);
+    return !isLoading && !submissionUnconfirmed;
+  }, [isLoading, product, requiresColor, requiresSize, selectedColor, selectedSize, selectedVariantValid, status, submissionUnconfirmed, renderScope.key, authStatus]);
 
   const handleSubmit = async () => {
-    if (!product || !status) return;
+    if (!product || !status?.standard.enabled || isLoading || submissionUnconfirmed || pendingSubmission.current || authStatus!=='authenticated' || !renderScope.current()) return;
     if (requiresSize && !selectedSize) {
       setSelectionError('Select a size to continue.');
       return;
@@ -211,6 +230,10 @@ export default function ProductBagSelectorSheet({
       return;
     }
 
+    const generation = submissionGeneration.current;
+    const owner=submissionOwner;
+    pendingSubmission.current = true;
+    setSubmitting(true);
     try {
       await addStandard({
         productId: product.id,
@@ -218,15 +241,20 @@ export default function ProductBagSelectorSheet({
         size: selectedSize ?? undefined,
         color: selectedColor ?? undefined,
         sizeRecommendationSnapshot: buildSizeRecommendationSnapshot(recommendation, selectedSize),
-      });
+      }, renderScope);
+      if (!renderScope.current() || submissionGeneration.current !== generation || submissionOwnerRef.current!==owner) return;
       toast.success('Added to your bag');
       onClose();
     } catch (error) {
+      if (!renderScope.current() || submissionGeneration.current !== generation || submissionOwnerRef.current!==owner) return;
       const message = error instanceof Error && error.message.trim()
         ? error.message
         : 'Unable to add this item with the selected options.';
       setSelectionError(message);
-      toast.error(message);
+      setSubmissionUnconfirmed(true);
+    } finally {
+      pendingSubmission.current = false;
+      setSubmitting(false);
     }
   };
 
@@ -406,7 +434,11 @@ export default function ProductBagSelectorSheet({
           </View>
         </View>
 
-        {selectionError ? (
+        {submissionUnconfirmed ? (
+          <AppText variant="caption" tone="danger" accessibilityRole="alert">
+            We could not confirm this bag update. Close and check your Bag before trying again.
+          </AppText>
+        ) : selectionError ? (
           <AppText variant="caption" tone="danger">{selectionError}</AppText>
         ) : !selectedVariantValid ? (
           <AppText variant="caption" tone="danger">This size and color combination is unavailable.</AppText>

@@ -6,6 +6,7 @@ import { useToast } from '@/src/toast/ToastContext';
 import { useBagFlow } from '@/src/features/bagging/BagFlowContext';
 import { useBagCount } from '@/src/features/bagging/BagCountContext';
 import { MobileStoreApi, type BagSourceType, type CartState, type CustomBagState, type ProductBagStatus } from '@/src/api/StoreApi';
+import { captureBagSessionScope, type BagSessionScope } from './bagSessionScope';
 import { baggingService, type AddCustomOrderBagPayload, type AddStandardBagPayload } from '@/src/services/bagging';
 
 type BagProductInput = {
@@ -67,8 +68,11 @@ const clearCachedBagStatus = (key?: string) => {
 const resolveBagStatus = (
   key: string,
   fetcher: () => Promise<ProductBagStatus>,
+  scope: BagSessionScope,
   options?: { forceRefresh?: boolean },
 ) => {
+  scope.assert();
+  key = `${scope.key}:${key}`;
   if (options?.forceRefresh) {
     clearCachedBagStatus(key);
   } else {
@@ -80,6 +84,8 @@ const resolveBagStatus = (
   }
 
   const request = fetcher().then((status) => {
+    scope.assert();
+    if (inflightBagStatusByKey.get(key) !== request) throw new Error('A newer bag status check is underway.');
     setCachedBagStatus(key, status);
     return status;
   });
@@ -88,7 +94,7 @@ const resolveBagStatus = (
     if (inflightBagStatusByKey.get(key) === request) {
       inflightBagStatusByKey.delete(key);
     }
-  });
+  }).catch(() => undefined);
   return request;
 };
 
@@ -103,7 +109,10 @@ export function useMobileBagging() {
   const [statusBySourceKey, setStatusBySourceKey] = useState<Record<string, ProductBagStatus>>({});
   const [loadingByProductId, setLoadingByProductId] = useState<Record<string, boolean>>({});
   const [errorByProductId, setErrorByProductId] = useState<Record<string, string | null>>({});
-  const authIdentityRef = useRef(`${authStatus}:${user?.id ?? ''}`);
+  const renderScope = captureBagSessionScope(authStatus === 'authenticated' ? user?.id ?? null : null);
+  const authIdentityRef = useRef(renderScope.key);
+  const displayedScope = authIdentityRef.current === renderScope.key && renderScope.current();
+  const startScope = useCallback(() => renderScope, [renderScope.key,authStatus,user?.id]);
 
   const sourceKey = useCallback((sourceType: BagSourceType, sourceId: string) => toSourceKey(sourceType, sourceId), []);
 
@@ -116,19 +125,21 @@ export function useMobileBagging() {
     });
   }, []);
 
-  const refreshBagState = useCallback(async () => {
+  const refreshBagState = useCallback(async (scope = startScope()) => {
+    scope.assert();
     const [cart, custom] = await Promise.all([
-      MobileStoreApi.getCart(),
-      MobileStoreApi.listCustomBag(),
-      refreshGlobalBagCount({ forceRefresh: true }),
+      MobileStoreApi.getCart(scope.config),
+      MobileStoreApi.listCustomBag(scope.config),
+      refreshGlobalBagCount({ forceRefresh: true, scope }),
     ]);
+    scope.assert();
     setStandardCart(cart);
     setCustomBag(custom);
     return { cart, custom };
-  }, [refreshGlobalBagCount]);
+  }, [refreshGlobalBagCount,startScope]);
 
   useEffect(() => {
-    const nextIdentity = `${authStatus}:${user?.id ?? ''}`;
+    const nextIdentity = renderScope.key;
     if (authIdentityRef.current !== nextIdentity) {
       clearCachedBagStatus();
       authIdentityRef.current = nextIdentity;
@@ -136,8 +147,10 @@ export function useMobileBagging() {
       setCustomBag(null);
       setStatusByProductId({});
       setStatusBySourceKey({});
+      setLoadingByProductId({});
+      setErrorByProductId({});
     }
-  }, [authStatus, user?.id]);
+  }, [renderScope.key]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
@@ -150,15 +163,18 @@ export function useMobileBagging() {
   }, []);
 
   const prepareBag = useCallback(
-    async (productId: string, options?: { forceRefresh?: boolean }) => {
+    async (productId: string, options?: { forceRefresh?: boolean }, scope = startScope()) => {
+      scope.assert();
       setLoading(productId, true);
       setErrorByProductId((prev) => ({ ...prev, [productId]: null }));
       try {
         const status = await resolveBagStatus(
           toProductKey(productId),
-          () => baggingService.prepareBag(productId),
+          () => baggingService.prepareBag(productId, scope.config),
+          scope,
           options,
         );
+        scope.assert();
         setStatusByProductId((prev) => ({ ...prev, [productId]: status }));
         const nextSourceType = status.sourceType;
         const nextSourceId = status.sourceId;
@@ -168,26 +184,29 @@ export function useMobileBagging() {
         return status;
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unable to check bag status.';
-        setErrorByProductId((prev) => ({ ...prev, [productId]: message }));
+        if (scope.current()) setErrorByProductId((prev) => ({ ...prev, [productId]: message }));
         throw error;
       } finally {
-        setLoading(productId, false);
+        if (scope.current()) setLoading(productId, false);
       }
     },
-    [setLoading, sourceKey],
+    [setLoading, sourceKey, startScope],
   );
 
   const prepareSourceBag = useCallback(
-    async (sourceType: BagSourceType, sourceId: string, options?: { forceRefresh?: boolean }) => {
+    async (sourceType: BagSourceType, sourceId: string, options?: { forceRefresh?: boolean }, scope = startScope()) => {
+      scope.assert();
       const key = sourceKey(sourceType, sourceId);
       setLoading(key, true);
       setErrorByProductId((prev) => ({ ...prev, [key]: null }));
       try {
         const status = await resolveBagStatus(
           key,
-          () => baggingService.prepareSourceBag(sourceType, sourceId),
+          () => baggingService.prepareSourceBag(sourceType, sourceId, scope.config),
+          scope,
           options,
         );
+        scope.assert();
         setStatusBySourceKey((prev) => ({ ...prev, [key]: status }));
         if (sourceType === 'PRODUCT') {
           setStatusByProductId((prev) => ({ ...prev, [sourceId]: status }));
@@ -195,24 +214,28 @@ export function useMobileBagging() {
         return status;
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unable to check bag status.';
-        setErrorByProductId((prev) => ({ ...prev, [key]: message }));
+        if (scope.current()) setErrorByProductId((prev) => ({ ...prev, [key]: message }));
         throw error;
       } finally {
-        setLoading(key, false);
+        if (scope.current()) setLoading(key, false);
       }
     },
-    [setLoading, sourceKey],
+    [setLoading, sourceKey, startScope],
   );
 
   const addStandard = useCallback(
-    async (payload: AddStandardBagPayload) => {
+    async (payload: AddStandardBagPayload, scope = startScope()) => {
+      scope.assert();
       setLoading(payload.productId, true);
       setErrorByProductId((prev) => ({ ...prev, [payload.productId]: null }));
       try {
-        clearCachedBagStatus(toProductKey(payload.productId));
-        const result = await baggingService.addStandard(payload);
-        await refreshBagState();
-        const status = await prepareBag(payload.productId, { forceRefresh: true });
+        clearCachedBagStatus(`${scope.key}:${toProductKey(payload.productId)}`);
+        const result = await baggingService.addStandard(payload, scope.config);
+        scope.assert();
+        await refreshBagState(scope);
+        scope.assert();
+        const status = await prepareBag(payload.productId, { forceRefresh: true }, scope);
+        scope.assert();
         setStatusByProductId((prev) => ({ ...prev, [payload.productId]: status }));
         const nextSourceType = status.sourceType;
         const nextSourceId = status.sourceId;
@@ -222,52 +245,56 @@ export function useMobileBagging() {
         return result;
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unable to update standard bag.';
-        setErrorByProductId((prev) => ({ ...prev, [payload.productId]: message }));
-        toast.error(message);
+        if (scope.current()) { setErrorByProductId((prev) => ({ ...prev, [payload.productId]: message }));
+          toast.error(message); }
         throw error;
       } finally {
-        setLoading(payload.productId, false);
+        if (scope.current()) setLoading(payload.productId, false);
       }
     },
-    [prepareBag, refreshBagState, setLoading, sourceKey, toast],
+    [prepareBag, refreshBagState, setLoading, sourceKey, toast, startScope],
   );
 
   const addCustomOrder = useCallback(
-    async (productId: string, payload: AddCustomOrderBagPayload, sourceType: BagSourceType = 'PRODUCT', sourceId = productId) => {
+    async (productId: string, payload: AddCustomOrderBagPayload, sourceType: BagSourceType = 'PRODUCT', sourceId = productId, scope = startScope()) => {
+      scope.assert();
       const key = sourceType === 'PRODUCT' ? productId : sourceKey(sourceType, sourceId);
       setLoading(key, true);
       setErrorByProductId((prev) => ({ ...prev, [key]: null }));
       try {
-        clearCachedBagStatus(key);
-        await baggingService.addCustomOrder(payload);
-        await refreshBagState();
+        clearCachedBagStatus(`${scope.key}:${key}`);
+        await baggingService.addCustomOrder(payload, scope.config);
+        scope.assert();
+        await refreshBagState(scope);
+        scope.assert();
         const status = sourceType === 'PRODUCT'
-          ? await prepareBag(productId, { forceRefresh: true })
-          : await prepareSourceBag(sourceType, sourceId, { forceRefresh: true });
+          ? await prepareBag(productId, { forceRefresh: true }, scope)
+          : await prepareSourceBag(sourceType, sourceId, { forceRefresh: true }, scope);
+        scope.assert();
         if (sourceType === 'PRODUCT') {
           setStatusByProductId((prev) => ({ ...prev, [productId]: status }));
         }
         setStatusBySourceKey((prev) => ({ ...prev, [sourceKey(sourceType, sourceId)]: status }));
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unable to update custom bag.';
-        setErrorByProductId((prev) => ({ ...prev, [key]: message }));
-        toast.error(message);
+        if (scope.current()) { setErrorByProductId((prev) => ({ ...prev, [key]: message }));
+          toast.error(message); }
         throw error;
       } finally {
-        setLoading(key, false);
+        if (scope.current()) setLoading(key, false);
       }
     },
-    [prepareBag, prepareSourceBag, refreshBagState, setLoading, sourceKey, toast],
+    [prepareBag, prepareSourceBag, refreshBagState, setLoading, sourceKey, toast, startScope],
   );
 
   const getStatus = useCallback(
-    (productId: string) => statusByProductId[productId] ?? null,
-    [statusByProductId],
+    (productId: string) => displayedScope ? statusByProductId[productId] ?? null : null,
+    [statusByProductId, displayedScope],
   );
 
   const getSourceStatus = useCallback(
-    (sourceType: BagSourceType, sourceId: string) => statusBySourceKey[sourceKey(sourceType, sourceId)] ?? null,
-    [sourceKey, statusBySourceKey],
+    (sourceType: BagSourceType, sourceId: string) => displayedScope ? statusBySourceKey[sourceKey(sourceType, sourceId)] ?? null : null,
+    [sourceKey, statusBySourceKey, displayedScope],
   );
 
   const getBagAction = useCallback(
@@ -281,19 +308,21 @@ export function useMobileBagging() {
 
   const getPulseStatus = useCallback(
     (productId: string, fallbackDisabled = false): ProductBagStatus['ui']['heartbeatState'] => {
-      if (loadingByProductId[productId]) return 'bagging';
+      if (displayedScope && loadingByProductId[productId]) return 'bagging';
       const status = getStatus(productId);
       if (!status) return fallbackDisabled ? 'disabled' : 'not_bagged';
       if (status.standard.inBag || status.custom.alreadyBagged) return 'currently_bagged';
       if (status.userState.hasPreviouslyBaggedOrOrdered) return 'previously_bagged';
       return status.ui.heartbeatState;
     },
-    [getStatus, loadingByProductId],
+    [getStatus, loadingByProductId, displayedScope],
   );
 
   const beginSelectorFlow = useCallback(
     async (product: BagProductInput, callbacks: BagInteractionCallbacks = {}) => {
-      const status = await prepareBag(product.id);
+      const scope = startScope();
+      const status = await prepareBag(product.id, undefined, scope);
+      scope.assert();
       if (bagFlow) {
         bagFlow.openSelector(product, status);
       } else {
@@ -301,7 +330,7 @@ export function useMobileBagging() {
       }
       return status;
     },
-    [bagFlow, prepareBag],
+    [bagFlow, prepareBag, startScope],
   );
 
   const beginCustomFlow = useCallback(
@@ -318,7 +347,9 @@ export function useMobileBagging() {
         toast.info('Please sign in to bag items.');
         return null;
       }
-      const status = await prepareBag(product.id);
+      const scope = startScope();
+      const status = await prepareBag(product.id, undefined, scope);
+      scope.assert();
       if (status.custom.alreadyBagged) {
         if (bagFlow) {
           bagFlow.openExistingBag(product, status);
@@ -359,12 +390,14 @@ export function useMobileBagging() {
       }
       return status;
     },
-    [authStatus, bagFlow, prepareBag, toast],
+    [authStatus, bagFlow, prepareBag, toast,startScope],
   );
 
   const beginFittingsFlow = useCallback(
     async (product: BagProductInput, callbacks: BagInteractionCallbacks = {}) => {
-      const status = await prepareBag(product.id);
+      const scope = startScope();
+      const status = await prepareBag(product.id, undefined, scope);
+      scope.assert();
       if (bagFlow) {
         bagFlow.openFittings(product, status);
       } else {
@@ -372,7 +405,7 @@ export function useMobileBagging() {
       }
       return status;
     },
-    [bagFlow, prepareBag],
+    [bagFlow, prepareBag, startScope],
   );
 
   const bagProduct = useCallback(
@@ -397,7 +430,9 @@ export function useMobileBagging() {
         return null;
       }
 
-      const status = await prepareBag(product.id);
+      const scope = startScope();
+      const status = await prepareBag(product.id, undefined, scope);
+      scope.assert();
 
       if (status.standard.inBag || status.custom.alreadyBagged) {
         if (bagFlow) {
@@ -414,7 +449,8 @@ export function useMobileBagging() {
       }
 
       if (status.ui.defaultAction === 'ADD_STANDARD') {
-        await addStandard({ productId: product.id, qty: 1 });
+        await addStandard({ productId: product.id, qty: 1 },scope);
+        scope.assert();
         toast.success('Added to your bag');
         return { action: 'ADD_STANDARD' as const, status };
       }
@@ -473,7 +509,7 @@ export function useMobileBagging() {
       }
       return { action: 'OPEN_CUSTOM_FLOW' as const, status };
     },
-    [addStandard, authStatus, bagFlow, prepareBag, toast, user],
+    [addStandard, authStatus, bagFlow, prepareBag, toast, user,startScope],
   );
 
   const bagSource = useCallback(
@@ -508,7 +544,9 @@ export function useMobileBagging() {
         return null;
       }
 
-      const status = await prepareSourceBag(source.sourceType, source.sourceId);
+      const scope = startScope();
+      const status = await prepareSourceBag(source.sourceType, source.sourceId, undefined, scope);
+      scope.assert();
 
       if (status.standard.inBag || status.custom.alreadyBagged) {
         if (bagFlow) {
@@ -531,7 +569,8 @@ export function useMobileBagging() {
           toast.error('This design is not available for standard bagging.');
           return { action: 'DISABLED' as const, status };
         }
-        await addStandard({ productId: source.sourceId, qty: 1 });
+        await addStandard({ productId: source.sourceId, qty: 1 },scope);
+        scope.assert();
         toast.success('Added to your bag');
         return { action: 'ADD_STANDARD' as const, status };
       }
@@ -594,7 +633,7 @@ export function useMobileBagging() {
       }
       return { action: 'OPEN_CUSTOM_FLOW' as const, status };
     },
-    [addStandard, authStatus, bagFlow, prepareSourceBag, toast, user],
+    [addStandard, authStatus, bagFlow, prepareSourceBag, toast, user,startScope],
   );
 
   const clearBagStatus = useCallback((productId: string) => {
@@ -613,8 +652,8 @@ export function useMobileBagging() {
   }, []);
 
   const counts = useMemo(() => {
-    const standardCount = globalBagCount.standardQuantity ?? standardCart?.totalQuantity ?? 0;
-    const customCount = globalBagCount.customLineCount ?? customBag?.total ?? 0;
+    const standardCount = globalBagCount.standardQuantity ?? (displayedScope ? standardCart?.totalQuantity : 0) ?? 0;
+    const customCount = globalBagCount.customLineCount ?? (displayedScope ? customBag?.total : 0) ?? 0;
     return {
       standardCount,
       customCount,
@@ -622,16 +661,16 @@ export function useMobileBagging() {
       standardQuantity: standardCount,
       customLineCount: customCount,
     };
-  }, [customBag?.total, globalBagCount, standardCart?.totalQuantity]);
+  }, [customBag?.total, globalBagCount, standardCart?.totalQuantity, displayedScope]);
 
   return {
-    standardCart,
-    customBag,
+    standardCart: displayedScope ? standardCart : null,
+    customBag: displayedScope ? customBag : null,
     counts,
-    statusByProductId,
-    statusBySourceKey,
-    loadingByProductId,
-    errorByProductId,
+    statusByProductId: displayedScope ? statusByProductId : {},
+    statusBySourceKey: displayedScope ? statusBySourceKey : {},
+    loadingByProductId: displayedScope ? loadingByProductId : {},
+    errorByProductId: displayedScope ? errorByProductId : {},
     refreshBagState,
     refreshGlobalBagCount,
     prepareBag,
