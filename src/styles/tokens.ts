@@ -1023,6 +1023,8 @@ export const tokens = {
     meta: { size: 14, weight: '600' as const, lineHeight: 18, letterSpacing: 0 },
     /** 13px / 700 — badge labels */
     badgeLabel: { size: 13, weight: '700' as const, lineHeight: 17, letterSpacing: 0.3 },
+    /** Compact, forceful island counts; independent of generic badge labels. */
+    islandCount: { size: 12, weight: '800' as const, lineHeight: 15, letterSpacing: 0 },
     /** 13px / 700 — nav + island labels */
     navLabel: { size: 13, weight: '700' as const, lineHeight: 16, letterSpacing: 0.2 },
     /** 15px / 700 — stat numbers */

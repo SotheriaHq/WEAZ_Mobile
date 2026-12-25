@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState, useRef } from 'react';
-import { BackHandler, Modal, Pressable, StyleSheet, View, Animated, useWindowDimensions } from 'react-native';
+import { BackHandler, Modal, Platform, Pressable, StatusBar, ScrollView, StyleSheet, View, Animated, useWindowDimensions } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { QuickPressable } from '@/components/ui/QuickPressable';
@@ -7,6 +7,7 @@ import { tokens } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useAndroidOverlaySystemBars } from '@/src/system/AndroidSystemBars';
 import { useRegisterOpenOverlay } from '@/src/navigation/openOverlays';
+import { resolveClearTriggerMenuPosition } from '@/src/navigation/floatingMenuPosition';
 
 export type FloatingMenuOption = {
   key: string;
@@ -29,6 +30,8 @@ type Props = {
   onClose: () => void;
   /** Optional menu width override. By default the dropdown fits its longest label. */
   width?: number;
+  /** Creator menu is a compact action popover: no spring, no trigger overlap. */
+  clearTrigger?: boolean;
 };
 
 /**
@@ -80,12 +83,13 @@ function resolveMenuPosition({
   };
 }
 
-export function AppFloatingMenu({ visible, anchorRef, anchorMetrics, options, onClose, width }: Props) {
+export function AppFloatingMenu({ visible, anchorRef, anchorMetrics, options, onClose, width, clearTrigger = false }: Props) {
   const { scheme, theme } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
 
   const [internalVisible, setInternalVisible] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
+  const [measuredMenuHeight,setMeasuredMenuHeight]=useState(0);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.95)).current;
@@ -99,6 +103,7 @@ export function AppFloatingMenu({ visible, anchorRef, anchorMetrics, options, on
     ? resolveMenuPosition({ ...anchorMetrics, menuWidth, windowWidth })
     : { top: windowHeight / 2 - 100, left: windowWidth / 2 - menuWidth / 2 };
 
+  const clearPosition=clearTrigger && anchorMetrics ? resolveClearTriggerMenuPosition({anchorY:anchorMetrics.pageY,anchorHeight:anchorMetrics.height,menuHeight:Math.max(measuredMenuHeight,options.length*52+16),viewportHeight:windowHeight,topInset:Platform.OS==='android' ? StatusBar.currentHeight ?? 0 : 0,bottomInset:0}) : null;
   useAndroidOverlaySystemBars(internalVisible, scheme, 'floating-menu');
   useRegisterOpenOverlay(internalVisible);
 
@@ -108,6 +113,11 @@ export function AppFloatingMenu({ visible, anchorRef, anchorMetrics, options, on
         setInternalVisible(true);
         setIsClosing(false);
         
+        if (clearTrigger) {
+          fadeAnim.setValue(1);
+          scaleAnim.setValue(1);
+          return;
+        }
         fadeAnim.setValue(0);
         scaleAnim.setValue(0.95);
         Animated.parallel([
@@ -188,6 +198,7 @@ export function AppFloatingMenu({ visible, anchorRef, anchorMetrics, options, on
   };
 
   if (!internalVisible) return null;
+  const OptionsContainer = clearTrigger ? ScrollView : View;
 
   return (
     <Modal
@@ -212,11 +223,13 @@ export function AppFloatingMenu({ visible, anchorRef, anchorMetrics, options, on
         />
       </Pressable>
       <Animated.View
+        onLayout={clearTrigger ? e=>setMeasuredMenuHeight(Math.round(e.nativeEvent.layout.height)) : undefined}
         style={[
           styles.menu,
           {
             backgroundColor: theme.colors.surface,
-            top: resolvedPosition.top,
+            top: clearPosition?.top ?? resolvedPosition.top,
+            ...(clearPosition ? {maxHeight:clearPosition.maxHeight} : {}),
             left: resolvedPosition.left,
             width: menuWidth,
             opacity: fadeAnim,
@@ -230,6 +243,7 @@ export function AppFloatingMenu({ visible, anchorRef, anchorMetrics, options, on
           },
         ]}
       >
+        <OptionsContainer {...(clearTrigger ? {showsVerticalScrollIndicator:false,keyboardShouldPersistTaps:'handled'} : {})}>
         {options.map((option, index) => {
           const isFirst = index === 0;
           const isLast = index === options.length - 1;
@@ -268,6 +282,7 @@ export function AppFloatingMenu({ visible, anchorRef, anchorMetrics, options, on
             </QuickPressable>
           );
         })}
+        </OptionsContainer>
       </Animated.View>
       </View>
     </Modal>

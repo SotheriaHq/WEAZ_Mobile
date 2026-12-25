@@ -47,6 +47,10 @@ function discardCandidate(uri: string, sourceUri: string) {
   } catch { /* Temporary cache files remain safe for OS cleanup on older runtimes. */ }
 }
 
+export function discardPreparedImage(image: CompressedImage, sourceUri:string) {
+  if (image.compressed && image.uri !== sourceUri) discardCandidate(image.uri,sourceUri);
+}
+
 type Encoded = { uri: string; width: number; height: number; format: EncodedFormat; size: number | null };
 
 export type CompressedImage = {

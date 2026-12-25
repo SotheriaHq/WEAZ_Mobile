@@ -52,6 +52,7 @@ type Variant =
   | 'actionLabel'
   | 'buttonLabel'
   | 'badgeLabel'
+  | 'islandCount'
   | 'navLabel'
   | 'meta'
   | 'statValue'
@@ -92,6 +93,7 @@ type TypographyTokenKey =
   | 'actionLabel'
   | 'buttonLabel'
   | 'badgeLabel'
+  | 'islandCount'
   | 'navLabel'
   | 'meta'
   | 'statValue'
@@ -165,6 +167,7 @@ const VARIANT_MAP: Record<Variant, TypographyTokenKey> = {
   actionLabel: 'actionLabel',
   buttonLabel: 'buttonLabel',
   badgeLabel: 'badgeLabel',
+  islandCount: 'islandCount',
   navLabel: 'navLabel',
   meta: 'meta',
   statValue: 'statValue',
@@ -202,6 +205,7 @@ const TABULAR_TIERS: ReadonlySet<TypographyTokenKey> = new Set([
   'moneyLarge',
   'moneySmall',
   'statValue',
+  'islandCount',
 ]);
 
 /**
@@ -237,6 +241,7 @@ const FONT_FAMILY_MAP: Record<TypographyTokenKey, string> = {
   actionLabel: tokens.fontFamily.bold,
   buttonLabel: tokens.fontFamily.bold,
   badgeLabel: tokens.fontFamily.bold,
+  islandCount: tokens.fontFamily.extraBold,
   navLabel: tokens.fontFamily.bold,
   meta: tokens.fontFamily.semiBold,
   statValue: tokens.fontFamily.extraBold,
@@ -378,7 +383,7 @@ export function AppText({
     : undefined;
 
   let defaultMaxFontSizeMultiplier: number | undefined = undefined;
-  if (['navLabel', 'badgeLabel', 'actionLabel', 'meta', 'caption', 'small', 'smallBold'].includes(variant)) {
+  if (['navLabel', 'badgeLabel', 'islandCount', 'actionLabel', 'meta', 'caption', 'small', 'smallBold'].includes(variant)) {
     defaultMaxFontSizeMultiplier = 1.2;
   } else if (['screenTitle', 'profileName', 'brandName', 'display', 'title', 'h1', 'brandProfileTitle'].includes(variant)) {
     defaultMaxFontSizeMultiplier = 1.4;

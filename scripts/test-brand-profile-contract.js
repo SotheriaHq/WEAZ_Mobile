@@ -671,6 +671,7 @@ async function main() {
   const sharedInput = fs.readFileSync(path.join(repoRoot,'components','ui','Input.tsx'),'utf8');
   assert.match(sharedInput, /isUnderline && restingUnderline && rest\.editable !== false \? StyleSheet\.hairlineWidth/);
   assert.match(sharedInput, /!isPlain && hasError \? \(/, 'underline variants must not render the perimeter field ring; default fields render it only for errors');
+  require('./test-catalog-view-stability-postapk.cjs');
   console.log('Brand profile contract tests passed.');
 }
 
