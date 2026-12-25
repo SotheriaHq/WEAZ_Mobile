@@ -437,7 +437,7 @@ export type OrderConversationRef =
 export const MessagingApi = {
   async listConversations(params?: ListConversationsParams, config?: SessionRequestConfig): Promise<ConversationListResponse> {
     const response = await apiClient.get('/messaging/inbox', {
-      ...config,
+      ...(config ? { _authScope: config._authScope, _securityIdentity: config._securityIdentity, signal: config.signal } : {}),
       params: {
         cursorLastMessageAt: params?.cursorLastMessageAt ?? undefined,
         cursorThreadId: params?.cursorThreadId ?? undefined,
