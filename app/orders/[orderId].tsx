@@ -1,6 +1,6 @@
 import { OrderCheckoutReceipt } from '@/components/orders/OrderCheckoutReceipt';
 import { CustomOrderPaymentHistory } from '@/components/orders/CustomOrderPaymentHistory';
-import { buyerCustomLifecycle, confirmCustomDeliveryAndContinue, completedStandardDeliveryDestination } from '@/src/features/orders/buyerCustomLifecycle';
+import { buyerCustomLifecycle, isWaitingCustomOrder, confirmCustomDeliveryAndContinue, completedStandardDeliveryDestination } from '@/src/features/orders/buyerCustomLifecycle';
 import { Header } from '@/components/ui/Header';
 import { describeRefund } from '@/src/lib/refundPresentation';
 import { useOrderQueueRefresh } from '@/src/features/orders/useOrderQueueRefresh';
@@ -288,7 +288,7 @@ export default function BuyerOrderDetailScreen() {
   }, [order]);
 
   const handleReportDelay = useCallback(async () => {
-    if (!order || order.kind !== 'CUSTOM' || saving) return;
+    if (!order || order.kind !== 'CUSTOM' || saving || isWaitingCustomOrder(order.status,order.paymentStatus,order.queue?.lane)) return;
     setSaving(true);
     try {
       const updated = await BuyerOrdersApi.reportDelay(order.id, {
@@ -477,7 +477,7 @@ export default function BuyerOrderDetailScreen() {
             onPress: () => void handleCloseDelayDispute(),
           },
         });
-      } else if (order.delayDispute.eligible) {
+      } else if (!isWaitingCustomOrder(order.status,order.paymentStatus,order.queue?.lane) && order.delayDispute.eligible) {
         items.push({
           id: 'delay:eligible',
           tone: 'danger',
@@ -496,7 +496,7 @@ export default function BuyerOrderDetailScreen() {
             onPress: () => void handleReportDelay(),
           },
         });
-      } else if (order.delayDispute.reason === 'WITHIN_GRACE') {
+      } else if (!isWaitingCustomOrder(order.status,order.paymentStatus,order.queue?.lane) && order.delayDispute.reason === 'WITHIN_GRACE') {
         items.push({
           id: 'delay:grace',
           tone: 'neutral',
@@ -717,6 +717,7 @@ export default function BuyerOrderDetailScreen() {
     tone === 'danger' ? 'danger' : tone === 'success' ? 'success' : 'default';
   const summaryLabel = order.kind === 'STANDARD' ? 'Standard order' : 'Custom order';
   const lifecycle = order.kind === 'CUSTOM' ? buyerCustomLifecycle(order.status, order.paymentStatus, order.queue?.lane) : null;
+  const waitingForActivation = order.kind === 'CUSTOM' && isWaitingCustomOrder(order.status,order.paymentStatus,order.queue?.lane);
   const progressLabel = order.kind === 'STANDARD' ? order.status : order.currentProgressStage || order.status;
 
   return (
@@ -884,25 +885,23 @@ export default function BuyerOrderDetailScreen() {
                 ]}
               >
                 <View style={styles.promiseCopy}>
-                  <AppText variant="statLabel" tone="muted">DELIVERY PROMISE</AppText>
-                  <AppText variant="bodyBold">
-                    {formatDate(
-                      order.promisedDeliveryAt ?? order.schedule.expectedDeliveryAt,
-                    ) || 'Pending'}
-                  </AppText>
-                  {order.originalPromisedDeliveryAt ? (
-                    <AppText variant="captionRegular" tone="muted">
-                      Originally {formatDate(order.originalPromisedDeliveryAt)}
+                  {waitingForActivation ? <>
+                    <AppText variant="statLabel" tone="muted">PRODUCTION AND DELIVERY</AppText>
+                    <AppText variant="bodyBold">Starts when Active</AppText>
+                    <AppText variant="captionRegular" tone="muted">{order.paymentStatus === 'PAID' ? 'Payment received. Production and delivery timing begin only after activation.' : 'Production and delivery timing begin only after activation.'}</AppText>
+                  </> : <>
+                    <AppText variant="statLabel" tone="muted">DELIVERY PROMISE</AppText>
+                    <AppText variant="bodyBold">
+                      {formatDate(order.promisedDeliveryAt ?? order.schedule.expectedDeliveryAt) || 'Pending'}
                     </AppText>
-                  ) : order.schedule.deliveryEstimated ? (
-                    // A date worked out from the brand's published lead times
-                    // is not a promise they made on this order. Say which it is.
-                    <AppText variant="captionRegular" tone="muted">
-                      Estimated from this brand's stated turnaround
-                    </AppText>
-                  ) : null}
+                    {order.originalPromisedDeliveryAt ? (
+                      <AppText variant="captionRegular" tone="muted">Originally {formatDate(order.originalPromisedDeliveryAt)}</AppText>
+                    ) : order.schedule.deliveryEstimated ? (
+                      <AppText variant="captionRegular" tone="muted">Estimated from this brand's stated turnaround</AppText>
+                    ) : null}
+                  </>}
                 </View>
-                <OrderScheduleBadge schedule={order.schedule} variant="detail" />
+                {!waitingForActivation ? <OrderScheduleBadge schedule={order.schedule} variant="detail" /> : null}
               </View>
             </>
           )}

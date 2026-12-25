@@ -8,6 +8,8 @@ const ts = require('typescript');
 global.IS_REACT_ACT_ENVIRONMENT = true;
 let order;
 const noop = () => {};
+const actualLifecycle={exports:{}};
+new Function('module','exports',ts.transpileModule(fs.readFileSync(path.join(__dirname,'../src/features/orders/buyerCustomLifecycle.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(actualLifecycle,actualLifecycle.exports);
 const mock = {
   react: React,
   'react-native': { ScrollView: 'ScrollView', View: 'View', StyleSheet: { create: x => x } },
@@ -19,7 +21,7 @@ const mock = {
   '@/src/toast/ToastContext': { useToast: () => ({ success: noop, error: noop }) },
   '@/src/theme/ThemeProvider': { useTheme: () => ({ theme: { colors: {} } }) },
   '@/src/styles/tokens': { tokens: { spacing: {}, radius: {}, color: {}, scrim: noop } },
-  '@/src/features/orders/buyerCustomLifecycle': { buyerCustomLifecycle: noop },
+  '@/src/features/orders/buyerCustomLifecycle': actualLifecycle.exports,
   '@/src/features/orders/useOrderQueueRefresh': { useOrderQueueRefresh: noop },
   '@/src/features/sizing/measurementCatalog': { formatMeasurementLabel: key => key },
   '@/src/utils/money': { formatMoney: String },
@@ -60,6 +62,24 @@ async function main() {
   await act(async () => { view.update(React.createElement(Screen)); });
   assert(strings(view).includes('No measurement values are stored on this order.'));
   assert(!strings(view).includes(note));
+  // Simulate the old stale schedule response before B242: no invented due date
+  // or new delay complaint for a shopper who is paid but not yet Active.
+  for(const lane of ['PENDING','UP_NEXT']){
+    order={...base,status:'QUEUED',queue:{lane},promisedDeliveryAt:'2000-01-01T00:00:00.000Z',originalPromisedDeliveryAt:'1999-12-31T00:00:00.000Z',schedule:{state:'OVERDUE',expectedDeliveryAt:'2000-01-01T00:00:00.000Z'},delayDispute:{eligible:true,basis:'PRODUCTION'},measurementSnapshot:{}};
+    await act(async()=>{ view.update(React.createElement(Screen)); });
+    assert(strings(view).includes(lane==='PENDING'?'Pending':'Up Next'));
+    assert(strings(view).includes('Starts when Active'));
+    assert(!strings(view).includes('DELIVERY PROMISE'));
+    assert(!strings(view).some(line=>/Jan 1, 2000|Dec 31, 1999/.test(line)));
+    assert.equal(view.root.findAllByType('OrderScheduleBadge').length,0);
+    const panel=view.root.findByType('OrderAttentionPanel');assert(!panel.props.items.some(item=>item.id==='delay:eligible'||item.id==='delay:grace'));
+  }
+  order={...base,status:'IN_PRODUCTION',queue:{lane:'ACTIVE'},promisedDeliveryAt:'2030-01-01T00:00:00.000Z',schedule:{state:'ON_TRACK'},measurementSnapshot:{}};
+  await act(async()=>{ view.update(React.createElement(Screen)); });
+  assert(strings(view).includes('DELIVERY PROMISE'));
+  assert.equal(view.root.findAllByType('OrderScheduleBadge').length,1);
+
+
   await act(async () => { view.unmount(); });
   console.log('Mounted Native order detail preserves recorded measurement values without guessing units.');
 }
