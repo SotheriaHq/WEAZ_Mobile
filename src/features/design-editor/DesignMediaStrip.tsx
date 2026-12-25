@@ -43,7 +43,7 @@ export function DesignMediaStrip({ assets, coverAssetId, onSetCover, onRemove, o
               accessibilityLabel={onOpen ? `View ${slotLabel} photo full screen` : undefined}
               style={({ pressed }) => [styles.imageFrame, onOpen && pressed && styles.imagePressed]}
             >
-              <StableImage uri={asset.remoteUrl ?? asset.uri} containerStyle={styles.preview} imageStyle={styles.preview} />
+              <StableImage uri={asset.remoteUrl ?? asset.uri} resizeMode="contain" containerStyle={styles.preview} imageStyle={styles.preview} />
               <View style={[styles.badge, { backgroundColor: theme.colors.surfaceOverlay }]}>
                 <AppText variant="captionBold">{isCover ? `Cover · ${slotLabel}` : slotLabel}</AppText>
               </View>
@@ -76,6 +76,7 @@ export function DesignMediaStrip({ assets, coverAssetId, onSetCover, onRemove, o
 
 const styles = StyleSheet.create({
   strip: {
+    alignItems:'flex-start',
     gap: tokens.spacing.sm,
     paddingRight: tokens.spacing.sm,
   },
