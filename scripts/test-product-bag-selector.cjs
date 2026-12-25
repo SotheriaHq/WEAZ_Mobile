@@ -13,6 +13,7 @@ const status = available => ({
   custom: { fittingState: 'COMPLETE' }, ui: {},
 });
 let writes = [], closeCount = 0, deferred = null;
+let actor='A', epoch=1;
 const mocks = {
   react: React,
   'react-native': { View: 'View', Pressable: 'Pressable', StyleSheet: { create: x => x } },
@@ -25,7 +26,8 @@ const mocks = {
   '@/src/theme/ThemeProvider': { useTheme: () => ({ theme: { colors: {} } }) },
   '@/src/api/StoreApi': { MobileStoreApi: { getProductById: async () => ({ variants: [] }), getProductSizeRecommendation: async () => null } },
   '@/src/toast/ToastContext': { useToast: () => ({ success: () => {}, error: () => {} }) },
-  '@/src/auth/AuthContext': { useAuth: () => ({ status: 'authenticated' }) },
+  '@/src/auth/AuthContext': { useAuth: () => ({ status: 'authenticated', user:{id:actor} }) },
+  '@/src/features/bagging/bagSessionScope': { captureBagSessionScope: expected=>{const captured=epoch, owner=actor;return{key:String(epoch),config:{_authScope:epoch,_securityIdentity:actor+':fixture'},current:()=>captured===epoch&&owner===actor&&expected===actor,assert(){if(!this.current())throw Error('changed');}};} },
   '@/src/constants/bagging': { BAG_IT_LABEL: 'Bag it' },
   '@/src/api/ProfileApi': { ProfileApi: { getSizeFit: async () => null } },
   '@/src/utils/sizeRecommendation': { buildSizeRecommendationSnapshot: () => null, canUseRecommendedSize: () => false, CONFIDENCE_LABELS: {}, SIZING_REGION_LABELS: {} },
@@ -75,6 +77,13 @@ function makeDeferred() {
   await act(async () => { const pending = sheet(r).onDone(); deferred.resolve({}); await pending; });
   assert.equal(writes.length, 2);
   assert.equal(closeCount, 1);
+  deferred=makeDeferred();let old;
+  await act(async()=>{old=sheet(r).onDone();await Promise.resolve();});
+  actor='B';epoch++;
+  await act(async()=>{r.update(React.createElement(Selector,props(true)));});
+  await act(async()=>{deferred.resolve({});await old;});
+  assert.equal(closeCount,1,'late A response cannot close B selector');
+  assert.doesNotMatch(JSON.stringify(r.toJSON()),/check your Bag/);
   await act(async () => { r.unmount(); });
   console.log('Mounted product bag selector: server eligibility, synchronous duplicate guard, uncertain result and explicit reopening.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

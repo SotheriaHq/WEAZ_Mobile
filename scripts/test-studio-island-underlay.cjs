@@ -154,7 +154,18 @@ assert.match(webview, /\$\{buildStudioIslandUnderlayInstallScript\(\)\}/);
 assert.match(webview, /injectJavaScript\(buildStudioIslandUnderlayUpdateScript\(islandUnderlayFrame\)\)/);
 assert.match(webview, /resolveStudioIslandUnderlayFrame\(islandLayout, !isStudioFocusedFlow\(resolvedRouteKey\)\)/);
 
+const { isStudioWebViewPath } = load('src/navigation/nativeIslandConfig.ts', {
+  '@/src/constants/bagging': { MY_BAG_EMOJI: 'bag' },
+});
+for (const alias of ['/studio', '/studio/', '/studio/webview', '/(tabs)/studio', '/(tabs)/studio/webview/']) {
+  assert.equal(isStudioWebViewPath(alias), true, alias + ' is a separately composed native WebView');
+}
+for (const native of ['/', '/discover', '/inbox', '/studio/finance', '/studio/staff', '/studio/resolve-alias', '/studio-extra', '/other/studio/webview']) {
+  assert.equal(isStudioWebViewPath(native), false, native + ' must retain native lens eligibility');
+}
+assert.match(read('app/(tabs)/studio/index.tsx'), /export \{ default \} from '.\/webview';/);
 const shell = read('app/(tabs)/_layout.tsx');
+assert.match(shell, /const onStudioWebView = isStudioWebViewPath\(pathname\);/);
 assert.match(shell, /hidden=\{!inStudioIsland \|\| hideIslandForFocusedFlow\}\s*pageBackdropBlurred=\{Platform\.OS === 'android'\}/);
 assert.match(shell, /pageBackdropRefracts=\{Platform\.OS === 'android' && onStudioWebView && studioPageRefractsIsland\}/);
 assert.match(shell, /const islandRefracts = Platform\.OS === 'android' && !onStudioWebView;/);

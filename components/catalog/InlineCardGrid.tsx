@@ -174,7 +174,7 @@ export function InlineCardGrid<T>({
 
   const height = fitGridHeightToViewport({
     height: cappedGridHeight({
-      cardHeight: cardHeight ?? estimatedCardHeight ?? Math.round(gridCardWidth * 1.6),
+      cardHeight: estimatedCardHeight ?? Math.round(gridCardWidth * 1.6),
       rowGap,
       visibleRows,
       paddingVertical,
@@ -204,7 +204,7 @@ export function InlineCardGrid<T>({
         initialNumToRender={6}
         maxToRenderPerBatch={6}
         windowSize={5}
-        columnWrapperStyle={{ gap: columnGap }}
+        columnWrapperStyle={{ gap: columnGap, alignItems:'flex-start' }}
         contentContainerStyle={{ paddingHorizontal: sidePadding, paddingTop: paddingVertical / 2, paddingBottom: paddingVertical / 2 + islandEndInset, gap: rowGap }}
       />
     </View>
@@ -213,6 +213,7 @@ export function InlineCardGrid<T>({
 
 const styles = StyleSheet.create({
   grid: {
+    alignItems:'flex-start',
     flexDirection: 'row',
     flexWrap: 'wrap',
   },

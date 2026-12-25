@@ -560,6 +560,8 @@ export default function SearchScreen() {
           <Input
             label="Search"
             hideLabel
+            density="compact"
+            reserveFeedbackSpace={false}
             value={query}
             onChangeText={onChangeQuery}
             onSubmitEditing={onSubmitSearch}
@@ -576,7 +578,7 @@ export default function SearchScreen() {
                   onPress={onClearQuery}
                   accessibilityRole="button"
                   accessibilityLabel="Clear search"
-                  style={[styles.clearSearchButton, { backgroundColor: theme.colors.surfaceAlt }]}
+                  style={styles.clearSearchButton}
                 >
                   <AppText variant="captionBold" tone="muted">✕</AppText>
                 </Pressable>

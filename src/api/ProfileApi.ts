@@ -1,4 +1,4 @@
-import { apiClient } from '@/src/api/httpClient';
+import { apiClient, type SessionRequestConfig } from '@/src/api/httpClient';
 import { coalesceRequest, invalidateCoalesced } from '@/src/api/coalesceRequest';
 import { normalizeThemePreference, type ThemePreference } from '@/src/types/theme';
 import type { ProfilePhotoViewState } from '@/src/types/profilePhoto';
@@ -513,8 +513,8 @@ export const ProfileApi = {
     if (value?.id !== id || value?.status !== expected) throw new Error('Fitting access update was not confirmed');
   },
 
-  async getSizeFit(): Promise<SizeFitProfile | null> {
-    const res = await apiClient.get('/users/me/size-fit');
+  async getSizeFit(config?: SessionRequestConfig): Promise<SizeFitProfile | null> {
+    const res = await apiClient.get('/users/me/size-fit', config);
     const d = (res.data?.data ?? res.data) as any;
     return d ?? null;
   },

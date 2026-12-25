@@ -1,4 +1,5 @@
 import { MobileStoreApi, type BagCount, type BagSourceType, type ProductBagStatus } from '@/src/api/StoreApi';
+import type { SessionRequestConfig } from '@/src/api/httpClient';
 import type { SizeRecommendationSnapshot } from '@/src/api/ProfileApi';
 
 export type AddStandardBagPayload = {
@@ -24,16 +25,16 @@ export type AddCustomOrderBagPayload = {
     previousOrderId?: string;
 };
 
-export async function prepareBag(productId: string): Promise<ProductBagStatus> {
-  return MobileStoreApi.getProductBagStatus(productId);
+export async function prepareBag(productId: string, config?: SessionRequestConfig): Promise<ProductBagStatus> {
+  return MobileStoreApi.getProductBagStatus(productId, config);
 }
 
-export async function prepareSourceBag(sourceType: BagSourceType, sourceId: string): Promise<ProductBagStatus> {
-  return MobileStoreApi.getSourceBagStatus(sourceType, sourceId);
+export async function prepareSourceBag(sourceType: BagSourceType, sourceId: string, config?: SessionRequestConfig): Promise<ProductBagStatus> {
+  return MobileStoreApi.getSourceBagStatus(sourceType, sourceId, config);
 }
 
-export async function getBagCount(): Promise<BagCount> {
-  return MobileStoreApi.getBagCount();
+export async function getBagCount(config?: SessionRequestConfig): Promise<BagCount> {
+  return MobileStoreApi.getBagCount(config);
 }
 
 export async function addStandard({
@@ -44,7 +45,7 @@ export async function addStandard({
   sizeRecommendationSnapshot,
   manualOverrideReason,
   measurementOverrideAccepted,
-}: AddStandardBagPayload) {
+}: AddStandardBagPayload, config?: SessionRequestConfig) {
   return MobileStoreApi.addToCart({
     productId,
     quantity: qty,
@@ -53,11 +54,11 @@ export async function addStandard({
     sizeRecommendationSnapshot,
     manualOverrideReason,
     measurementOverrideAccepted,
-  });
+  }, config);
 }
 
-export async function addCustomOrder(config: AddCustomOrderBagPayload) {
-  return MobileStoreApi.addCustomOrderToBag(config);
+export async function addCustomOrder(config: AddCustomOrderBagPayload, request?: SessionRequestConfig) {
+  return MobileStoreApi.addCustomOrderToBag(config, request);
 }
 
 export const baggingService = {

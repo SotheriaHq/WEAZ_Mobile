@@ -834,13 +834,11 @@ async function runTests() {
       const clippedBtn = pressables.find((n) => n.props?.accessibilityLabel === 'Remove from your clips');
       assert.ok(unclippedBtn && clippedBtn);
       assert.equal(flattenStyle(unclippedBtn.props.style).borderWidth, 0);
-      // 1 lightweight WiezLiquidGlass specular SVG + 1 canonical AruIcon ("clip") SVG
-      assert.equal(collectNodes(unclippedBtn, (n) => n.type === 'Svg').length, 2);
-      assert.equal(
-        flattenStyle(clippedBtn.props.style).backgroundColor,
-        tokens.themes[scheme].colors.primary,
-      );
-      // Active clipped pill drops WiezLiquidGlass and retains only the canonical AruIcon ("clip") SVG
+      assert.equal(collectNodes(unclippedBtn, (n) => n.type === 'Svg').length, 1);
+      assert.equal(flattenStyle(unclippedBtn.props.style).backgroundColor, 'transparent');
+      assert.equal(flattenStyle(clippedBtn.props.style).backgroundColor, 'transparent');
+      assert.equal(unclippedBtn.props.accessibilityState.selected, false);
+      assert.equal(clippedBtn.props.accessibilityState.selected, true);
       assert.equal(collectNodes(clippedBtn, (n) => n.type === 'Svg').length, 1);
 
       let stopped = false;
@@ -1094,7 +1092,7 @@ async function runTests() {
       assertSelection('Market');
       if (kind === 'shopper') {
         await renderer.act(async () => tree.update(make('/discover', undefined, undefined, true)));
-        assertSelection('Bag');
+        assertSelection('Bag, 2 items');
         await renderer.act(async () => tree.update(make('/discover')));
         assertSelection('Market');
       }
@@ -1121,30 +1119,44 @@ async function runTests() {
           let tree;
           const renderNav = count => React.createElement(NativeIslandBottomNav, { items: itemsFor(count), onSelect: item => { selectedKey = item.key; } });
           await renderer.act(async () => { tree = renderer.create(renderNav(0), { createNodeMock }); });
-          for (const count of [0, 1, 69, 123]) {
+          let iconGeometry;
+          for (const count of [0, 1, 69, 123, 0]) {
             await renderer.act(async () => tree.update(renderNav(count)));
             const json = tree.toJSON();
             const tab = collectNodes(json, n => n.type === 'Pressable' && n.props?.accessibilityLabel === (count ? `${label}, ${count} unread` : label))[0];
             assert.ok(tab, `${scheme}/${width}/${kind}: message tab owns full count`);
-            const slot = collectNodes(tab, n => n.props?.testID === 'island-inline-unread-count')[0];
+            const slot = collectNodes(tab, n => n.props?.testID === 'island-count-anchor')[0];
             assert.ok(slot);
-            assert.equal(flattenStyle(slot.props.style).width, 27);
-            assert.equal(flattenStyle(slot.props.style).position, undefined);
+            assert.equal(flattenStyle(slot.props.style).position, 'absolute');
+            assert.equal(flattenStyle(slot.props.style).left, '50%');
+            assert.equal(flattenStyle(slot.props.style).top, '50%');
+            assert.equal(flattenStyle(slot.props.style).marginLeft, 8);
+            assert.equal(flattenStyle(slot.props.style).marginTop, -21);
             assert.equal(slot.props.importantForAccessibility, 'no-hide-descendants');
             const row = collectNodes(tab, n => n.children?.includes(slot))[0];
-            assert.equal(flattenStyle(row.props.style).flexDirection, 'row');
-            assert.equal(flattenStyle(row.props.style).gap, 1);
+            assert.equal(flattenStyle(row.props.style).alignItems, 'center');
+            assert.equal(flattenStyle(row.props.style).justifyContent, 'center');
+            const chip = row.children.find(n => n !== slot);
+            const sameGeometry = JSON.stringify(chip);
+            if (iconGeometry === undefined) iconGeometry = sameGeometry;
+            else assert.equal(sameGeometry, iconGeometry, 'count changes never alter glyph or chip layout');
             const unreadText = collectNodes(slot, n => n.type === 'AppText');
             assert.equal(unreadText.length, count ? 1 : 0);
             if (count) {
               assert.equal(unreadText[0].props.tone, 'primary');
+              assert.equal(unreadText[0].props.variant, 'islandCount');
+              assert.equal(tokens.typography.islandCount.weight, '800');
               assert.equal(unreadText[0].children.join(''), count > 99 ? '99+' : String(count));
             }
-            const bag = collectNodes(json, n => n.type === 'Pressable' && n.props?.accessibilityLabel === 'Bag')[0];
+            const bag = collectNodes(json, n => n.type === 'Pressable' && n.props?.accessibilityLabel === 'Bag, 2 items')[0];
             if (kind === 'shopper') {
               assert.ok(bag);
-              assert.ok(collectNodes(bag, n => flattenStyle(n.props?.style).backgroundColor === tokens.themes[scheme].colors.badgeRed).length);
-              assert.equal(collectNodes(bag, n => n.props?.testID === 'island-inline-unread-count').length, 0);
+              assert.equal(collectNodes(bag, n => flattenStyle(n.props?.style).backgroundColor === tokens.themes[scheme].colors.badgeRed).length, 0);
+              const bagCount = collectNodes(bag, n => n.props?.testID === 'island-count-anchor')[0];
+              assert.ok(bagCount);
+              const bagText = collectNodes(bagCount, n => n.type === 'AppText')[0];
+              assert.equal(bagText.props.tone, 'primary');
+              assert.equal(bagText.props.variant, 'islandCount');
             }
             await renderer.act(async () => tab.props.onPress());
             assert.equal(selectedKey, key);

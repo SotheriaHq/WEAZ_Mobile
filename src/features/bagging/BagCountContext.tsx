@@ -6,6 +6,7 @@ import type { BagCount } from '@/src/api/StoreApi';
 import { queryClient, WIEZ_COUNT_STALE_TIME_MS } from '@/src/query/queryClient';
 import { queryKeys } from '@/src/query/queryKeys';
 import { baggingService } from '@/src/services/bagging';
+import {captureBagSessionScope,type BagSessionScope} from './bagSessionScope';
 import { useCommitCost } from '@/src/perf/commitCost';
 
 const EMPTY_BAG_COUNT: BagCount = {
@@ -17,7 +18,7 @@ const EMPTY_BAG_COUNT: BagCount = {
 type BagCountContextValue = {
   count: BagCount;
   loading: boolean;
-  refreshGlobalBagCount: (options?: { forceRefresh?: boolean }) => Promise<BagCount>;
+  refreshGlobalBagCount: (options?: { forceRefresh?: boolean; scope?: BagSessionScope }) => Promise<BagCount>;
 };
 
 const BagCountContext = createContext<BagCountContextValue | null>(null);
@@ -25,84 +26,81 @@ const BagCountContext = createContext<BagCountContextValue | null>(null);
 export function BagCountProvider({ children }: { children: React.ReactNode }) {
   useCommitCost('P:BagCount');
   const { status, user } = useAuth();
-  const bagCountQueryKey = useMemo(() => queryKeys.store.bagCount(user?.id), [user?.id]);
-  const [count, setCount] = useState<BagCount>(
-    () => queryClient.getQueryData<BagCount>(queryKeys.store.bagCount(user?.id)) ?? EMPTY_BAG_COUNT,
-  );
-  const [loading, setLoading] = useState(false);
-  const inflightRefreshRef = useRef<Promise<BagCount> | null>(null);
-  const lastRefreshAttemptAtRef = useRef(0);
-  const countRef = useRef(count);
-
-  useEffect(() => {
-    countRef.current = count;
-  }, [count]);
-
-  const refreshGlobalBagCount = useCallback(async (options?: { forceRefresh?: boolean }) => {
-    if (status === 'loading') {
-      const cachedCount = queryClient.getQueryData<BagCount>(bagCountQueryKey);
-      if (cachedCount) {
-        setCount(cachedCount);
-        return cachedCount;
-      }
-      return countRef.current;
+  const renderScope = captureBagSessionScope(status === 'authenticated' ? user?.id ?? null : null);
+  const bagCountQueryKey = useMemo(() => [...queryKeys.store.bagCount(user?.id), renderScope.key] as const, [user?.id,renderScope.key]);
+  const [frame,setFrame] = useState<{key:string;count:BagCount;loading:boolean}>(() => ({
+    key:renderScope.key,
+    count:status==='authenticated' && renderScope.current() ? queryClient.getQueryData<BagCount>(bagCountQueryKey) ?? EMPTY_BAG_COUNT : EMPTY_BAG_COUNT,
+    loading:false,
+  }));
+  const frameRef=useRef(frame); frameRef.current=frame;
+  const inflightRefreshRef = useRef<{key:string;request:Promise<BagCount>}|null>(null);
+  const lastRefreshAttemptAtRef = useRef<{key:string;at:number}>({key:renderScope.key,at:0});
+  const lastKey=useRef(bagCountQueryKey);
+  useEffect(()=>{
+    const previous=lastKey.current;
+    if(previous!==bagCountQueryKey){
+      lastKey.current=bagCountQueryKey;
+      queryClient.removeQueries({queryKey:previous,exact:true});
     }
+  },[bagCountQueryKey]);
+  const count=frame.key===renderScope.key && status==='authenticated' && renderScope.current() ? frame.count : EMPTY_BAG_COUNT;
+  const loading=frame.key===renderScope.key && renderScope.current() && frame.loading;
 
-    if (status !== 'authenticated') {
-      inflightRefreshRef.current = null;
-      setCount(EMPTY_BAG_COUNT);
-      queryClient.removeQueries({ queryKey: ['store', 'bagCount'] });
-      return EMPTY_BAG_COUNT;
-    }
-
+  const refreshGlobalBagCount = useCallback(async (options?: { forceRefresh?: boolean; scope?:BagSessionScope }) => {
+    const scope=options?.scope ?? renderScope;
+    if (!scope.current() || scope.key!==renderScope.key || status!=='authenticated') return EMPTY_BAG_COUNT;
     if (options?.forceRefresh) {
+      const previous=inflightRefreshRef.current;
+      if(previous?.key===scope.key) await previous.request;
+      if (!scope.current()) return EMPTY_BAG_COUNT;
       await queryClient.invalidateQueries({ queryKey: bagCountQueryKey, exact: true });
+      if (!scope.current()) return EMPTY_BAG_COUNT;
     }
-
-    if (inflightRefreshRef.current) {
-      return inflightRefreshRef.current;
-    }
-
-    lastRefreshAttemptAtRef.current = Date.now();
-    setLoading(true);
+    if (inflightRefreshRef.current?.key===scope.key) return inflightRefreshRef.current.request;
+    lastRefreshAttemptAtRef.current={key:scope.key,at:Date.now()};
+    setFrame(previous=>({key:scope.key,count:previous.key===scope.key?previous.count:EMPTY_BAG_COUNT,loading:true}));
     const request = (async () => {
       try {
         const nextCount = await queryClient.fetchQuery({
           queryKey: bagCountQueryKey,
-          queryFn: baggingService.getBagCount,
+          queryFn: async ()=>{scope.assert();const next=await baggingService.getBagCount(scope.config);scope.assert();return next;},
           staleTime: WIEZ_COUNT_STALE_TIME_MS,
         });
-        setCount(nextCount);
+        if (!scope.current()) return EMPTY_BAG_COUNT;
+        setFrame({key:scope.key,count:nextCount,loading:false});
         return nextCount;
       } catch {
-        const fallbackCount = queryClient.getQueryData<BagCount>(bagCountQueryKey) ?? countRef.current;
-        setCount(fallbackCount);
-        return fallbackCount;
+        if (!scope.current()) return EMPTY_BAG_COUNT;
+        const fallback = queryClient.getQueryData<BagCount>(bagCountQueryKey)
+          ?? (frameRef.current.key===scope.key ? frameRef.current.count : EMPTY_BAG_COUNT);
+        setFrame({key:scope.key,count:fallback,loading:false});
+        return fallback;
       }
     })();
-
-    inflightRefreshRef.current = request;
-    void request.finally(() => {
-      if (inflightRefreshRef.current === request) {
-        inflightRefreshRef.current = null;
-        setLoading(false);
-      }
-    });
-
+    inflightRefreshRef.current={key:scope.key,request};
+    void request.finally(()=>{
+      if(inflightRefreshRef.current?.request===request)inflightRefreshRef.current=null;
+    }).catch(()=>undefined);
     return request;
-  }, [bagCountQueryKey, status]);
+  }, [bagCountQueryKey,status,renderScope.key]);
 
   useEffect(() => {
-    if (status === 'loading') return;
+    if (status !== 'authenticated') {
+      inflightRefreshRef.current=null;
+      setFrame({key:renderScope.key,count:EMPTY_BAG_COUNT,loading:false});
+      queryClient.removeQueries({ queryKey: ['store', 'bagCount'] });
+      return;
+    }
     void refreshGlobalBagCount();
-  }, [refreshGlobalBagCount, status, user?.id]);
+  }, [refreshGlobalBagCount, status, user?.id,renderScope.key]);
 
   useEffect(() => {
     if (status !== 'authenticated') return undefined;
 
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
-        if (Date.now() - lastRefreshAttemptAtRef.current < WIEZ_COUNT_STALE_TIME_MS) {
+        if (lastRefreshAttemptAtRef.current.key===renderScope.key && Date.now() - lastRefreshAttemptAtRef.current.at < WIEZ_COUNT_STALE_TIME_MS) {
           return;
         }
         void refreshGlobalBagCount();
@@ -110,7 +108,7 @@ export function BagCountProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => subscription.remove();
-  }, [refreshGlobalBagCount, status]);
+  }, [refreshGlobalBagCount, status,renderScope.key]);
 
   const value = useMemo(
     () => ({

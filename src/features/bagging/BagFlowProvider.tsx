@@ -12,6 +12,7 @@ import * as SecureStore from 'expo-secure-store';
 import { StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/src/auth/AuthContext';
+import {captureBagSessionScope,type BagSessionScope} from './bagSessionScope';
 import { hasActiveBrandMembership } from '@/src/auth/brandAccess';
 import { useToast } from '@/src/toast/ToastContext';
 import type { ProductBagStatus } from '@/src/api/StoreApi';
@@ -68,6 +69,10 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
   useCommitCost('P:BagFlow');
   const pathname = usePathname();
   const { status: authStatus, user } = useAuth();
+  const renderScope=captureBagSessionScope(authStatus==='authenticated' ? user?.id??null : null);
+  const priorFlowScope=useRef({key:renderScope.key,authStatus});
+  const skippedResumeScope=useRef<string|null>(null);
+  const currentFlow=priorFlowScope.current.key===renderScope.key && renderScope.current();
   /**
    * Brands do not shop.
    *
@@ -107,8 +112,9 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
       clearDeliveryAddressCache();
       return;
     }
+    clearDeliveryAddressCache();
     void warmDeliveryAddressCache();
-  }, [authStatus]);
+  }, [authStatus,user?.id,renderScope.key]);
 
   const closeActiveFlow = useCallback(() => {
     setCustomAfterFittings(false);
@@ -123,12 +129,24 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
     void SecureStore.deleteItemAsync(PENDING_BAG_ACTION_KEY).catch(() => undefined);
   }, []);
 
+  useEffect(()=>{
+    if(authStatus==='loading')return;
+    const previous=priorFlowScope.current;
+    priorFlowScope.current={key:renderScope.key,authStatus};
+    if(previous.key!==renderScope.key && previous.authStatus==='authenticated') {
+      skippedResumeScope.current=renderScope.key;
+      closeActiveFlow();
+    }
+  },[authStatus,renderScope.key,closeActiveFlow]);
+
   const routeResolvedStatus = useCallback(
     async (
       product: BagProductInput,
       status: ProductBagStatus,
       intendedAction?: BagDefaultAction,
+      scope: BagSessionScope = renderScope,
     ) => {
+      scope.assert();
       setPendingAuth(null);
       setSelectorTarget(null);
       setCustomTarget(null);
@@ -156,9 +174,12 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
           toast.error('This design is not available for standard bagging.');
           return;
         }
-        await baggingService.addStandard({ productId: product.id, qty: 1 });
-        const nextStatus = await baggingService.prepareBag(product.id);
-        await refreshGlobalBagCount({ forceRefresh: true });
+        await baggingService.addStandard({ productId: product.id, qty: 1 },scope.config);
+        scope.assert();
+        const nextStatus = await baggingService.prepareBag(product.id,scope.config);
+        scope.assert();
+        await refreshGlobalBagCount({ forceRefresh: true, scope });
+        scope.assert();
         toast.success('Added to your bag');
         setSummaryTarget({ product, status: nextStatus });
         return;
@@ -196,11 +217,14 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
         setCustomTarget({ product, status });
       }
     },
-    [refreshGlobalBagCount, toast],
+    [refreshGlobalBagCount, toast,renderScope.key],
   );
 
   const resumePersistedBagAction = useCallback(async () => {
+    const scope=renderScope;
+    if(!scope.current() || authStatus!=='authenticated' || isBrandAccount)return false;
     const serialized = await SecureStore.getItemAsync(PENDING_BAG_ACTION_KEY);
+    if(!scope.current())return false;
     if (!serialized) return false;
 
     let pending: PendingBagAction | null = null;
@@ -217,6 +241,7 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
     }
 
     await SecureStore.deleteItemAsync(PENDING_BAG_ACTION_KEY);
+    scope.assert();
     const product = {
       id: pending.productId,
       name: pending.productName,
@@ -224,11 +249,12 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
       sourceId: pending.sourceId,
     };
     const status = pending.sourceType && pending.sourceId && pending.sourceType !== 'PRODUCT'
-      ? await baggingService.prepareSourceBag(pending.sourceType, pending.sourceId)
-      : await baggingService.prepareBag(pending.productId);
-    await routeResolvedStatus(product, status, pending.intendedAction);
+      ? await baggingService.prepareSourceBag(pending.sourceType, pending.sourceId,scope.config)
+      : await baggingService.prepareBag(pending.productId,scope.config);
+    scope.assert();
+    await routeResolvedStatus(product, status, pending.intendedAction,scope);
     return true;
-  }, [routeResolvedStatus]);
+  }, [routeResolvedStatus,renderScope.key,authStatus,isBrandAccount]);
 
   /**
    * Closes every bag surface and refuses the request. Returns true when it
@@ -248,7 +274,7 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
   }, [isBrandAccount, toast]);
 
   const openSelector = useCallback((product: BagProductInput, status: ProductBagStatus) => {
-    if (refuseForBrandAccount()) return;
+    if (!renderScope.current() || authStatus!=='authenticated' || refuseForBrandAccount()) return;
     setPendingAuth(null);
     setCustomTarget(null);
     setFittingsTarget(null);
@@ -256,10 +282,10 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
     setSummaryTarget(null);
     setMyBagVisible(false);
     setSelectorTarget({ product, status });
-  }, [refuseForBrandAccount]);
+  }, [refuseForBrandAccount,renderScope.key,authStatus]);
 
   const openCustomFlow = useCallback((product: BagProductInput, status: ProductBagStatus) => {
-    if (refuseForBrandAccount()) return;
+    if (!renderScope.current() || authStatus!=='authenticated' || refuseForBrandAccount()) return;
     setPendingAuth(null);
     setSelectorTarget(null);
     setFittingsTarget(null);
@@ -285,10 +311,10 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
     }
 
     setCustomTarget({ product, status });
-  }, [refuseForBrandAccount, toast]);
+  }, [refuseForBrandAccount, toast,renderScope.key,authStatus]);
 
   const openFittings = useCallback((product: BagProductInput, status: ProductBagStatus) => {
-    if (refuseForBrandAccount()) return;
+    if (!renderScope.current() || authStatus!=='authenticated' || refuseForBrandAccount()) return;
     setPendingAuth(null);
     setSelectorTarget(null);
     setCustomTarget(null);
@@ -296,10 +322,10 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
     setSummaryTarget(null);
     setMyBagVisible(false);
     setFittingsTarget({ product, status });
-  }, [refuseForBrandAccount]);
+  }, [refuseForBrandAccount,renderScope.key,authStatus]);
 
   const openStaleFittings = useCallback((product: BagProductInput, status: ProductBagStatus) => {
-    if (refuseForBrandAccount()) return;
+    if (!renderScope.current() || authStatus!=='authenticated' || refuseForBrandAccount()) return;
     setPendingAuth(null);
     setSelectorTarget(null);
     setCustomTarget(null);
@@ -307,7 +333,7 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
     setSummaryTarget(null);
     setMyBagVisible(false);
     setStaleTarget({ product, status });
-  }, [refuseForBrandAccount]);
+  }, [refuseForBrandAccount,renderScope.key,authStatus]);
 
   /**
    * Read through a ref, never as a dependency.
@@ -324,6 +350,7 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
 
   const openAuthPrompt = useCallback(
     (product: BagProductInput, action: BagDefaultAction, resume?: () => void | Promise<void>) => {
+      if(!renderScope.current() || authStatus==='authenticated')return;
       setSelectorTarget(null);
       setCustomTarget(null);
       setFittingsTarget(null);
@@ -345,11 +372,11 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
       void SecureStore.setItemAsync(PENDING_BAG_ACTION_KEY, JSON.stringify(serialized)).catch(() => undefined);
       toast.info('Please sign in to bag items.');
     },
-    [toast],
+    [toast,renderScope.key,authStatus],
   );
 
   const openExistingBag = useCallback((product: BagProductInput, status: ProductBagStatus) => {
-    if (refuseForBrandAccount()) return;
+    if (!renderScope.current() || authStatus!=='authenticated' || refuseForBrandAccount()) return;
     setPendingAuth(null);
     setSelectorTarget(null);
     setCustomTarget(null);
@@ -361,7 +388,7 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
 
   const openMyBag = useCallback(() => {
     // The island only offers Bag to shoppers; this holds for any other caller.
-    if (authStatus !== 'authenticated' || !user) return;
+    if (authStatus !== 'authenticated' || !user || !renderScope.current()) return;
     if (refuseForBrandAccount()) return;
     setPendingAuth(null);
     setSelectorTarget(null);
@@ -371,32 +398,32 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
     setSummaryTarget(null);
     setMyBagVisible(true);
     void refreshGlobalBagCount();
-  }, [authStatus, refreshGlobalBagCount, refuseForBrandAccount, user]);
+  }, [authStatus, refreshGlobalBagCount, refuseForBrandAccount, user,renderScope.key]);
 
   useEffect(() => {
     pendingResumeRef.current = pendingAuth;
   }, [pendingAuth]);
 
   useEffect(() => {
-    if (authStatus !== 'authenticated') return;
-
+    if (authStatus !== 'authenticated' || !renderScope.current() || isBrandAccount || skippedResumeScope.current===renderScope.key) return;
+    const scope=renderScope;
     const resume = pendingResumeRef.current;
     pendingResumeRef.current = null;
     setPendingAuth(null);
 
     void resumePersistedBagAction()
       .then((handled) => {
-        if (!handled && resume?.resume) {
+        if (scope.current() && !handled && resume?.resume) {
           return Promise.resolve(resume.resume());
         }
         return undefined;
       })
       .catch(() => undefined);
-  }, [authStatus, resumePersistedBagAction]);
+  }, [authStatus, resumePersistedBagAction,renderScope.key,isBrandAccount]);
 
   const value = useMemo(
     () => ({
-      isMyBagOpen: myBagVisible,
+      isMyBagOpen: currentFlow && myBagVisible,
       openSelector,
       openCustomFlow,
       openFittings,
@@ -406,7 +433,7 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
       openMyBag,
       closeActiveFlow,
     }),
-    [closeActiveFlow, myBagVisible, openAuthPrompt, openCustomFlow, openExistingBag, openFittings, openMyBag, openSelector, openStaleFittings],
+    [closeActiveFlow, myBagVisible, currentFlow, openAuthPrompt, openCustomFlow, openExistingBag, openFittings, openMyBag, openSelector, openStaleFittings],
   );
 
   return (
@@ -414,45 +441,48 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
       {children}
 
       <ProductBagSelectorSheet
-        visible={Boolean(selectorTarget)}
-        product={selectorTarget?.product ?? null}
-        status={selectorTarget?.status ?? null}
+        visible={currentFlow && Boolean(selectorTarget)}
+        product={currentFlow ? selectorTarget?.product ?? null : null}
+        status={currentFlow ? selectorTarget?.status ?? null : null}
         onClose={closeActiveFlow}
         onRequireFittings={(product, status) => {
+          if(!currentFlow || !renderScope.current())return;
           setSelectorTarget(null);
           setFittingsTarget({ product, status });
         }}
         onRequireStaleConfirmation={(product, status) => {
+          if(!currentFlow || !renderScope.current())return;
           setSelectorTarget(null);
           setStaleTarget({ product, status });
         }}
       />
 
       <BagFittingsSheet
-        visible={Boolean(fittingsTarget)}
-        product={fittingsTarget?.product ?? null}
-        status={fittingsTarget?.status ?? null}
+        visible={currentFlow && Boolean(fittingsTarget)}
+        product={currentFlow ? fittingsTarget?.product ?? null : null}
+        status={currentFlow ? fittingsTarget?.status ?? null : null}
         onClose={closeActiveFlow}
         onResolved={(nextStatus) => {
-          if (!fittingsTarget) return;
+          if (!currentFlow || !renderScope.current() || !fittingsTarget) return;
           setCustomAfterFittings(true);
           void routeResolvedStatus(fittingsTarget.product, nextStatus);
         }}
       />
 
       <StaleFittingConfirmationSheet
-        visible={Boolean(staleTarget)}
-        product={staleTarget?.product ?? null}
-        status={staleTarget?.status ?? null}
+        visible={currentFlow && Boolean(staleTarget)}
+        product={currentFlow ? staleTarget?.product ?? null : null}
+        status={currentFlow ? staleTarget?.status ?? null : null}
         onClose={closeActiveFlow}
         onUpdateFittings={() => {
-          if (!staleTarget) return;
+          if (!currentFlow || !renderScope.current() || !staleTarget) return;
           setStaleTarget(null);
           setFittingsTarget(staleTarget);
         }}
         onContinue={() => {
-          if (!staleTarget) return;
+          if (!currentFlow || !renderScope.current() || !staleTarget) return;
           const target = staleTarget;
+          const scope=renderScope;
           setStaleTarget(null);
           if (target.status.standard.enabled && !target.status.custom.configurationId) {
             void baggingService
@@ -462,13 +492,16 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
                 size: target.product.selectedSize ?? undefined,
                 color: target.product.selectedColor ?? undefined,
                 measurementOverrideAccepted: true,
-              })
+              },scope.config)
               .then(async () => {
-                await refreshGlobalBagCount({ forceRefresh: true });
+                if(!scope.current())return;
+                await refreshGlobalBagCount({ forceRefresh: true,scope });
+                if(!scope.current())return;
                 toast.success('Added to your bag');
                 setSummaryTarget({ product: target.product, status: target.status });
               })
               .catch((error) => {
+                if(!scope.current())return;
                 const message =
                   error instanceof Error && error.message.trim()
                     ? error.message
@@ -482,13 +515,13 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
       />
 
       <CustomBagSheet
-        visible={Boolean(customTarget)}
-        product={customTarget?.product ?? null}
-        status={customTarget?.status ?? null}
+        visible={currentFlow && Boolean(customTarget)}
+        product={currentFlow ? customTarget?.product ?? null : null}
+        status={currentFlow ? customTarget?.status ?? null : null}
         afterFittings={customAfterFittings}
         onClose={closeActiveFlow}
         onCompleted={(nextStatus) => {
-          if (!customTarget) return;
+          if (!currentFlow || !renderScope.current() || !customTarget) return;
           setCustomAfterFittings(false);
           setCustomTarget(null);
           setSummaryTarget({ product: customTarget.product, status: nextStatus });
@@ -496,14 +529,14 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
       />
 
       <BagSummarySheet
-        visible={Boolean(summaryTarget)}
-        product={summaryTarget?.product ?? null}
-        status={summaryTarget?.status ?? null}
+        visible={currentFlow && Boolean(summaryTarget)}
+        product={currentFlow ? summaryTarget?.product ?? null : null}
+        status={currentFlow ? summaryTarget?.status ?? null : null}
         onClose={closeActiveFlow}
       />
 
       <MyBagSheet
-        visible={myBagVisible}
+        visible={currentFlow && myBagVisible}
         onClose={closeActiveFlow}
       />
 

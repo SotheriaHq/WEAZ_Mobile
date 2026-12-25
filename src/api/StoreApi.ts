@@ -1,6 +1,6 @@
 import { isStorageProviderUrl, hasMediaUrlSignature } from '@/src/utils/mediaUrlPolicy';
 import type { BrandQueueSummary } from './CustomOrderQueueApi';
-import { apiClient } from '@/src/api/httpClient';
+import { apiClient, type SessionRequestConfig } from '@/src/api/httpClient';
 import type {
   SizeRecommendationResponse as ProfileSizeRecommendationResponse,
   SizeRecommendationSnapshot as ProfileSizeRecommendationSnapshot,
@@ -1148,8 +1148,8 @@ export const MobileStoreApi = {
       .filter((entry): entry is StoreProduct => Boolean(entry));
   },
 
-  async getProductById(productId: string): Promise<StoreProduct> {
-    const response = await apiClient.get(`/store/products/${productId}`);
+  async getProductById(productId: string, config?: SessionRequestConfig): Promise<StoreProduct> {
+    const response = await apiClient.get(`/store/products/${productId}`, config);
     const payload = unwrapData<unknown>(response.data);
     const product = normalizeProduct(payload);
     if (!product) {
@@ -1161,8 +1161,10 @@ export const MobileStoreApi = {
   async getProductSizeRecommendation(
     productId: string,
     params?: { variantId?: string | null; region?: SizingRegion; selectedSize?: string | null },
+    config?: SessionRequestConfig,
   ): Promise<SizeRecommendationResponse | null> {
     const response = await apiClient.get(`/store/products/${productId}/size-recommendation`, {
+      ...config,
       params: {
         ...(params?.variantId ? { variantId: params.variantId } : {}),
         ...(params?.region ? { region: params.region } : {}),
@@ -1172,10 +1174,10 @@ export const MobileStoreApi = {
     return unwrapData<SizeRecommendationResponse | null>(response.data);
   },
 
-  async getProductBagStatus(productId: string): Promise<ProductBagStatus> {
+  async getProductBagStatus(productId: string, config?: SessionRequestConfig): Promise<ProductBagStatus> {
     const startedAt = Date.now();
     try {
-      const response = await apiClient.get(`/store/products/${productId}/bag-status`);
+      const response = await apiClient.get(`/store/products/${productId}/bag-status`, config);
       return normalizeBagStatus(response.data, productId);
     } catch (error: any) {
       if (Number(error?.response?.status) !== 404) {
@@ -1183,10 +1185,10 @@ export const MobileStoreApi = {
       }
 
       const [productRes, cartRes, customConfigRes, customBagRes] = await Promise.allSettled([
-        MobileStoreApi.getProductById(productId),
-        MobileStoreApi.getCart(),
-        MobileStoreApi.getActiveCustomConfiguration(productId),
-        MobileStoreApi.listCustomBag(),
+        MobileStoreApi.getProductById(productId, config),
+        MobileStoreApi.getCart(config),
+        MobileStoreApi.getActiveCustomConfiguration(productId, config),
+        MobileStoreApi.listCustomBag(config),
       ]);
       if (productRes.status !== 'fulfilled') {
         throw error;
@@ -1307,11 +1309,11 @@ export const MobileStoreApi = {
     }
   },
 
-  async getSourceBagStatus(sourceType: BagSourceType, sourceId: string): Promise<ProductBagStatus> {
+  async getSourceBagStatus(sourceType: BagSourceType, sourceId: string, config?: SessionRequestConfig): Promise<ProductBagStatus> {
     const normalizedSourceType = sourceType.toUpperCase() as BagSourceType;
     const startedAt = Date.now();
     try {
-      const response = await apiClient.get(`/bag/sources/${normalizedSourceType}/${sourceId}/status`);
+      const response = await apiClient.get(`/bag/sources/${normalizedSourceType}/${sourceId}/status`, config);
       return normalizeBagStatus(response.data, sourceId, normalizedSourceType, sourceId);
     } finally {
       logBagTiming('source_status_request', startedAt, {
@@ -1370,10 +1372,10 @@ export const MobileStoreApi = {
     }
   },
 
-  async getBagCount(): Promise<BagCount> {
+  async getBagCount(config?: SessionRequestConfig): Promise<BagCount> {
     const startedAt = Date.now();
     try {
-      const response = await apiClient.get('/bag/count');
+      const response = await apiClient.get('/bag/count', config);
       const payload = unwrapData<Record<string, unknown>>(response.data);
       const standardQuantity = asNumber(payload?.standardQuantity);
       const customLineCount = asNumber(payload?.customLineCount);
@@ -1387,8 +1389,8 @@ export const MobileStoreApi = {
     }
   },
 
-  async getCart(): Promise<CartState> {
-    const response = await apiClient.get('/store/cart');
+  async getCart(config?: SessionRequestConfig): Promise<CartState> {
+    const response = await apiClient.get('/store/cart', config);
     const payload = unwrapData<Record<string, unknown>>(response.data);
     const items = Array.isArray(payload?.items) ? payload.items : [];
 
@@ -1436,7 +1438,7 @@ export const MobileStoreApi = {
     sizeRecommendationSnapshot?: SizeRecommendationSnapshot | Record<string, unknown>;
     manualOverrideReason?: string;
     measurementOverrideAccepted?: boolean;
-  }): Promise<CartState> {
+  }, config?: SessionRequestConfig): Promise<CartState> {
     const response = await apiClient.post('/store/cart', withDiscoveryAttribution({
       productId: payload.productId,
       quantity: payload.quantity ?? 1,
@@ -1445,7 +1447,7 @@ export const MobileStoreApi = {
       sizeRecommendationSnapshot: payload.sizeRecommendationSnapshot,
       manualOverrideReason: payload.manualOverrideReason,
       measurementOverrideAccepted: payload.measurementOverrideAccepted,
-    }, 'PRODUCT', payload.productId));
+    }, 'PRODUCT', payload.productId), config);
     return unwrapData<CartState>(response.data);
   },
 
@@ -1489,9 +1491,9 @@ export const MobileStoreApi = {
     await apiClient.delete(`/store/wishlist/${productId}`);
   },
 
-  async getActiveCustomConfiguration(productId: string): Promise<ActiveCustomConfiguration | null> {
+  async getActiveCustomConfiguration(productId: string, config?: SessionRequestConfig): Promise<ActiveCustomConfiguration | null> {
     try {
-      const response = await apiClient.get(`/products/${productId}/custom-order-configuration`);
+      const response = await apiClient.get(`/products/${productId}/custom-order-configuration`, config);
       const payload = unwrapData<Record<string, unknown>>(response.data);
       const id = asString(payload?.id);
       if (!id) return null;
@@ -1554,7 +1556,7 @@ export const MobileStoreApi = {
     noDirectMatchAcknowledged?: boolean;
     queueJumpSelected?: boolean;
     previousOrderId?: string;
-  }): Promise<void> {
+  }, config?: SessionRequestConfig): Promise<void> {
     assertMobileCheckoutEnabled();
     const idempotencyKey = toIdempotencyKey();
 
@@ -1575,15 +1577,17 @@ export const MobileStoreApi = {
         noDirectMatchAcknowledged: payload.noDirectMatchAcknowledged,
       },
       {
+        ...config,
         headers: {
+          ...config?.headers,
           'Idempotency-Key': idempotencyKey,
         },
       },
     );
   },
 
-  async listCustomBag(): Promise<CustomBagState> {
-    const response = await apiClient.get('/custom-orders/checkout-bag');
+  async listCustomBag(config?: SessionRequestConfig): Promise<CustomBagState> {
+    const response = await apiClient.get('/custom-orders/checkout-bag', config);
     const payload = unwrapData<Record<string, unknown>>(response.data);
     const items = Array.isArray(payload?.items) ? payload.items : [];
 

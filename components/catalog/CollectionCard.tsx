@@ -10,6 +10,7 @@ import { LiquidGlassFill } from '@/components/ui/LiquidGlassFill';
 import { NewDropBadge } from '@/components/ui/NewDropBadge';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StableImage } from '@/components/ui/StableImage';
+import { productMediaDimensions, resolveProductCardMediaHeight, type MediaDimensions } from '@/components/commerce/productCardMedia';
 import type { CollectionDto } from '@/src/api/BrandApi';
 import { useResolvedImageAsset } from '@/src/hooks/useResolvedImageUri';
 import { getMediaSessionEpoch } from '@/src/utils/mediaUrlSession';
@@ -87,7 +88,7 @@ export const CollectionCardSkeleton = ({ width = 180, isOwner = false }: { width
 
   return (
     <View style={[styles.card, { width, height: cardHeight, backgroundColor: theme.colors.surface }]}>
-      <View style={[styles.cardClip, { backgroundColor: theme.colors.surfaceAlt }]}>
+      <View style={[styles.cardClip, { backgroundColor: theme.colors.surface }]}>
         <Skeleton width="100%" height={imageHeight} borderRadius={0} />
         <View style={[styles.ownerMetadataFooter, {height:ownerLayout.footerHeight,backgroundColor:theme.colors.surface}]}>{placeholder}</View>
       </View>
@@ -118,6 +119,7 @@ export const CollectionCard = React.memo(function CollectionCard({
   const { width: screenWidth } = useWindowDimensions();
   const { theme } = useTheme();
   const coverAttempt = React.useRef<{ key: string; pending: boolean } | null>(null);
+  const [decodedCover, setDecodedCover] = useState<{key:string;dimensions:MediaDimensions} | null>(null);
   const [failedCover, setFailedCover] = useState<{ key: string; uri: string | null } | null>(null);
   const [renewingCoverKey, setRenewingCoverKey] = useState<string | null>(null);
   const [menuVisible, setMenuVisible] = useState(false);
@@ -128,8 +130,7 @@ export const CollectionCard = React.memo(function CollectionCard({
   const ownerLayout = getCatalogOwnerCardLayout(width);
   const ownerTextBelow = isOwner && !collection.clientStatus;
   const textBelow = !collection.clientStatus;
-  const imageHeight = ownerTextBelow ? ownerLayout.imageHeight : Math.round(width * 1.58);
-  const cardHeight = imageHeight + (textBelow ? ownerLayout.footerHeight : 0);
+  const fallbackImageHeight = ownerTextBelow ? ownerLayout.imageHeight : Math.round(width * 1.58);
   const allowPrivateMediaFallback =
     isOwner ||
     isDraft ||
@@ -203,6 +204,10 @@ export const CollectionCard = React.memo(function CollectionCard({
 
   const mediaEpoch = getMediaSessionEpoch();
   const coverKey = JSON.stringify([mediaEpoch, collection.id, collection.coverImage, collection.coverFileId]);
+  const sourceDimensions = productMediaDimensions(collection.coverWidth, collection.coverHeight);
+  const actualDimensions = decodedCover && decodedCover.key === coverKey ? decodedCover.dimensions : sourceDimensions;
+  const imageHeight = resolveProductCardMediaHeight(width, fallbackImageHeight, actualDimensions);
+  const cardHeight = imageHeight + (textBelow ? ownerLayout.footerHeight : 0);
   const imageFailed = failedCover?.key === coverKey && failedCover.uri === coverUri;
   const showImage = Boolean(coverUri && !imageFailed);
   const handleCoverError = () => {
@@ -411,13 +416,13 @@ export const CollectionCard = React.memo(function CollectionCard({
         accessibilityRole="button"
         accessibilityLabel={`Open ${copy.badgeLabel.toLowerCase()} ${displayTitle}`}
       >
-        <View style={[styles.coverFrame, { height: imageHeight, backgroundColor: theme.colors.surfaceAlt }]}>
+        <View style={[styles.coverFrame, { height: imageHeight, backgroundColor: theme.colors.surface }]}>
           {showCoverSkeleton ? (
             <Skeleton width="100%" height="100%" borderRadius={0} style={StyleSheet.absoluteFill} />
           ) : null}
           {showImage ? (
             <>
-              {/* Contain the full garment within the stable catalog frame. */}
+              {/* Contain the full garment in its intrinsic frame. */}
               <StableImage
                 uri={coverUri}
                 cacheKey={coverCacheKey}
@@ -427,7 +432,14 @@ export const CollectionCard = React.memo(function CollectionCard({
                 // No fade: the skeleton already covers the wait, and a fade made
                 // even memory-cached covers flash on every tab switch.
                 fadeDuration={0}
-                onLoad={() => setPaintedCoverIdentity(coverPaintIdentity)}
+                onLoad={(dimensions) => {
+                  if (getMediaSessionEpoch() !== mediaEpoch) return;
+                  setPaintedCoverIdentity(coverPaintIdentity);
+                  const next = productMediaDimensions(dimensions?.width,dimensions?.height);
+                  if (next && (!sourceDimensions || Math.abs(next.width/next.height-sourceDimensions.width/sourceDimensions.height)>0.02)) {
+                    setDecodedCover(previous => previous?.key===coverKey && previous.dimensions.width===next.width && previous.dimensions.height===next.height ? previous : {key:coverKey,dimensions:next});
+                  }
+                }}
                 onError={handleCoverError}
               />
             </>
@@ -657,6 +669,7 @@ function SocialMetric({ emoji, value, label, onPress, onDarkStage = true }: { em
 
 const styles = StyleSheet.create({
   card: {
+    alignSelf:'flex-start',
     overflow: 'visible',
     shadowColor: tokens.colors.shadow,
     shadowOffset: { width: 0, height: 4 },
