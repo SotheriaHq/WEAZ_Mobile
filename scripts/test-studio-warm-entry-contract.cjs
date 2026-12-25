@@ -124,7 +124,7 @@ async function main() {
   // catalogue").
   assert.match(
     studio,
-    /const catalogEntry = catalogEntryRef\.current;\s*if \(catalogEntry && !catalogEntry\.left\) \{\s*catalogEntryRef\.current = null;\s*webBackPendingRef\.current = false;\s*closeStudio\(\);\s*return;\s*\}/,
+    /const catalogEntry = catalogEntryRef\.current;\s*if \(catalogEntry && !catalogEntry\.left\) \{\s*catalogEntryRef\.current = null;\s*closeStudio\(\);\s*return;\s*\}/,
     'Back on the page the Catalogue opened returns to the Catalogue',
   );
   assert.ok(

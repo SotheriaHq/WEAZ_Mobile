@@ -724,9 +724,9 @@ export default function TabLayout() {
 
   const studioVisitPathRef = useRef<string | null>(null);
   useEffect(() => {
-    noteStudioPathChange(studioVisitPathRef.current, pathname, focusedIslandTabName());
+    noteStudioPathChange(studioVisitPathRef.current, pathname, focusedIslandTabName(), status === 'loading' ? undefined : studioWarmScope);
     studioVisitPathRef.current = pathname;
-  }, [pathname]);
+  }, [pathname,studioWarmScope,status]);
 
   useEffect(() => {
     navPerf.setContext(null, null, pathname);

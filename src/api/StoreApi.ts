@@ -1,6 +1,7 @@
 import { isStorageProviderUrl, hasMediaUrlSignature } from '@/src/utils/mediaUrlPolicy';
 import type { BrandQueueSummary } from './CustomOrderQueueApi';
 import { apiClient, type SessionRequestConfig } from '@/src/api/httpClient';
+import { normalizeCartQuantityLimit } from '@/src/features/bagging/cartQuantity';
 import type {
   SizeRecommendationResponse as ProfileSizeRecommendationResponse,
   SizeRecommendationSnapshot as ProfileSizeRecommendationSnapshot,
@@ -58,6 +59,7 @@ export interface CartState {
     id: string;
     productId: string;
     quantity: number;
+    maxQuantity?: number | null;
     name: string | null;
     brandName: string | null;
     thumbnail: string | null;
@@ -1408,6 +1410,7 @@ export const MobileStoreApi = {
           id,
           productId,
           quantity: Math.max(1, asNumber(item.quantity, 1)),
+          maxQuantity: normalizeCartQuantityLimit(item.maxQuantity),
           name: asString(product.name),
           brandName: asString(brand.name),
           thumbnail: asString(product.thumbnail),
@@ -1451,8 +1454,12 @@ export const MobileStoreApi = {
     return unwrapData<CartState>(response.data);
   },
 
-  async removeCartItem(cartItemId: string): Promise<void> {
-    await apiClient.delete(`/store/cart/${cartItemId}`);
+  async updateCartQuantity(cartItemId: string, quantity: number, config: SessionRequestConfig): Promise<void> {
+    await apiClient.patch(`/store/cart/${encodeURIComponent(cartItemId)}`, { quantity }, config);
+  },
+
+  async removeCartItem(cartItemId: string, config?: SessionRequestConfig): Promise<void> {
+    await apiClient.delete(`/store/cart/${encodeURIComponent(cartItemId)}`, config);
   },
 
   async getWishlist(limit = 200): Promise<WishlistState> {
@@ -1601,8 +1608,8 @@ export const MobileStoreApi = {
     };
   },
 
-  async relockCustomBagLine(sessionId: string): Promise<CustomBagState['items'][number] | null> {
-    const response = await apiClient.post(`/custom-orders/checkout-sessions/${sessionId}/relock`);
+  async relockCustomBagLine(sessionId: string, config?: SessionRequestConfig): Promise<CustomBagState['items'][number] | null> {
+    const response = await apiClient.post(`/custom-orders/checkout-sessions/${encodeURIComponent(sessionId)}/relock`, undefined, config);
     const payload = unwrapData<Record<string, unknown>>(response.data);
     return normalizeCustomBagLine(payload);
   },
