@@ -749,6 +749,7 @@ function StudioWebViewContent() {
       // every brand began setup on the Social step having never been asked for
       // their essentials. Essentials forwards to the wizard on its own when it
       // is already done, so this is the correct entry from any state.
+      if (!isFocusedRef.current && storeSetupComplete !== true) return;
       if (storeSetupComplete === false && !STORE_SETUP_EXEMPT_ROUTES.has(resolvedRouteKey)) {
         // A Studio warmed in the background (studioWarmEntry.ts) is not on
         // screen: never toast or redirect from it. The effect re-runs on
