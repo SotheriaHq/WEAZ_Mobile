@@ -9,7 +9,7 @@ const { act } = React;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const product = { id: 'fixture', name: 'Fixture', selectedSize: 'M', selectedColor: 'Black' };
 const status = available => ({
-  standard: { available, stock: 0, requiresSize: true, requiresColor: true, sizes: ['M', 'L'], colors: ['Black', 'Blue'] },
+  standard: { enabled: available, stock: 0, requiresSize: true, requiresColor: true, sizes: ['M', 'L'], colors: ['Black', 'Blue'] },
   custom: { fittingState: 'COMPLETE' }, ui: {},
 });
 let writes = [], closeCount = 0, deferred = null;

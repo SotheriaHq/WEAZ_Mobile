@@ -184,7 +184,7 @@ export default function ProductBagSelectorSheet({
   }, [autoMode, recommendation, sizeOptions, sizeSelectionTouched]);
 
   const canSubmit = useMemo(() => {
-    if (!product || !status?.standard.available) return false;
+    if (!product || !status?.standard.enabled) return false;
     if (requiresSize && !selectedSize) return false;
     if (requiresColor && !selectedColor) return false;
     if (!selectedVariantValid) return false;
@@ -192,7 +192,7 @@ export default function ProductBagSelectorSheet({
   }, [isLoading, product, requiresColor, requiresSize, selectedColor, selectedSize, selectedVariantValid, status, submissionUnconfirmed]);
 
   const handleSubmit = async () => {
-    if (!product || !status?.standard.available || isLoading || submissionUnconfirmed || pendingSubmission.current) return;
+    if (!product || !status?.standard.enabled || isLoading || submissionUnconfirmed || pendingSubmission.current) return;
     if (requiresSize && !selectedSize) {
       setSelectionError('Select a size to continue.');
       return;
