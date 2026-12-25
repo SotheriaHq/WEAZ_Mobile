@@ -96,6 +96,9 @@ jobs:
       - name: Native stale cart quantity reconciliation
         run: node scripts/test-native-stale-cart.cjs
 
+      - name: Standard product bag selector and authenticated session fences
+        run: node scripts/test-product-bag-selector.cjs && node scripts/test-bag-session-scope.cjs
+
       - name: Typecheck
         run: npm exec tsc -- --noEmit
 
