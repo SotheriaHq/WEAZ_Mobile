@@ -1,4 +1,4 @@
-import { apiClient } from '@/src/api/httpClient';
+import { apiClient, type SessionRequestConfig } from '@/src/api/httpClient';
 import type {
   ConversationListResponse,
   ConversationParticipant,
@@ -435,8 +435,9 @@ export type OrderConversationRef =
   | { customOrderId: string; orderId?: never };
 
 export const MessagingApi = {
-  async listConversations(params?: ListConversationsParams): Promise<ConversationListResponse> {
+  async listConversations(params?: ListConversationsParams, config?: SessionRequestConfig): Promise<ConversationListResponse> {
     const response = await apiClient.get('/messaging/inbox', {
+      ...config,
       params: {
         cursorLastMessageAt: params?.cursorLastMessageAt ?? undefined,
         cursorThreadId: params?.cursorThreadId ?? undefined,

@@ -36,6 +36,11 @@ export type ShopperProfileWarmState = {
 
 export const shopperProfileWarmStateKey = (userId: string): string => `me:v2:${userId}`;
 const inFlightWarmups = new Map<string, Promise<ShopperProfileWarmState | null>>();
+const headerWarmups = new Map<string, Promise<UserProfile | null>>();
+
+export function getShopperProfileHeaderWarmup(userId: string): Promise<UserProfile | null> | undefined {
+  return headerWarmups.get(shopperProfileWarmStateKey(userId));
+}
 
 /**
  * Forget outstanding warm-up ownership when the authenticated identity ends.
@@ -44,6 +49,7 @@ const inFlightWarmups = new Map<string, Promise<ShopperProfileWarmState | null>>
  */
 export function clearShopperProfileWarmups(): void {
   inFlightWarmups.clear();
+  headerWarmups.clear();
 }
 
 /**
@@ -85,8 +91,11 @@ export async function fetchShopperProfileWarmState(
       });
     };
 
+    const header = timed('getMe', ProfileApi.getMe());
+    const safeHeader = header.then(profile => profile ?? null, () => null);
+    headerWarmups.set(key, safeHeader);
     const [profileResult, sizeFitResult, computedSizeFitResult, savedResult, patchesResult, ordersResult] = await Promise.allSettled([
-      timed('getMe', ProfileApi.getMe()),
+      header,
       timed('getSizeFit', ProfileApi.getSizeFit()),
       timed('getComputedSizeFit', ProfileApi.getComputedSizeFit()),
       timed('getSaved', ProfileApi.getSaved()),
@@ -128,6 +137,9 @@ export async function fetchShopperProfileWarmState(
   try {
     return await warmup;
   } finally {
-    if (inFlightWarmups.get(key) === warmup) inFlightWarmups.delete(key);
+    if (inFlightWarmups.get(key) === warmup) {
+      inFlightWarmups.delete(key);
+      headerWarmups.delete(key);
+    }
   }
 }
