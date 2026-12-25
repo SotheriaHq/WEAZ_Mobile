@@ -69,9 +69,19 @@ function harness(){
   assert.equal((await claimed.get(designMediaPreparationKey(second,1))).uri,encoded(second).uri);
   assert.equal(claimed.has(designMediaPreparationKey({...second,uri:'file:///fixture/changed.jpg'},1)),false);
   assert.equal(h.discarded.length,1,'claimed save output survives editor teardown');
+  await claimed.dispose(); await claimed.dispose();
+  assert.equal(h.discarded.length,2,'save settle disposes claimed output exactly once');
+  assert.equal(h.discarded[1].source,second.uri);
+  assert.equal(claimed.size,0);
   assert.equal(h.max(),1);
   assert.equal(h.calls.some(x=>x.asset.id==='huge'),false,'48MP skipped in low-memory idle path');
 
+  const early=harness(); early.manager.update([first],1);early.manager.resume();await early.step();
+  const earlyClaim=early.manager.claim([first],1);
+  const disposed=earlyClaim.dispose();
+  assert.equal(early.discarded.length,0,'an unfinished encode is never deleted in use');
+  early.calls[0].resolve(encoded(first)); await disposed;
+  assert.equal(early.discarded.length,1,'failure before upload disposes output once prepared');
   const switched=harness();
   switched.manager.update([first,second],1);switched.manager.resume();
   await switched.step();switched.setScope(2);
@@ -94,5 +104,8 @@ function harness(){
   assert.match(provider,/mediaPreparation.claim\(assets, initiatingScope\)[\s\S]*?saveDesignEditor\([\s\S]*?preparedMedia/);
   assert.match(api,/await preparedMedia\?\.get\(designMediaPreparationKey\(asset,initiatingScope\)\)[\s\S]*?warmed \?\? await compressPickedImage/);
   assert.match(api,/assertValidPickedUploadAssets\(localAssets/);
+  assert.match(api,/await Promise.allSettled\([\s\S]*?if \(failed\) throw failed.reason/);
+  assert.match(api,/finally \{\s*void preparedMedia\?\.dispose\(\)/);
+  assert.match(provider,/finally \{\s*void preparedMedia.dispose\(\)/);
   console.log('Design media preparation: picker preserves source bytes and immediate URI; one idle encoder max, 48MP/unknown excluded, deselect/back/session cancellation, exact claimed save handoff, unchanged upload validation. Synthetic codec measurements: 2 started, 1 max concurrent, 1 reused at save.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

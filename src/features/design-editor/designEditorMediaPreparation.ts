@@ -3,7 +3,7 @@ import { compressPickedImage, discardPreparedImage, type CompressedImage } from 
 
 type Handle = { cancel(): void };
 type Entry = {asset: DesignEditorAsset; scope:number; promise: Promise<CompressedImage|null>; result?:CompressedImage; cancelled:boolean; claimed:boolean};
-export type PreparedDesignImages = ReadonlyMap<string, Promise<CompressedImage|null>>;
+export type PreparedDesignImages = ReadonlyMap<string, Promise<CompressedImage|null>> & { dispose(): Promise<void> };
 const MAX_BACKGROUND_PIXELS = 12_000_000;
 
 export function designMediaPreparationKey(asset: DesignEditorAsset, scope:number):string {
@@ -103,6 +103,7 @@ export function createDesignMediaPreparation(options:{
   function claim(assets:readonly DesignEditorAsset[],scope:number):PreparedDesignImages {
     pause();
     const matches=new Map<string,Promise<CompressedImage|null>>();
+    const claimed:Entry[]=[];
     if(scope===options.currentScope()){
       for(const asset of assets){
         const key=designMediaPreparationKey(asset,scope);
@@ -111,11 +112,19 @@ export function createDesignMediaPreparation(options:{
           entry.claimed=true;
           entries.delete(key);
           matches.set(key,entry.promise);
+          claimed.push(entry);
         }
       }
     }
     invalidate();
-    return matches;
+    let disposal:Promise<void>|null=null;
+    return Object.assign(matches,{dispose:()=>{
+      if (!disposal) disposal=Promise.allSettled(claimed.map(async entry=>{
+        const image=await entry.promise;
+        if (image) discard(image,entry.asset.uri);
+      })).then(()=>{matches.clear();claimed.length=0;});
+      return disposal;
+    }});
   }
 
   return {update,resume,pause,invalidate,claim};

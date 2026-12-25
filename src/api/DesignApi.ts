@@ -1043,8 +1043,9 @@ async function uploadDesignAssetsConcurrently(
   const completions = new Array<UploadCompletion>(pairs.length);
   let nextIndex = 0;
   let doneCount = 0;
+  let stopped = false;
   const runLane = async () => {
-    while (nextIndex < pairs.length) {
+    while (!stopped && nextIndex < pairs.length) {
       const index = nextIndex;
       nextIndex += 1;
       scope();
@@ -1054,9 +1055,14 @@ async function uploadDesignAssetsConcurrently(
       onAssetDone(doneCount, pairs.length);
     }
   };
-  await Promise.all(
-    Array.from({ length: Math.min(DESIGN_UPLOAD_CONCURRENCY, pairs.length) }, runLane),
+  const settled = await Promise.allSettled(
+    Array.from({ length: Math.min(DESIGN_UPLOAD_CONCURRENCY, pairs.length) }, async () => {
+      try { await runLane(); }
+      catch (error) { stopped = true; throw error; }
+    }),
   );
+  const failed = settled.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+  if (failed) throw failed.reason;
   return completions;
 }
 
@@ -1068,6 +1074,20 @@ function selectDesignCover(assets: DesignEditorAsset[], uploads: PresignedUpload
 }
 
 export async function saveDesignEditor(
+  payload: DesignSavePayload,
+  onProgress?: (value: number, message: string) => void,
+  onDesignCreated?: (designId: string) => void,
+  initiatingScope = getApiSessionScope(),
+  preparedMedia?: PreparedDesignImages,
+): Promise<{ id: string; detail: DesignDetail }> {
+  try {
+    return await saveDesignEditorWithMedia(payload,onProgress,onDesignCreated,initiatingScope,preparedMedia);
+  } finally {
+    void preparedMedia?.dispose();
+  }
+}
+
+async function saveDesignEditorWithMedia(
   payload: DesignSavePayload,
   onProgress?: (value: number, message: string) => void,
   onDesignCreated?: (designId: string) => void,

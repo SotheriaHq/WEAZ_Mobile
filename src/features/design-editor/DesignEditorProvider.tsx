@@ -1371,13 +1371,6 @@ export function DesignEditorProvider({
           removeDesignEditorBackgroundTask(normalizedRecoveryTaskId);
         }
         const preparedMedia = mediaPreparation.claim(assets, initiatingScope);
-        router.replace({
-          pathname: '/catalog',
-          params: {
-            tab: 'Collections',
-            visibility: action === 'publish' ? 'In Review' : 'Drafts',
-          },
-        } as any);
         const resolvePublishVisibility = (status?: string | null) => {
           /**
            * Route by the design's RESOLVED status, and default to review.
@@ -1409,6 +1402,13 @@ export function DesignEditorProvider({
         };
 
         try {
+          router.replace({
+            pathname: '/catalog',
+            params: {
+              tab: 'Collections',
+              visibility: action === 'publish' ? 'In Review' : 'Drafts',
+            },
+          } as any);
           const result = await saveDesignEditor(
             payload,
             (value, message) => {
@@ -1510,6 +1510,7 @@ export function DesignEditorProvider({
             toast.error(message);
           }
         } finally {
+          void preparedMedia.dispose();
           isSavingRef.current = false;
           if (mountedRef.current) {
             setSaveAction(null);
