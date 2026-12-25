@@ -9,6 +9,8 @@ import type { AruIconLookupName } from '@/src/icons/aruIconRegistry';
 import { getProfileMenuWidth } from '@/components/ui/AppFloatingMenu';
 import { AppQrSheet } from '@/components/ui/AppQrSheet';
 import { StableImage } from '@/components/ui/StableImage';
+import { PublicOwnerMediaImage } from '@/components/ui/PublicOwnerMediaImage';
+import { usePublicOwnerMedia } from '@/src/hooks/usePublicOwnerMedia';
 import type { AuthUser } from '@/src/auth/AuthContext';
 import { useAuth } from '@/src/auth/AuthContext';
 import { useAndroidOverlaySystemBars } from '@/src/system/AndroidSystemBars';
@@ -56,6 +58,7 @@ type StudioAvatar = {
   initials: string;
   imageKey: string;
   onError: () => void;
+  publicMedia: ReturnType<typeof usePublicOwnerMedia>;
 };
 
 /** One eager, actor-bound canonical avatar for both Studio header and menu. */
@@ -66,6 +69,7 @@ export function useStudioProfileAvatar(user: AuthUser | null): StudioAvatar {
   const { uri, loading, refreshUri } = useResolvedImageAsset({
     src: avatar.src, fileId: avatar.fileId, enabled,
   });
+  const publicMedia=usePublicOwnerMedia({actorId:user?.id,subjectId:user?.id,workspaceId:getActiveBrandId(user),fileId:avatar.fileId,slot:'avatar',revision:user?.profilePhotoUpdatedAt,fallbackUri:enabled?uri:null,enabled});
   const identityKey = [
     getMediaSessionEpoch(),
     user?.id ?? 'guest',
@@ -96,12 +100,14 @@ export function useStudioProfileAvatar(user: AuthUser | null): StudioAvatar {
     initials: getAvatarFallback(getDisplayName(user), user?.username),
     imageKey: `${identityKey}:${retryGeneration?.key === identityKey ? retryGeneration.count : 0}`,
     onError: retry,
+    publicMedia,
   };
 }
 
 function StudioAvatarImage({ avatar, size }: { avatar: StudioAvatar; size: number }) {
   const { theme } = useTheme();
   const dimensions = { width: size, height: size };
+  if (avatar.publicMedia.cacheKey) return <PublicOwnerMediaImage media={avatar.publicMedia} containerStyle={dimensions} imageStyle={dimensions} onError={avatar.onError} />;
   return (
     <StableImage
       key={avatar.imageKey}

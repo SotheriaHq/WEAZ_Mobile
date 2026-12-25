@@ -1,9 +1,9 @@
 import { useResolvedImageAsset } from '@/src/hooks/useResolvedImageUri';
 import { getMediaUrlIdentity, isRenewableMediaUrl } from '@/src/utils/mediaUrlPolicy';
-import { getMediaSessionEpoch } from '@/src/utils/mediaUrlSession';
-import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { getApiEnvironmentKey } from '@/src/api/httpClient';
+import { getMediaSessionEpoch, subscribeMediaSession } from '@/src/utils/mediaUrlSession';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import {
-  Animated,
   type ImageResizeMode,
   type ImageStyle,
   StyleSheet,
@@ -36,20 +36,13 @@ type StableImageProps = {
   /**
    * Stable cache identity for this picture (for example `fileId:variant`).
    * Optional: without it the image is cached by URL, as before. With it, a
-   * re-signed URL for the same rendition is served from the memory/disk cache
-   * instead of being downloaded again.
+   * re-signed URL for the same rendition is served from the memory cache
+   * instead of being downloaded again within this actor session.
    */
   cacheKey?: string | null;
+  allowSignedFallback?: boolean;
   cachePolicy?: 'memory' | 'memory-disk' | 'none';
 };
-
-/** One painted picture: its address and the cache identity it was given with. */
-type Layer = { uri: string; cacheKey: string | null };
-
-const layerSource = (layer: Layer) =>
-  layer.cacheKey ? { uri: layer.uri, cacheKey: layer.cacheKey } : { uri: layer.uri };
-
-const AnimatedExpoImage = Animated.createAnimatedComponent(ExpoImage);
 
 function toContentFit(resizeMode: ImageResizeMode): ImageContentFit {
   if (resizeMode === 'stretch') return 'fill';
@@ -64,7 +57,7 @@ export function StableImage({
   containerStyle,
   imageStyle,
   fallback,
-  fadeDuration = 180,
+  fadeDuration = 0,
   onError,
   onLoad,
   aspectAware = false,
@@ -75,14 +68,17 @@ export function StableImage({
   dominantColor,
   strategyOverride,
   cacheKey = null,
-  cachePolicy = 'memory-disk',
+  allowSignedFallback = true,
+  cachePolicy = 'memory',
 }: StableImageProps) {
-  const { uri, refreshUri } = useResolvedImageAsset({ src: sourceUri });
+  const { uri, refreshUri } = useResolvedImageAsset({ src: sourceUri, allowSignedFallback });
+  const epoch = useSyncExternalStore(subscribeMediaSession,getMediaSessionEpoch,getMediaSessionEpoch);
+  const environment = getApiEnvironmentKey();
   const mounted = useRef(true);
   const active = useRef({ source: sourceUri, epoch: getMediaSessionEpoch() });
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const retry = useRef({ identity: sourceUri ? getMediaUrlIdentity(sourceUri) : '', used: false });
-  const identity = sourceUri ? getMediaUrlIdentity(sourceUri) : '';
+  const identity = JSON.stringify([epoch,environment,cacheKey,sourceUri ? getMediaUrlIdentity(sourceUri) : null]);
   // Refs are written after commit, never during render: a render React throws
   // away must not leave its values behind. Image events only arrive after
   // commit, so they always see the props of the frame on screen.
@@ -102,76 +98,15 @@ export function StableImage({
     }
     onError?.();
   }, [onError, refreshUri, sourceUri, uri]);
-  // Each layer keeps the cache identity it was given with, so a crossfade
-  // between two renditions never files one picture under the other's key.
-  const [display, setDisplay] = React.useState<Layer | null>(uri ? { uri, cacheKey } : null);
-  const [incoming, setIncoming] = React.useState<Layer | null>(null);
-  const displayUri = display?.uri ?? null;
-  const displayOpacity = useRef(new Animated.Value(uri ? 0 : 1)).current;
-  const incomingOpacity = useRef(new Animated.Value(0)).current;
-  const incomingRef = useRef<Layer | null>(null);
+  // A signature refresh is the same asset, not a new image or a new animation.
+  // Authorization/asset/actor changes instead replace the native recycling key
+  // immediately; never keep a different or denied picture as a crossfade layer.
   const contentFit = toContentFit(resizeMode);
-
-  useEffect(() => {
-    incomingRef.current = incoming;
-  }, [incoming]);
-
-  useEffect(() => {
-    const normalizedUri = uri ?? null;
-
-    if (!normalizedUri) {
-      setDisplay(null);
-      setIncoming(null);
-      displayOpacity.setValue(0);
-      incomingOpacity.setValue(0);
-      return;
-    }
-
-    if (!displayUri) {
-      setDisplay({ uri: normalizedUri, cacheKey });
-      displayOpacity.setValue(0);
-      return;
-    }
-
-    if (normalizedUri === displayUri || normalizedUri === incomingRef.current?.uri) {
-      return;
-    }
-
-    setIncoming({ uri: normalizedUri, cacheKey });
-    incomingOpacity.setValue(0);
-  }, [cacheKey, displayOpacity, displayUri, incomingOpacity, uri]);
-
-  const handleDisplayLoad = useCallback(() => {
-    onLoad?.();
-    if (incomingRef.current) return;
-    Animated.timing(displayOpacity, {
-      toValue: 1,
-      duration: fadeDuration,
-      useNativeDriver: true,
-      isInteraction: false,
-    }).start();
-  }, [displayOpacity, fadeDuration, onLoad]);
-
-  const handleIncomingLoad = useCallback(() => {
-    const next = incomingRef.current;
-    if (!next) return;
-    onLoad?.();
-
-    Animated.timing(incomingOpacity, {
-      toValue: 1,
-      duration: fadeDuration,
-      useNativeDriver: true,
-      isInteraction: false,
-    }).start(({ finished }) => {
-      if (!finished) return;
-      setDisplay(next);
-      setIncoming(null);
-      incomingRef.current = null;
-      incomingOpacity.setValue(0);
-      displayOpacity.setValue(1);
-    });
-  }, [displayOpacity, fadeDuration, incomingOpacity, onLoad]);
-
+  // Generic callers never establish current public proof. Cache decoded bytes
+  // in memory for this exact actor session, environment and asset identity only.
+  const scopedCacheKey = uri ? JSON.stringify([epoch,environment,cacheKey,getMediaUrlIdentity(uri)]) : null;
+  const imageSource = uri && scopedCacheKey ? { uri, cacheKey: scopedCacheKey } : null;
+  const effectiveCachePolicy = cachePolicy === 'none' ? 'none' : 'memory';
   if (aspectAware) {
     const aspectStrategyOverride = strategyOverride ?? (resizeMode === 'cover' ? 'edge' : null);
 
@@ -181,17 +116,17 @@ export function StableImage({
         {uri ? (
           // Aspect-aware rendering intentionally skips the crossfade stack; all current call sites keep the default path.
           <AspectAwareMedia
-            source={cacheKey ? { uri, cacheKey } : { uri }}
+            source={imageSource}
             imageWidth={imageWidth}
             imageHeight={imageHeight}
             imageAspectRatio={imageAspectRatio}
             blurhash={blurhash}
             dominantColor={dominantColor}
-            cachePolicy={cachePolicy}
+            cachePolicy={effectiveCachePolicy}
             style={[styles.imageLayer, imageStyle as StyleProp<ViewStyle>]}
             imageStyle={imageStyle}
             strategyOverride={aspectStrategyOverride}
-            recyclingKey={uri}
+            recyclingKey={identity}
             onError={handleImageError}
           />
         ) : null}
@@ -202,26 +137,17 @@ export function StableImage({
   return (
     <View style={containerStyle}>
       {fallback}
-      {display ? (
-        <AnimatedExpoImage
-          source={layerSource(display)}
+      {imageSource ? (
+        <ExpoImage
+          key={identity}
+          source={imageSource}
           contentFit={contentFit}
-          cachePolicy={isRenewableMediaUrl(display.uri) || !/^https:\/\//i.test(display.uri) ? (cachePolicy === 'none' ? 'none' : 'memory') : cachePolicy}
-          recyclingKey={display.uri}
-          onLoad={handleDisplayLoad}
+          cachePolicy={effectiveCachePolicy}
+          recyclingKey={identity}
+          transition={isRenewableMediaUrl(imageSource.uri) || scopedCacheKey ? 0 : fadeDuration}
+          onLoad={onLoad}
           onError={handleImageError}
-          style={[styles.imageLayer, imageStyle, { opacity: displayOpacity }]}
-        />
-      ) : null}
-      {incoming ? (
-        <AnimatedExpoImage
-          source={layerSource(incoming)}
-          contentFit={contentFit}
-          cachePolicy={isRenewableMediaUrl(incoming.uri) || !/^https:\/\//i.test(incoming.uri) ? (cachePolicy === 'none' ? 'none' : 'memory') : cachePolicy}
-          recyclingKey={incoming.uri}
-          onLoad={handleIncomingLoad}
-          onError={handleImageError}
-          style={[styles.imageLayer, imageStyle, { opacity: incomingOpacity }]}
+          style={[styles.imageLayer,imageStyle]}
         />
       ) : null}
     </View>

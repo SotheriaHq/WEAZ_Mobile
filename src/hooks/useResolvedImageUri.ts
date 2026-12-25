@@ -4,6 +4,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 
+import { getApiEnvironmentKey } from '@/src/api/httpClient';
 import { brandApi, type SignedFileUrlDebugContext } from '@/src/api/BrandApi';
 import { cancelPrefetchAtOrBelow } from '@/src/prefetch/prefetchBudget';
 import { mediaDevWarn } from '@/src/features/feed/utils/feedDiagnostics';
@@ -70,8 +71,8 @@ const getResolutionCacheKey = (
   normalizedFileId: string | null,
   allowSignedFallback: boolean,
 ) => {
-  if (normalizedFileId) return `${getMediaSessionEpoch()}:file:${allowSignedFallback ? 'signed' : 'public'}:${normalizedFileId}:${directSrc ? getMediaUrlIdentity(directSrc) : 'none'}`;
-  if (directSrc) return `${getMediaSessionEpoch()}:src:${allowSignedFallback ? 'signed' : 'public'}:${getMediaUrlIdentity(directSrc)}`;
+  if (normalizedFileId) return `${getApiEnvironmentKey()}:${getMediaSessionEpoch()}:file:${allowSignedFallback ? 'signed' : 'public'}:${normalizedFileId}:${directSrc ? getMediaUrlIdentity(directSrc) : 'none'}`;
+  if (directSrc) return `${getApiEnvironmentKey()}:${getMediaSessionEpoch()}:src:${allowSignedFallback ? 'signed' : 'public'}:${getMediaUrlIdentity(directSrc)}`;
   return null;
 };
 
@@ -136,6 +137,7 @@ export const resolveImageUri = async ({
   allowSignedFallback?: boolean; debugContext?: SignedFileUrlDebugContext;
 }): Promise<string | null> => {
   const epoch = getMediaSessionEpoch();
+  const environment = getApiEnvironmentKey();
   const directSrc = trim(src);
   const normalizedFileId = trim(fileId);
   if (!directSrc && !normalizedFileId) return null;
@@ -156,8 +158,8 @@ export const resolveImageUri = async ({
         resolved = await brandApi.getSignedMediaSourceUrl(directSrc, { ...debugContext, forceRefresh: mustRefresh, allowSignedFallback });
       }
       if (!resolved && normalizedFileId && isPotentialFileId(normalizedFileId)) {
-        const publicKey = queryKeys.media.publicUrl(normalizedFileId);
-        const privateKey = queryKeys.media.signedUrl(normalizedFileId);
+        const publicKey = [...queryKeys.media.publicUrl(normalizedFileId), environment, epoch] as const;
+        const privateKey = [...queryKeys.media.signedUrl(normalizedFileId), environment, epoch] as const;
         const cachedPublic = queryClient.getQueryData<string | null>(publicKey);
         const refreshQuery = mustRefresh || Boolean(cachedPublic && !isUsableMediaUrl(cachedPublic));
         if (refreshQuery) {
@@ -179,7 +181,7 @@ export const resolveImageUri = async ({
         }
       }
       if (!resolved && directSrc && !isRenewableMediaUrl(directSrc) && isUsableDirectHttpUrl(directSrc)) resolved = directSrc;
-      if (epoch !== getMediaSessionEpoch()) return null;
+      if (epoch !== getMediaSessionEpoch() || environment !== getApiEnvironmentKey()) return null;
       if (resolved && isUsableMediaUrl(resolved, Date.now(), 0)) {
         setCachedUri(cacheKey, resolved);
         return resolved;
@@ -259,10 +261,13 @@ export function useResolvedImageUri({
   const epoch = session;
   // Surviving instances must authorize new payloads after any account change.
   const mountEpoch = useRef(epoch);
-  const accountChanged = mountEpoch.current !== epoch;
+  const environment = getApiEnvironmentKey();
+  const mountEnvironment = useRef(environment);
+  const accountChanged = mountEpoch.current !== epoch || mountEnvironment.current !== environment;
   const previousKeyRef = useRef<string | null>(activeKey);
   const resolvedKeyRef = useRef<string | null>(null);
   const lastSuccessfulRef = useRef<{ key: string; uri: string } | null>(null);
+  const [deniedKey,setDeniedKey]=useState<string|null>(null);
   const [resolvedUri, setResolvedUri] = useState<string | null>(() => {
     if (!accountChanged && directSrc && isUsableDirectHttpUrl(directSrc) && !shouldPreferFileIdResolution(directSrc, normalizedFileId)) {
       const key = activeKey;
@@ -281,7 +286,7 @@ export function useResolvedImageUri({
   });
 
   useEffect(() => {
-    const requiresAuthorization = mountEpoch.current !== epoch;
+    const requiresAuthorization = accountChanged;
     if (activeKey === previousKeyRef.current) return;
     previousKeyRef.current = activeKey;
     if (requiresAuthorization) { lastSuccessfulRef.current = null; resolvedKeyRef.current = null; setResolvedUri(null); }
@@ -316,7 +321,7 @@ export function useResolvedImageUri({
 
   useEffect(() => {
     let mounted = true;
-    const requiresAuthorization = mountEpoch.current !== epoch;
+    const requiresAuthorization = accountChanged;
 
     if (!enabled) {
       return () => {
@@ -349,6 +354,7 @@ export function useResolvedImageUri({
             resolvedKeyRef.current = activeKey;
             lastSuccessfulRef.current = { key: activeKey, uri: nextUri };
           }
+          setDeniedKey(null);
           setResolvedUri(nextUri);
           return;
         }
@@ -373,8 +379,10 @@ export function useResolvedImageUri({
     const renew = () => {
       void resolveImageUri({ src: resolvedUri ?? directSrc, fileId: normalizedFileId, forceRefresh: true, allowSignedFallback, debugContext }).then((nextUri) => {
         if (mounted && epoch === getMediaSessionEpoch()) {
+          setDeniedKey(nextUri?null:activeKey);
           setResolvedUri(nextUri);
           if (nextUri && activeKey) { resolvedKeyRef.current = activeKey; lastSuccessfulRef.current = { key: activeKey, uri: nextUri }; }
+          else { resolvedKeyRef.current=null;lastSuccessfulRef.current=null; }
         }
       });
     };
@@ -385,26 +393,31 @@ export function useResolvedImageUri({
     return () => { mounted = false; if (timeout) clearTimeout(timeout); subscription.remove(); };
   }, [activeKey, allowSignedFallback, debugContext, directSrc, enabled, normalizedFileId, resolvedUri, epoch]);
 
+  if (!enabled || deniedKey===activeKey) return null;
   if (resolvedKeyRef.current === activeKey && isUsableMediaUrl(resolvedUri, Date.now(), 0)) return resolvedUri;
+  const warm = cacheKey ? getCachedUri(cacheKey) : null;
+  if (warm && warm !== '__missing__') return warm;
   return !accountChanged && directSrc && isUsableDirectHttpUrl(directSrc) ? directSrc : null;
 }
 
 export function useResolvedImageAsset(args: UseResolvedImageUriArgs) {
-  const [override, setOverride] = useState<{ base: string | null; fileId: string | null; uri: string } | null>(null);
+  const [override, setOverride] = useState<{ base: string | null; fileId: string | null; uri: string; epoch:number; environment:string } | null>(null);
+  const epoch = useSyncExternalStore(subscribeMediaSession, getMediaSessionEpoch, getMediaSessionEpoch);
+  const environment = getApiEnvironmentKey();
   const base = trim(args.src);
   const file = trim(args.fileId);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const current = useRef({ base, file });
   current.current = { base, file };
-  const overrideMatches = override?.base === base && override?.fileId === file;
+  const overrideMatches = override?.base === base && override?.fileId === file && override.epoch === epoch && override.environment === environment;
   const uri = useResolvedImageUri({ ...args, src: overrideMatches ? override!.uri : args.src });
   const refreshUri = useCallback(async () => {
     const epoch = getMediaSessionEpoch();
     const next = await resolveImageUri({ src: uri ?? args.src, fileId: args.fileId, forceRefresh: true, allowSignedFallback: args.allowSignedFallback, debugContext: args.debugContext });
-    if (next && mounted.current && epoch === getMediaSessionEpoch() && current.current.base === base && current.current.file === file) setOverride({ base, fileId: file, uri: next });
+    if (next && mounted.current && epoch === getMediaSessionEpoch() && current.current.base === base && current.current.file === file && environment === getApiEnvironmentKey()) setOverride({ base, fileId: file, uri: next, epoch, environment });
     return next;
-  }, [args.allowSignedFallback, args.debugContext, args.fileId, args.src, base, file, uri]);
+  }, [args.allowSignedFallback, args.debugContext, args.fileId, args.src, base, file, uri, environment]);
   const directSrc = trim(args.src);
   const normalizedFileId = trim(args.fileId);
   const enabled = args.enabled ?? true;

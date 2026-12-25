@@ -934,7 +934,9 @@ async function runTests() {
     // Backdrop isolation: WiezLiquidGlassBackdropView wraps artwork ONLY, never buttons or lenses
     const backdropNode = collectNodes(json, (n) => n.type === 'WiezLiquidGlassBackdropView')[0];
     assert.ok(backdropNode, 'Banner must mount WiezLiquidGlassBackdropView on API 36');
-    assert.equal(collectNodes(backdropNode, (n) => n.type === 'StableImage').length, 1);
+    const bannerImages=collectNodes(backdropNode,n=>n.type==='ExpoImage');
+    assert.equal(bannerImages.length,1,'banner has exactly one native image layer');
+    assert.equal(bannerImages[0].props.cachePolicy,'memory','unproven banner cannot reach durable disk');
     assert.equal(
       collectNodes(
         backdropNode,

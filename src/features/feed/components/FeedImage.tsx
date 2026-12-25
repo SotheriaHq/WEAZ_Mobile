@@ -1,5 +1,5 @@
 import { useRunwayExposure } from '@/src/features/feed/hooks/useRunwayExposure';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
@@ -13,6 +13,9 @@ import { resolveRunwayMediaStrategy } from '@/src/features/feed/media/runwayMedi
 import { feedMediaDevLog, mediaDevWarn } from '@/src/features/feed/utils/feedDiagnostics';
 import { markRunwayFirstMediaVisible } from '@/src/features/feed/utils/runwayReadiness';
 import { resolveImageUri, useResolvedImageAsset } from '@/src/hooks/useResolvedImageUri';
+import { getApiEnvironmentKey } from '@/src/api/httpClient';
+import { getMediaSessionEpoch, subscribeMediaSession } from '@/src/utils/mediaUrlSession';
+import { getMediaUrlIdentity, isUsableMediaUrl } from '@/src/utils/mediaUrlPolicy';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
 type FeedImageLoadState = 'idle' | 'resolving' | 'loading' | 'loaded' | 'failed';
@@ -137,7 +140,10 @@ export const FeedImage = React.memo(function FeedImage({
     () => resolveFeedImageSourcePolicy({ displayUrl, previewUrl, thumbnailUrl }),
     [displayUrl, previewUrl, thumbnailUrl],
   );
-  const sourceIdentity = `${id}|${fileId ?? ''}|${sourcePolicy.initialUrl ?? ''}|${sourcePolicy.detailUrl ?? ''}`;
+  const epoch=useSyncExternalStore(subscribeMediaSession,getMediaSessionEpoch,getMediaSessionEpoch);
+  const environment=getApiEnvironmentKey();
+  const scope=JSON.stringify([epoch,environment]);
+  const sourceIdentity = JSON.stringify([scope,id,fileId,sourcePolicy.initialUrl ? getMediaUrlIdentity(sourcePolicy.initialUrl):null,sourcePolicy.detailUrl ? getMediaUrlIdentity(sourcePolicy.detailUrl):null]);
   const [sourceSelection, setSourceSelection] = useState<SourceSelection>({
     identity: sourceIdentity,
     tier: sourcePolicy.initialTier,
@@ -165,15 +171,17 @@ export const FeedImage = React.memo(function FeedImage({
     }),
     [fileId, id, imageIndex, sourceType],
   );
-  const { uri } = useResolvedImageAsset({
+  const { uri,loading } = useResolvedImageAsset({
     src: sourceUrl,
     fileId: resolutionFileId,
     enabled: hasSource,
     allowSignedFallback: false,
     debugContext,
   });
-  const currentUri = sourceUrl ? (uri === sourceUrl ? uri : null) : uri;
-  const visibleSuccessfulSource = successfulSource?.identity === sourceIdentity ? successfulSource : null;
+  // The shared resolver already binds authorization to the source and actor.
+  // A newly signed address is still this exact rendition, not an absent image.
+  const currentUri = uri;
+  const visibleSuccessfulSource = (currentUri || loading) && successfulSource?.identity === sourceIdentity && isUsableMediaUrl(successfulSource.uri,Date.now(),0) ? successfulSource : null;
   const measuredAspectRatio =
     (isPositiveFinite(aspectRatio) ? aspectRatio : null) ??
     (isPositiveFinite(naturalWidth) && isPositiveFinite(naturalHeight) ? naturalWidth / naturalHeight : null) ??
@@ -194,23 +202,23 @@ export const FeedImage = React.memo(function FeedImage({
     () => currentUri
       ? {
           uri: currentUri,
-          cacheKey: buildFeedImageCacheKey({ fileId, url: currentUri, tier: activeTier }),
+          cacheKey: JSON.stringify([scope,buildFeedImageCacheKey({ fileId, url: currentUri, tier: activeTier })]),
         }
       : null,
-    [activeTier, currentUri, fileId],
+    [activeTier, currentUri, fileId,scope],
   );
   const successfulImageSource = useMemo(
     () => visibleSuccessfulSource
       ? {
           uri: visibleSuccessfulSource.uri,
-          cacheKey: buildFeedImageCacheKey({
+          cacheKey: JSON.stringify([scope,buildFeedImageCacheKey({
             fileId,
             url: visibleSuccessfulSource.uri,
             tier: visibleSuccessfulSource.tier,
-          }),
+          })]),
         }
       : null,
-    [fileId, visibleSuccessfulSource],
+    [fileId, visibleSuccessfulSource,scope],
   );
   const metadataPlaceholderUrl = sourcePolicy.placeholderUrl;
   const placeholderSource = useMemo(
@@ -219,10 +227,10 @@ export const FeedImage = React.memo(function FeedImage({
       : metadataPlaceholderUrl
         ? {
             uri: metadataPlaceholderUrl,
-            cacheKey: buildFeedImageCacheKey({ fileId, url: metadataPlaceholderUrl, tier: 'thumbnail' }),
+            cacheKey: JSON.stringify([scope,buildFeedImageCacheKey({ fileId, url: metadataPlaceholderUrl, tier: 'thumbnail' })]),
           }
         : undefined,
-    [currentUri, fileId, metadataPlaceholderUrl, successfulImageSource, visibleSuccessfulSource],
+    [currentUri, fileId, metadataPlaceholderUrl, successfulImageSource, visibleSuccessfulSource,scope],
   );
   const placeholderKind = blurHash
     ? 'blurhash'

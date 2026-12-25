@@ -179,6 +179,7 @@ jobs:
           npm run test:brand-profile-contract
           node scripts/test-catalog-scroll-restore.cjs
           node scripts/test-owner-public-media-cache.cjs
+          node scripts/test-stable-image-identity.cjs
 
       - name: Mounted native Brand Shop search sort and filter
         run: node scripts/test-brand-shop-filter-sheet.cjs
