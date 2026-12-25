@@ -111,6 +111,8 @@ export interface CollectionDto {
   submissionId?: string | null;
   coverImage: string | null;
   coverFileId: string | null;
+  coverWidth?: number | null;
+  coverHeight?: number | null;
   likesCount: number;
   commentsCount: number;
   itemCount: number;
@@ -720,6 +722,8 @@ function normalizeBrandProfile(payload: unknown): BrandProfileDto | null {
 function resolveCollectionCover(item: Record<string, any>): {
   coverImage: string | null;
   coverFileId: string | null;
+  coverWidth: number | null;
+  coverHeight: number | null;
 } {
   const medias = Array.isArray(item.medias) ? item.medias : [];
   const preferredMedia = item.coverMediaId
@@ -755,7 +759,16 @@ function resolveCollectionCover(item: Record<string, any>): {
     asString(previewFile.fileUploadId) ??
     (isFileLikeRecord(previewFile) ? asString(previewFile.id) : null);
 
-  return { coverImage, coverFileId };
+
+  const sameCover = (source: Record<string, any>) => Boolean(coverFileId && [source.fileId,source.fileUploadId,source.id].some(id => asString(id) === coverFileId));
+  const dimensionsOf = (value: Record<string, any>, widthKey:string, heightKey:string) => {
+    const width=asNumber(value[widthKey],NaN),height=asNumber(value[heightKey],NaN);
+    return Number.isFinite(width)&&width>0&&Number.isFinite(height)&&height>0 ? {width,height}:null;
+  };
+  const dimensions=dimensionsOf(item,'coverWidth','coverHeight')
+    ?? (sameCover(mediaFile) ? dimensionsOf(mediaFile,'width','height') : null)
+    ?? (sameCover(previewFile) ? dimensionsOf(previewFile,'width','height') : null);
+  return {coverImage,coverFileId,coverWidth:dimensions?.width??null,coverHeight:dimensions?.height??null};
 }
 
 function normalizeCollectionItem(payload: unknown): CollectionDto | null {
@@ -765,7 +778,7 @@ function normalizeCollectionItem(payload: unknown): CollectionDto | null {
 
   const owner = asRecord(item.owner);
   const ownerImage = asRecord(owner.profileImageFile);
-  const { coverImage, coverFileId } = resolveCollectionCover(item);
+  const { coverImage, coverFileId, coverWidth, coverHeight } = resolveCollectionCover(item);
 
   const ownerId =
     asString(item.ownerId) ??
@@ -793,6 +806,7 @@ function normalizeCollectionItem(payload: unknown): CollectionDto | null {
     submissionId: asString(item.submissionId),
     coverImage,
     coverFileId,
+    ...(coverWidth && coverHeight ? {coverWidth,coverHeight} : {}),
     likesCount: asNumber(item.threadsCount, asNumber(item.likesCount, 0)),
     commentsCount: asNumber(item.commentsCount, asNumber(asRecord(item._count).comments, 0)),
     itemCount: asNumber(item.itemCount, asNumber(asRecord(item._count).medias, asNumber(Array.isArray(item.products) ? item.products.length : 0, 0))),
