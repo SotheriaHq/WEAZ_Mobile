@@ -25,6 +25,8 @@ import { ScreenState } from '@/components/ui/ScreenState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StableImage } from '@/components/ui/StableImage';
 import { Tabs } from '@/components/catalog/Tabs';
+import { isInboxRequestCurrent } from '@/src/features/messaging/inboxRequestScope';
+import { getApiSecurityIdentity, getApiSessionScope } from '@/src/api/httpClient';
 import { MessagingApi } from '@/src/api/MessagingApi';
 import { useAuth } from '@/src/auth/AuthContext';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
@@ -395,6 +397,12 @@ function MessagesSkeleton({ bottomPadding }: { bottomPadding: number }) {
 }
 
 export default function InboxScreen() {
+  const { status, user } = useAuth();
+  const scope = getApiSessionScope();
+  return <InboxContent key={JSON.stringify([status, user?.id ?? null, scope])} />;
+}
+
+function InboxContent() {
   useCommitCost('Inbox');
   // Same missing-probe gap as Catalogue — see the note there. Every
   // `tabs→inbox` flow in the capture reported `mounted=no` for want of this.
@@ -434,7 +442,7 @@ export default function InboxScreen() {
   const { standardScreenBottomPadding } = useScreenChrome();
   const { status, token, user } = useAuth();
   const deferredWorkReady = useDeferredScreenWork();
-  const inboxWarmStateKey = user?.id ? `inbox:${user.id}` : null;
+  const inboxWarmStateKey = status === 'authenticated' && user?.id ? `inbox:${user.id}` : null;
   const initialWarmInboxSnapshot = inboxWarmStateKey ? readWarmScreenState<InboxWarmSnapshot>(inboxWarmStateKey) : null;
   const [conversations, setConversations] = useState<ConversationSummary[]>(() => initialWarmInboxSnapshot?.conversations ?? []);
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
@@ -463,40 +471,16 @@ export default function InboxScreen() {
   const scheduleRealtimeRefreshRef = useRef<() => void>(() => undefined);
   const skipInitialFocusRefreshRef = useRef(true);
   const conversationsRef = useRef<ConversationSummary[]>(initialWarmInboxSnapshot?.conversations ?? []);
+  const requestScope = useRef({ live: true, scope: getApiSessionScope(), identity: getApiSecurityIdentity() });
+  React.useLayoutEffect(() => {
+    requestScope.current.live = true;
+    return () => { requestScope.current.live = false; };
+  }, []);
   const [warmInboxSnapshot, setWarmInboxSnapshot] = useState<InboxWarmSnapshot | null>(() => initialWarmInboxSnapshot);
 
   useEffect(() => {
     conversationsRef.current = conversations;
   }, [conversations]);
-
-  useEffect(() => {
-    if (!inboxWarmStateKey) {
-      setConversations([]);
-      setWarmInboxSnapshot(null);
-      setLoading(false);
-      hasNextPageRef.current = true;
-      setHasNextPage(false);
-      return;
-    }
-
-    const cachedSnapshot = readWarmScreenState<InboxWarmSnapshot>(inboxWarmStateKey);
-    if (cachedSnapshot) {
-      setConversations(cachedSnapshot.conversations);
-      setWarmInboxSnapshot(cachedSnapshot);
-      setLoading(false);
-      cursorRef.current = cachedSnapshot.cursor;
-      hasNextPageRef.current = cachedSnapshot.hasNextPage;
-      setHasNextPage(cachedSnapshot.hasNextPage);
-      return;
-    }
-
-    setConversations([]);
-    setWarmInboxSnapshot(null);
-    setLoading(status === 'authenticated');
-    cursorRef.current = null;
-    hasNextPageRef.current = true;
-    setHasNextPage(false);
-  }, [inboxWarmStateKey, status]);
 
   const filteredConversations = useMemo(
     () => conversations.filter((item) => matchesFilter(item, activeFilter) && matchesSearch(item, searchQuery)),
@@ -505,7 +489,10 @@ export default function InboxScreen() {
 
   const loadConversations = useCallback(
     async (mode: LoadMode) => {
-      if (status !== 'authenticated') {
+      const owner = requestScope.current;
+      const current = () => isInboxRequestCurrent(owner, getApiSessionScope(), getApiSecurityIdentity());
+      if (!current()) return;
+      if (status !== 'authenticated' || !inboxWarmStateKey) {
         setLoading(false);
         setRefreshing(false);
         setLoadingMore(false);
@@ -545,7 +532,8 @@ export default function InboxScreen() {
           filter: 'all',
           cursorLastMessageAt: cursor?.cursorLastMessageAt,
           cursorThreadId: cursor?.cursorThreadId,
-        });
+        }, { _authScope: owner.scope, _securityIdentity: owner.identity ?? undefined });
+        if (!current()) return;
 
         cursorRef.current = response.endCursor;
         hasNextPageRef.current = response.hasNextPage;
@@ -562,19 +550,21 @@ export default function InboxScreen() {
           writeWarmScreenState(inboxWarmStateKey, nextSnapshot);
         }
       } catch (nextError) {
-        setError(getErrorMessage(nextError));
+        if (current()) setError(getErrorMessage(nextError));
       } finally {
-        fetchInFlightRef.current = false;
-        setLoading(false);
-        setRefreshing(false);
-        setLoadingMore(false);
-        if (isBackgroundRefresh) {
-          navPerf.mark('background_refresh_completed', 'tabs→inbox');
-        }
+        if (current()) {
+          fetchInFlightRef.current = false;
+          setLoading(false);
+          setRefreshing(false);
+          setLoadingMore(false);
+          if (isBackgroundRefresh) {
+            navPerf.mark('background_refresh_completed', 'tabs→inbox');
+          }
 
-        if (pendingReloadRef.current) {
-          pendingReloadRef.current = false;
-          void loadConversations('realtime');
+          if (pendingReloadRef.current) {
+            pendingReloadRef.current = false;
+            void loadConversations('realtime');
+          }
         }
       }
     },
@@ -824,7 +814,9 @@ export default function InboxScreen() {
         <Tabs tabs={FILTER_TABS} activeTab={activeFilter} onTabChange={handleFilterChange} scrollable align="start" />
       </View>
 
-      {status !== 'authenticated' ? (
+      {status === 'loading' ? (
+        <MessagesSkeleton bottomPadding={bottomPadding} />
+      ) : status !== 'authenticated' ? (
         <View style={stateContainerStyle}>
           <AppText variant="subtitle">Messages</AppText>
           <AppText variant="body" tone="muted" style={styles.stateText}>
