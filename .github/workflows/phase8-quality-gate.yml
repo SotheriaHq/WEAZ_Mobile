@@ -276,6 +276,9 @@ jobs:
           TZ=Africa/Lagos node scripts/test-notification-grouping.cjs
           TZ=America/New_York node scripts/test-notification-grouping.cjs
 
+      - name: Notification routing contract
+        run: npm run test:notification-routing-contract
+
       - name: Notification sections, guarded reads and session-bound saves
         run: npm run test:notification-settings-contract
 
