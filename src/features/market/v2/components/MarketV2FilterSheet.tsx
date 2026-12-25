@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppBottomSheet } from '@/components/ui/AppBottomSheet';
@@ -441,6 +441,28 @@ export function MarketV2FilterSheet({
     </AppBottomSheet>
   );
 }
+
+
+export type MarketV2FilterHostHandle = { open: () => void };
+type HostProps = Omit<Props, 'visible' | 'onClose'> & { onOpen?: () => void };
+
+export const MarketV2FilterHost = forwardRef<MarketV2FilterHostHandle, HostProps>(
+  function MarketV2FilterHost({onOpen, ...props}, ref) {
+    const [visible,setVisible]=useState(false);
+    const [opened,setOpened]=useState(false);
+    const onOpenRef=useRef(onOpen);
+    onOpenRef.current=onOpen;
+    const open=useCallback(()=>{setOpened(true);setVisible(true);},[]);
+    const close=useCallback(()=>setVisible(false),[]);
+    useImperativeHandle(ref,()=>({open}),[open]);
+    useEffect(()=>{
+      if(!visible || !onOpenRef.current)return;
+      const frame=requestAnimationFrame(()=>onOpenRef.current?.());
+      return ()=>cancelAnimationFrame(frame);
+    },[visible]);
+    return opened ? <MarketV2FilterSheet {...props} visible={visible} onClose={close}/> : null;
+  },
+);
 
 const styles = StyleSheet.create({
   section: {

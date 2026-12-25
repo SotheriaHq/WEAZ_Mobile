@@ -54,6 +54,7 @@ import {
   getNativeIslandRoute,
   isStudioIslandKey,
   isStudioIslandPath,
+  isStudioWebViewPath,
   mapPathnameToIslandKey,
   mapPathnameToStudioIslandKey,
   type NativeIslandKey,
@@ -341,7 +342,10 @@ export default function TabLayout() {
     blurTargetRef: islandLensTarget,
     onTargetLayout: onIslandBackdropLayout,
   } = useLiquidGlassBlurTarget();
-  const onStudioWebView = pathname.endsWith('/studio/webview');
+  // /studio/index re-exports the same native WebView as /studio/webview.
+  // RenderNode cannot capture that separate compositor surface; attempting
+  // it on the default entry competes with the first dashboard frame.
+  const onStudioWebView = isStudioWebViewPath(pathname);
   const islandRefracts = Platform.OS === 'android' && !onStudioWebView;
   const studioPageRefractsIsland = useStudioPageRefractsIsland();
 
@@ -720,9 +724,9 @@ export default function TabLayout() {
 
   const studioVisitPathRef = useRef<string | null>(null);
   useEffect(() => {
-    noteStudioPathChange(studioVisitPathRef.current, pathname, focusedIslandTabName());
+    noteStudioPathChange(studioVisitPathRef.current, pathname, focusedIslandTabName(), status === 'loading' ? undefined : studioWarmScope);
     studioVisitPathRef.current = pathname;
-  }, [pathname]);
+  }, [pathname,studioWarmScope,status]);
 
   useEffect(() => {
     navPerf.setContext(null, null, pathname);
@@ -772,13 +776,7 @@ export default function TabLayout() {
 
         const webviewRouteKey = item.targetParams?.routeKey
           ?? (item.key === 'overview' ? 'overview' : undefined);
-        const onStudioWebView =
-          pathname === '/studio' ||
-          pathname === '/studio/webview' ||
-          (pathname.startsWith('/studio') &&
-            !pathname.startsWith('/studio/finance') &&
-            !pathname.startsWith('/studio/staff') &&
-            !pathname.startsWith('/studio/resolve-alias'));
+        const onStudioWebView = isStudioWebViewPath(pathname);
         const canInjectWebView =
           Boolean(webviewRouteKey && isStudioRouteKey(webviewRouteKey)) &&
           item.key !== 'finance' &&

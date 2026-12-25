@@ -62,7 +62,7 @@ import { BrandReviewsTab } from '@/components/catalog/BrandReviewsTab';
 import EmailVerificationNotice from '@/components/auth/EmailVerificationNotice';
 import { getBrandBadges, resolveStoreTabAvailability } from '@/components/catalog/ProfileBadge';
 import { resolveCatalogVerificationBadges } from '@/src/utils/catalogVerificationBadge';
-import { catalogMeasurementScope, catalogPageHeights, recordCatalogPageHeight, catalogPagePlaceholderHeight, catalogPagerHeight, catalogPagerIndex, catalogRestorableOffset, catalogEmptyTitle, type CatalogPageMeasurements } from '@/src/features/catalog/catalogPagerLayout';
+import { catalogMeasurementScope, catalogPageHeights, catalogMinimumVisiblePagerHeight, recordCatalogPageHeight, catalogPagePlaceholderHeight, catalogPagerHeight, catalogPagerIndex, catalogRestorableOffset, catalogEmptyTitle, type CatalogPageMeasurements } from '@/src/features/catalog/catalogPagerLayout';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -380,37 +380,39 @@ const StoreSetupRequiredNotice = ({
 // Main Component
 // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
-const CreateMenuWrapper = forwardRef<{ open: (e?: any) => void }, { options: FloatingMenuOption[], anchorRef: React.RefObject<any>, width?: number }>((props, ref) => {
+const CreateMenuWrapper = forwardRef<{ open: (e?: any) => void }, { options: FloatingMenuOption[], anchorRef: React.RefObject<any>, width?: number, clearTrigger?:boolean, onOpened?:()=>void }>((props, ref) => {
   const [open, setOpen] = useState(false);
   const [metrics, setMetrics] = useState<{ pageX: number; pageY: number; width: number; height: number } | null>(null);
 
   useImperativeHandle(ref, () => ({
     open: (e?: any) => {
+      const touch=e?.nativeEvent;
+      const fallback=touch && Number.isFinite(touch.pageX) && Number.isFinite(touch.pageY)
+        ? {pageX:touch.pageX-(Number.isFinite(touch.locationX)?touch.locationX:20),pageY:touch.pageY-(Number.isFinite(touch.locationY)?touch.locationY:20),width:40,height:40} : null;
       if (props.anchorRef?.current) {
         props.anchorRef.current.measureInWindow((x: number, y: number, w: number, h: number) => {
           if (w > 0 && h > 0) {
             setMetrics({ pageX: x, pageY: y, width: w, height: h });
-          } else if (e?.nativeEvent && e.nativeEvent.pageX != null) {
-            setMetrics({ pageX: e.nativeEvent.pageX, pageY: e.nativeEvent.pageY, width: 40, height: 40 });
-          } else {
-            setMetrics(null);
-          }
+          } else { setMetrics(fallback); }
           setOpen(true);
         });
       } else {
-        if (e?.nativeEvent && e.nativeEvent.pageX != null) {
-          setMetrics({ pageX: e.nativeEvent.pageX, pageY: e.nativeEvent.pageY, width: 40, height: 40 });
-        } else {
-          setMetrics(null);
-        }
+        setMetrics(fallback);
         setOpen(true);
       }
     }
   }));
 
+  useEffect(()=>{
+    if(!open || !props.onOpened) return;
+    let second:number|null=null;
+    const first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>props.onOpened?.());});
+    return ()=>{cancelAnimationFrame(first);if(second!==null)cancelAnimationFrame(second);};
+  },[open,props.onOpened]);
   return (
     <AppFloatingMenu
       visible={open}
+      clearTrigger={props.clearTrigger}
       anchorRef={props.anchorRef}
       anchorMetrics={metrics}
       options={props.options}
@@ -656,6 +658,10 @@ function CatalogScreenContent() {
   */
   const [highlightedDesignId, setHighlightedDesignId] = useState<string | null>(null);
   const [tabsY, setTabsY] = useState<number | null>(null);
+  const tabsHeightRef = useRef(44);
+  const transitionOriginKeyRef = useRef<string | null>(null);
+  const previousMeasuredPageRef = useRef<{scope:string; height:number} | null>(null);
+  const [viewportHold,setViewportHold]=useState<{scope:string; height:number}|null>(null);
   useEffect(() => {
     if (!routeHighlightDesign) return;
     setHighlightedDesignId(routeHighlightDesign);
@@ -675,6 +681,7 @@ function CatalogScreenContent() {
   }, []);
   const handleTabsLayout = useCallback((event: LayoutChangeEvent) => {
     const y = Math.round(event.nativeEvent.layout.y);
+    tabsHeightRef.current = Math.max(0, Math.round(event.nativeEvent.layout.height));
     setTabsY((current) => (current === y ? current : y));
   }, []);
   useFocusEffect(useCallback(() => () => setHighlightedDesignId(null), []));
@@ -683,19 +690,35 @@ function CatalogScreenContent() {
     activeTabRef.current = visualActiveTab;
   }, [visualActiveTab]);
 
-  useEffect(() => {
-    visibilityFilterRef.current = visibilityFilter;
-  }, [visibilityFilter]);
+  visibilityFilterRef.current = visibilityFilter;
 
   const completedTaskRefreshKeyRef = useRef<string | null>(null);
   const tabSwipeProgress = useSharedValue(TAB_ORDER.indexOf(visualActiveTab));
   const pagerRoundedIndex = useSharedValue(TAB_ORDER.indexOf(visualActiveTab));
 
   const estimatedPagerHeight = Math.max(360, Math.round(windowHeight * 0.6));
-  const unmeasuredPageMinHeight = (key: string) => catalogPagePlaceholderHeight(tabHeights[key], estimatedPagerHeight);
   const visualTabKey = visualActiveTab === 'Collections' ? `Collections:${visibilityFilter}` : visualActiveTab;
-  const dataTabKey = dataActiveTab === 'Collections' ? `Collections:${visibilityFilter}` : dataActiveTab;
-  const activeTabPagerHeight = catalogPagerHeight(tabHeights[visualTabKey], tabHeights[dataTabKey], estimatedPagerHeight, isTabTransitioning);
+  const previousHeight=previousMeasuredPageRef.current?.scope === measurementScope ? previousMeasuredPageRef.current.height : undefined;
+  if (tabHeights[visualTabKey] !== undefined) previousMeasuredPageRef.current={scope:measurementScope,height:tabHeights[visualTabKey]};
+  const sourceHeight = (transitionOriginKeyRef.current ? tabHeights[transitionOriginKeyRef.current] : undefined) ?? previousHeight;
+  const minVisibleHeight=viewportHold?.scope === measurementScope ? viewportHold.height : 0;
+  const unmeasuredPageMinHeight = (key: string) => catalogPagePlaceholderHeight(tabHeights[key], sourceHeight ?? estimatedPagerHeight);
+  const activeTabPagerHeight = catalogPagerHeight(tabHeights[visualTabKey], sourceHeight, estimatedPagerHeight, isTabTransitioning, minVisibleHeight);
+  const holdVisiblePager = useCallback(() => {
+    setViewportHold({scope:measurementScope,height:catalogMinimumVisiblePagerHeight({
+      viewportHeight:outerViewportHeight || windowHeight,
+      pageTop:(tabsY ?? 0) + tabsHeightRef.current,
+      scrollOffset:scrollYRef.current,
+      endInset:standardScreenBottomPadding + tokens.spacing.xl,
+    })});
+  }, [measurementScope,outerViewportHeight,windowHeight,tabsY,standardScreenBottomPadding]);
+  const handleVisibilityChange=useCallback((next:VisibilityType) => {
+    if (next === visibilityFilterRef.current) return;
+    cancelPendingRestore();
+    holdVisiblePager();
+    visibilityFilterRef.current=next;
+    setVisibilityFilter(next);
+  }, [cancelPendingRestore,holdVisiblePager]);
 
   const [mountedTabs, setMountedTabs] = useState<Set<TabType>>(
     () => new Set<TabType>(routeProductId ? ['Collections', 'Shop'] : [visualActiveTab]),
@@ -1144,6 +1167,8 @@ function CatalogScreenContent() {
     if (lastExternalTabRef.current === request) return;
     if (pagerLayoutScope === measurementScope && tabPagerRef.current) lastExternalTabRef.current = request;
     cancelPendingRestore();
+    holdVisiblePager();
+    transitionOriginKeyRef.current = activeTabRef.current === 'Collections' ? `Collections:${visibilityFilterRef.current}` : activeTabRef.current;
     clearTimeout(programmaticScrollTimeout.current);
     isProgrammaticScrollRef.current = false;
     setIsTabTransitioning(false);
@@ -1155,7 +1180,7 @@ function CatalogScreenContent() {
     tabSwipeProgress.value = index;
     pagerRoundedIndex.value = index;
     tabPagerRef.current?.scrollTo({ x: index * containerWidth, animated: false });
-  }, [containerWidth, measurementScope, pagerLayoutScope, routeTab, routeProductId, tabSwipeProgress, pagerRoundedIndex, cancelPendingRestore]);
+  }, [containerWidth, measurementScope, pagerLayoutScope, routeTab, routeProductId, tabSwipeProgress, pagerRoundedIndex, cancelPendingRestore, holdVisiblePager]);
 
   useEffect(() => {
     if (!routeVisibility) return;
@@ -1243,6 +1268,7 @@ function CatalogScreenContent() {
       setVisualActiveTab(nextTab);
       React.startTransition(() => setDataActiveTab(nextTab));
     }
+    transitionOriginKeyRef.current = null;
     setIsTabTransitioning(false);
   }, []);
 
@@ -1252,6 +1278,8 @@ function CatalogScreenContent() {
       const index = TAB_ORDER.indexOf(nextTab);
       if (index < 0 || nextTab === activeTabRef.current) return;
       cancelPendingRestore();
+      holdVisiblePager();
+      transitionOriginKeyRef.current = activeTabRef.current === 'Collections' ? `Collections:${visibilityFilterRef.current}` : activeTabRef.current;
 
       isProgrammaticScrollRef.current = true;
       setIsTabTransitioning(true);
@@ -1263,7 +1291,7 @@ function CatalogScreenContent() {
       React.startTransition(() => setDataActiveTab(nextTab));
       if (containerWidth > 0) tabPagerRef.current?.scrollTo({ x: index * containerWidth, animated: true });
     },
-    [containerWidth, finishPager, cancelPendingRestore],
+    [containerWidth, finishPager, cancelPendingRestore, holdVisiblePager],
   );
 
   const handlePageChangeSync = useCallback((nextIndex: number) => {
@@ -1293,10 +1321,12 @@ function CatalogScreenContent() {
 
   const handleTabPagerBeginDrag = useCallback(() => {
     cancelPendingRestore();
+    holdVisiblePager();
+    transitionOriginKeyRef.current = activeTabRef.current === 'Collections' ? `Collections:${visibilityFilterRef.current}` : activeTabRef.current;
     clearTimeout(programmaticScrollTimeout.current);
     isProgrammaticScrollRef.current = false;
     setIsTabTransitioning(true);
-  }, [cancelPendingRestore]);
+  }, [cancelPendingRestore,holdVisiblePager]);
 
   const handleTabPagerMomentumBegin = useCallback(() => {
     clearTimeout(programmaticScrollTimeout.current);
@@ -1318,6 +1348,7 @@ function CatalogScreenContent() {
   }, [containerWidth, finishPager]);
 
   const handleTabPageLayout = useCallback((key: string, event: LayoutChangeEvent) => {
+    if (key.startsWith('Collections:') && key !== `Collections:${visibilityFilterRef.current}`) return;
     const height = event.nativeEvent.layout.height;
     setPageMeasurements(current => recordCatalogPageHeight(current, measurementScopeRef.current, measurementScope, key, height));
   }, [measurementScope]);
@@ -1331,7 +1362,9 @@ function CatalogScreenContent() {
 
   const handleOuterScrollSettled = useCallback(() => {
     persistCatalogUiState();
-  }, [persistCatalogUiState]);
+    const available=catalogMinimumVisiblePagerHeight({viewportHeight:outerViewportHeight || windowHeight,pageTop:(tabsY ?? 0)+tabsHeightRef.current,scrollOffset:scrollYRef.current,endInset:standardScreenBottomPadding+tokens.spacing.xl});
+    setViewportHold(current=>current?.scope===measurementScope && current.height>available ? {scope:measurementScope,height:available} : current);
+  }, [persistCatalogUiState,measurementScope,outerViewportHeight,windowHeight,tabsY,standardScreenBottomPadding]);
 
   // Restore only when the active page has a real measurement and the
   // actual ScrollView content can accept the saved offset. A swipe/tap wins
@@ -2377,7 +2410,6 @@ function CatalogScreenContent() {
       toast.error('Verify your email before creating designs.');
       return;
     }
-    void warmDesignEditorMetadata();
     perfMark('catalog-plus-tap');
     createMenuRef.current?.open(e);
   }, [toast, user, userEmailVerified]);
@@ -2674,12 +2706,12 @@ function CatalogScreenContent() {
               },
             ]}
           >
-            <View key={`${measurementScope}:Collections:${visibilityFilter}`} collapsable={false} style={styles.tabPageContent} onLayout={(event) => handleTabPageLayout(`Collections:${visibilityFilter}`, event)}>
+            <View key={`${measurementScope}:Collections`} collapsable={false} style={styles.tabPageContent} onLayout={(event) => handleTabPageLayout(`Collections:${visibilityFilter}`, event)}>
               {isOwner ? (
                 <View style={styles.catalogControls}>
                   <VisibilityFilter
                     selected={visibilityFilter}
-                    onChange={setVisibilityFilter}
+                    onChange={handleVisibilityChange}
                     showDrafts={isOwner}
                     draftsCount={statusCounts.drafts}
                     needsAttentionCount={statusCounts.needsAttention}
@@ -2756,7 +2788,7 @@ function CatalogScreenContent() {
                 saveBusyById={savingCatalogById}
                 initialRenderCount={6}
                 batchRenderCount={6}
-                renderKey={dataTabKey}
+                renderKey={`Collections:${visibilityFilter}`}
                 highlightedId={highlightedDesignId}
                 emptyComponent={
                   listDenied || listDisposition === 'error' ? (
@@ -2814,7 +2846,7 @@ function CatalogScreenContent() {
               { width: Math.max(containerWidth, 1), minHeight: unmeasuredPageMinHeight('Reviews') },
             ]}
           >
-            <View key={`${measurementScope}:Reviews`} collapsable={false} style={styles.tabPageContent} onLayout={shouldMountReviewsTab && canonicalStoreBrandId ? event => handleTabPageLayout('Reviews', event) : undefined}>
+            <View key={`${measurementScope}:Reviews`} collapsable={false} style={styles.tabPageContent} onLayout={dataActiveTab === 'Reviews' && shouldMountReviewsTab && canonicalStoreBrandId ? event => handleTabPageLayout('Reviews', event) : undefined}>
             {/* Reviews stays lazy until first activation to keep catalogue shell-first. */}
             {shouldMountReviewsTab && canonicalStoreBrandId ? (
               <BrandReviewsTab key={profileViewerScope} brandId={canonicalStoreBrandId} enabled={dataActiveTab === 'Reviews'} />
@@ -2840,7 +2872,7 @@ function CatalogScreenContent() {
         onClose={() => setShareActionsOpen(false)}
       />
 
-      <CreateMenuWrapper ref={createMenuRef} anchorRef={createAnchorRef} options={createDesignOptions} />
+      <CreateMenuWrapper ref={createMenuRef} anchorRef={createAnchorRef} options={createDesignOptions} clearTrigger onOpened={warmDesignEditorMetadata} />
 
       {/* Same width as Studio's profile menu — see `getProfileMenuWidth`. */}
       <CreateMenuWrapper
