@@ -2624,8 +2624,26 @@ function RunwayFeedSession() {
   }, [activeTag, feedKey, hasNextPage, loading, nextCursor, refreshing, requestScope]);
 
   const onRefresh = useCallback(() => loadFirstPage('pull'), [loadFirstPage]);
+  const feedGestureScope = `${viewerKey}:${feedListKey}`;
+  const feedGestureIdentity = `${feedGestureScope}:${pageHeight}`;
+  const previousGestureScope = useRef(feedGestureScope);
+  useEffect(() => {
+    const sameScope = previousGestureScope.current === feedGestureScope;
+    previousGestureScope.current = feedGestureScope;
+    if (!feedGestureActiveRef.current) return;
+    feedGestureActiveRef.current = false;
+    const refreshPaint = deferredFeedRefreshRef.current;
+    const pagePaint = deferredPaginationRef.current;
+    deferredFeedRefreshRef.current = null;
+    deferredPaginationRef.current = null;
+    if (sameScope) {
+      refreshPaint?.();
+      pagePaint?.();
+    }
+  }, [feedGestureIdentity, feedGestureScope, nativePagingFallback]);
+
   const feedPagerGesture = useRunwayPagerGesture({ axis: 'vertical', scrollRef: feedListRef, pageSize: pageHeight,
-    count: feedItems.length, identity: `${feedListKey}:${pageHeight}`, enabled: !nativePagingFallback && feedViewportReady && !commentsTarget && feedItems.length > 0,
+    count: feedItems.length, identity: feedGestureIdentity, enabled: !nativePagingFallback && feedViewportReady && !commentsTarget && feedItems.length > 0,
     reduceMotion, refreshEnabled: !refreshing && activePageIndex === 0,
     onStart: handleFeedScrollBeginDrag, onSettled: result => {
       commitFeedSettledOffset(result.offset, result);

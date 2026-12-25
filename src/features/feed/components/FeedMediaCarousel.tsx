@@ -110,7 +110,7 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
     () => JSON.stringify([collectionId, incomingMediaItems.map(item => item.id)]),
     [collectionId, incomingMediaItems],
   );
-  const [presentedStructure, setPresentedStructure] = useState(() => ({ collectionId, key: incomingIdentity, items: incomingMediaItems }));
+  const [presentedStructure, setPresentedStructure] = useState<{ collectionId: string; key: string; items: FeedViewerMedia[] }>(() => ({ collectionId, key: incomingIdentity, items: incomingMediaItems }));
   const structureMatches = presentedStructure.key === incomingIdentity || presentedStructure.collectionId !== collectionId;
   const stableMediaItems = structureMatches ? incomingMediaItems : presentedStructure.items;
   const mediaIdentity = structureMatches ? incomingIdentity : presentedStructure.key;
@@ -191,6 +191,12 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
     prevWidthRef.current = width;
 
     if (!collectionChanged && !identityChanged && !widthChanged) return;
+    if (collectionChanged || widthChanged) {
+      horizontalGestureActiveRef.current = false;
+      const pending = pendingStructureRef.current;
+      pendingStructureRef.current = null;
+      if (!collectionChanged && pending) setPresentedStructure({ collectionId, key: pending.key, items: pending.items });
+    }
     if (!carouselRef.current || !stableMediaItems.length) return;
 
     const selectedIndex = collectionChanged ? -1 : stableMediaItems.findIndex(item => item.id === selectedMediaIdRef.current);
