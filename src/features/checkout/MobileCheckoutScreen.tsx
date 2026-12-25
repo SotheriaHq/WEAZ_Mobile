@@ -21,8 +21,8 @@ import {
   type ShippingAddress,
   type UnifiedCheckoutQuote,
 } from '@/src/api/PaymentApi';
-import { formatMoney } from '@/src/utils/money';
-import { parseCustomQueueDisclosure, customQueueAcceptanceKey, customQueueAcceptance, customQueueBlocksPayment, CUSTOM_QUEUE_DISCLOSURE_REQUOTE_REQUIRED } from '@/src/features/checkout/customQueueDisclosure';
+import { currencySymbol, formatMoney } from '@/src/utils/money';
+import { parseCustomQueueDisclosure, customQueueAcceptanceKey, customQueueAcceptance, customQueueBlocksPayment, queueMinorToMajor, queueCurrencyDecimals, CUSTOM_QUEUE_DISCLOSURE_REQUOTE_REQUIRED } from '@/src/features/checkout/customQueueDisclosure';
 import type { SavedDeliveryAddress } from '@/src/api/ProfileApi';
 import { displayNameOf } from '@/src/features/delivery/deliveryAddressBook';
 import { useAuth } from '@/src/auth/AuthContext';
@@ -112,6 +112,11 @@ function formatTotal(amount: number, currency: string) {
   );
 }
 
+function formatQueueMinor(minor:number,currency:string) {
+  const major=queueMinorToMajor(minor,currency);
+  const decimals=Number.isInteger(major)?0:queueCurrencyDecimals(currency);
+  return currencySymbol(currency)+major.toLocaleString('en-NG',{minimumFractionDigits:decimals,maximumFractionDigits:decimals});
+}
 function errorResponse(error: unknown) {
   return (error as { response?: { status?: number; data?: Record<string, unknown> } })
     ?.response;
@@ -282,8 +287,9 @@ export function MobileCheckoutScreen() {
     setAcceptedFeeQuoteKey(current => current === feeQuoteKey ? current : null);
     setFeeConsentError(null);
   }, [feeQuoteKey]);
-  const queueDisclosure = parseCustomQueueDisclosure(quote);
-  const queueContext = [auth.user?.id, bagVersion, count.combinedCount, selectedAddressId, shippingState,
+  const expectedCustomIds=customBag?.items.map(item=>item.sessionId);
+  const queueDisclosure = parseCustomQueueDisclosure(quote, expectedCustomIds);
+  const queueContext = [auth.user?.id, bagVersion, count.combinedCount, selectedAddressId, shippingState, expectedCustomIds,
     quote?.items.map(line => [line.lineId, line.brandId, line.quantity, line.lineTotal])];
   const queueQuoteKey = customQueueAcceptanceKey(queueDisclosure, queueContext);
   const queueAcceptance = customQueueAcceptance(queueDisclosure, acceptedQueueKey, queueQuoteKey);
@@ -425,7 +431,7 @@ export function MobileCheckoutScreen() {
       return;
     }
     if (quote.paystackCustomerFeePolicyActive && usesSavedCard) { toast.error('Choose a new card or hosted bank transfer to review the final processing fee before payment.'); return; }
-    const freshQueue = parseCustomQueueDisclosure(quote);
+    const freshQueue = parseCustomQueueDisclosure(quote, expectedCustomIds);
     const freshQueueKey = customQueueAcceptanceKey(freshQueue, queueContext);
     const freshQueueAcceptance = customQueueAcceptance(freshQueue, acceptedQueueKey, freshQueueKey);
     if (customQueueBlocksPayment(freshQueue, Boolean(freshQueueAcceptance)) || !queuePolicyMatches) {
@@ -820,12 +826,13 @@ export function MobileCheckoutScreen() {
                   <AppText variant="bodyBold">{line.brandName ?? item?.brandName ?? 'Brand'} · {item?.name ?? 'Custom request'}</AppText>
                   <AppText variant="captionRegular">{line.advisory === 'CAPACITY_AVAILABLE_NOW' ? 'Capacity appears available now; activation is not guaranteed.' : 'Waiting expected before activation.'}</AppText>
                   <AppText variant="caption" tone="muted">{line.waitingCount} currently waiting{line.protectedUpNext ? ' · Up Next is protected' : ''}. {line.prioritySelected ? 'Paid priority selected.' : line.priorityAvailable ? 'Paid priority is available but not selected.' : 'Paid priority is not available.'}</AppText>
-                  {line.prioritySelected ? <AppText variant="bodyBold" tone="itemPrice">Priority fee: {formatTotal(line.jumpFeeMinor / 100, line.currency)}</AppText> : null}
-                  <AppText variant="bodyBold" tone="itemPrice">Custom request: {formatTotal(line.lineTotalMinor / 100, line.currency)}</AppText>
+                  {line.prioritySelected ? <AppText variant="bodyBold" tone="itemPrice">Priority fee: {formatQueueMinor(line.jumpFeeMinor, line.currency)}</AppText> : null}
+                  <AppText variant="bodyBold" tone="itemPrice">Custom request: {formatQueueMinor(line.lineTotalMinor, line.currency)}</AppText>
                 </View>;
               })}
               <AppText variant="captionRegular">Waiting orders expire after {queueDisclosure.offer.terms.waitingDays} days. One retain is available from {queueDisclosure.offer.terms.retainOpensHoursBeforeExpiry} to {queueDisclosure.offer.terms.retainClosesHoursBeforeExpiry} hours before expiry.</AppText>
               <AppText variant="captionRegular">Before Active, the quoted cancellation terms deduct {queueDisclosure.offer.terms.garmentDeductionPercent}% of the garment subtotal and {queueDisclosure.offer.terms.jumpDeductionPercent}% of any jump fee. {queueDisclosure.offer.terms.cancellationVatWithheld ? 'Recorded VAT is withheld. ' : ''}{queueDisclosure.offer.terms.deliveryRefundedInFull ? 'Delivery is refunded in full. ' : ''}Mandatory consumer rights still apply.</AppText>
+              <AppText variant="captionRegular">Paid queue jump is optional. If you cancel your order, the payment processing fee is not refunded. Company-caused or stuck-payment cases follow a separate policy.</AppText>
               <AppText variant="captionRegular">Paid priority does not displace Up Next; its quoted rate is {queueDisclosure.offer.terms.paidPriorityPercent}% of garment subtotal. At most {queueDisclosure.offer.terms.maxConsecutivePriorityPromotions} priority orders activate consecutively before an ordinary eligible order.</AppText>
               <Pressable
                 onPress={() => { setAcceptedQueueKey(queueAccepted ? null : queueQuoteKey); setQueueConsentError(null); }}

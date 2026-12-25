@@ -64,6 +64,10 @@ export interface UnifiedCheckoutQuoteLine {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  /** Canonical minor amounts and priority from the same custom checkout intent. */
+  lineTotalMinor?: number;
+  queueJumpFeeMinor?: number;
+  prioritySelected?: boolean;
 }
 
 export interface UnifiedCheckoutQuote {
