@@ -57,7 +57,7 @@ import {
   type MarketV2SignalContext,
 } from '../marketV2Runtime';
 import { MarketV2Card, type MarketV2CardContext } from './MarketV2Cards';
-import { MarketV2FilterSheet } from './MarketV2FilterSheet';
+import { MarketV2FilterHost, type MarketV2FilterHostHandle } from './MarketV2FilterSheet';
 import { MarketV2SponsoredPlacements } from './MarketV2SponsoredPlacements';
 import { MARKET_V2_CARD_GAP, MARKET_V2_SIDE_PADDING, MARKET_V2_VIEWABILITY } from './MarketV2Sections';
 
@@ -314,7 +314,7 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
 
   // ── Filters ──────────────────────────────────────────────────────────
   const productList = meta?.sourceType === 'PRODUCT';
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const filterHostRef = useRef<MarketV2FilterHostHandle>(null);
   const [sectionFacets, setSectionFacets] = useState<{ signature: string; facets: MarketV2Facets | null } | null>(null);
   const [baselineCategories, setBaselineCategories] = useState<MarketV2FacetOption[]>([]);
   const [facetsError, setFacetsError] = useState<MarketV2ErrorInfo | null>(null);
@@ -386,10 +386,7 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
     () => withStableMarketV2CategoryFacets(facets, baselineCategories, state.filters.categoryIds),
     [baselineCategories, facets, state.filters.categoryIds],
   );
-  const openSheet = useCallback(() => {
-    setSheetOpen(true);
-    loadSectionFacets();
-  }, [loadSectionFacets]);
+  const openSheet = useCallback(() => filterHostRef.current?.open(), []);
 
   const fixedCategory = isCatalogue && route.filters?.startsWith('category=');
   const sponsorshipMarket = process.env.EXPO_PUBLIC_SPONSORED_PLACEMENTS_MARKET;
@@ -571,8 +568,9 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
         removeClippedSubviews
       />
       {productList ? (
-        <MarketV2FilterSheet
-          visible={sheetOpen}
+        <MarketV2FilterHost
+          ref={filterHostRef}
+          onOpen={loadSectionFacets}
           filters={state.filters}
           sort={state.sort}
           sortMenu={state.sortMenu}
@@ -582,11 +580,7 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
           facetsError={isCatalogue ? null : facetsError}
           onRetryFacets={loadSectionFacets}
           fixed={fixedCategory ? { categoryIds: true } : undefined}
-          onClose={() => setSheetOpen(false)}
-          onApply={(filters, sort) => {
-            setSheetOpen(false);
-            apply(filters, sort);
-          }}
+          onApply={apply}
         />
       ) : null}
     </View>
@@ -643,6 +637,7 @@ const styles = StyleSheet.create({
     gap: tokens.spacing.sm,
   },
   gridRow: {
+    alignItems:'flex-start',
     gap: MARKET_V2_CARD_GAP,
   },
   state: {

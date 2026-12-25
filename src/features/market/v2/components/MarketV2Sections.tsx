@@ -318,6 +318,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   railContent: {
+    alignItems:'flex-start',
     paddingHorizontal: MARKET_V2_SIDE_PADDING,
     gap: MARKET_V2_CARD_GAP,
   },

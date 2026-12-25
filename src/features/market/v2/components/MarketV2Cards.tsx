@@ -80,6 +80,9 @@ const MarketV2PieceCard = memo(function MarketV2PieceCard({ item, position, rowK
     <UnifiedProductCard
       width={width}
       height={height}
+      adaptiveMedia
+      sourceWidth={item.media?.width}
+      sourceHeight={item.media?.height}
       title={item.title}
       brandName={item.brand?.name ?? null}
       priceLabel={marketV2PriceLabel(item, formatPrice) ?? (item.entityType === 'DESIGN' ? 'Made to order' : null)}

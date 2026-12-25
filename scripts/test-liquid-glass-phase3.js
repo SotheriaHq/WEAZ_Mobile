@@ -834,13 +834,11 @@ async function runTests() {
       const clippedBtn = pressables.find((n) => n.props?.accessibilityLabel === 'Remove from your clips');
       assert.ok(unclippedBtn && clippedBtn);
       assert.equal(flattenStyle(unclippedBtn.props.style).borderWidth, 0);
-      // 1 lightweight WiezLiquidGlass specular SVG + 1 canonical AruIcon ("clip") SVG
-      assert.equal(collectNodes(unclippedBtn, (n) => n.type === 'Svg').length, 2);
-      assert.equal(
-        flattenStyle(clippedBtn.props.style).backgroundColor,
-        tokens.themes[scheme].colors.primary,
-      );
-      // Active clipped pill drops WiezLiquidGlass and retains only the canonical AruIcon ("clip") SVG
+      assert.equal(collectNodes(unclippedBtn, (n) => n.type === 'Svg').length, 1);
+      assert.equal(flattenStyle(unclippedBtn.props.style).backgroundColor, 'transparent');
+      assert.equal(flattenStyle(clippedBtn.props.style).backgroundColor, 'transparent');
+      assert.equal(unclippedBtn.props.accessibilityState.selected, false);
+      assert.equal(clippedBtn.props.accessibilityState.selected, true);
       assert.equal(collectNodes(clippedBtn, (n) => n.type === 'Svg').length, 1);
 
       let stopped = false;
