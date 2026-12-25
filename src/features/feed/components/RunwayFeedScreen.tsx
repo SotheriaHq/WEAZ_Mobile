@@ -85,6 +85,8 @@ import { RunwayFeedItem } from '@/src/features/feed/components/RunwayFeedItem';
 import { RunwayFeedList } from '@/src/features/feed/components/RunwayFeedList';
 import type { FeedListEntry, FeedViewerMedia } from '@/src/features/feed/components/feedComponentTypes';
 import { formatMoney } from '@/src/utils/money';
+import { buildRunwayMessageTarget, runwayPairedAction } from '../utils/runwayCommerceActions';
+import { RunwayGuide, useRunwayGuide } from './RunwayGuide';
 
 /**
  * Module-level feed cache - stale-while-revalidate.
@@ -404,6 +406,9 @@ type FeedActionRailProps = {
   canPatchBrands: boolean;
   isPatched: boolean;
   bottomClearance: number;
+  active: boolean;
+  pairedBag: boolean;
+  canBag: boolean;
   onPatchBrand: (brandId?: string | null, brandName?: string | null) => void;
   onOpenBrand: (brandId?: string | null, username?: string | null) => void;
   onSaveLook: (item: MarketItem) => void;
@@ -418,18 +423,21 @@ type FeedActionRailProps = {
 
 type FeedBagActionProps = {
   item: MarketItem;
+  active: boolean;
+  paired?: boolean;
 };
 
-const FeedBagAction = React.memo(function FeedBagAction({ item }: FeedBagActionProps) {
+const FeedBagAction = React.memo(function FeedBagAction({ item, active, paired = false }: FeedBagActionProps) {
   const { bagSource, loadingByProductId } = useMobileBagging();
   const reduceMotion = useReduceMotion();
-  const { scheme } = useTheme();
+  const { scheme, theme } = useTheme();
   const sourceId = item.collectionId;
   const loadingKey = `DESIGN:${sourceId}`;
   const isLoading = Boolean(loadingByProductId[loadingKey]);
   const feedViewerCanBag = Boolean(item.viewerState?.canBag);
 
   const handlePress = useCallback(() => {
+    if (!active || !feedViewerCanBag || isLoading || item.acceptsOrders === false) return;
     trackMobileEvent('bag_tapped', {
       sourceScreen: 'runway_feed',
       sourceType: 'DESIGN',
@@ -449,7 +457,7 @@ const FeedBagAction = React.memo(function FeedBagAction({ item }: FeedBagActionP
       sourceId,
       name: item.collectionTitle,
     });
-  }, [bagSource, item.brandId, item.collectionTitle, item.viewerState?.canBag, sourceId]);
+  }, [active, bagSource, feedViewerCanBag, isLoading, item.acceptsOrders, item.brandId, item.collectionTitle, item.viewerState?.canBag, sourceId]);
 
   if (!feedViewerCanBag) return null;
 
@@ -463,20 +471,30 @@ const FeedBagAction = React.memo(function FeedBagAction({ item }: FeedBagActionP
       : 'not_bagged';
 
   const mode = 'custom';
+  const label = ordersOff ? 'Orders closed' : BAG_IT_LABEL;
+
+  if (paired) return (
+    <QuickPressable onPress={handlePress} disabled={!active || isLoading || ordersOff}
+      style={[styles.pairedBagButton, { backgroundColor: ordersOff ? theme.colors.surfaceOverlay : theme.colors.primary }]}
+      accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !active || isLoading || ordersOff, busy: isLoading }}>
+      <BagPulseIcon status={pulseStatus} context="rail" mode={mode} size={24} surface="bare" onBrand={!ordersOff} animated={!reduceMotion && active && !ordersOff} />
+      <AppText variant="captionBold" tone="inverse" style={styles.pairedActionText}>{label}</AppText>
+    </QuickPressable>
+  );
 
   return (
     <View style={styles.railItem}>
-      <QuickPressable onPress={handlePress} disabled={isLoading || ordersOff} style={styles.railBagButton} accessibilityRole="button" accessibilityLabel={BAG_IT_LABEL} accessibilityState={{ disabled: isLoading || ordersOff, busy: isLoading }}>
+      <QuickPressable onPress={handlePress} disabled={!active || isLoading || ordersOff} style={styles.railBagButton} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !active || isLoading || ordersOff, busy: isLoading }}>
         <BagPulseIcon
           status={pulseStatus}
           context="rail"
           mode={mode}
           size={38}
           surface="bare"
-          animated={!reduceMotion}
+          animated={!reduceMotion && active && !ordersOff}
         />
       </QuickPressable>
-      <AppText variant="captionBold" tone="default" style={[styles.railCountLabel, { textShadowColor: railTextHalo(scheme) }]}>{BAG_IT_LABEL}</AppText>
+      <AppText variant="captionBold" tone="default" style={[styles.railCountLabel, { textShadowColor: railTextHalo(scheme) }]} >{label}</AppText>
     </View>
   );
 });
@@ -569,6 +587,9 @@ const FeedActionRail = React.memo(function FeedActionRail({
   canPatchBrands,
   isPatched,
   bottomClearance,
+  active,
+  pairedBag,
+  canBag,
   onPatchBrand,
   onOpenBrand,
   onSaveLook,
@@ -611,7 +632,7 @@ const FeedActionRail = React.memo(function FeedActionRail({
         onPress={handleThreadActionPress}
       />
 
-      <FeedBagAction item={item} />
+      {canBag && !pairedBag ? <FeedBagAction item={item} active={active} /> : null}
 
       <FeedSaveLookAction
         item={item}
@@ -638,6 +659,7 @@ type FeedMetaOverlayProps = {
   feedPosition?: number;
   bottomClearance: number;
   visible: boolean;
+  commerceActions?: React.ReactNode;
   onBrandPress: () => void;
 };
 
@@ -667,6 +689,7 @@ const FeedMetaOverlay = React.memo(function FeedMetaOverlay({
   feedPosition,
   bottomClearance,
   visible,
+  commerceActions,
   onBrandPress,
 }: FeedMetaOverlayProps) {
   // The stage matte is themed; the meta's legibility depends on which one is
@@ -755,6 +778,7 @@ const FeedMetaOverlay = React.memo(function FeedMetaOverlay({
           feedPosition={feedPosition}
           visible={visible}
         />
+        {visible ? commerceActions : null}
       </View>
     </View>
     {priceLabel ? (
@@ -896,6 +920,12 @@ function RunwayFeedSession() {
   const toast = useToast();
   const { refuseIfBrand } = useShopperOnlyAction();
   const requireAuth = useAuthAction();
+  const guide = useRunwayGuide(status === 'loading' ? null : user?.id ?? 'guest');
+  const handleMessageBrand = useCallback((item: MarketItem) => {
+    const target = buildRunwayMessageTarget(user, status, item);
+    if (!target) return;
+    requireAuth(() => { drillDownPush(target as any); }, { message: 'Sign in to message this brand.', nextPath: '/' });
+  }, [requireAuth, status, user]);
   // Single shared notification source — same store the catalog/profile bell and
   // the island "Me" badge read from, so every 🔔 count stays in sync with web.
   const unreadNotificationCount = useUnreadNotificationCount();
@@ -2293,6 +2323,9 @@ function RunwayFeedSession() {
       const isActiveFeedItem = activePageIndex === entry.realIndex;
       const isPatchedBrand = Boolean(item.brandId && patchedBrandIds.has(item.brandId));
       const isMetaVisible = visibleMetaCollectionId === item.collectionId;
+      const isCommercePageActive = isActiveFeedItem && index === entry.realIndex + feedLoopHeadOffset && guide.focused;
+      const availableActions = runwayPairedAction(user, status, item, true);
+      const pairedActions = runwayPairedAction(user, status, item, isMetaVisible && isCommercePageActive);
       const rowRenderVersion = [
         item.updatedAt ?? item.id,
         activeMediaIndex,
@@ -2304,6 +2337,15 @@ function RunwayFeedSession() {
         isSavingLook,
         isPatchedBrand,
         isMetaVisible,
+        availableActions.bag,
+        pairedActions.bag,
+        pairedActions.message,
+        isCommercePageActive,
+        item.brandId,
+        item.collectionTitle,
+        item.viewerState?.canBag,
+        item.viewerState?.isBagged,
+        item.acceptsOrders,
         formatFeedPrice(item),
         item.collectionDescription ?? item.description,
         item.tags.join('|'),
@@ -2363,6 +2405,9 @@ function RunwayFeedSession() {
               canPatchBrands={canPatchBrands}
               isPatched={isPatchedBrand}
               bottomClearance={bottomClearance}
+              active={isCommercePageActive}
+              pairedBag={pairedActions.bag}
+              canBag={availableActions.bag}
               onPatchBrand={handlePatchBrand}
               onOpenBrand={handleOpenBrand}
               onSaveLook={handleSaveLook}
@@ -2383,6 +2428,17 @@ function RunwayFeedSession() {
               feedPosition={entry.realIndex}
               bottomClearance={bottomClearance}
               visible={isMetaVisible}
+              commerceActions={pairedActions.bag || pairedActions.message ? (
+                <View style={styles.pairedCommerce}>
+                  {pairedActions.bag ? <FeedBagAction item={item} active={isCommercePageActive} paired /> : null}
+                  {pairedActions.message ? (
+                    <QuickPressable style={styles.pairedMessageButton} onPress={() => handleMessageBrand(item)}
+                      accessibilityRole="button" accessibilityLabel="Message Brand">
+                      <AppText variant="captionBold" tone="inverse" style={styles.pairedActionText}>Message Brand</AppText>
+                    </QuickPressable>
+                  ) : null}
+                </View>
+              ) : null}
               onBrandPress={() => handleOpenBrand(item.brandId, item.username)}
             />
           }
@@ -2398,9 +2454,12 @@ function RunwayFeedSession() {
       canPatchBrands,
       collectionMediaMap,
       fallbackMediaByCollection,
+      feedLoopHeadOffset,
       feedScrollY,
       handleCarouselIndexChange,
       handleOpenBrand,
+      handleMessageBrand,
+      guide.focused,
       handlePatchBrand,
       handleSaveLook,
       handleThreadPress,
@@ -2414,7 +2473,7 @@ function RunwayFeedSession() {
       toggleMetaOverlay,
       status,
       threadStateByMedia,
-      user?.id,
+      user,
       visibleMetaCollectionId,
     ],
   );
@@ -2784,6 +2843,9 @@ function RunwayFeedSession() {
                 </View>
 
                 <View style={styles.headerRightGroup}>
+                  <QuickPressable onPress={guide.replay} style={styles.headerIconButton} accessibilityRole="button" accessibilityLabel="Runway guide">
+                    <AppText variant="bodyBold">?</AppText>
+                  </QuickPressable>
                   <QuickPressable
                     actOnTouchDown
                     onPress={handleOpenNotifications}
@@ -2813,6 +2875,7 @@ function RunwayFeedSession() {
                   </QuickPressable>
                 </View>
             </View>
+            {guide.visible && items.length > 0 ? <RunwayGuide onDismiss={guide.dismiss} /> : null}
             <QueueBrandNotices key={user?.id ?? 'guest'} enabled={status === 'authenticated' && isBrandAccount(user)} />
           </View>
         </>
@@ -3274,6 +3337,10 @@ const styles = StyleSheet.create({
   },
   // Belt and braces with the gradient: on a blown-out highlight the wash alone
   // can still leave white-on-white, and a shadow costs nothing on text this size.
+  pairedCommerce: { flexDirection:'row', gap:6, marginTop:5, alignItems:'stretch' },
+  pairedBagButton: { flex:3, minHeight:40, borderRadius:10, flexDirection:'row', alignItems:'center', justifyContent:'center', paddingHorizontal:4, gap:3 },
+  pairedMessageButton: { flex:2, minHeight:40, borderRadius:10, backgroundColor:tokens.scrim(.55), alignItems:'center', justifyContent:'center', paddingHorizontal:4 },
+  pairedActionText: { textAlign:'center', flexShrink:1 },
   metaTextShadow: {
     textShadowColor: tokens.scrim(0.55),
     textShadowOffset: { width: 0, height: 1 },
