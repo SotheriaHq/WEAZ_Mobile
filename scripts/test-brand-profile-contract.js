@@ -545,10 +545,10 @@ async function main() {
   }
 
   const editProfileSource = fs.readFileSync(editProfilePath, 'utf8');
-  assert.match(editProfileSource, /socialInstagram: normalizeSocialLink\('instagram'/);
+  assert.match(editProfileSource, /socialProfilePatch\(form,baseline\)/);
   assert.match(editProfileSource, /socialFacebook: normalizeSocialLink\('facebook'/);
-  assert.match(editProfileSource, /socialTwitter: normalizeSocialLink\('twitter'/);
-  assert.match(editProfileSource, /socialWebsite: normalizeSocialLink\('website'/);
+  assert.match(editProfileSource, /socialProfileFieldError\('socialTwitter', form, baseline\)/);
+  assert.match(editProfileSource, /socialProfileFieldError\('socialWebsite', form, baseline\)/);
   assert.match(editProfileSource, /brandTags: form\.brandTags\.slice\(0, BRAND_TAG_SELECTION_LIMIT\)/);
   assert.match(editProfileSource, /maxSelected=\{BRAND_TAG_SELECTION_LIMIT\}/);
   // A 400 must name the field, not hide behind a generic failure line.

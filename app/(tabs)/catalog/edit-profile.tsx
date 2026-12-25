@@ -30,6 +30,7 @@ import { queryClient } from '@/src/query/queryClient';
 import { queryKeys } from '@/src/query/queryKeys';
 import { BRAND_TAG_OPTIONS, BRAND_TAG_SELECTION_LIMIT } from '@/src/data/brandTags';
 import { normalizeSocialLink } from '@/src/utils/socialLinks';
+import { profileSocialFields, socialProfileFieldError, socialProfilePatch, type ProfileSocialField } from '@/src/utils/brandSocialProfileInput';
 import { AppMultiSelectSheet, AppSelectSheet, type SelectSheetOption } from '@/components/ui/AppSelectSheet';
 import { Chip } from '@/components/ui/Chip';
 import { locationService, type CountryOption, type StateOption } from '@/src/services/locationService';
@@ -100,7 +101,7 @@ function formsEqual(a: BrandFormState, b: BrandFormState): boolean {
   );
 }
 
-function toPayload(form: BrandFormState): UpdateBrandProfilePayload {
+function toPayload(form: BrandFormState, baseline: BrandFormState): UpdateBrandProfilePayload {
   return {
     brandFullName: form.brandFullName.trim(),
     brandDescription: form.brandDescription.trim() || undefined,
@@ -111,12 +112,9 @@ function toPayload(form: BrandFormState): UpdateBrandProfilePayload {
     brandState: form.brandState.trim() || undefined,
     brandCountry: form.brandCountry.trim() || undefined,
     brandTags: form.brandTags.slice(0, BRAND_TAG_SELECTION_LIMIT),
-    // The API validates every social field with `@IsUrl()`. Our placeholders ask
-    // for "@brand" and "@handle", so the raw values were guaranteed 400s.
-    socialInstagram: normalizeSocialLink('instagram', form.socialInstagram),
-    socialFacebook: normalizeSocialLink('facebook', form.socialFacebook),
-    socialTwitter: normalizeSocialLink('twitter', form.socialTwitter),
-    socialWebsite: normalizeSocialLink('website', form.socialWebsite),
+    // Only genuinely edited social fields are submitted; historical values are not rewritten.
+    ...socialProfilePatch(form,baseline),
+    ...(form.socialFacebook.trim() !== baseline.socialFacebook.trim() ? { socialFacebook: normalizeSocialLink('facebook', form.socialFacebook) } : {}),
   };
 }
 
@@ -381,6 +379,9 @@ function BrandProfileEditScreen() {
       if (!targetBrandId || !baseline) return true;
       if (formsEqual(draft, baseline)) return true;
 
+      const invalidSocial = (Object.keys(profileSocialFields) as ProfileSocialField[]).map(field=>socialProfileFieldError(field,draft,baseline)).find(Boolean);
+      if (invalidSocial) { setSaveState('error'); toast.error(invalidSocial); return false; }
+
       const resolvedBrandFullName =
         draft.brandFullName.trim() || baseline.brandFullName.trim() || profile?.brandFullName?.trim() || '';
 
@@ -397,7 +398,7 @@ function BrandProfileEditScreen() {
 
       setSaveState('saving');
       try {
-        const updated = await brandApi.updateProfile(targetBrandId, toPayload(resolvedDraft));
+        const updated = await brandApi.updateProfile(targetBrandId, toPayload(resolvedDraft,baseline));
 
         /**
          * `updateProfile` PATCHes and then re-reads, and the re-read can come
@@ -892,12 +893,13 @@ function BrandProfileEditScreen() {
 
           <View style={styles.group}>
             <AppText variant="captionBold" tone="muted">External social and website links</AppText>
-            <AppText variant="caption" tone="muted">Tap a field to edit your external link.</AppText>
+            <AppText variant="caption" tone="muted">Enter a profile link or handle. Format checks do not verify ownership.</AppText>
             <Input
               label="Instagram"
               value={form.socialInstagram}
               onChangeText={(value) => updateField({ socialInstagram: value })}
-              placeholder="@brand or URL"
+              error={socialProfileFieldError('socialInstagram', form, baseline)}
+              placeholder="@brand or profile URL"
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
@@ -927,7 +929,8 @@ function BrandProfileEditScreen() {
               label="Twitter/X"
               value={form.socialTwitter}
               onChangeText={(value) => updateField({ socialTwitter: value })}
-              placeholder="@handle"
+              error={socialProfileFieldError('socialTwitter', form, baseline)}
+              placeholder="@handle or profile URL"
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
@@ -942,6 +945,7 @@ function BrandProfileEditScreen() {
               label="External website"
               value={form.socialWebsite}
               onChangeText={(value) => updateField({ socialWebsite: value })}
+              error={socialProfileFieldError('socialWebsite', form, baseline)}
               placeholder="https://your-website.com"
               autoCapitalize="none"
               autoCorrect={false}

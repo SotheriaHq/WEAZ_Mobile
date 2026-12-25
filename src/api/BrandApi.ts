@@ -261,10 +261,10 @@ export interface UpdateBrandProfilePayload {
    */
   brandStreetAddress?: string;
   brandTags?: string[];
-  socialInstagram?: string;
+  socialInstagram?: string | null;
   socialFacebook?: string;
-  socialTwitter?: string;
-  socialWebsite?: string;
+  socialTwitter?: string | null;
+  socialWebsite?: string | null;
   phoneNumber?: string;
   businessType?: string;
 }
