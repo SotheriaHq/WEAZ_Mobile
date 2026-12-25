@@ -49,7 +49,7 @@ export function isIslandTabAtRoot(tabName: string): boolean {
   if (!state || typeof state.index !== 'number') return false;
   const route = state.routes[state.index];
   if (route?.name !== tabName) return false;
-  if (tabName === 'me') return true;
+  if (['index', 'discover', 'inbox', 'charts', 'me'].includes(tabName)) return true;
   const nested = route.state;
   return nested?.routes?.[nested.index ?? 0]?.name === 'index';
 }
@@ -65,6 +65,10 @@ export function jumpToIslandTabRoot(tabName: string): boolean {
   const state = current?.getState();
   if (!current || !state || !state.routes.some((entry) => entry.name === tabName)) {
     return false;
+  }
+  if (['index', 'discover', 'inbox', 'charts', 'me'].includes(tabName)) {
+    current.dispatch({ type: 'JUMP_TO', payload: { name: tabName } });
+    return true;
   }
   const nested = state.routes.find((entry) => entry.name === tabName)?.state;
   const existingRoot = nested?.routes?.find((entry) => entry.name === 'index');
@@ -82,7 +86,7 @@ export function jumpToIslandTabRoot(tabName: string): boolean {
       preloadedRoutes: [],
     },
   } : { screen: 'index', initial: false };
-  current.dispatch({ type: 'JUMP_TO', payload: { name: tabName, params: tabName === 'me' ? undefined : params } });
+  current.dispatch({ type: 'JUMP_TO', payload: { name: tabName, params } });
   return true;
 }
 

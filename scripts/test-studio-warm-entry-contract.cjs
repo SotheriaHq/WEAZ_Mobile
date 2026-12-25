@@ -133,6 +133,9 @@ async function main() {
     'both Catalogue setup links are marked',
   );
 
+  const catalogue = read('app/(tabs)/catalog/index.tsx');
+  assert.match(catalogue, /key: 'store',[\s\S]{0,180}onPress: \(\) => topLevelNavigate\('\/studio'/, 'Store opens the persistent Studio tab, not a second pushed route');
+  assert.doesNotMatch(catalogue, /onPress: \(\) => drillDownPush\('\/studio' as any\)/);
   // The avatar menu does not repeat island links (owner, Nov 2026: "the staff
   // link should be removed. any link already on the studio island should not
   // have to be repeated on the dropdown").

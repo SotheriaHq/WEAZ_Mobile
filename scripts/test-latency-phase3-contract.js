@@ -94,3 +94,51 @@ assert.match(
 );
 
 console.log('Latency Phase 3 cache-first contract checks passed.');
+
+const ts = require('typescript');
+const vm = require('node:vm');
+const profileModule = { exports: {} };
+const pending = {};
+const calls = [];
+const deferred = name => () => {
+  calls.push(name);
+  return new Promise(resolve => { pending[name] = resolve; });
+};
+const mocks = {
+  '@/src/api/ProfileApi': { ProfileApi: {
+    getMe: deferred('profile'), getSizeFit: deferred('size'), getComputedSizeFit: deferred('computed'),
+    getSaved: deferred('saved'), getPatches: deferred('patches'),
+  } },
+  '@/src/api/BuyerOrdersApi': { BuyerOrdersApi: { list: deferred('orders') } },
+  '@/src/perf/wiezPerf': { perfEnabled: () => false, perfNote: () => {} },
+  '@/src/state/screenWarmState': { readWarmScreenState: () => null },
+};
+vm.runInNewContext(ts.transpileModule(read('src/profile/shopperProfileWarmup.ts'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, { module: profileModule, exports: profileModule.exports, require: name => {
+  if (!(name in mocks)) throw new Error('Unexpected dependency ' + name);
+  return mocks[name];
+} });
+(async () => {
+  const api = profileModule.exports;
+  let fullComplete = false;
+  const full = api.fetchShopperProfileWarmState('fixture').then(result => { fullComplete = true; return result; });
+  const duplicate = api.fetchShopperProfileWarmState('fixture');
+  const header = api.getShopperProfileHeaderWarmup('fixture');
+  assert.ok(header);
+  assert.equal(calls.filter(name => name === 'profile').length, 1);
+  pending.profile({ id: 'fixture' });
+  assert.equal((await header).id, 'fixture');
+  assert.equal(fullComplete, false, 'Profile header must not wait on slower list requests');
+  pending.size(null);
+  pending.computed(null);
+  pending.saved([]);
+  pending.patches([]);
+  pending.orders([]);
+  await Promise.all([full, duplicate]);
+  assert.equal(api.getShopperProfileHeaderWarmup('fixture'), undefined);
+  assert.match(profile, /fastProfileHeader \?\? state\.profile/);
+  assert.match(profile, /loading && state\.saved\.length === 0/);
+  assert.match(profile, /loading && state\.patches\.length === 0/);
+  console.log('Profile header becomes available before delayed optional requests; one shared fan-out.');
+})().catch(error => { console.error(error); process.exitCode = 1; });
