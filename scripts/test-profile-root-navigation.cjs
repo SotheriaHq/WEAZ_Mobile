@@ -10,7 +10,7 @@ vm.runInNewContext(compile(path.join(repoRoot, 'src/navigation/islandTabStack.ts
   module: moduleState, exports: moduleState.exports, require: createScriptRequire({ repoRoot }),
 });
 const api = moduleState.exports;
-const tabOptions = { routeNames: ['index', 'catalog', 'me'], routeParamList: {}, routeGetIdList: {} };
+const tabOptions = { routeNames: ['index', 'catalog', 'me', 'discover', 'inbox', 'charts'], routeParamList: {}, routeGetIdList: {} };
 const stackOptions = { routeNames: ['index', '[brandId]', 'view'], routeParamList: {}, routeGetIdList: {} };
 const tabs = TabRouter({ initialRouteName: 'index', backBehavior: 'history' });
 const stack = StackRouter({ initialRouteName: 'index' });
@@ -49,6 +49,21 @@ api.jumpToIslandTabRoot('catalog');
 assert.equal(actions[0].payload.params.screen, 'index', 'Cold catalog opens the owner root');
 api.jumpToIslandTabRoot('me');
 assert.equal(actions[1].payload.params, undefined, 'Shopper profile is a flat screen');
+for (const name of ['index', 'discover', 'inbox', 'charts', 'me']) {
+  const warmState = tabs.getInitialState(tabOptions);
+  const original = warmState.routes.find(route => route.name === name);
+  const plan = [];
+  api.registerIslandTabNavigation({ getState: () => warmState, dispatch: action => plan.push(action) });
+  assert.equal(api.jumpToIslandTabRoot(name), true);
+  assert.equal(plan.length, 1);
+  assert.equal(plan[0].payload.params, undefined, 'A flat tab must not receive nested screen state');
+  const next = tabs.getStateForAction(warmState, plan[0], tabOptions);
+  assert.equal(next.routes[next.index].name, name);
+  assert.equal(next.routes[next.index].key, original.key, 'Leaf scene key remains stable');
+  assert.equal(next.routes[next.index].params, undefined);
+  api.registerIslandTabNavigation({ getState: () => next, dispatch: () => {} });
+  assert.equal(api.isIslandTabAtRoot(name), true);
+}
 api.registerIslandTabNavigation(null);
 assert.equal(api.jumpToIslandTabRoot('catalog'), false);
 console.log('Profile root navigation: visitor-only, deep visitor, warm owner, cold owner, shopper and unavailable navigator passed against the installed Expo routers.');

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { LiquidGlassFill } from '@/components/ui/LiquidGlassFill';
+import { useTheme } from '@/src/theme/ThemeProvider';
 import { tokens } from '@/src/styles/tokens';
 
 /**
@@ -20,6 +21,8 @@ export type FilterChipProps = {
   /** Shown after the label, e.g. a facet count. */
   count?: number | null;
   selected?: boolean;
+  /** Explicit solid selection for Market (unselected chips retain the existing style). */
+  solidSelection?: boolean;
   disabled?: boolean;
   /** `remove` adds the ✕ and announces the chip as removing a filter. */
   kind?: 'toggle' | 'link' | 'remove';
@@ -33,11 +36,14 @@ export const FilterChip = React.memo(function FilterChip({
   label,
   count,
   selected = false,
+  solidSelection = false,
   disabled = false,
   kind = 'toggle',
   onPress,
   accessibilityLabel,
 }: FilterChipProps) {
+  const {theme}=useTheme();
+  const solid=solidSelection && selected && !disabled && kind==='toggle';
   const glassRole = disabled ? 'disabled' : selected || kind === 'remove' ? 'brand' : 'control';
   const tone = disabled ? 'disabled' : selected || kind === 'remove' ? 'inverse' : 'default';
   const countText = typeof count === 'number' ? ` ${count}` : '';
@@ -56,8 +62,8 @@ export const FilterChip = React.memo(function FilterChip({
           : `${label}${typeof count === 'number' ? `, ${count} ${count === 1 ? 'piece' : 'pieces'}` : ''}${disabled ? ', no pieces' : ''}`)
       }
     >
-      <View style={styles.pill}>
-        <LiquidGlassFill glassRole={glassRole} borderRadius={tokens.radius.full} />
+      <View style={[styles.pill,solid?{backgroundColor:theme.colors.primary}:null]}>
+        {!solid ? <LiquidGlassFill glassRole={glassRole} borderRadius={tokens.radius.full} /> : null}
         <AppText variant="smallBold" tone={tone}>
           {label}
           {countText}

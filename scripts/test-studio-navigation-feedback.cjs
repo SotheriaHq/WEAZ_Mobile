@@ -48,7 +48,7 @@ function run(routeKey, report, params = {}, overrides = {}) {
   const cleanup = compile(`module.exports = (${effect})();`, {
     status: 'authenticated', invalidRouteKey: false, isStudioEligible: true, hasBrandWorkspace: true,
     actorId: 'actor', nativeIdentity: 'actor:session:1:User', getApiSecurityIdentity: () => 'actor:session:1:User',
-    storeSetupComplete: true, resolvedRouteKey: routeKey, reportedRouteSignature: report,
+    isFocusedRef: { current: true }, storeSetupComplete: true, resolvedRouteKey: routeKey, reportedRouteSignature: report,
     productId: params.productId, orderId: params.orderId, getStudioRouteSignature,
     sessionEstablishedRef: { current: true }, loadStateRef: { current: 'ready' },
     webViewRef: { current: {} }, pendingRouteRef: { current: null },
@@ -65,6 +65,10 @@ for (const key of ['overview', 'customers', 'analytics', 'orders']) {
 }
 assert.equal(run('editProduct', product.studioRouteReport, { productId: 'product-2' }).length, 0);
 assert.equal(run('customers', '').length, 1, 'An explicit island intent must still navigate.');
+assert.equal(run('customers', '', {}, { isFocusedRef: { current: false }, storeSetupComplete: null }).length, 0,
+  'A hidden retained document must not start while store ownership readiness is unresolved.');
+assert.equal(run('customers', '', {}, { isFocusedRef: { current: true }, storeSetupComplete: null }).length, 1,
+  'Unknown setup does not suppress an explicit foreground Studio intent.');
 assert.equal(run('analytics', getStudioRouteSignature('customers')).length, 1,
   'An external destination must not be swallowed by an older web report.');
 assert.equal(run('customers', '', {}, { getApiSecurityIdentity: () => 'next:session:1:User' }).length, 0,

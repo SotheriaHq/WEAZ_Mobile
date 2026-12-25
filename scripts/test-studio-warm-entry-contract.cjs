@@ -58,7 +58,11 @@ async function main() {
     alreadyWarmed: false,
   };
   assert.equal(warm.shouldConsiderStudioWarm(base), true, 'a brand with a live store on their profile');
-  assert.equal(warm.shouldConsiderStudioWarm({ ...base, pathname: '/' }), false, 'never from the Runway');
+  assert.equal(warm.shouldConsiderStudioWarm({ ...base, pathname: '/' }), false, 'not before first-visible Runway content');
+  assert.equal(warm.shouldConsiderStudioWarm({ ...base, pathname: '/', runwayReady: true }), true, 'eligible completed brand can warm at startup after visible content');
+  assert.equal(warm.shouldConsiderStudioWarm({ ...base, pathname: '/(tabs)', runwayReady: true }), true);
+  assert.equal(warm.shouldConsiderStudioWarm({ ...base, pathname: '/', runwayReady: true, storeSetupComplete: null }), false);
+  assert.equal(warm.shouldConsiderStudioWarm({ ...base, pathname: '/', runwayReady: true, authenticated: false }), false);
   assert.equal(warm.shouldConsiderStudioWarm({ ...base, pathname: '/discover' }), false, 'never from Market');
   assert.equal(warm.shouldConsiderStudioWarm({ ...base, storeSetupComplete: false }), false, 'never into store setup');
   assert.equal(warm.shouldConsiderStudioWarm({ ...base, storeSetupComplete: null }), false, 'not while setup is unknown');
@@ -79,7 +83,10 @@ async function main() {
   assert.match(layout, /shouldConsiderStudioWarm\(\{/, 'the tab shell decides with the shared rule');
   assert.match(layout, /preloadIslandTab\('studio'\)/, 'warming is a hidden tab preload, not a navigation');
   assert.match(layout, /STUDIO_WARM_SURFACES\.has\(pathnameRef\.current\)/, 're-checks the surface when the answer lands');
-  assert.doesNotMatch(layout, /const nextTabsToWarm = \[[^\]]*'studio'/, 'Studio is not in the boot-time warm list');
+  assert.doesNotMatch(layout, /const nextTabsToWarm = \[[^\]]*'studio'/, 'Studio uses its distinct, authenticated preload');
+  assert.doesNotMatch(layout, /wasStudioOpenedRecently\(/, 'First eligible session does not require prior visits');
+  assert.match(layout, /studioWarmOwnerRef\.current !== owner/, 'Owner scope is checked before a hidden preload');
+  assert.match(layout, /if \(status === 'loading' \|\| isBrand\) return undefined;/, 'Do not contend with another hidden Market scene on brand startup');
 
   const studio = read('app/(tabs)/studio/webview.tsx');
   assert.match(studio, /const isFocused = useIsFocused\(\);/);
@@ -133,6 +140,9 @@ async function main() {
     'both Catalogue setup links are marked',
   );
 
+  const catalogue = read('app/(tabs)/catalog/index.tsx');
+  assert.match(catalogue, /key: 'store',[\s\S]{0,180}onPress: \(\) => topLevelNavigate\('\/studio'/, 'Store opens the persistent Studio tab, not a second pushed route');
+  assert.doesNotMatch(catalogue, /onPress: \(\) => drillDownPush\('\/studio' as any\)/);
   // The avatar menu does not repeat island links (owner, Nov 2026: "the staff
   // link should be removed. any link already on the studio island should not
   // have to be repeated on the dropdown").

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppBottomSheet } from '@/components/ui/AppBottomSheet';
@@ -97,6 +97,8 @@ export function MarketV2FilterSheet({
   onApply,
   onSearch,
 }: Props) {
+  const wasOpen=useRef(false);
+  const afterDismiss=useRef<(() => void)|null>(null);
   const [draft, setDraft] = useState(filters);
   const [draftSort, setDraftSort] = useState(sort);
   const [minText, setMinText] = useState(priceText(filters.price?.min));
@@ -104,7 +106,9 @@ export function MarketV2FilterSheet({
   const [limitNote, setLimitNote] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) {wasOpen.current=false;return;}
+    if(wasOpen.current)return;
+    wasOpen.current=true;
     setDraft(filters);
     setDraftSort(sort);
     setMinText(priceText(filters.price?.min));
@@ -130,7 +134,7 @@ export function MarketV2FilterSheet({
     list.map((option) => {
       const selected = ((draft[field] as string[] | undefined) ?? []).includes(option.value);
       return (
-        <FilterChip
+        <FilterChip solidSelection
           key={option.value}
           label={option.label}
           count={option.count}
@@ -157,13 +161,11 @@ export function MarketV2FilterSheet({
 
   const apply = () => {
     if (priceError) return;
-    onApply(
-      normalizeMarketV2Filters({
-        ...draft,
-        price: { min: min ?? undefined, max: max ?? undefined },
-      }),
-      draftSort,
-    );
+    if(afterDismiss.current)return;
+    const next=normalizeMarketV2Filters({...draft,price:{min:min??undefined,max:max??undefined}});
+    const chosen=draftSort;
+    afterDismiss.current=()=>onApply(next,chosen);
+    onClose();
   };
 
   const clearDraft = () => {
@@ -209,7 +211,10 @@ export function MarketV2FilterSheet({
       visible={visible}
       title="Sort and filter"
       placement="bottom"
+      slideFromEdge
+      swipeDownFromHeader
       onClose={onClose}
+      onDismiss={()=>{const action=afterDismiss.current;afterDismiss.current=null;action?.();}}
       showCloseButton
       footer={
         <View style={styles.footer}>
@@ -239,8 +244,9 @@ export function MarketV2FilterSheet({
 
       {onSearch ? (
         <Button title="Search the Market" variant="ghost" size="sm" onPress={() => {
+          if(afterDismiss.current)return;
+          afterDismiss.current=onSearch;
           onClose();
-          requestAnimationFrame(onSearch);
         }} />
       ) : null}
 
@@ -253,7 +259,7 @@ export function MarketV2FilterSheet({
             {facets.price.bands.map((band) => {
               const selected = min === band.min && max === band.max;
               return (
-                <FilterChip
+                <FilterChip solidSelection
                   key={`${band.min}-${band.max}`}
                   label={`${formatPrice(band.min)} to ${formatPrice(band.max)}`}
                   count={band.count}
@@ -297,7 +303,7 @@ export function MarketV2FilterSheet({
       {sortOptions.length > 1 ? (
         <Section title="Sort">
           {sortOptions.map((option) => (
-            <FilterChip
+            <FilterChip solidSelection
               key={option.key ?? 'default'}
               label={option.label}
               selected={option.key === null ? currentSort === null : currentSort === option.key}
@@ -330,7 +336,7 @@ export function MarketV2FilterSheet({
             const facet = facets?.audience.find((option) => option.value === audience);
             const selected = (draft.audience ?? []).includes(audience);
             return (
-              <FilterChip
+              <FilterChip solidSelection
                 key={audience}
                 label={MARKET_V2_AUDIENCE_LABELS[audience]}
                 count={facet?.count ?? null}
@@ -348,7 +354,7 @@ export function MarketV2FilterSheet({
           const facet = facets?.fulfilment.find((option) => option.value === fulfilment);
           const selected = draft.fulfilment === fulfilment;
           return (
-            <FilterChip
+            <FilterChip solidSelection
               key={fulfilment}
               label={MARKET_V2_FULFILMENT_LABELS[fulfilment]}
               count={facet?.count ?? null}
@@ -363,12 +369,12 @@ export function MarketV2FilterSheet({
       </Section>
 
       <Section title="Deals and stock">
-        <FilterChip
+        <FilterChip solidSelection
           label="On sale"
           selected={Boolean(draft.onSale)}
           onPress={() => setDraft((current) => normalizeMarketV2Filters({ ...current, onSale: !current.onSale }))}
         />
-        <FilterChip
+        <FilterChip solidSelection
           label="In stock"
           selected={Boolean(draft.inStockOnly)}
           onPress={() => setDraft((current) => normalizeMarketV2Filters({ ...current, inStockOnly: !current.inStockOnly }))}
@@ -413,7 +419,7 @@ export function MarketV2FilterSheet({
           {dimension.values.map((option) => {
             const selected = (draft.dimensions?.[dimension.key] ?? []).includes(option.value);
             return (
-              <FilterChip
+              <FilterChip solidSelection
                 key={option.value}
                 label={option.label}
                 count={option.count}

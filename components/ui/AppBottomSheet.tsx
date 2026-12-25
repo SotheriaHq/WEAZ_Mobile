@@ -47,6 +47,8 @@ type Props = {
   style?: StyleProp<ViewStyle>;
   placement?: 'bottom' | 'right';
   swipeDownFromHeader?: boolean;
+  /** Opt-in full-edge slide for Market filter; other sheets retain their existing motion. */
+  slideFromEdge?: boolean;
   keyboardBehavior?: 'auto' | 'none';
   keyboardActive?: boolean;
   headerMeta?: string;
@@ -70,6 +72,7 @@ export function AppBottomSheet({
   style,
   placement = 'bottom',
   swipeDownFromHeader = false,
+  slideFromEdge = false,
   keyboardBehavior = 'auto',
   keyboardActive,
   headerMeta,
@@ -80,7 +83,9 @@ export function AppBottomSheet({
   const rightDrawer = placement === 'right';
   const translateY = useSharedValue(28);
   const headerSwipeY = useSharedValue(0);
-  const nativeHeaderSwipe = rightDrawer && swipeDownFromHeader && Platform.OS === 'android';
+  const nativeHeaderSwipe = swipeDownFromHeader && Platform.OS === 'android';
+  const nativeHeaderTouchRef=useRef(false);
+  const resetNativeHeaderTouch=React.useCallback(()=>{nativeHeaderTouchRef.current=false;},[]);
   const closeRequestedRef = useRef(false);
   /** The backdrop's opacity (and drag feedback). */
   const opacity = useSharedValue(0);
@@ -217,12 +222,12 @@ export function AppBottomSheet({
     Keyboard.dismiss();
     dragExitRef.current = true;
     const config = { duration: 180, easing: Easing.out(Easing.quad) };
-    headerSwipeY.value = withTiming(windowHeight, config, (finished) => {
+    headerSwipeY.value = withTiming(rightDrawer?windowHeight:getExitTranslate(), config, (finished) => {
       if (finished) runOnJS(finishDismiss)();
     });
     opacity.value = withTiming(0, config);
     requestClose();
-  }, [finishDismiss, headerSwipeY, opacity, requestClose, visible, windowHeight]);
+  }, [finishDismiss, getExitTranslate,headerSwipeY, opacity, requestClose, rightDrawer,visible, windowHeight]);
 
   const headerGesture = React.useMemo(() => Gesture.Pan()
     .enabled(nativeHeaderSwipe && visible)
@@ -231,19 +236,23 @@ export function AppBottomSheet({
     .maxPointers(1)
     .onUpdate(({ translationY }) => {
       headerSwipeY.value = Math.max(0, translationY);
+      opacity.value=Math.max(0.35,1-headerSwipeY.value/420);
     })
     .onEnd(({ translationY, velocityY }) => {
       if (translationY >= 48 || (translationY >= 16 && velocityY >= 650)) {
         runOnJS(closeFromHeaderSwipe)();
       } else {
         headerSwipeY.value = withTiming(0, { duration: 125 });
+        opacity.value=withTiming(1,{duration:125});
       }
     })
     .onFinalize((_event, success) => {
-      if (!success || headerSwipeY.value < 16) {
+      runOnJS(resetNativeHeaderTouch)();
+      if (headerSwipeY.value>0 && (!success || headerSwipeY.value < 16)) {
         headerSwipeY.value = withTiming(0, { duration: 125 });
+        opacity.value=withTiming(1,{duration:125});
       }
-    }), [closeFromHeaderSwipe, headerSwipeY, nativeHeaderSwipe, visible]);
+    }), [closeFromHeaderSwipe, headerSwipeY, nativeHeaderSwipe, opacity,resetNativeHeaderTouch,visible]);
 
   const dragHandlers = React.useMemo(
     () => ({
@@ -387,7 +396,7 @@ export function AppBottomSheet({
           // drag for the rest of the sheet's life.
           rightDrawer
             ? gestureState.dx > 8 && gestureState.dx > Math.abs(gestureState.dy)
-            : bodyScrollYRef.current <= 1 &&
+            : !nativeHeaderTouchRef.current && bodyScrollYRef.current <= 1 &&
               gestureState.dy > 3 &&
               gestureState.dy > Math.abs(gestureState.dx),
         // Once a clear downward pull is ours, a nested input or chip scroller
@@ -533,14 +542,15 @@ export function AppBottomSheet({
       dismissCompletedRef.current = false;
       dragExitRef.current = false;
       closeRequestedRef.current = false;
+      nativeHeaderTouchRef.current=false;
       headerSwipeY.value = 0;
       suppressDismissUntilRef.current = Date.now() + HANDOFF_DISMISS_SUPPRESS_MS;
-      translateY.value = rightDrawer ? getExitTranslateRef.current() : 28;
+      translateY.value = rightDrawer ? getExitTranslateRef.current() : slideFromEdge ? windowHeight : 28;
       opacity.value = 0;
-      sheetOpacity.value = 0;
+      sheetOpacity.value = slideFromEdge?1:0;
       translateY.value = withTiming(0, { duration: SHEET_OPEN_MS, easing: Easing.out(Easing.cubic) });
       opacity.value = withTiming(1, { duration: SHEET_OPEN_MS, easing: Easing.out(Easing.cubic) });
-      sheetOpacity.value = withTiming(1, { duration: 160, easing: Easing.out(Easing.cubic) });
+      if(!slideFromEdge)sheetOpacity.value = withTiming(1, { duration: 160, easing: Easing.out(Easing.cubic) });
       return;
     }
 
@@ -569,11 +579,11 @@ export function AppBottomSheet({
       finishDismiss();
     }, SHEET_CLOSE_FALLBACK_MS);
     return () => clearTimeout(forceUnmount);
-  }, [finishDismiss, headerSwipeY, mounted, opacity, rightDrawer, sheetOpacity, translateY, visible]);
+  }, [finishDismiss, headerSwipeY, mounted, opacity, rightDrawer, sheetOpacity, slideFromEdge,translateY, visible,windowHeight]);
 
   const sheetStyle = useAnimatedStyle(() => ({
     opacity: sheetOpacity.value,
-    transform: rightDrawer ? [{ translateX: translateY.value }, { translateY: headerSwipeY.value }] : [{ translateY: translateY.value }],
+    transform: rightDrawer ? [{ translateX: translateY.value }, { translateY: headerSwipeY.value }] : [{ translateY: translateY.value + headerSwipeY.value }],
   }));
 
   const backdropStyle = useAnimatedStyle(() => ({
@@ -749,7 +759,7 @@ export function AppBottomSheet({
             ]}
           >
             {wrapHeader(
-            <View {...(nativeHeaderSwipe ? {} : dragCloseResponder.panHandlers)} style={styles.dragArea} collapsable={false}>
+            <View {...(nativeHeaderSwipe ? {onTouchStart:()=>{nativeHeaderTouchRef.current=true;},onTouchEnd:resetNativeHeaderTouch,onTouchCancel:resetNativeHeaderTouch} : dragCloseResponder.panHandlers)} style={styles.dragArea} collapsable={false}>
               {!rightDrawer && <View style={[styles.handle, { backgroundColor: theme.colors.bottomSheetHandle }]} />}
 
               {(title || subtitle || headerMeta || onDone) ? (
