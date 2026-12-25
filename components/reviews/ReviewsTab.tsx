@@ -9,13 +9,13 @@ import ReviewSummary from '@/components/reviews/ReviewSummary';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import type { ReviewDto, UpdateReviewPayload } from '@/src/api/ReviewApi';
-import reviewApi from '@/src/api/ReviewApi';
+import reviewApi, { isPublicReviewReadDenied } from '@/src/api/ReviewApi';
 import { useAuth } from '@/src/auth/AuthContext';
 import { tokens } from '@/src/styles/tokens';
 import { useToast } from '@/src/toast/ToastContext';
 import { WIEZ_QUERY_STALE_TIME_MS } from '@/src/query/queryClient';
 import { queryKeys } from '@/src/query/queryKeys';
-import { isSessionReadDenied, warmReadDisposition } from '@/src/query/warmReadPolicy';
+import { warmReadDisposition } from '@/src/query/warmReadPolicy';
 import { MuseLoader } from '@/components/ui/MuseLoader';
 
 type Props = {
@@ -50,14 +50,14 @@ export default function ReviewsTab({ brandId, productId, designId, compact = fal
     enabled: enabled && Boolean(brandId || productId || designId),
     refetchOnMount: true,
     staleTime: WIEZ_QUERY_STALE_TIME_MS,
-    retry: (count, error) => !isSessionReadDenied(error) && count < 1,
+    retry: (count, error) => !isPublicReviewReadDenied(error) && count < 1,
   });
   const disposition = warmReadDisposition({
     hasData: reviewsQuery.data !== undefined,
     pending: reviewsQuery.isPending && enabled && Boolean(brandId || productId || designId),
     error: reviewsQuery.error,
   });
-  const featureDisabled = isSessionReadDenied(reviewsQuery.error);
+  const featureDisabled = isPublicReviewReadDenied(reviewsQuery.error);
   const items = featureDisabled ? [] : reviewsQuery.data?.items ?? [];
   const summary = featureDisabled ? null : reviewsQuery.data?.summary ?? null;
   const error = disposition === 'error'

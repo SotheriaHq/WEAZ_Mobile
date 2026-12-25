@@ -232,6 +232,7 @@ const dateString = (value: unknown): string | null => {
 };
 
 const normalizeError = (error: unknown, fallback: string) => {
+  if (error instanceof ReviewApiError) return error;
   const response = (error as { response?: { status?: number; data?: { message?: string | string[]; code?: string } } })?.response;
   const rawMessage = response?.data?.message;
   const message = Array.isArray(rawMessage) ? rawMessage[0] : rawMessage;
@@ -309,7 +310,17 @@ const normalizeSummary = (raw: any): ReviewSummaryDto => ({
 // Public lifecycle endpoints already return approved rows only and intentionally
 // omit status. Never treat a malformed response as zero reviews, or accept an
 // explicitly hidden/unapproved row from a public API regression.
-const publicReviewDataError = () => new ReviewApiError('Review data could not be confirmed. Try again.');
+const PUBLIC_REVIEW_DATA_UNCONFIRMED='PUBLIC_REVIEW_DATA_UNCONFIRMED';
+const publicReviewDataError = () => new ReviewApiError('Review data could not be confirmed. Try again.', {code:PUBLIC_REVIEW_DATA_UNCONFIRMED});
+/** Public target visibility may intentionally return 404 rather than disclose
+ * existence. Treat it, explicit denial and invalid/cross-target data as an
+ * authorization fence even when a previously approved list is in memory. */
+export function isPublicReviewReadDenied(error:unknown):boolean {
+  if(!error||typeof error!=='object')return false;
+  const value=error as {status?:number;code?:string;response?:{status?:number}};
+  const status=value.response?.status??value.status;
+  return status===401||status===403||status===404||status===410||value.code===PUBLIC_REVIEW_DATA_UNCONFIRMED;
+}
 const nonnegativeCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 type PublicReviewScope = { field: 'productId' | 'collectionId' | 'designId' | 'brandId'; id: string };
 export const normalizePublicReviewList = (raw: any, viewerId?: string | null, scope?: PublicReviewScope): ReviewListDto => {
