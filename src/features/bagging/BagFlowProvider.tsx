@@ -405,7 +405,8 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
   }, [pendingAuth]);
 
   useEffect(() => {
-    if (authStatus !== 'authenticated' || !renderScope.current() || isBrandAccount || skippedResumeScope.current===renderScope.key) return;
+    if (authStatus !== 'authenticated' || !renderScope.current() || skippedResumeScope.current===renderScope.key) return;
+    if (isBrandAccount) { closeActiveFlow(); return; }
     const scope=renderScope;
     const resume = pendingResumeRef.current;
     pendingResumeRef.current = null;
@@ -419,7 +420,7 @@ export function BagFlowProvider({ children }: { children: React.ReactNode }) {
         return undefined;
       })
       .catch(() => undefined);
-  }, [authStatus, resumePersistedBagAction,renderScope.key,isBrandAccount]);
+  }, [authStatus, resumePersistedBagAction,renderScope.key,isBrandAccount,closeActiveFlow]);
 
   const value = useMemo(
     () => ({

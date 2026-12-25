@@ -75,5 +75,46 @@ const status=value=>({standard:{inBag:value},custom:{alreadyBagged:false},ui:{de
  await act(async()=>{countWaits[1].d.resolve({standardQuantity:2,customLineCount:0,combinedCount:2});});
  assert.equal(countView.count.combinedCount,2);
  await act(async()=>provider.unmount());
+ actor=null;scope++;
+ let kind='SHOPPER',flowContext;
+ const persisted=new Map(),flowWaits=[];
+ const bagFlowContext=load('src/features/bagging/BagFlowContext.ts',{react:React});
+ const flowAuth={useAuth:()=>({status:actor?'authenticated':'unauthenticated',user:actor?{id:actor,type:kind}:null})};
+ const statusForSelector={standard:{inBag:false},custom:{alreadyBagged:false},canBag:true,ui:{defaultAction:'OPEN_SELECTOR'}};
+ const flowService={prepareBag:(id,config)=>{const d=defer();flowWaits.push({id,config,d});return d.promise;},prepareSourceBag:()=>{throw Error('unexpected source');},addStandard:()=>{throw Error('fixture no auto write');}};
+ const flowToast={error(){},success(){},info(){}};const flowRefresh=async()=>empty;
+ const flow=load('src/features/bagging/BagFlowProvider.tsx',{
+  react:React,'expo-router':{router:{},usePathname:()=>'/market'},'@/src/utils/mobileNavigation':{drillDownPush(){}},
+  'expo-secure-store':{getItemAsync:async key=>persisted.get(key)??null,setItemAsync:async(key,val)=>{persisted.set(key,val);},deleteItemAsync:async key=>{persisted.delete(key);}},
+  'react-native':{StyleSheet:{create:x=>x},View:'View'},'@/src/auth/AuthContext':flowAuth,
+  '@/src/auth/brandAccess':{hasActiveBrandMembership:u=>u?.type==='BRAND'},
+  '@/src/toast/ToastContext':{useToast:()=>flowToast},
+  '@/components/ui/AppBottomSheet':{AppBottomSheet:'AuthSheet'},'@/components/ui/AppText':{AppText:'AppText'},'@/components/ui/Button':{Button:'Button'},
+  '@/components/bagging/ProductBagSelectorSheet':'Selector','@/components/bagging/BagFittingsSheet':'Fittings','@/components/bagging/BagSummarySheet':'Summary',
+  '@/components/bagging/CustomBagSheet':'Custom','@/components/bagging/MyBagSheet':'MyBag','@/components/bagging/StaleFittingConfirmationSheet':'Stale',
+  '@/src/features/bagging/BagCountContext':{useBagCount:()=>({refreshGlobalBagCount:flowRefresh})},
+  '@/src/services/bagging':{baggingService:flowService},'@/src/features/bagging/BagFlowContext':bagFlowContext,
+  '@/src/features/delivery/deliveryAddressCache':{clearDeliveryAddressCache(){},warmDeliveryAddressCache:async()=>{}},
+  '@/src/perf/commitCost':{useCommitCost(){}},'@/src/styles/tokens':{tokens:{spacing:{md:12}}},'./bagSessionScope':scopeMod
+ }).BagFlowProvider;
+ function FlowProbe(){flowContext=bagFlowContext.useBagFlow();return null;}
+ const flowTree=()=>React.createElement(flow,null,React.createElement(FlowProbe));
+ let mounted;
+ await act(async()=>{mounted=Renderer.create(flowTree());});
+ await act(async()=>flowContext.openAuthPrompt({id:'item'},'OPEN_SELECTOR'));
+ assert.equal(persisted.size,1);
+ actor='A';scope++;await act(async()=>mounted.update(flowTree()));
+ assert.equal(flowWaits.length,1);assert.equal(flowWaits[0].config._securityIdentity,'A:session');
+ await act(async()=>{flowWaits[0].d.resolve(statusForSelector);});
+ assert.equal(mounted.root.findByType('Selector').props.visible,true,'legitimate guest sign-in resumes approved selector');
+ actor='B';scope++;await act(async()=>mounted.update(flowTree()));
+ assert.equal(mounted.root.findByType('Selector').props.visible,false,'A selector not visible in B');
+ assert.equal(flowWaits.length,1,'no old intent replay across actors');
+ actor=null;scope++;await act(async()=>mounted.update(flowTree()));
+ await act(async()=>flowContext.openAuthPrompt({id:'item'},'OPEN_SELECTOR'));
+ actor='Brand';kind='BRAND';scope++;await act(async()=>mounted.update(flowTree()));
+ assert.equal(persisted.size,0,'brand sign-in discards guest bag intent');
+ assert.equal(flowWaits.length,1,'seller never starts shopper action');
+ await act(async()=>mounted.unmount());
  console.log('Bag session fences: late A status, scoped B cache, post-mutation scope guard, no cross-actor badge');
 })().catch(error=>{console.error(error);process.exitCode=1;});
