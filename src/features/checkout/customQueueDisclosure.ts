@@ -105,5 +105,5 @@ export function customQueueAcceptance(state:QueueDisclosureState,acceptedKey:str
   return {quoteId:state.offer.quoteId,version:state.offer.version,digest:state.offer.digest,accepted:true};
 }
 export function customQueueBlocksPayment(state:QueueDisclosureState, accepted:boolean):boolean {
-  return state.kind==='invalid' || (state.kind==='unavailable' && state.required) || (state.kind==='available' && state.offer.required && !accepted);
+  return state.kind==='invalid' || state.kind==='unavailable' || (state.kind==='available' && !accepted);
 }

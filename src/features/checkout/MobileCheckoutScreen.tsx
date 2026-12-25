@@ -842,14 +842,14 @@ export function MobileCheckoutScreen() {
                 style={[styles.consentRow, { borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceAlt }]}
               >
                 <View style={[styles.checkbox, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}><AppText variant="captionBold" tone={queueAccepted ? 'primary' : 'muted'}>{queueAccepted ? 'OK' : ''}</AppText></View>
-                <View style={styles.consentCopy}><AppText variant="smallBold">I accept the current waiting and payment terms{queueDisclosure.offer.required ? '' : ' (optional)'}</AppText><AppText variant="caption" tone="muted">Only this exact quote is accepted.</AppText></View>
+                <View style={styles.consentCopy}><AppText variant="smallBold">I accept the current waiting and payment terms</AppText><AppText variant="caption" tone="muted">Only this exact quote is accepted.</AppText></View>
               </Pressable>
               {!queuePolicyMatches ? <Button title="Refresh current terms" variant="secondary" onPress={refreshQueueQuote} /> : null}
             </Card>
           ) : queueDisclosure.kind === 'invalid' || queueDisclosure.kind === 'unavailable' ? (
             <Card style={styles.card}>
               <AppText variant="subtitle">Custom-order waiting terms unavailable</AppText>
-              <AppText variant="caption" tone="muted">{queueDisclosure.kind === 'invalid' || queueDisclosure.required ? 'Review a fresh quote before paying.' : 'The current queue estimate cannot be confirmed. No position or date is guaranteed.'}</AppText>
+              <AppText variant="caption" tone="muted">We could not confirm current queue availability. Refresh checkout to review the latest waiting terms before paying. No position or delivery date is guaranteed.</AppText>
               <Button title="Refresh current terms" variant="secondary" onPress={refreshQueueQuote} />
             </Card>
           ) : null}
