@@ -129,6 +129,27 @@ test('failed renewal never falls back to an expired or unsigned provider URL', a
  assert.equal(await resolver.resolveImageUri({ src: r2 }), null);
 });
 
+test('mounted renewal denial cannot repaint the original still-time-valid capability', async () => {
+ reset();
+ const React = require('react');
+ const renderer = require('react-test-renderer');
+ Object.assign(reactRuntime,React);
+ const priorAct=global.IS_REACT_ACT_ENVIRONMENT;global.IS_REACT_ACT_ENVIRONMENT=true;
+ const realNow=Date.now;const start=realNow();const original=freshGateway();
+ let tree,last;
+ function Probe(){last=resolver.useResolvedImageUri({src:original,allowSignedFallback:false});return null;}
+ try {
+  await renderer.act(async()=>{tree=renderer.create(React.createElement(Probe));});
+  assert.equal(last,original);
+  Date.now=()=>start+280_000;
+  sourceResult=async()=>null;
+  assert.ok(policy.isUsableMediaUrl(original,Date.now(),0),'original link has not reached hard expiry yet');
+  await renderer.act(async()=>{for(const fn of appStateListeners)fn('active');});
+  assert.equal(last,null,'explicitly unrenewable public capability must disappear, not repaint old source');
+ } finally {
+  if(tree)await renderer.act(async()=>tree.unmount());Date.now=realNow;global.IS_REACT_ACT_ENVIRONMENT=priorAct;
+ }
+});
 const webModules = path.join(root, '../fthreadly/node_modules');
 const hasDomRuntime = fs.existsSync(path.join(webModules, 'react-dom/client.js')) && fs.existsSync(path.join(webModules, 'jsdom'));
 async function mountedProbe(run) {

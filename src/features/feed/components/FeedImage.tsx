@@ -171,7 +171,7 @@ export const FeedImage = React.memo(function FeedImage({
     }),
     [fileId, id, imageIndex, sourceType],
   );
-  const { uri } = useResolvedImageAsset({
+  const { uri,loading } = useResolvedImageAsset({
     src: sourceUrl,
     fileId: resolutionFileId,
     enabled: hasSource,
@@ -181,7 +181,7 @@ export const FeedImage = React.memo(function FeedImage({
   // The shared resolver already binds authorization to the source and actor.
   // A newly signed address is still this exact rendition, not an absent image.
   const currentUri = uri;
-  const visibleSuccessfulSource = successfulSource?.identity === sourceIdentity && isUsableMediaUrl(successfulSource.uri,Date.now(),0) ? successfulSource : null;
+  const visibleSuccessfulSource = (currentUri || loading) && successfulSource?.identity === sourceIdentity && isUsableMediaUrl(successfulSource.uri,Date.now(),0) ? successfulSource : null;
   const measuredAspectRatio =
     (isPositiveFinite(aspectRatio) ? aspectRatio : null) ??
     (isPositiveFinite(naturalWidth) && isPositiveFinite(naturalHeight) ? naturalWidth / naturalHeight : null) ??

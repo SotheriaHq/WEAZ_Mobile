@@ -267,6 +267,7 @@ export function useResolvedImageUri({
   const previousKeyRef = useRef<string | null>(activeKey);
   const resolvedKeyRef = useRef<string | null>(null);
   const lastSuccessfulRef = useRef<{ key: string; uri: string } | null>(null);
+  const [deniedKey,setDeniedKey]=useState<string|null>(null);
   const [resolvedUri, setResolvedUri] = useState<string | null>(() => {
     if (!accountChanged && directSrc && isUsableDirectHttpUrl(directSrc) && !shouldPreferFileIdResolution(directSrc, normalizedFileId)) {
       const key = activeKey;
@@ -353,6 +354,7 @@ export function useResolvedImageUri({
             resolvedKeyRef.current = activeKey;
             lastSuccessfulRef.current = { key: activeKey, uri: nextUri };
           }
+          setDeniedKey(null);
           setResolvedUri(nextUri);
           return;
         }
@@ -377,8 +379,10 @@ export function useResolvedImageUri({
     const renew = () => {
       void resolveImageUri({ src: resolvedUri ?? directSrc, fileId: normalizedFileId, forceRefresh: true, allowSignedFallback, debugContext }).then((nextUri) => {
         if (mounted && epoch === getMediaSessionEpoch()) {
+          setDeniedKey(nextUri?null:activeKey);
           setResolvedUri(nextUri);
           if (nextUri && activeKey) { resolvedKeyRef.current = activeKey; lastSuccessfulRef.current = { key: activeKey, uri: nextUri }; }
+          else { resolvedKeyRef.current=null;lastSuccessfulRef.current=null; }
         }
       });
     };
@@ -389,7 +393,7 @@ export function useResolvedImageUri({
     return () => { mounted = false; if (timeout) clearTimeout(timeout); subscription.remove(); };
   }, [activeKey, allowSignedFallback, debugContext, directSrc, enabled, normalizedFileId, resolvedUri, epoch]);
 
-  if (!enabled) return null;
+  if (!enabled || deniedKey===activeKey) return null;
   if (resolvedKeyRef.current === activeKey && isUsableMediaUrl(resolvedUri, Date.now(), 0)) return resolvedUri;
   const warm = cacheKey ? getCachedUri(cacheKey) : null;
   if (warm && warm !== '__missing__') return warm;
