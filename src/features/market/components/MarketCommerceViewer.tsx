@@ -72,7 +72,7 @@ import type { SizeRecommendationResponse } from '@/src/api/ProfileApi';
 import { CONFIDENCE_LABELS, SIZING_REGION_LABELS } from '@/src/utils/sizeRecommendation';
 import { isWiezDebugEnabled } from '@/src/features/feed/utils/feedDiagnostics';
 import { backOrNavigate, drillDownPush } from '@/src/utils/mobileNavigation';
-import { hasCompleteMarketDesign, marketDesignPublicBrand, marketDesignPrice } from './marketDesignDetail';
+import { hasCompleteMarketDesign, marketDesignPublicBrand, marketDesignPrice, marketDesignPublicReviewId } from './marketDesignDetail';
 import MobileMarketSuggestionBlocks from './MobileMarketSuggestionBlocks';
 import { formatMoney } from '@/src/utils/money';
 
@@ -463,6 +463,7 @@ export function MarketCommerceViewer({
 
   const [product, setProduct] = useState<StoreProduct | null>(cachedProduct);
   const [design, setDesign] = useState<CollectionDetailDto | null>(cachedDesign);
+  const [publicReviewDesignId, setPublicReviewDesignId] = useState<string | null>(null);
   const [bagStatus, setBagStatus] = useState<ProductBagStatus | null>(null);
   const [saved, setSaved] = useState(false);
   const [sheetExpanded, setSheetExpanded] = useState(false);
@@ -736,6 +737,7 @@ export function MarketCommerceViewer({
     );
     setLoading(!hasCached);
     setError(null);
+    setPublicReviewDesignId(null);
     try {
       if (sourceType === 'PRODUCT') {
         const nextProduct = await queryClient.fetchQuery({
@@ -754,21 +756,22 @@ export function MarketCommerceViewer({
         return;
       }
 
-      const knownDesign = queryClient.getQueryData<CollectionDetailDto>(designKey);
-      const needsHydration = !hasCompleteMarketDesign(knownDesign, normalizedSourceId);
+      // Cached media remains visible, but review access must use fresh exact
+      // public publication state rather than a former owner/visitor snapshot.
       const nextDesign = await queryClient.fetchQuery({
         queryKey: designKey,
         queryFn: () => brandApi.getCollectionDetail(normalizedSourceId, {
           scope: 'design',
-          forceRefresh: needsHydration && Boolean(knownDesign),
+          forceRefresh: true,
         }),
-        staleTime: needsHydration ? 0 : WIEZ_QUERY_STALE_TIME_MS,
+        staleTime: 0,
       });
       if (!nextDesign || (nextDesign.designId ?? nextDesign.id) !== normalizedSourceId) {
         throw new Error('Design unavailable.');
       }
       setProduct(null);
       setDesign(nextDesign);
+      setPublicReviewDesignId(marketDesignPublicReviewId(nextDesign, normalizedSourceId));
       void prepareSourceBag('DESIGN', normalizedSourceId)
         .then((nextStatus) => {
           if (nextStatus) setBagStatus(nextStatus);
@@ -1738,12 +1741,13 @@ export function MarketCommerceViewer({
             ) : null}
           </View>
 
-          {sourceType === 'PRODUCT' && sheetExpanded ? (
+          {sheetExpanded && !error && ((sourceType === 'PRODUCT' && product?.id === normalizedSourceId) || (sourceType === 'DESIGN' && publicReviewDesignId === normalizedSourceId && marketDesignPublicReviewId(design, normalizedSourceId))) ? (
             <View style={styles.reviewSummaryWrap}>
               {/* Only fetch reviews while the sheet is open — remounting the
                   compact tab on every parent re-render was hammering
                   /reviews/product (7× in one open session in the logs). */}
-              <ReviewsTab productId={normalizedSourceId} compact enabled={sheetExpanded} />
+              <AppText variant="bodyBold">Reviews</AppText>
+              <ReviewsTab productId={sourceType === 'PRODUCT' ? normalizedSourceId : null} designId={sourceType === 'DESIGN' ? publicReviewDesignId : null} compact enabled={sheetExpanded} />
             </View>
           ) : null}
 

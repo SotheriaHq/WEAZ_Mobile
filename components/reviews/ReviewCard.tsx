@@ -29,11 +29,11 @@ export default function ReviewCard({ review, currentUserId, onEdit, onDelete }: 
       <View style={styles.topRow}>
         <View style={styles.identity}>
           <View style={styles.nameRow}>
-            <AppText variant="bodyBold" numberOfLines={1}>Verified buyer</AppText>
-            {review.verifiedPurchase ? (
+            <AppText variant="bodyBold">Reviewer</AppText>
+            {review.verifiedPurchase === true ? (
               <View style={styles.verifiedPill}>
                 <LiquidGlassFill glassRole="brandSoft" borderRadius={tokens.radius.full} />
-                <AppText variant="captionBold" tone="success">Verified</AppText>
+                <AppText variant="captionBold" tone="success">Verified purchase</AppText>
               </View>
             ) : null}
           </View>

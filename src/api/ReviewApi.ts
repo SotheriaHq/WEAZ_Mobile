@@ -232,6 +232,7 @@ const dateString = (value: unknown): string | null => {
 };
 
 const normalizeError = (error: unknown, fallback: string) => {
+  if (error instanceof ReviewApiError) return error;
   const response = (error as { response?: { status?: number; data?: { message?: string | string[]; code?: string } } })?.response;
   const rawMessage = response?.data?.message;
   const message = Array.isArray(rawMessage) ? rawMessage[0] : rawMessage;
@@ -263,7 +264,7 @@ export const normalizeReview = (raw: any, viewerId?: string | null): ReviewDto =
     rating: Number(raw?.rating ?? 0),
     satisfaction: (raw?.satisfaction ?? 'NONE') as ReviewSatisfaction,
     reviewText: raw?.reviewText ?? null,
-    verifiedPurchase: Boolean(raw?.verifiedPurchase ?? true),
+    verifiedPurchase: raw?.verifiedPurchase === true,
     status,
     editWindowExpiresAt,
     editedAt: dateString(raw?.editedAt),
@@ -306,11 +307,45 @@ const normalizeSummary = (raw: any): ReviewSummaryDto => ({
   satisfactionDistribution: { ...emptySatisfactionDistribution, ...(raw?.satisfactionDistribution ?? {}) },
 });
 
-const normalizeList = (raw: any, viewerId?: string | null): ReviewListDto => ({
-  items: Array.isArray(raw?.items) ? raw.items.map((item: unknown) => normalizeReview(item, viewerId)) : [],
-  summary: normalizeSummary(raw?.summary),
-  nextCursor: raw?.nextCursor ?? null,
-});
+// Public lifecycle endpoints already return approved rows only and intentionally
+// omit status. Never treat a malformed response as zero reviews, or accept an
+// explicitly hidden/unapproved row from a public API regression.
+const PUBLIC_REVIEW_DATA_UNCONFIRMED='PUBLIC_REVIEW_DATA_UNCONFIRMED';
+const publicReviewDataError = () => new ReviewApiError('Review data could not be confirmed. Try again.', {code:PUBLIC_REVIEW_DATA_UNCONFIRMED});
+/** Public target visibility may intentionally return 404 rather than disclose
+ * existence. Treat it, explicit denial and invalid/cross-target data as an
+ * authorization fence even when a previously approved list is in memory. */
+export function isPublicReviewReadDenied(error:unknown):boolean {
+  if(!error||typeof error!=='object')return false;
+  const value=error as {status?:number;code?:string;response?:{status?:number}};
+  const status=value.response?.status??value.status;
+  return status===401||status===403||status===404||status===410||value.code===PUBLIC_REVIEW_DATA_UNCONFIRMED;
+}
+const nonnegativeCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+type PublicReviewScope = { field: 'productId' | 'collectionId' | 'designId' | 'brandId'; id: string };
+export const normalizePublicReviewList = (raw: any, viewerId?: string | null, scope?: PublicReviewScope): ReviewListDto => {
+  const summary = raw?.summary;
+  const count = summary?.reviewCount;
+  if (!Array.isArray(raw?.items) || !nonnegativeCount(count) || typeof summary?.averageRating !== 'number' ||
+      !Number.isFinite(summary.averageRating) || summary.averageRating < 0 || summary.averageRating > 5 ||
+      (count === 0 && summary.averageRating !== 0) || (count > 0 && summary.averageRating < 1) ||
+      raw.items.length > count || (count > 0 && raw.items.length === 0)) throw publicReviewDataError();
+  const ratings = [1, 2, 3, 4, 5].map(rating => summary.ratingBreakdown?.[rating]);
+  const satisfaction = Object.keys(emptySatisfactionDistribution).map(level => summary.satisfactionDistribution?.[level]);
+  if (!ratings.every(nonnegativeCount) || !satisfaction.every(nonnegativeCount) ||
+      ratings.reduce((total, value) => total + value, 0) !== count || satisfaction.reduce((total, value) => total + value, 0) !== count)
+    throw publicReviewDataError();
+  const ids = new Set<string>();
+  for (const item of raw.items) {
+    if (!item || typeof item.id !== 'string' || !item.id || ids.has(item.id) || !Number.isInteger(item.rating) || item.rating < 1 || item.rating > 5 ||
+        (item.status !== undefined && item.status !== 'APPROVED') || (scope && item[scope.field] !== scope.id) ||
+        typeof item.createdAt !== 'string' || !Number.isFinite(Date.parse(item.createdAt)) ||
+        !Object.prototype.hasOwnProperty.call(emptySatisfactionDistribution,item.satisfaction) ||
+        (item.reviewText != null && typeof item.reviewText !== 'string')) throw publicReviewDataError();
+    ids.add(item.id);
+  }
+  return { items: raw.items.map((item: unknown) => normalizeReview(item, viewerId)), summary: normalizeSummary(summary), nextCursor: raw.nextCursor ?? null };
+};
 
 const normalizeMyReviewsList = (raw: any, viewerId?: string | null): MyReviewsListDto => ({
   items: Array.isArray(raw?.items) ? raw.items.map((item: unknown) => normalizeReview(item, viewerId)) : [],
@@ -426,7 +461,7 @@ export const reviewApi = {
   async getProductReviews(productId: string, params?: ReviewQueryParams, viewerId?: string | null): Promise<ReviewListDto> {
     try {
       const response = await apiClient.get(`/reviews/product/${productId}`, { params });
-      return normalizeList(unwrap(response.data), viewerId);
+      return normalizePublicReviewList(unwrap(response.data), viewerId, { field: 'productId', id: productId });
     } catch (error) {
       throw normalizeError(error, 'Unable to load product reviews');
     }
@@ -435,7 +470,7 @@ export const reviewApi = {
   async getCollectionReviews(collectionId: string, params?: ReviewQueryParams, viewerId?: string | null): Promise<ReviewListDto> {
     try {
       const response = await apiClient.get(`/reviews/collection/${collectionId}`, { params });
-      return normalizeList(unwrap(response.data), viewerId);
+      return normalizePublicReviewList(unwrap(response.data), viewerId, { field: 'collectionId', id: collectionId });
     } catch (error) {
       throw normalizeError(error, 'Unable to load collection reviews');
     }
@@ -444,7 +479,7 @@ export const reviewApi = {
   async getDesignReviews(designId: string, params?: ReviewQueryParams, viewerId?: string | null): Promise<ReviewListDto> {
     try {
       const response = await apiClient.get(`/reviews/design/${designId}`, { params });
-      return normalizeList(unwrap(response.data), viewerId);
+      return normalizePublicReviewList(unwrap(response.data), viewerId, { field: 'designId', id: designId });
     } catch (error) {
       throw normalizeError(error, 'Unable to load design reviews');
     }
@@ -453,7 +488,7 @@ export const reviewApi = {
   async getBrandReviews(brandId: string, params?: ReviewQueryParams, viewerId?: string | null): Promise<ReviewListDto> {
     try {
       const response = await apiClient.get(`/reviews/brand/${brandId}`, { params });
-      return normalizeList(unwrap(response.data), viewerId);
+      return normalizePublicReviewList(unwrap(response.data), viewerId, { field: 'brandId', id: brandId });
     } catch (error) {
       throw normalizeError(error, 'Unable to load brand reviews');
     }

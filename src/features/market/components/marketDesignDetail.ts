@@ -34,3 +34,8 @@ export function marketDesignPrice(
     ? band(detail?.saleMinPrice, detail?.saleMaxPrice) : null;
   return { current: sale ?? base, former: sale && base !== sale ? base : null };
 }
+
+/** Review expansion is only for the exact, hydrated, currently public design. */
+export function marketDesignPublicReviewId(detail: CollectionDetailDto | null | undefined, id: string): string | null {
+  return detail && (detail.designId ?? detail.id) === id && detail.visibility === 'PUBLIC' && detail.status === 'PUBLISHED' ? id : null;
+}

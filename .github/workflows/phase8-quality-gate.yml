@@ -78,6 +78,9 @@ jobs:
       - name: Bounded public startup cache and session fencing
         run: node scripts/test-bounded-startup-cache.cjs
 
+      - name: Native public review integrity
+        run: node scripts/test-native-public-review-integrity.cjs
+
       - name: Shopper Orders and pending Reviews tabs
         run: node scripts/test-orders-review-tabs.cjs
 
