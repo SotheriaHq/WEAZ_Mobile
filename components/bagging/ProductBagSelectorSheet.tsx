@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppBottomSheet } from '@/components/ui/AppBottomSheet';
@@ -52,6 +52,16 @@ export default function ProductBagSelectorSheet({
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
+  const [submitting, setSubmitting] = useState(false);
+  const [submissionUnconfirmed, setSubmissionUnconfirmed] = useState(false);
+  const pendingSubmission = useRef(false);
+  const submissionGeneration = useRef(0);
+
+  useEffect(() => {
+    submissionGeneration.current += 1;
+    setSubmissionUnconfirmed(false);
+    return () => { submissionGeneration.current += 1; };
+  }, [visible, product?.id]);
   const [variants, setVariants] = useState<StoreProductVariant[]>([]);
   const [selectionError, setSelectionError] = useState<string | null>(null);
   const [autoMode, setAutoMode] = useState<AutoSizeRecommendationMode | null>(null);
@@ -134,7 +144,7 @@ export default function ProductBagSelectorSheet({
     };
   }, [authStatus, product, visible]);
 
-  const isLoading = Boolean(product && loadingByProductId[product.id]);
+  const isLoading = submitting || Boolean(product && loadingByProductId[product.id]);
   const requiresSize = Boolean(status?.standard.requiresSize);
   const requiresColor = Boolean(status?.standard.requiresColor);
 
@@ -174,15 +184,15 @@ export default function ProductBagSelectorSheet({
   }, [autoMode, recommendation, sizeOptions, sizeSelectionTouched]);
 
   const canSubmit = useMemo(() => {
-    if (!product || !status) return false;
+    if (!product || !status?.standard.available) return false;
     if (requiresSize && !selectedSize) return false;
     if (requiresColor && !selectedColor) return false;
     if (!selectedVariantValid) return false;
-    return !isLoading;
-  }, [isLoading, product, requiresColor, requiresSize, selectedColor, selectedSize, selectedVariantValid, status]);
+    return !isLoading && !submissionUnconfirmed;
+  }, [isLoading, product, requiresColor, requiresSize, selectedColor, selectedSize, selectedVariantValid, status, submissionUnconfirmed]);
 
   const handleSubmit = async () => {
-    if (!product || !status) return;
+    if (!product || !status?.standard.available || isLoading || submissionUnconfirmed || pendingSubmission.current) return;
     if (requiresSize && !selectedSize) {
       setSelectionError('Select a size to continue.');
       return;
@@ -211,6 +221,9 @@ export default function ProductBagSelectorSheet({
       return;
     }
 
+    const generation = submissionGeneration.current;
+    pendingSubmission.current = true;
+    setSubmitting(true);
     try {
       await addStandard({
         productId: product.id,
@@ -219,14 +232,19 @@ export default function ProductBagSelectorSheet({
         color: selectedColor ?? undefined,
         sizeRecommendationSnapshot: buildSizeRecommendationSnapshot(recommendation, selectedSize),
       });
+      if (submissionGeneration.current !== generation) return;
       toast.success('Added to your bag');
       onClose();
     } catch (error) {
+      if (submissionGeneration.current !== generation) return;
       const message = error instanceof Error && error.message.trim()
         ? error.message
         : 'Unable to add this item with the selected options.';
       setSelectionError(message);
-      toast.error(message);
+      setSubmissionUnconfirmed(true);
+    } finally {
+      pendingSubmission.current = false;
+      setSubmitting(false);
     }
   };
 
@@ -406,7 +424,11 @@ export default function ProductBagSelectorSheet({
           </View>
         </View>
 
-        {selectionError ? (
+        {submissionUnconfirmed ? (
+          <AppText variant="caption" tone="danger" accessibilityRole="alert">
+            We could not confirm this bag update. Close and check your Bag before trying again.
+          </AppText>
+        ) : selectionError ? (
           <AppText variant="caption" tone="danger">{selectionError}</AppText>
         ) : !selectedVariantValid ? (
           <AppText variant="caption" tone="danger">This size and color combination is unavailable.</AppText>
