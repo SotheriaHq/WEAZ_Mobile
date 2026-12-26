@@ -287,6 +287,67 @@ async function main() {
   assert.equal(bagPulseLive.length, count, 'other actions do not subscribe');
   await renderer.act(async () => bag.unmount());
 
+  // Mount the actual catalogue tab with its canonical status glyph; measure its
+  // exact outer geometry with the same deterministic Yoga harness as Buttons.
+  // 20dp + the existing 12dp top/bottom padding keeps the 44dp tab row, unlike
+  // an unqualified 23dp icon. This is layout proof, not a handset screenshot.
+  const tabModule={exports:{}};
+  const tabFile=path.join(root,'components/catalog/Tabs.tsx');
+  const tabSource=ts.transpileModule(fs.readFileSync(tabFile,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021,jsx:ts.JsxEmit.React,esModuleInterop:true},fileName:tabFile}).outputText;
+  const reanimated={__esModule:true,default:{View:'View',Text:'Text'},useSharedValue:value=>React.useRef({value}).current,useAnimatedStyle:fn=>fn(),withTiming:value=>value,Easing:{out:f=>f,cubic:v=>v},interpolate:()=>0,Extrapolation:{CLAMP:'clamp'}};
+  new Function('module','exports','require',tabSource)(tabModule,tabModule.exports,name=>{
+    if(name==='react') return React;
+    if(name==='react-native') return native;
+    if(name==='react-native-reanimated') return reanimated;
+    if(name==='@/components/ui/QuickPressable') return {QuickPressable:({style,children,...props})=>React.createElement('Pressable',{...props,style:typeof style==='function'?style({pressed:false}):style},children)};
+    if(name==='@/components/icons/AruIcon') return {AruIcon:props=>React.createElement('View',{testID:props.name,style:{width:props.size,height:props.size},active:props.active})};
+    if(name==='@/components/ui/AppText') return {AppText:props=>React.createElement('Text',props,props.children)};
+    if(name==='@/src/theme/ThemeProvider') return {useTheme:()=>({theme:tokens.themes[scheme]})};
+    if(name==='@/src/styles/tokens') return {tokens};
+    throw new Error(`Unexpected catalogue tab test import: ${name}`);
+  });
+  const {Tabs}=tabModule.exports;
+  for(const mode of ['light','dark']) for(const [availability,glyph] of [['Open','store-open'],['Closed','store-closed'],['Limited','store-limited'],[undefined,undefined]]){
+    scheme=mode;
+    let view;
+    const selected=[];
+    await renderer.act(()=>{view=renderer.create(React.createElement(Tabs,{tabs:[{key:'content',label:'My Content'},{key:'shop',label:'Shop',availability},{key:'reviews',label:'Reviews'}],activeTab:'shop',onTabChange:key=>selected.push(key)}));});
+    const buttons=view.root.findAllByType('Pressable');
+    const target=buttons[1];
+    assert.equal(target.props.accessibilityLabel,availability?`Shop, store ${availability.toLowerCase()}`:'Shop');
+    assert.equal(target.props.accessibilityState.selected,true);
+    assert.equal(target.findByType('Text').props.children,'Shop','only the tab label is visible text');
+    if(glyph){
+      const icon=target.findByProps({testID:glyph});
+      assert.deepEqual(icon.props.style,{width:20,height:20});
+      const hidden=target.findAllByType('View').find(v=>v.props.accessibilityElementsHidden===true);
+      assert.ok(hidden && !flatten(hidden.props.style).backgroundColor,'canonical artwork has no surrounding pill');
+    } else assert.equal(target.findAllByProps({active:true}).length,0,'unknown state stays icon-free');
+    for(const width of [320,360,390,430]){
+      const row=Yoga.Node.create(); row.setWidth(width); row.setFlexDirection(Yoga.FLEX_DIRECTION_ROW);
+      const pieces=[];
+      for(const button of buttons){
+        const style=flatten(button.props.style),label=button.findByType('Text'),textStyle=flatten(label.props.style);
+        const tabNode=Yoga.Node.create(); tabNode.setFlex(style.flex); tabNode.setMinHeight(style.minHeight); tabNode.setFlexDirection(Yoga.FLEX_DIRECTION_ROW); tabNode.setAlignItems(Yoga.ALIGN_CENTER); tabNode.setJustifyContent(Yoga.JUSTIFY_CENTER); tabNode.setPadding(Yoga.EDGE_HORIZONTAL,style.paddingHorizontal); tabNode.setPadding(Yoga.EDGE_VERTICAL,style.paddingVertical); tabNode.setGap(Yoga.GUTTER_ALL,style.gap);
+        const textNode=Yoga.Node.create(); textNode.setMeasureFunc(()=>({width:String(label.props.children).length*8,height:textStyle.lineHeight})); tabNode.insertChild(textNode,0);
+        const item={tabNode,textNode};
+        const icon=button.findAllByType('View').find(v=>v.props.active===true);
+        if(icon){const iconNode=Yoga.Node.create();iconNode.setWidth(icon.props.style.width);iconNode.setHeight(icon.props.style.height);tabNode.insertChild(iconNode,1);item.iconNode=iconNode;}
+        row.insertChild(tabNode,row.getChildCount()); pieces.push(item);
+      }
+      row.calculateLayout(width,undefined,Yoga.DIRECTION_LTR);
+      assert.equal(row.getComputedHeight(),44,`${mode} ${availability} ${width}: no extra tab row height`);
+      for(const {tabNode,textNode,iconNode} of pieces){
+        assert.ok(textNode.getComputedLeft()>=0 && textNode.getComputedLeft()+textNode.getComputedWidth()<=tabNode.getComputedWidth()+1);
+        if(iconNode) assert.ok(iconNode.getComputedLeft()>=textNode.getComputedLeft()+textNode.getComputedWidth() && iconNode.getComputedLeft()+iconNode.getComputedWidth()<=tabNode.getComputedWidth()+1);
+      }
+      row.freeRecursive();
+    }
+    await renderer.act(()=>target.props.onPress()); assert.deepEqual(selected,['shop']);
+    await renderer.act(()=>view.unmount());
+  }
+  console.log('Catalogue status glyph: 20dp canonical artwork, 44dp mounted Yoga row, 320–430dp, light/dark and unknown accessibility verified');
+
   await require('./test-bag-heartbeat.cjs')();
 
 }
