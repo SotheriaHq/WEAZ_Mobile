@@ -12,7 +12,7 @@ function load(file) {
   new Function('module', 'exports', code)(module, module.exports);
   return module.exports;
 }
-const { AUTO_OPEN_CONSUMED_PARAMS, isBlankComposerStart } = load(path.join(root, 'src/features/design-editor/designComposerEntry.ts'));
+const { AUTO_OPEN_CONSUMED_PARAMS, isBlankComposerStart, trackAndroidGalleryReturn } = load(path.join(root, 'src/features/design-editor/designComposerEntry.ts'));
 
 for (const params of [{ blank: '1' }, { blank: 'true' }, { blank: ['1'] }, { autoOpenPickerSource: 'library' }, { autoOpenPickerSource: ['camera'] }]) {
   assert.equal(isBlankComposerStart(params), true, JSON.stringify(params));
@@ -63,3 +63,59 @@ assert.match(optionsChip, /borderWidth: 0/);
 assert.match(optionsChip, /style=\{styles\.optionMark\}>\s*\{selected \? <AppText[^>]+>✓<\/AppText> : null\}/);
 assert.match(optionsChip, /accessibilityState=\{\{ selected: Boolean\(selected\), disabled: Boolean\(disabled \|\| readOnly\) \}\}/);
 assert.match(chip, /touchTarget: \{\s*minHeight: 44,/);
+
+function pickerWatch() {
+  let listener;
+  let pending;
+  let removed = false;
+  const values = [];
+  const stop = trackAndroidGalleryReturn({
+    subscribe: (fn) => { listener = fn; return () => { removed = true; }; },
+    schedule: (fn) => { pending = fn; return () => { pending = undefined; }; },
+    setWaiting: (value) => values.push(value),
+  });
+  return {
+    emit: (state) => listener(state),
+    tick: () => { const fn = pending; pending = undefined; fn?.(); },
+    removed: () => removed, stop, values,
+  };
+}
+
+const returned = pickerWatch();
+returned.emit('active');
+returned.tick();
+returned.emit('background');
+returned.tick();
+assert.deepEqual(returned.values, []);
+returned.emit('active');
+returned.tick();
+assert.deepEqual(returned.values, [true]);
+returned.stop();
+assert.deepEqual(returned.values, [true, false]);
+assert.equal(returned.removed(), true);
+
+const fast = pickerWatch();
+fast.emit('background');
+fast.emit('active');
+fast.stop();
+fast.tick();
+assert.deepEqual(fast.values, []);
+
+const backgroundedAgain = pickerWatch();
+backgroundedAgain.emit('background');
+backgroundedAgain.emit('active');
+backgroundedAgain.emit('background');
+backgroundedAgain.tick();
+assert.deepEqual(backgroundedAgain.values, []);
+backgroundedAgain.emit('active');
+backgroundedAgain.tick();
+backgroundedAgain.emit('background');
+assert.deepEqual(backgroundedAgain.values, [true, false]);
+backgroundedAgain.stop(false);
+backgroundedAgain.emit('active');
+backgroundedAgain.tick();
+assert.deepEqual(backgroundedAgain.values, [true, false]);
+
+assert.match(composer, /Platform\.OS !== 'android' \|\| source !== 'library'/);
+assert.match(composer, /return await pickMedia\(source\);[\s\S]*?finally/);
+assert.match(composer, /preparingGalleryMedia \? 'Preparing media…' : 'Selected media'/);
