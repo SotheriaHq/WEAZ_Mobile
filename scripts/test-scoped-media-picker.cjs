@@ -28,6 +28,7 @@ function harness(platform = 'android') {
   const module = { exports: {} };
   vm.runInThisContext(`(function(module,exports,require){${output}\n})`)(module, module.exports, (name) => {
     if (name === 'expo-image-picker') return sdk;
+    if (name === 'expo-modules-core') return { requireOptionalNativeModule: () => null };
     if (name === 'react-native') return { Platform: { OS: platform } };
     if (name === '@react-native-async-storage/async-storage') return asyncStorage;
     throw new Error(name);

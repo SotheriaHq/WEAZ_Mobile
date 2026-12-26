@@ -1,5 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
-import type { MediaPickerRequest, ScopedMediaPickerResult } from '@/src/utils/scopedMediaPicker';
+import type { DesignGalleryPreview, MediaPickerRequest, ScopedMediaPickerResult } from '@/src/utils/scopedMediaPicker';
 
 import type { DesignEditorAsset } from '@/src/api/DesignApi';
 import {
@@ -72,11 +72,13 @@ export async function pickDesignEditorMediaAssets({
   existingCount = 0,
   maxMedia = DESIGN_EDITOR_MAX_MEDIA,
   pick,
+  onDesignGalleryPreview,
 }: {
   source: DesignEditorMediaSource;
   existingCount?: number;
   maxMedia?: number;
   pick: (request: MediaPickerRequest) => Promise<ScopedMediaPickerResult>;
+  onDesignGalleryPreview?: DesignGalleryPreview;
 }): Promise<DesignEditorMediaPickResult> {
   const remainingSlots = Math.max(0, maxMedia - existingCount);
   if (remainingSlots === 0) {
@@ -86,7 +88,7 @@ export async function pickDesignEditorMediaAssets({
     };
   }
 
-  const result = await pick({ source, options:
+  const result = await pick({ source, onDesignGalleryPreview, options:
     source === 'camera'
       ? {
           mediaTypes: ['images', 'videos'],
