@@ -112,7 +112,7 @@ function TabItem({ tab, tabIndex, activeTab, swipeProgress, handlePress, handleT
       </Animated.Text>
       {tab.availability ? (
         <View importantForAccessibility="no" accessibilityElementsHidden>
-          <AruIcon name={tab.availability === 'Open' ? 'store-open' : tab.availability === 'Closed' ? 'store-closed' : 'store-limited'} size={16} active />
+          <AruIcon name={tab.availability === 'Open' ? 'store-open' : tab.availability === 'Closed' ? 'store-closed' : 'store-limited'} size={20} active />
         </View>
       ) : null}
 
