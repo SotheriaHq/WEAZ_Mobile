@@ -213,7 +213,7 @@ export const CategoryTile = memo(function CategoryTile({
         </>
       ) : (
         /* No photo for this style yet: a tinted label tile, never an empty box. */
-        <View style={[styles.categoryFallback, { backgroundColor: theme.colors.primarySoft }]}>
+        <View style={[styles.categoryFallback, { backgroundColor: theme.colors.surfaceAlt }]}>
           <AppText variant="title">{String.fromCodePoint(0x1f3a8)}</AppText>
           <AppText variant="smallBold" numberOfLines={2}>{title}</AppText>
         </View>
