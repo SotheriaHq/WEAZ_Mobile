@@ -43,7 +43,7 @@
     "test:structural-sharing-contract": "node scripts/test-structural-sharing-contract.js",
     "test:lifecycle-sync-contract": "node scripts/test-lifecycle-sync-contract.js",
     "test:notification-routing-contract": "node scripts/test-notification-routing-contract.js",
-    "test:notification-settings-contract": "node scripts/test-notification-settings-contract.js",
+    "test:notification-settings-contract": "node scripts/test-notification-settings-contract.js && node scripts/test-email-preference-authority.cjs",
     "test:settings-sections": "node scripts/test-settings-sections-contract.cjs",
     "test:market-overnight-restore": "node scripts/test-market-overnight-restore-contract.cjs",
     "test:review-feedback": "node scripts/test-review-feedback-contract.cjs",

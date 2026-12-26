@@ -140,20 +140,20 @@ export const NotificationsApi = {
     return unwrap<NotificationSettings>(response.data);
   },
 
-  async getEmailSettings(): Promise<EmailNotificationSettings> {
-    const response = await apiClient.get('/notifications/email-settings');
+  async getEmailSettings(config?: SessionRequestConfig): Promise<EmailNotificationSettings> {
+    const response = await apiClient.get('/notifications/email-settings', config);
     return unwrap<EmailNotificationSettings>(response.data);
   },
 
   async updateEmailSettings(
-    settingsPatch: EmailNotificationSettingsPatch,
+    settingsPatch: EmailNotificationSettingsPatch, config?: SessionRequestConfig,
   ): Promise<EmailNotificationSettings> {
-    const response = await apiClient.patch('/notifications/email-settings', settingsPatch);
+    const response = await apiClient.patch('/notifications/email-settings', settingsPatch, config);
     return unwrap<EmailNotificationSettings>(response.data);
   },
 
-  async resetEmailSettings(): Promise<EmailNotificationSettings> {
-    const response = await apiClient.post('/notifications/email-settings/reset-defaults');
+  async resetEmailSettings(config?: SessionRequestConfig): Promise<EmailNotificationSettings> {
+    const response = await apiClient.post('/notifications/email-settings/reset-defaults', undefined, config);
     return unwrap<EmailNotificationSettings>(response.data);
   },
 

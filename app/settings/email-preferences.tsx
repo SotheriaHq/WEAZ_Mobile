@@ -1,7 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { getApiSecurityIdentity, getApiSessionScope } from '@/src/api/httpClient';
+import { captureEmailPreferenceAuthority } from '@/src/notifications/emailPreferenceAuthority';
 
 import { drillDownPush } from '@/src/utils/mobileNavigation';
 
@@ -34,8 +36,8 @@ type ScenarioMeta = {
 };
 
 type PendingCriticalChange =
-  | { type: 'securityCriticalEnabled'; nextValue: false }
-  | { type: 'scenario'; scenarioKey: string; nextValue: false };
+  | { type: 'securityCriticalEnabled'; nextValue: false; authority: Authority }
+  | { type: 'scenario'; scenarioKey: string; nextValue: false; authority: Authority };
 
 const GROUP_ORDER = [
   'Security',
@@ -153,10 +155,18 @@ function getGroupRank(group: string) {
 }
 
 export default function EmailPreferencesSettingsScreen() {
+  const { user, status, isAuthenticated } = useAuth();
+  // Remount private view state when the signed-in session changes, including
+  // another session of the same account. Request fences also guard old callbacks.
+  const key = `${user?.id ?? ''}:${getApiSessionScope()}:${getApiSecurityIdentity() ?? ''}`;
+  return <BoundEmailPreferences key={key} actorId={user?.id} status={status} isAuthenticated={isAuthenticated} />;
+}
+
+type Authority = NonNullable<ReturnType<typeof captureEmailPreferenceAuthority>>;
+function BoundEmailPreferences({ actorId, status, isAuthenticated }: { actorId?: string; status: ReturnType<typeof useAuth>['status']; isAuthenticated: boolean }) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const toast = useToast();
-  const { status, isAuthenticated } = useAuth();
   const [settings, setSettings] = useState<EmailNotificationSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -164,29 +174,46 @@ export default function EmailPreferencesSettingsScreen() {
   const [pendingCriticalChange, setPendingCriticalChange] = useState<PendingCriticalChange | null>(null);
   const [stepUpPassword, setStepUpPassword] = useState('');
 
-  const loadSettings = useCallback(async () => {
-    if (!isAuthenticated) {
-      setSettings(null);
-      setLoading(false);
-      return;
+  const authorityRef = useRef<Authority | null>(null);
+  const focusController = useRef<AbortController | null>(null);
+  const displayedAuthority = authorityRef.current;
+  const inFlight = useRef(false);
+  const loadSettings = useCallback(async (authority = authorityRef.current) => {
+    if (!isAuthenticated) { setSettings(null); setLoading(false); return; }
+    if (!authority?.isCurrent() || authorityRef.current !== authority) {
+      setSettings(null); setLoading(false); setLoadError('Your current sign-in could not be confirmed.'); return;
     }
-
-    setLoading(true);
-    setLoadError(null);
+    const current = () => authorityRef.current === authority && authority.isCurrent();
+    setLoading(true); setLoadError(null);
     try {
-      const nextSettings = await NotificationsApi.getEmailSettings();
-      setSettings(nextSettings);
+      const nextSettings = await NotificationsApi.getEmailSettings(authority.config);
+      if (current()) setSettings(nextSettings);
     } catch (error) {
-      setLoadError(extractErrorMessage(error, 'Unable to load email preferences.'));
+      if (current()) setLoadError(extractErrorMessage(error, 'Unable to load email preferences.'));
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   }, [isAuthenticated]);
 
-  useEffect(() => {
-    if (status === 'loading') return;
-    void loadSettings();
-  }, [loadSettings, status]);
+  useFocusEffect(useCallback(() => {
+    const controller = new AbortController();
+    focusController.current = controller;
+    const authority = status === 'authenticated' ? captureEmailPreferenceAuthority(actorId, controller.signal) : null;
+    authorityRef.current = authority;
+    inFlight.current = false;
+    setSettings(null); setPendingKey(null); setPendingCriticalChange(null); setStepUpPassword('');
+    if (status !== 'loading') void loadSettings(authority);
+    return () => { controller.abort(); if (focusController.current === controller) { focusController.current = null; authorityRef.current = null; } };
+  }, [actorId, status, loadSettings]));
+
+  const retrySettings = () => {
+    const controller = focusController.current;
+    if (!controller || controller.signal.aborted || status !== 'authenticated') return;
+    const authority = captureEmailPreferenceAuthority(actorId,controller.signal);
+    authorityRef.current = authority;
+    inFlight.current = false; setPendingKey(null); setPendingCriticalChange(null); setStepUpPassword('');
+    void loadSettings(authority);
+  };
 
   const groupedScenarios = useMemo(() => {
     if (!settings) return [] as Array<{ group: string; items: Array<{ key: string; meta: ScenarioMeta }> }>;
@@ -217,144 +244,76 @@ export default function EmailPreferencesSettingsScreen() {
     [settings?.securityCriticalScenarios],
   );
 
-  const applySettingsPatch = useCallback(
-    async (patch: EmailNotificationSettingsPatch, optimisticSettings: EmailNotificationSettings, successMessage: string) => {
-      if (!settings) return;
-      const previous = settings;
-      setSettings(optimisticSettings);
-      try {
-        const updated = await NotificationsApi.updateEmailSettings(patch);
-        setSettings(updated);
-        toast.success(successMessage);
-      } catch (error) {
-        setSettings(previous);
-        toast.error(extractErrorMessage(error, 'Unable to update email preference.'));
-        throw error;
-      }
-    },
-    [settings, toast],
-  );
-
-  const toggleGlobal = useCallback(
-    async (nextValue: boolean) => {
-      if (!settings) return;
-      setPendingKey('globalEnabled');
-      try {
-        await applySettingsPatch(
-          { globalEnabled: nextValue },
-          { ...settings, globalEnabled: nextValue },
-          'General email preference updated.',
-        );
-      } finally {
-        setPendingKey(null);
-      }
-    },
-    [applySettingsPatch, settings],
-  );
-
-  const toggleSecurityCritical = useCallback(
-    (nextValue: boolean) => {
-      if (!settings) return;
-      if (!nextValue) {
-        setPendingCriticalChange({ type: 'securityCriticalEnabled', nextValue: false });
-        setStepUpPassword('');
-        return;
-      }
-
-      setPendingKey('securityCriticalEnabled');
-      void applySettingsPatch(
-        { securityCriticalEnabled: true },
-        { ...settings, securityCriticalEnabled: true },
-        'Security email preference updated.',
-      ).finally(() => setPendingKey(null));
-    },
-    [applySettingsPatch, settings],
-  );
-
-  const toggleScenario = useCallback(
-    (scenarioKey: string, nextValue: boolean) => {
-      if (!settings) return;
-      if (isCritical(scenarioKey) && !nextValue) {
-        setPendingCriticalChange({ type: 'scenario', scenarioKey, nextValue: false });
-        setStepUpPassword('');
-        return;
-      }
-
-      setPendingKey(scenarioKey);
-      void applySettingsPatch(
-        { scenarios: { [scenarioKey]: nextValue } },
-        {
-          ...settings,
-          scenarios: { ...settings.scenarios, [scenarioKey]: nextValue },
-        },
-        `${getScenarioMeta(scenarioKey).title} email updated.`,
-      ).finally(() => setPendingKey(null));
-    },
-    [applySettingsPatch, isCritical, settings],
-  );
-
-  const confirmCriticalChange = useCallback(async () => {
-    if (!settings || !pendingCriticalChange) return;
-    if (stepUpPassword.length < 1) {
-      toast.error('Enter your password to confirm this security email change.');
-      return;
-    }
-
-    const patch: EmailNotificationSettingsPatch = {
-      complianceAcknowledged: true,
-      stepUpPassword,
-    };
-    const optimisticSettings = { ...settings };
-    const busyKey =
-      pendingCriticalChange.type === 'securityCriticalEnabled'
-        ? 'securityCriticalEnabled'
-        : pendingCriticalChange.scenarioKey;
-
-    if (pendingCriticalChange.type === 'securityCriticalEnabled') {
-      patch.securityCriticalEnabled = false;
-      optimisticSettings.securityCriticalEnabled = false;
-    } else {
-      patch.scenarios = { [pendingCriticalChange.scenarioKey]: false };
-      optimisticSettings.scenarios = {
-        ...settings.scenarios,
-        [pendingCriticalChange.scenarioKey]: false,
-      };
-    }
-
+  const applySettingsPatch = useCallback(async (
+    patch: EmailNotificationSettingsPatch, optimisticSettings: EmailNotificationSettings | null,
+    successMessage: string, busyKey: string, authority = authorityRef.current,
+  ) => {
+    if (!settings || !authority?.isCurrent() || authorityRef.current !== authority || inFlight.current) return false;
+    const current = () => authorityRef.current === authority && authority.isCurrent();
+    inFlight.current = true;
     setPendingKey(busyKey);
+    const previous = settings;
+    if (optimisticSettings) setSettings(optimisticSettings);
     try {
-      await applySettingsPatch(patch, optimisticSettings, 'Security email preference updated.');
-      setPendingCriticalChange(null);
-      setStepUpPassword('');
+      const updated = await NotificationsApi.updateEmailSettings(patch, authority.config);
+      if (!current()) return false;
+      setSettings(updated); toast.success(successMessage); return true;
+    } catch (error) {
+      if (current()) { setSettings(previous); toast.error(extractErrorMessage(error, 'Unable to update email preference.')); }
+      return false;
     } finally {
-      setPendingKey(null);
+      if (current()) { inFlight.current = false; setPendingKey(null); }
     }
-  }, [applySettingsPatch, pendingCriticalChange, settings, stepUpPassword, toast]);
+  }, [settings, toast]);
 
-  const resetDefaults = useCallback(() => {
-    Alert.alert(
-      'Restore recommended defaults?',
-      'This restores backend email notification defaults for your account.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Restore',
-          onPress: () => {
-            setPendingKey('reset');
-            void NotificationsApi.resetEmailSettings()
-              .then((updated) => {
-                setSettings(updated);
-                toast.success('Email preferences reset.');
-              })
-              .catch((error) => {
-                toast.error(extractErrorMessage(error, 'Unable to reset email preferences.'));
-              })
-              .finally(() => setPendingKey(null));
-          },
-        },
-      ],
-    );
-  }, [toast]);
+  const toggleGlobal = (nextValue: boolean) => {
+    if (!settings || pendingCriticalChange) return;
+    void applySettingsPatch({globalEnabled: nextValue}, {...settings,globalEnabled: nextValue},'General email preference updated.','globalEnabled',displayedAuthority);
+  };
+
+  const toggleSecurityCritical = (nextValue: boolean) => {
+    if (!settings || pendingCriticalChange || !displayedAuthority?.isCurrent() || authorityRef.current !== displayedAuthority || inFlight.current) return;
+    if (!nextValue) { setPendingCriticalChange({type:'securityCriticalEnabled',nextValue:false,authority:displayedAuthority}); setStepUpPassword(''); return; }
+    void applySettingsPatch({securityCriticalEnabled:true},{...settings,securityCriticalEnabled:true},'Security email preference updated.','securityCriticalEnabled',displayedAuthority);
+  };
+
+  const toggleScenario = (scenarioKey: string, nextValue: boolean) => {
+    if (!settings || pendingCriticalChange || !displayedAuthority?.isCurrent() || authorityRef.current !== displayedAuthority || inFlight.current) return;
+    if (isCritical(scenarioKey) && !nextValue) { setPendingCriticalChange({type:'scenario',scenarioKey,nextValue:false,authority:displayedAuthority}); setStepUpPassword(''); return; }
+    void applySettingsPatch({scenarios:{[scenarioKey]:nextValue}},{...settings,scenarios:{...settings.scenarios,[scenarioKey]:nextValue}},`${getScenarioMeta(scenarioKey).title} email updated.`,scenarioKey,displayedAuthority);
+  };
+
+  const confirmCriticalChange = async () => {
+    const authority = pendingCriticalChange?.authority;
+    if (!settings || !pendingCriticalChange || !authority?.isCurrent() || authorityRef.current !== authority || inFlight.current) { setStepUpPassword(''); setPendingCriticalChange(null); return; }
+    if (!stepUpPassword.length) { toast.error('Enter your password to confirm this security email change.'); return; }
+    const patch: EmailNotificationSettingsPatch = { complianceAcknowledged:true, stepUpPassword };
+    const busyKey = pendingCriticalChange.type === 'securityCriticalEnabled' ? 'securityCriticalEnabled' : pendingCriticalChange.scenarioKey;
+    if (pendingCriticalChange.type === 'securityCriticalEnabled') patch.securityCriticalEnabled = false;
+    else patch.scenarios = { [pendingCriticalChange.scenarioKey]:false };
+    // Never show a protected disable as saved before the server confirms it.
+    const saved = await applySettingsPatch(patch, null, 'Security email preference updated.',busyKey,authority);
+    if (authorityRef.current === authority && authority.isCurrent()) {
+      setStepUpPassword('');
+      if (saved) setPendingCriticalChange(null);
+    }
+  };
+
+  const resetDefaults = () => {
+    const authority = displayedAuthority;
+    if (!authority?.isCurrent() || authorityRef.current !== authority || inFlight.current || pendingCriticalChange) return;
+    Alert.alert('Restore recommended defaults?','This restores backend email notification defaults for your account.',[
+      {text:'Cancel',style:'cancel'},
+      {text:'Restore',onPress:async()=>{
+        const current = () => authorityRef.current === authority && authority.isCurrent();
+        if (!current() || inFlight.current) return;
+        inFlight.current = true; setPendingKey('reset');
+        try { const updated=await NotificationsApi.resetEmailSettings(authority.config); if(current()){setSettings(updated);toast.success('Email preferences reset.');} }
+        catch(error){if(current())toast.error(extractErrorMessage(error,'Unable to reset email preferences.'));}
+        finally{if(current()){inFlight.current=false;setPendingKey(null);}}
+      }},
+    ]);
+  };
 
   if (status === 'loading' || loading) {
     return (
@@ -395,7 +354,7 @@ export default function EmailPreferencesSettingsScreen() {
             title="Could not load preferences"
             body={loadError ?? 'The backend did not return email settings.'}
             actionTitle="Retry"
-            onAction={() => void loadSettings()}
+            onAction={retrySettings}
           />
         </View>
       </SafeAreaView>
@@ -416,6 +375,7 @@ export default function EmailPreferencesSettingsScreen() {
               description="Routine product, community, and operational emails."
               value={settings.globalEnabled}
               busy={pendingKey === 'globalEnabled'}
+              disabled={Boolean(pendingKey || pendingCriticalChange)}
               onChange={(next) => void toggleGlobal(next)}
             />
             <SettingsToggleRow
@@ -423,6 +383,7 @@ export default function EmailPreferencesSettingsScreen() {
               description="Critical account-protection emails. Turning this off requires your password."
               value={settings.securityCriticalEnabled}
               busy={pendingKey === 'securityCriticalEnabled'}
+              disabled={Boolean(pendingKey || pendingCriticalChange)}
               onChange={toggleSecurityCritical}
             />
             <Button
@@ -430,7 +391,7 @@ export default function EmailPreferencesSettingsScreen() {
               size="sm"
               variant="secondary"
               loading={pendingKey === 'reset'}
-              disabled={pendingKey === 'reset'}
+              disabled={Boolean(pendingKey || pendingCriticalChange)}
               onPress={resetDefaults}
             />
           </SettingsPanel>
@@ -455,6 +416,7 @@ export default function EmailPreferencesSettingsScreen() {
               <View style={styles.confirmButtonSlot}>
                 <Button
                   title="Cancel"
+                  disabled={Boolean(pendingKey)}
                   size="sm"
                   variant="outline"
                   onPress={() => {
@@ -489,6 +451,7 @@ export default function EmailPreferencesSettingsScreen() {
                   description={`${meta.description}${isCritical(key) ? ' Security-critical.' : ''}`}
                   value={settings.scenarios[key] ?? true}
                   busy={pendingKey === key}
+                  disabled={Boolean(pendingKey || pendingCriticalChange)}
                   onChange={(next) => toggleScenario(key, next)}
                 />
               ))}
