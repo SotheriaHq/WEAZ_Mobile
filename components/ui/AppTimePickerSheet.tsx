@@ -75,10 +75,10 @@ function Wheel({
               accessibilityLabel={`${label} ${pad(value)}`}
               style={[
                 styles.wheelRow,
-                isSelected ? { backgroundColor: theme.colors.primarySoft } : null,
+                isSelected ? { transform: [{ scale: 1.04 }] } : null,
               ]}
             >
-              <AppText variant={isSelected ? 'bodyBold' : 'body'} tone={isSelected ? 'primary' : 'secondary'}>
+              <AppText variant={isSelected ? 'bodyBold' : 'body'} tone={isSelected ? 'default' : 'secondary'}>
                 {pad(value)}
               </AppText>
             </Pressable>

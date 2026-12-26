@@ -61,7 +61,7 @@ export function FloatingLabelInput({
           styles.field,
           {
             backgroundColor: theme.colors.surfaceAlt,
-            borderColor: hasError ? theme.colors.danger : theme.colors.border,
+            borderColor: hasError ? theme.colors.danger : 'transparent',
           },
         ]}
       >

@@ -115,7 +115,7 @@ export function GenderPromptSheet() {
                     styles.option,
                     {
                       backgroundColor: theme.colors.primarySoft,
-                      borderColor: theme.colors.focusRing,
+                      borderColor: 'transparent',
                       opacity: pressed || Boolean(saving) ? 0.7 : 1,
                     },
                   ]}

@@ -443,7 +443,7 @@ const MarketV2ListBody = memo(function MarketV2ListBody({
             accessibilityLabel={`Sort and filter ${title}`}
           >
             <AruIcon name="sort-filter" size={18} active={applied.length > 0} />
-            {applied.length > 0 ? <View pointerEvents="none" style={[styles.appliedFilterMark, { backgroundColor: theme.colors.calm }]} /> : null}
+            {applied.length > 0 ? <View pointerEvents="none" style={[styles.appliedFilterMark, { backgroundColor: theme.colors.textPrimary }]} /> : null}
           </QuickPressable>
         ) : null}
       </View>

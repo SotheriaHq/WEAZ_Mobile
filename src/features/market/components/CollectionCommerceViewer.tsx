@@ -414,7 +414,7 @@ export function CollectionCommerceViewer({
         onPress={() => drillDownPush({ pathname: '/products/[productId]', params: { productId: item.productId, returnTo: routePath } } as any)}
         style={({ pressed }) => [
           styles.productCard,
-          { backgroundColor: theme.colors.surface, borderColor: selected ? theme.colors.calm : theme.colors.border },
+          { backgroundColor: theme.colors.surface, borderColor: 'transparent' },
           pressed && styles.pressed,
         ]}
         accessibilityRole="button"
@@ -436,14 +436,15 @@ export function CollectionCommerceViewer({
               }}
               style={({ pressed }) => [
                 styles.selectBox,
-                { borderColor: selected ? theme.colors.calm : theme.colors.border, backgroundColor: selected ? theme.colors.selectedSurface : theme.colors.surfaceAlt },
+                { borderColor: 'transparent', backgroundColor: theme.colors.surfaceAlt },
+                selected && { transform: [{ scale: 1.04 }] },
                 pressed && styles.pressed,
               ]}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: selected }}
               accessibilityLabel={`Select ${item.name}`}
             >
-              <AppText variant="captionBold" tone={selected ? 'primary' : 'muted'}>{selected ? 'On' : 'Off'}</AppText>
+              <AppText variant={selected ? 'bodyBold' : 'captionBold'} tone={selected ? 'default' : 'muted'}>{selected ? 'On' : 'Off'}</AppText>
             </Pressable>
           </View>
 
@@ -461,13 +462,14 @@ export function CollectionCommerceViewer({
                       style={({ pressed }) => [
                         styles.optionChip,
                         {
-                          backgroundColor: selection.selectedSize === size ? theme.colors.calm : theme.colors.surfaceAlt,
-                          borderColor: selection.selectedSize === size ? theme.colors.calm : theme.colors.border,
+                          backgroundColor: theme.colors.surfaceAlt,
+                          borderColor: 'transparent',
                         },
+                        selection.selectedSize === size && { transform: [{ scale: 1.04 }] },
                         pressed && styles.pressed,
                       ]}
                     >
-                      <AppText variant="captionBold" tone={selection.selectedSize === size ? 'onCalm' : 'secondary'}>{size}</AppText>
+                      <AppText variant="captionBold" tone={selection.selectedSize === size ? 'default' : 'secondary'}>{size}</AppText>
                     </Pressable>
                   ))}
                 </ScrollView>
@@ -484,13 +486,14 @@ export function CollectionCommerceViewer({
                       style={({ pressed }) => [
                         styles.optionChip,
                         {
-                          backgroundColor: selection.selectedColor === color ? theme.colors.calm : theme.colors.surfaceAlt,
-                          borderColor: selection.selectedColor === color ? theme.colors.calm : theme.colors.border,
+                          backgroundColor: theme.colors.surfaceAlt,
+                          borderColor: 'transparent',
                         },
+                        selection.selectedColor === color && { transform: [{ scale: 1.04 }] },
                         pressed && styles.pressed,
                       ]}
                     >
-                      <AppText variant="captionBold" tone={selection.selectedColor === color ? 'onCalm' : 'secondary'}>{color}</AppText>
+                      <AppText variant="captionBold" tone={selection.selectedColor === color ? 'default' : 'secondary'}>{color}</AppText>
                     </Pressable>
                   ))}
                 </ScrollView>

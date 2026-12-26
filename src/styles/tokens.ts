@@ -227,11 +227,12 @@ export const tokens = {
         primarySoft: '#F3E8FF',
         // One shade deeper than `primarySoft` (#F3E8FF), which disappeared into
         // the island's frosted white. Same family, enough weight to register.
-        navActiveSurface: '#CFE5E1', // lagoon 200: calm selection, deep enough for frosted white
+        // No highlight colours: the active nav item shows bold text and a slight scale, no pill.
+        navActiveSurface: 'transparent',
         // `navActiveSurface` at 0.9: the island behind it is frosted WHITE, so
         // the chip needs most of its weight to separate, and the remaining
         // tenth is what lets the blur through and keeps it glass.
-        navActiveGlass: 'rgba(207,229,225,0.72)',
+        navActiveGlass: 'transparent',
         // Roughly a 3% purple over white at the top, clearing to plain surface.
         surfaceTintGradient: [
           '#ffffff',
@@ -244,7 +245,8 @@ export const tokens = {
           '#ffffff',
         ] as readonly [string, string, ...string[]],
         surfaceTintLocations: [0, 0.14, 0.28, 0.42, 0.56, 0.70, 0.84, 1.0] as readonly [number, number, ...number[]],
-        focusRing: lightSemanticTokens.calm.base,
+        // Focus shows no ring; the control scales up slightly instead.
+        focusRing: 'transparent',
         calm: lightSemanticTokens.calm.base,
         calmHover: lightSemanticTokens.calm.hover,
         calmText: lightSemanticTokens.calm.text,
@@ -252,7 +254,7 @@ export const tokens = {
         calmBorder: lightSemanticTokens.calm.border,
         onCalm: lightSemanticTokens.calm.on,
         link: lightSemanticTokens.calm.text,
-        selectedSurface: lightSemanticTokens.calm.tint,
+        selectedSurface: 'transparent',
         selectedText: lightSemanticTokens.calm.text,
         onPrimary: '#ffffff',
         danger: '#ef4444',
@@ -319,12 +321,12 @@ export const tokens = {
         primarySoft: '#2B1742',
         // Same one-step-deeper treatment applied to the dark tint (#2B1742),
         // which had the same "is that selected?" problem on dark chrome.
-        navActiveSurface: '#1C4846', // lagoon 800
+        navActiveSurface: 'transparent',
         // Far lower alpha than light, and deliberately a brighter violet than
         // `navActiveSurface`: on dark glass a lit chip has to read as light
         // coming through, not as a darker patch. 0.34 registers at a glance
         // and still lets the blur carry.
-        navActiveGlass: 'rgba(140,197,189,0.26)',
+        navActiveGlass: 'transparent',
         // The same lift, mirrored: a touch of violet INTO the surface rather
         // than a wash over it, so the card warms without going grey.
         surfaceTintGradient: [
@@ -338,7 +340,7 @@ export const tokens = {
           '#0a0214',
         ] as readonly [string, string, ...string[]],
         surfaceTintLocations: [0, 0.14, 0.28, 0.42, 0.56, 0.70, 0.84, 1.0] as readonly [number, number, ...number[]],
-        focusRing: darkSemanticTokens.calm.base,
+        focusRing: 'transparent',
         calm: darkSemanticTokens.calm.base,
         calmHover: darkSemanticTokens.calm.hover,
         calmText: darkSemanticTokens.calm.text,
@@ -346,7 +348,7 @@ export const tokens = {
         calmBorder: darkSemanticTokens.calm.border,
         onCalm: darkSemanticTokens.calm.on,
         link: darkSemanticTokens.calm.text,
-        selectedSurface: darkSemanticTokens.calm.tint,
+        selectedSurface: 'transparent',
         selectedText: darkSemanticTokens.calm.text,
         onPrimary: '#ffffff',
         danger: '#ef4444',

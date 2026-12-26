@@ -152,8 +152,8 @@ export function SettingsOptionRow({
       style={({ pressed }) => [
         styles.settingRow,
         {
-          borderBottomColor: selected ? theme.colors.primary : theme.colors.border,
-          backgroundColor: selected ? theme.colors.primarySoft : theme.colors.surface,
+          borderBottomColor: theme.colors.border,
+          backgroundColor: theme.colors.surface,
         },
         selected ? styles.selectedSettingRow : null,
         pressed ? styles.pressed : null,
@@ -161,7 +161,7 @@ export function SettingsOptionRow({
       ]}
     >
       <View style={styles.rowCopy}>
-        <AppText variant="bodyBold" tone={selected ? 'primary' : 'default'}>
+        <AppText variant="bodyBold" tone="default">
           {title}
         </AppText>
         {description ? (
@@ -170,8 +170,8 @@ export function SettingsOptionRow({
           </AppText>
         ) : null}
       </View>
-      <View style={[styles.radio, { borderColor: selected ? theme.colors.primary : theme.colors.border }]}>
-        {selected ? <View style={[styles.radioDot, { backgroundColor: theme.colors.primary }]} /> : null}
+      <View style={[styles.radio, { borderColor: selected ? theme.colors.textPrimary : theme.colors.border }]}>
+        {selected ? <View style={[styles.radioDot, { backgroundColor: theme.colors.textPrimary }]} /> : null}
       </View>
     </Pressable>
   );

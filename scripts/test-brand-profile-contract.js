@@ -677,7 +677,7 @@ async function main() {
   assert.equal((editProfileSource.match(/restingUnderline/g) || []).length, 4);
   const sharedInput = fs.readFileSync(path.join(repoRoot,'components','ui','Input.tsx'),'utf8');
   assert.match(sharedInput, /const restingOutline = isUnderline && restingUnderline && rest\.editable !== false/);
-  assert.match(sharedInput, /const showFieldRing = !isBare && \(hasError \|\| showsFocus \|\| restingOutline\)/, 'profile fields retain a whole-field focus/error outline; bare fields retain their parent container');
+  assert.match(sharedInput, /const showFieldRing = !isBare && hasError;/, 'profile fields show an outline only for errors; focus scales the field instead; bare fields retain their parent container');
   assert.doesNotMatch(sharedInput,/focusRule:|borderBottomWidth/);
   require('./test-catalog-view-stability-postapk.cjs');
   console.log('Brand profile contract tests passed.');

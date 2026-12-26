@@ -85,8 +85,10 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
       : theme.colors.border;
   const showsFocus = isFocused && rest.editable !== false;
   const restingOutline = isUnderline && restingUnderline && rest.editable !== false;
-  const showFieldRing = !isBare && (hasError || showsFocus || restingOutline);
-  const activeBorderWidth = hasError || showsFocus ? 2 : StyleSheet.hairlineWidth;
+  // No highlight on focus: only an error draws a ring. The field scales up slightly instead.
+  const showFieldRing = !isBare && hasError;
+  void restingOutline;
+  const activeBorderWidth = 2;
   const floats = floatingLabel && !hideLabel && !isPlain && !leading && !trailing && density === 'comfortable';
   const [uncontrolledValue, setUncontrolledValue] = React.useState(rest.defaultValue ?? '');
   const hasValue = Boolean((rest.value ?? uncontrolledValue).length);
@@ -107,7 +109,7 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
         <View style={styles.labelRow}>
           <AppText
             variant="smallBold"
-            tone={hasError ? 'danger' : isFocused ? 'primary' : 'secondary'}
+            tone={hasError ? 'danger' : isFocused ? 'default' : 'secondary'}
             style={styles.label}
           >
             {label}
@@ -130,6 +132,7 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
             borderWidth: 0,
             ...(isUnderline ? { paddingBottom: 2 } : null),
           },
+          showsFocus ? { transform: [{ scale: 1.015 }] } : null,
         ]}
       >
         {leading ? <View style={styles.leading}>{leading}</View> : null}
@@ -193,7 +196,7 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
               { scale: labelProgress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.88] }) },
             ],
           }]}>
-            <AppText variant="smallBold" tone={hasError ? 'danger' : isFocused ? 'primary' : 'secondary'} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.label}>{label}</AppText>
+            <AppText variant="smallBold" tone={hasError ? 'danger' : isFocused ? 'default' : 'secondary'} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.label}>{label}</AppText>
             {required ? <AppText variant="smallBold" tone={hasError ? 'danger' : 'primary'}>*</AppText> : null}
           </Animated.View>
         ) : null}
