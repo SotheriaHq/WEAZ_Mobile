@@ -419,6 +419,7 @@ type FeedActionRailProps = {
     fallbackCount?: number,
   ) => void;
   onOpenComments: (item: MarketItem) => void;
+  guideCommentRef?: (view:View|null)=>void;
 };
 
 type FeedBagActionProps = {
@@ -544,9 +545,11 @@ const FeedSaveLookAction = React.memo(function FeedSaveLookAction({
 const FeedCommentsAction = React.memo(function FeedCommentsAction({
   comments,
   onPress,
+  guideRef,
 }: {
   comments: string;
   onPress: () => void;
+  guideRef?: (view:View|null)=>void;
 }) {
   const { scheme } = useTheme();
   const commentsBounce = useAruMicroBounce();
@@ -557,7 +560,7 @@ const FeedCommentsAction = React.memo(function FeedCommentsAction({
 
   return (
     <View style={styles.railItem}>
-      <QuickPressable onPress={handlePress} hitSlop={4} style={({ pressed }) => [styles.railBareButton, pressed && styles.railBarePressed]} accessibilityRole="button" accessibilityLabel={`Open ${comments}`}>
+      <QuickPressable ref={guideRef} onPress={handlePress} hitSlop={4} style={({ pressed }) => [styles.railBareButton, pressed && styles.railBarePressed]} accessibilityRole="button" accessibilityLabel={`Open ${comments}`}>
         <Reanimated.View style={commentsBounce.animatedStyle}>
           <AruIcon name="comments-chat" size={20} theme="dark" />
         </Reanimated.View>
@@ -595,6 +598,7 @@ const FeedActionRail = React.memo(function FeedActionRail({
   onSaveLook,
   onThreadPress,
   onOpenComments,
+  guideCommentRef,
 }: FeedActionRailProps) {
   const handlePatchPress = useCallback(() => {
     onPatchBrand(item.brandId, brandName);
@@ -641,7 +645,7 @@ const FeedActionRail = React.memo(function FeedActionRail({
         onPress={onSaveLook}
       />
 
-      <FeedCommentsAction comments={comments} onPress={handleCommentsPress} />
+      <FeedCommentsAction comments={comments} onPress={handleCommentsPress} guideRef={guideCommentRef} />
 
     </View>
   );
@@ -651,6 +655,7 @@ type FeedMetaOverlayProps = {
   itemId: string;
   mediaId?: string | null;
   handle: string;
+  brandName: string;
   title: string;
   description?: string | null;
   tags: string[];
@@ -681,6 +686,7 @@ const FeedMetaOverlay = React.memo(function FeedMetaOverlay({
   itemId,
   mediaId,
   handle,
+  brandName,
   title,
   description,
   tags,
@@ -740,8 +746,18 @@ const FeedMetaOverlay = React.memo(function FeedMetaOverlay({
         style={StyleSheet.absoluteFill}
       />
       <View style={styles.metaContent} pointerEvents="box-none">
+        <Pressable
+          onPress={onBrandPress}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${brandName} catalog`}
+          style={({ pressed }) => pressed && styles.metaHandlePressed}
+        >
+          <AppText variant="bodyBold" tone="inverse" style={styles.metaTextShadow}>{brandName}</AppText>
+          {handle ? <AppText variant="captionBold" tone="inverse" style={[styles.metaTextShadow, styles.metaHandle]}>{handle}</AppText> : null}
+        </Pressable>
         <AppText
-          variant="subtitle"
+          variant="bodyBold"
           tone="inverse"
           numberOfLines={2}
           ellipsizeMode="tail"
@@ -749,27 +765,9 @@ const FeedMetaOverlay = React.memo(function FeedMetaOverlay({
         >
           {title}
         </AppText>
-        {description ? <AppText variant="captionRegular" tone="inverse" numberOfLines={2} style={styles.metaTextShadow}>{description}</AppText> : null}
+        {description ? <AppText variant="captionRegular" tone="inverse" numberOfLines={2} style={[styles.metaTextShadow,styles.metaDescription]}>{description}</AppText> : null}
         {tags.length > 0 ? <AppText variant="captionRegular" tone="inverse" numberOfLines={1} style={styles.metaTextShadow}>{tags.map(tag => `#${tag.replace(/^#/, '')}`).join(' ')}</AppText> : null}
-        {handle ? (
-          <Pressable
-            onPress={onBrandPress}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={`Open ${handle} catalog`}
-            style={({ pressed }) => pressed && styles.metaHandlePressed}
-          >
-            <AppText
-              variant="captionRegular"
-              tone="inverse"
-              numberOfLines={1}
-              ellipsizeMode="tail"
-              style={[styles.metaTextShadow, styles.metaHandle]}
-            >
-              by {handle}
-            </AppText>
-          </Pressable>
-        ) : null}
+
         <SocialProofPill
           itemId={itemId}
           mediaId={mediaId}
@@ -921,6 +919,9 @@ function RunwayFeedSession() {
   const { refuseIfBrand } = useShopperOnlyAction();
   const requireAuth = useAuthAction();
   const guide = useRunwayGuide(status === 'loading' ? null : user?.id ?? 'guest');
+  const guideStage = useRef<View>(null);
+  const guideCommentViews = useRef(new Map<number,View>());
+  const guideMessageViews = useRef(new Map<number,View>());
   const handleMessageBrand = useCallback((item: MarketItem) => {
     const target = buildRunwayMessageTarget(user, status, item);
     if (!target) return;
@@ -2413,6 +2414,7 @@ function RunwayFeedSession() {
               onSaveLook={handleSaveLook}
               onThreadPress={handleThreadPress}
               onOpenComments={openCommentsSheet}
+              guideCommentRef={guide.visible&&isCommercePageActive ? view=>{if(view)guideCommentViews.current.set(index,view);else guideCommentViews.current.delete(index);} : undefined}
             />
           }
           metaOverlay={
@@ -2420,6 +2422,7 @@ function RunwayFeedSession() {
               itemId={item.collectionId}
               mediaId={currentMediaId}
               handle={handle}
+              brandName={brandName}
               title={item.collectionTitle}
               description={item.collectionDescription ?? item.description}
               tags={item.tags}
@@ -2432,7 +2435,7 @@ function RunwayFeedSession() {
                 <View style={styles.pairedCommerce}>
                   {pairedActions.bag ? <FeedBagAction item={item} active={isCommercePageActive} paired /> : null}
                   {pairedActions.message ? (
-                    <QuickPressable style={styles.pairedMessageButton} onPress={() => handleMessageBrand(item)}
+                    <QuickPressable ref={guide.visible&&isCommercePageActive ? view=>{if(view)guideMessageViews.current.set(index,view);else guideMessageViews.current.delete(index);} : undefined} style={styles.pairedMessageButton} onPress={() => handleMessageBrand(item)}
                       accessibilityRole="button" accessibilityLabel="Message Brand">
                       <AppText variant="captionBold" tone="inverse" style={styles.pairedActionText}>Message Brand</AppText>
                     </QuickPressable>
@@ -2460,6 +2463,7 @@ function RunwayFeedSession() {
       handleOpenBrand,
       handleMessageBrand,
       guide.focused,
+      guide.visible,
       handlePatchBrand,
       handleSaveLook,
       handleThreadPress,
@@ -2772,8 +2776,13 @@ function RunwayFeedSession() {
     }, [feedItems.length, loadFirstPage, loadPatchedBrands, pageHeight, requestScope, status]),
   );
 
+  const guideTarget = useCallback((step:number):View|null=>{
+    if(step===0) return guideStage.current;
+    const pageIndex=activePageIndex + feedLoopHeadOffset;
+    return (step===1 ? guideCommentViews.current : guideMessageViews.current).get(pageIndex) ?? null;
+  },[activePageIndex,feedLoopHeadOffset]);
   return (
-    <SafeAreaView
+    <SafeAreaView ref={guideStage}
       edges={[]}
       // `runwayStage`, not `bg`: the matte behind letterboxed media is a
       // deliberate surface per theme, and it must be the same colour everywhere
@@ -2875,11 +2884,12 @@ function RunwayFeedSession() {
                   </QuickPressable>
                 </View>
             </View>
-            {guide.visible && items.length > 0 ? <RunwayGuide onDismiss={guide.dismiss} /> : null}
             <QueueBrandNotices key={user?.id ?? 'guest'} enabled={status === 'authenticated' && isBrandAccount(user)} />
           </View>
         </>
       ) : null}
+
+      {!showBlockingLoader && guide.visible && items.length > 0 ? <RunwayGuide onDismiss={guide.dismiss} targetForStep={guideTarget} targetRevision={`${activePageIndex}:${visibleMetaCollectionId??""}`} /> : null}
 
       {(showBlockingLoader || isSkeletonFadingOut) ? (
         <Animated.View style={[StyleSheet.absoluteFill, { zIndex: 100, opacity: skeletonOpacity }]} pointerEvents={showBlockingLoader ? 'auto' : 'none'}>
@@ -3358,8 +3368,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 3,
     borderRadius: 3,
   },
+  metaDescription: {fontSize:11,lineHeight:14},
   metaHandle: {
-    opacity: 0.86,
+    opacity: 1,
   },
   metaHandlePressed: {
     opacity: 0.72,
