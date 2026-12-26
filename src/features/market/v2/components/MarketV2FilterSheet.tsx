@@ -73,7 +73,7 @@ function Section({ title, note, children }: { title: string; note?: string | nul
 
 const truncationNote = (facets: MarketV2Facets | null, key: string) => {
   const entry = facets?.truncation[key];
-  return entry ? `Showing the top ${entry.returned} of ${entry.available}. Search finds the rest.` : null;
+  return entry ? 'More options are available in search.' : null;
 };
 
 /**
@@ -137,7 +137,6 @@ export function MarketV2FilterSheet({
         <FilterChip solidSelection
           key={option.value}
           label={option.label}
-          count={option.count}
           selected={selected}
           disabled={option.disabled && !selected}
           onPress={() => toggle(field, option.value)}
@@ -262,7 +261,6 @@ export function MarketV2FilterSheet({
                 <FilterChip solidSelection
                   key={`${band.min}-${band.max}`}
                   label={`${formatPrice(band.min)} to ${formatPrice(band.max)}`}
-                  count={band.count}
                   selected={selected}
                   onPress={() => {
                     setMinText(selected ? '' : String(band.min));
@@ -339,7 +337,6 @@ export function MarketV2FilterSheet({
               <FilterChip solidSelection
                 key={audience}
                 label={MARKET_V2_AUDIENCE_LABELS[audience]}
-                count={facet?.count ?? null}
                 selected={selected}
                 disabled={Boolean(facet?.disabled) && !selected}
                 onPress={() => toggle('audience', audience)}
@@ -357,7 +354,6 @@ export function MarketV2FilterSheet({
             <FilterChip solidSelection
               key={fulfilment}
               label={MARKET_V2_FULFILMENT_LABELS[fulfilment]}
-              count={facet?.count ?? null}
               selected={selected}
               disabled={Boolean(facet?.disabled) && !selected}
               onPress={() =>
@@ -422,7 +418,6 @@ export function MarketV2FilterSheet({
               <FilterChip solidSelection
                 key={option.value}
                 label={option.label}
-                count={option.count}
                 selected={selected}
                 disabled={option.disabled && !selected}
                 onPress={() => {
