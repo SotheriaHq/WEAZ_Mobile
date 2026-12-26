@@ -101,7 +101,7 @@ export function RunwayGuide({onDismiss,targetForStep,targetRevision}:RunwayGuide
       <View style={[styles.shade,dim,{top:spot.y,left:0,width:spot.x,height:spot.height}]}/>
       <View style={[styles.shade,dim,{top:spot.y,left:spot.x+spot.width,right:0,height:spot.height}]}/>
       <View style={[styles.shade,dim,{top:spot.y+spot.height,left:0,right:0,bottom:0}]}/>
-      <View style={[styles.spot,{left:spot.x,top:spot.y,width:spot.width,height:spot.height,borderColor:theme.colors.primary}]}/>
+      <View style={[styles.spot,{left:spot.x,top:spot.y,width:spot.width,height:spot.height,borderColor:theme.colors.calm}]}/>
     </View>:null}
     <View accessibilityLiveRegion="polite" style={[styles.panel,{top,bottom,backgroundColor:theme.colors.runwayStage}]}>
       <AppText variant="captionBold">{step+1}/3 · {current.title}</AppText>
@@ -114,7 +114,7 @@ export function RunwayGuide({onDismiss,targetForStep,targetRevision}:RunwayGuide
           <AppText variant="captionBold">Skip</AppText>
         </QuickPressable>
         <QuickPressable onPress={()=>step===guideSteps.length-1?onDismiss():setStep(v=>v+1)} accessibilityRole="button" accessibilityLabel={step===guideSteps.length-1?'Done with Runway guide':'Next Runway guide step'} style={styles.dismiss}>
-          <AppText variant="captionBold" style={{color:theme.colors.primary}}>{step===guideSteps.length-1?'Done':'Next'}</AppText>
+          <AppText variant="captionBold" style={{color:theme.colors.link}}>{step===guideSteps.length-1?'Done':'Next'}</AppText>
         </QuickPressable>
       </View>
     </View>

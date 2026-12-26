@@ -169,7 +169,7 @@ export const MarketV2SectionRow = memo(function MarketV2SectionRow({
 
   const width = format === 'collection-rail' ? shelfWidth : format === 'brand-rail' ? BRAND_TILE_WIDTH : format==='category-grid'?tileWidth:cardWidth;
   return (
-    <View style={[styles.section, format === 'collection-rail' ? [styles.band, { backgroundColor: theme.colors.primarySoft }] : null]}>
+    <View style={[styles.section, format === 'collection-rail' ? [styles.band, { backgroundColor: theme.colors.surfaceAlt }] : null]}>
       {header}
       <FlatList
         data={items}

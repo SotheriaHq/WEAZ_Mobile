@@ -960,8 +960,8 @@ export function MarketCommerceViewer({
       if (product.customOrderEnabled) {
         return {
           label: 'Custom-order only',
-          tone: 'primary' as const,
-          dotColor: theme.colors.primary,
+          tone: 'calm' as const,
+          dotColor: theme.colors.calm,
           statusText: 'MADE TO ORDER',
         };
       }
@@ -975,8 +975,8 @@ export function MarketCommerceViewer({
     if (bagStatus?.custom.available || design?.isAvailableInStore) {
       return {
         label: 'Custom request available',
-        tone: 'primary' as const,
-        dotColor: theme.colors.primary,
+        tone: 'calm' as const,
+        dotColor: theme.colors.calm,
         statusText: 'BESPOKE ORDER',
       };
     }
@@ -1017,8 +1017,8 @@ export function MarketCommerceViewer({
     if (sourceType === 'PRODUCT' && product?.customOrderEnabled) {
       return {
         label: 'Checking custom setup',
-        tone: 'primary' as const,
-        dotColor: theme.colors.primary,
+        tone: 'calm' as const,
+        dotColor: theme.colors.calm,
         statusText: 'VERIFYING',
       };
     }
