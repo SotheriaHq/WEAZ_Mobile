@@ -160,6 +160,7 @@ export default function MyReviewsScreen() {
           <AppText variant="body" tone="muted" style={styles.centerText}>
             Reviews you leave on completed orders live here.
           </AppText>
+          <Button title="Find a completed order to review" variant="secondary" onPress={() => drillDownPush('/orders' as any)} />
           <Button
             title="Sign in"
             onPress={() => drillDownPush({ pathname: '/(auth)/login', params: { next: '/reviews' } } as any)}
