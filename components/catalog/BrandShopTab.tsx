@@ -214,7 +214,7 @@ function RailChip({
       onPress={onPress}
       style={({ pressed }) => [
         styles.railChip,
-        { borderBottomColor: selected ? theme.colors.primary : 'transparent' },
+        { borderBottomColor: selected ? theme.colors.calm : 'transparent' },
         pressed && { opacity: 0.72 },
       ]}
       accessibilityRole="button"
@@ -767,9 +767,9 @@ export function BrandShopTab({
       {args.actionLabel && args.onAction ? (
         <Pressable
           onPress={args.onAction}
-          style={[styles.retryBtn, { backgroundColor: theme.colors.primary }]}
+          style={[styles.retryBtn, { backgroundColor: theme.colors.calm }]}
         >
-          <AppText variant="bodyBold" tone="inverse">{args.actionLabel}</AppText>
+          <AppText variant="bodyBold" tone="onCalm">{args.actionLabel}</AppText>
         </Pressable>
       ) : null}
     </View>
@@ -875,7 +875,7 @@ export function BrandShopTab({
             styles.gridContainer,
             { paddingHorizontal: SIDE_PADDING, paddingBottom: gridBottomPadding },
           ]}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.colors.primary} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.colors.calm} />}
           showsVerticalScrollIndicator={false}
           removeClippedSubviews={false}
           // First paint = the rows on screen (3 rows of 2). The default 10 rows

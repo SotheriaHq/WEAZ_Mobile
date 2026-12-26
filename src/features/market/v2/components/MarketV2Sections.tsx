@@ -110,7 +110,7 @@ export const MarketV2SectionHeader = memo(function MarketV2SectionHeader({
         {onViewAll ? <SeeMoreLink onPress={onViewAll} ofWhat={title} label={viewAllLabel ?? 'View all'} /> : null}
       </View>
       {personal ? (
-        <AppText variant="captionBold" tone="primary">
+        <AppText variant="captionBold" tone="calm">
           For you
         </AppText>
       ) : null}

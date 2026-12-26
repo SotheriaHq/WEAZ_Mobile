@@ -672,7 +672,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
             accessibilityLabel="Sort and filter the Market"
           >
             <AruIcon name="sort-filter" size={18} active={applied.length > 0} />
-            {applied.length > 0 ? <View pointerEvents="none" style={[styles.appliedFilterMark, { backgroundColor: theme.colors.primary }]} /> : null}
+            {applied.length > 0 ? <View pointerEvents="none" style={[styles.appliedFilterMark, { backgroundColor: theme.colors.calm }]} /> : null}
           </QuickPressable>
         </View>
       </View>
@@ -699,7 +699,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
           <LiquidGlassFill glassRole="brandSoft" borderRadius={tokens.radius.full} />
           <AppText variant="smallBold">{listState.notice}</AppText>
           <QuickPressable onPress={() => list.dismissNotice()} accessibilityLabel="Dismiss" hitSlop={tokens.spacing.sm}>
-            <AppText variant="smallBold" tone="primary">
+            <AppText variant="smallBold" tone="link">
               OK
             </AppText>
           </QuickPressable>
@@ -735,7 +735,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
         ListHeaderComponent={header}
         contentContainerStyle={[styles.content, { paddingBottom: standardScreenBottomPadding + tokens.spacing.md }]}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.calm} />}
         viewabilityConfig={MARKET_V2_VIEWABILITY}
         onViewableItemsChanged={onViewableRows}
         initialNumToRender={3}

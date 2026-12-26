@@ -414,7 +414,7 @@ export function CollectionCommerceViewer({
         onPress={() => drillDownPush({ pathname: '/products/[productId]', params: { productId: item.productId, returnTo: routePath } } as any)}
         style={({ pressed }) => [
           styles.productCard,
-          { backgroundColor: theme.colors.surface, borderColor: selected ? theme.colors.primary : theme.colors.border },
+          { backgroundColor: theme.colors.surface, borderColor: selected ? theme.colors.calm : theme.colors.border },
           pressed && styles.pressed,
         ]}
         accessibilityRole="button"
@@ -436,7 +436,7 @@ export function CollectionCommerceViewer({
               }}
               style={({ pressed }) => [
                 styles.selectBox,
-                { borderColor: selected ? theme.colors.primary : theme.colors.border, backgroundColor: selected ? theme.colors.primarySoft : theme.colors.surfaceAlt },
+                { borderColor: selected ? theme.colors.calm : theme.colors.border, backgroundColor: selected ? theme.colors.selectedSurface : theme.colors.surfaceAlt },
                 pressed && styles.pressed,
               ]}
               accessibilityRole="checkbox"
@@ -461,13 +461,13 @@ export function CollectionCommerceViewer({
                       style={({ pressed }) => [
                         styles.optionChip,
                         {
-                          backgroundColor: selection.selectedSize === size ? theme.colors.primary : theme.colors.surfaceAlt,
-                          borderColor: selection.selectedSize === size ? theme.colors.primary : theme.colors.border,
+                          backgroundColor: selection.selectedSize === size ? theme.colors.calm : theme.colors.surfaceAlt,
+                          borderColor: selection.selectedSize === size ? theme.colors.calm : theme.colors.border,
                         },
                         pressed && styles.pressed,
                       ]}
                     >
-                      <AppText variant="captionBold" tone={selection.selectedSize === size ? 'inverse' : 'secondary'}>{size}</AppText>
+                      <AppText variant="captionBold" tone={selection.selectedSize === size ? 'onCalm' : 'secondary'}>{size}</AppText>
                     </Pressable>
                   ))}
                 </ScrollView>
@@ -484,13 +484,13 @@ export function CollectionCommerceViewer({
                       style={({ pressed }) => [
                         styles.optionChip,
                         {
-                          backgroundColor: selection.selectedColor === color ? theme.colors.primary : theme.colors.surfaceAlt,
-                          borderColor: selection.selectedColor === color ? theme.colors.primary : theme.colors.border,
+                          backgroundColor: selection.selectedColor === color ? theme.colors.calm : theme.colors.surfaceAlt,
+                          borderColor: selection.selectedColor === color ? theme.colors.calm : theme.colors.border,
                         },
                         pressed && styles.pressed,
                       ]}
                     >
-                      <AppText variant="captionBold" tone={selection.selectedColor === color ? 'inverse' : 'secondary'}>{color}</AppText>
+                      <AppText variant="captionBold" tone={selection.selectedColor === color ? 'onCalm' : 'secondary'}>{color}</AppText>
                     </Pressable>
                   ))}
                 </ScrollView>
