@@ -2467,7 +2467,7 @@ function CatalogScreenContent() {
         // destination could not deliver. Offer the wizard instead, which is the
         // action actually available to them.
         //
-        // `null` means the status is still unknown; keep "Store" (a brand with
+        // `null` means the status is still unknown; keep "Studio" (a brand with
         // a live store must never be locked out by a slow or failed request)
         // and let the Studio screen itself re-check on entry.
         const storeOption: FloatingMenuOption =
@@ -2481,7 +2481,7 @@ function CatalogScreenContent() {
             : {
                 key: 'store',
                 icon: <AruIcon name="market" size={16} />,
-                title: 'Store',
+                title: 'Studio',
                 onPress: () => topLevelNavigate('/studio' as any),
               };
 
