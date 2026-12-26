@@ -12,6 +12,7 @@ const flatten = value => Array.isArray(value)
   ? Object.assign({}, ...value.filter(Boolean).map(flatten)) : (value || {});
 const modules = new Map();
 let scheme = 'dark';
+let bagPulseLive = [];
 let noticeOwner = true;
 let storeComplete = true;
 let noticePath = '/studio';
@@ -41,6 +42,9 @@ function load(file) {
   const localRequire = name => {
     if (name === 'react') return React;
     if (name === 'react-native') return native;
+    if (name === '@/src/features/bagging/bagHeartbeat') return {
+      bagHeartbeatContentScale: 1.03, useBagHeartbeat: live => { bagPulseLive.push(live); return live; },
+    };
     if (name === 'expo-linear-gradient') return { LinearGradient: 'View' };
     if (name === 'expo-router') return { usePathname: () => noticePath };
     if (name === '@/src/auth/AuthContext') return {
@@ -264,5 +268,26 @@ async function main() {
     }
   }
   console.log(`Button Yoga layout: ${cases} width/loading cases passed, including wrapped labels and auto-height footer rows.`);
+  // Actual shared Button reports only its actionable state to the heartbeat.
+  let release;
+  const handler = () => new Promise(resolve => { release = resolve; });
+  let bag;
+  await renderer.act(async () => { bag = renderer.create(React.createElement(Button, { title: 'Bag All', bagPulse: true, onPress: handler })); });
+  assert.equal(bagPulseLive.at(-1), true, 'ready primary action beats');
+  await renderer.act(async () => bag.root.findByType('Pressable').props.onPress());
+  assert.equal(bagPulseLive.at(-1), false, 'pending async press stays still');
+  await renderer.act(async () => release());
+  assert.equal(bagPulseLive.at(-1), true, 'ready state resumes');
+  await renderer.act(async () => bag.update(React.createElement(Button, { title: 'Bag It', bagPulse: true, onPress: handler, loading: true })));
+  assert.equal(bagPulseLive.at(-1), false, 'explicit loading stays still');
+  await renderer.act(async () => bag.update(React.createElement(Button, { title: 'Bag It', bagPulse: true, onPress: handler, disabled: true })));
+  assert.equal(bagPulseLive.at(-1), false, 'disabled stays still');
+  const count = bagPulseLive.length;
+  await renderer.act(async () => bag.update(React.createElement(Button, { title: 'Checkout', onPress: handler })));
+  assert.equal(bagPulseLive.length, count, 'other actions do not subscribe');
+  await renderer.act(async () => bag.unmount());
+
+  await require('./test-bag-heartbeat.cjs')();
+
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

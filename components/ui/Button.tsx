@@ -14,6 +14,7 @@ import { LiquidGlassFill, type GlassRole } from '@/components/ui/LiquidGlassFill
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { tokens } from '@/src/styles/tokens';
 import { MuseLoader } from '@/components/ui/MuseLoader';
+import { bagHeartbeatContentScale, useBagHeartbeat } from '@/src/features/bagging/bagHeartbeat';
 
 /**
  * Canonical ARU Button Variants
@@ -54,6 +55,8 @@ type Props = {
   textStyle?: StyleProp<TextStyle>;
   testID?: string;
   accessibilityLabel?: string;
+  /** Live shopper bag action; opt in only for the actual commit control. */
+  bagPulse?: boolean;
   /**
    * Opt out of the built-in single-fire guard for controls where distinct
    * rapid presses are a legitimate interaction (steppers, counters).
@@ -104,6 +107,11 @@ function sizeStyles(size: ButtonSize) {
   };
 }
 
+function BagActionContent({ live, style, children }: { live: boolean; style: StyleProp<ViewStyle>; children: React.ReactNode }) {
+  const beating = useBagHeartbeat(live);
+  return <Animated.View style={[style, beating && { transform: [{ scale: bagHeartbeatContentScale }] }]}>{children}</Animated.View>;
+}
+
 export function Button({
   title,
   onPress,
@@ -119,6 +127,7 @@ export function Button({
   textStyle,
   testID,
   accessibilityLabel,
+  bagPulse = false,
   allowRapidPress,
 }: Props) {
   const { theme } = useTheme();
@@ -274,6 +283,33 @@ export function Button({
     }
   })();
 
+  const contentStyle = [styles.content, sizesToLabel && styles.noShrink];
+  const content = (<>
+    {left}
+    <View style={[styles.labelSlot, sizesToLabel && styles.noShrink]}>
+      <AppText
+        variant={sz.textVariant}
+        tone={variantTone}
+        numberOfLines={sizesToLabel ? 1 : undefined}
+        style={[
+          styles.text,
+          {
+            opacity: isBusy ? 0 : 1,
+          },
+          textStyle,
+        ]}
+      >
+        {title}
+      </AppText>
+      {isBusy ? (
+        <View style={styles.loaderOverlay} pointerEvents="none">
+          <MuseLoader size={20} />
+        </View>
+      ) : null}
+    </View>
+    {right}
+  </>);
+
   return (
     <Animated.View style={[
       styles.scaleWrap,
@@ -312,31 +348,9 @@ export function Button({
             pressed={isPressed && !isInert}
           />
         ) : null}
-        <View style={[styles.content, sizesToLabel && styles.noShrink]}>
-          {left}
-          <View style={[styles.labelSlot, sizesToLabel && styles.noShrink]}>
-            <AppText
-              variant={sz.textVariant}
-              tone={variantTone}
-              numberOfLines={sizesToLabel ? 1 : undefined}
-              style={[
-                styles.text,
-                {
-                  opacity: isBusy ? 0 : 1,
-                },
-                textStyle,
-              ]}
-            >
-              {title}
-            </AppText>
-            {isBusy ? (
-              <View style={styles.loaderOverlay} pointerEvents="none">
-                <MuseLoader size={20} />
-              </View>
-            ) : null}
-          </View>
-          {right}
-        </View>
+        {bagPulse
+          ? <BagActionContent live={!isDisabled && Boolean(onPress)} style={contentStyle}>{content}</BagActionContent>
+          : <View style={contentStyle}>{content}</View>}
       </Pressable>
     </Animated.View>
   );

@@ -35,6 +35,10 @@ function load(file) {
   const localRequire = name => {
     if (name === 'react') return React;
     if (name === 'react-native') return native;
+    // Recovery controls are not commerce actions; do not start a native heartbeat in Yoga.
+    if (name === '@/src/features/bagging/bagHeartbeat') return {
+      bagHeartbeatContentScale: 1.03, useBagHeartbeat: () => assert.fail('Password recovery cannot subscribe to bag heartbeat'),
+    };
     if (name === 'expo-router') return { router: { replace: route => routes.push(route) }, useLocalSearchParams: () => params };
     if (name === 'react-native-safe-area-context') return { useSafeAreaInsets: () => ({ top: 24, bottom: 24 }) };
     if (name === '@/src/api/AuthApi') return { requestPasswordReset: async () => { apiCalls++; }, confirmPasswordReset: async () => { apiCalls++; } };
