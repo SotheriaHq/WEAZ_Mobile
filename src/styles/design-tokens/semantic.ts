@@ -38,6 +38,14 @@ export interface SemanticColors {
   focus: {
     ring: string;
   };
+  calm: {
+    base: string;
+    hover: string;
+    text: string;
+    tint: string;
+    border: string;
+    on: string;
+  };
   surface: {
     page: string;
     card: string;
@@ -147,6 +155,14 @@ export const lightSemanticTokens: SemanticColors = {
   focus: {
     ring: brandPrimitives.violet[600], // #9333ea WCAG SC 1.4.11 compliant focus ring
   },
+  calm: {
+    base: brandPrimitives.lagoon[600], // #2b6e6a
+    hover: brandPrimitives.lagoon[700], // #235b58
+    text: brandPrimitives.lagoon[700],
+    tint: brandPrimitives.lagoon[100], // #e8f2f0
+    border: brandPrimitives.lagoon[300],
+    on: neutralPrimitives[0],
+  },
   surface: {
     page: neutralPrimitives[50], // #f8fafc quiet neutral off-white baseline canvas
     card: neutralPrimitives[0], // #ffffff crisp white content card
@@ -255,6 +271,14 @@ export const darkSemanticTokens: SemanticColors = {
   },
   focus: {
     ring: brandPrimitives.violet[400],
+  },
+  calm: {
+    base: brandPrimitives.lagoon[400], // #8cc5bd
+    hover: brandPrimitives.lagoon[300],
+    text: brandPrimitives.lagoon[400],
+    tint: brandPrimitives.lagoon[900], // #132826
+    border: brandPrimitives.lagoon[800],
+    on: neutralPrimitives[950],
   },
   surface: {
     page: '#000000',

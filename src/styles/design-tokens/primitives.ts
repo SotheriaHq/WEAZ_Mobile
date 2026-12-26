@@ -19,6 +19,21 @@ export const brandPrimitives = {
     900: '#4e11b8', // Strong / deep variant for canonical light mark (contrast 9.8:1 on #ffffff)
     950: '#1e0836', // Deep plum surface
   },
+  // Lagoon: ARU's calm second colour. Selection, links, focus and secondary
+  // actions; purple stays for the brand mark and main actions.
+  lagoon: {
+    50: '#f1f8f7',
+    100: '#e8f2f0', // Light tint (selected backgrounds)
+    200: '#cfe5e1',
+    300: '#a9d2cb', // Light border / dark hover
+    400: '#8cc5bd', // On-dark calm (9.5:1 on #141414)
+    500: '#4f9690',
+    600: '#2b6e6a', // On-light calm (5.9:1 on #ffffff)
+    700: '#235b58', // Light hover and calm text (7.7:1 on #ffffff)
+    800: '#1c4846', // Dark border
+    900: '#132826', // Dark tint (selected backgrounds)
+    950: '#0c1a19',
+  },
   gold: {
     400: '#facc15',
     500: '#d4af37', // ARU Luxury/Auth Gold Accent
