@@ -12,14 +12,12 @@ import { tokens } from '@/src/styles/tokens';
  *
  * Borderless glass in every state (selection is brand-tinted glass, never an
  * outline), a 44pt touch target around a 36pt pill, and a fixed height so a
- * row of them never shifts when a count arrives. `Chip` serves the creation
+ * row of them remains consistent as options refresh. `Chip` serves the creation
  * pickers; it draws an outline and does not compare `onPress`, so it does not
  * fit rows whose handlers change with the current filters.
  */
 export type FilterChipProps = {
   label: string;
-  /** Shown after the label, e.g. a facet count. */
-  count?: number | null;
   selected?: boolean;
   /** Explicit solid selection for Market (unselected chips retain the existing style). */
   solidSelection?: boolean;
@@ -34,7 +32,6 @@ const REMOVE_MARK = String.fromCodePoint(0x2715);
 
 export const FilterChip = React.memo(function FilterChip({
   label,
-  count,
   selected = false,
   solidSelection = false,
   disabled = false,
@@ -46,7 +43,6 @@ export const FilterChip = React.memo(function FilterChip({
   const solid=solidSelection && selected && !disabled && kind==='toggle';
   const glassRole = disabled ? 'disabled' : selected || kind === 'remove' ? 'brand' : 'control';
   const tone = disabled ? 'disabled' : selected || kind === 'remove' ? 'inverse' : 'default';
-  const countText = typeof count === 'number' ? ` ${count}` : '';
   return (
     <Pressable
       onPress={onPress}
@@ -59,14 +55,13 @@ export const FilterChip = React.memo(function FilterChip({
         accessibilityLabel ??
         (kind === 'remove'
           ? `Remove ${label}`
-          : `${label}${typeof count === 'number' ? `, ${count} ${count === 1 ? 'piece' : 'pieces'}` : ''}${disabled ? ', no pieces' : ''}`)
+          : `${label}${disabled ? ', no pieces' : ''}`)
       }
     >
       <View style={[styles.pill,solid?{backgroundColor:theme.colors.primary}:null]}>
         {!solid ? <LiquidGlassFill glassRole={glassRole} borderRadius={tokens.radius.full} /> : null}
         <AppText variant="smallBold" tone={tone}>
           {label}
-          {countText}
           {kind === 'remove' ? `  ${REMOVE_MARK}` : ''}
         </AppText>
       </View>
