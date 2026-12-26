@@ -676,8 +676,9 @@ async function main() {
   assert.match(editProfileSource, /Facebook profile or page URL/);
   assert.equal((editProfileSource.match(/restingUnderline/g) || []).length, 4);
   const sharedInput = fs.readFileSync(path.join(repoRoot,'components','ui','Input.tsx'),'utf8');
-  assert.match(sharedInput, /isUnderline && restingUnderline && rest\.editable !== false \? StyleSheet\.hairlineWidth/);
-  assert.match(sharedInput, /!isPlain && hasError \? \(/, 'underline variants must not render the perimeter field ring; default fields render it only for errors');
+  assert.match(sharedInput, /const restingOutline = isUnderline && restingUnderline && rest\.editable !== false/);
+  assert.match(sharedInput, /const showFieldRing = !isBare && \(hasError \|\| showsFocus \|\| restingOutline\)/, 'profile fields retain a whole-field focus/error outline; bare fields retain their parent container');
+  assert.doesNotMatch(sharedInput,/focusRule:|borderBottomWidth/);
   require('./test-catalog-view-stability-postapk.cjs');
   console.log('Brand profile contract tests passed.');
 }

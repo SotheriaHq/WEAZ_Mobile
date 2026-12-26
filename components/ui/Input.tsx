@@ -31,11 +31,12 @@ export type InputProps = Omit<TextInputProps, 'style'> & {
   /**
    * `default` — filled, rounded box.
    * `bare` — no chrome at all; the parent draws the container.
-   * `underline` — a single rule under the field. Reads as a line of writing
-   *   rather than a stack of boxes, which is what a long profile form wants:
-   *   the placeholder carries the hint and the label sits above.
+   * `underline` — legacy transparent profile-field layout. Despite the
+   *   compatibility name, focus uses a complete non-layout-shifting outline,
+   *   never a bottom-only line.
    */
   variant?: 'default' | 'bare' | 'underline';
+  /** Compatibility option: show a neutral complete outline when resting. */
   restingUnderline?: boolean;
   /**
    * `comfortable` — a form field: 52pt tall, or 104 when multiline.
@@ -83,7 +84,9 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
       ? theme.colors.primary
       : theme.colors.border;
   const showsFocus = isFocused && rest.editable !== false;
-  const activeBorderWidth = showsFocus || hasError ? 2 : isUnderline && restingUnderline && rest.editable !== false ? StyleSheet.hairlineWidth : 0;
+  const restingOutline = isUnderline && restingUnderline && rest.editable !== false;
+  const showFieldRing = !isBare && (hasError || showsFocus || restingOutline);
+  const activeBorderWidth = hasError || showsFocus ? 2 : StyleSheet.hairlineWidth;
   const floats = floatingLabel && !hideLabel && !isPlain && !leading && !trailing && density === 'comfortable';
   const [uncontrolledValue, setUncontrolledValue] = React.useState(rest.defaultValue ?? '');
   const hasValue = Boolean((rest.value ?? uncontrolledValue).length);
@@ -119,26 +122,19 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
       <View
         style={[
           styles.field,
-          isUnderline && styles.fieldUnderline,
           {
             minHeight: fieldMinHeight,
             ...(isCompact && multiline ? { maxHeight: COMPACT_MULTILINE_MAX_HEIGHT } : null),
             backgroundColor: isPlain ? 'transparent' : theme.colors.surfaceRecessed,
             borderColor: 'transparent',
             borderWidth: 0,
-            ...(isUnderline ? { paddingBottom: 2 - activeBorderWidth } : null),
-            ...(isUnderline
-              ? { borderBottomWidth: activeBorderWidth, borderBottomColor: activeBorderColor }
-              : null),
+            ...(isUnderline ? { paddingBottom: 2 } : null),
           },
         ]}
       >
         {leading ? <View style={styles.leading}>{leading}</View> : null}
-        {!isPlain && hasError ? (
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fieldRing, { borderColor: theme.colors.danger, borderWidth: 2 }]} />
-        ) : null}
-        {!isPlain && showsFocus && !hasError ? (
-          <View pointerEvents="none" style={[styles.focusRule, { backgroundColor: theme.colors.primary }]} />
+        {showFieldRing ? (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fieldRing, { borderColor: activeBorderColor, borderWidth: activeBorderWidth }]} />
         ) : null}
         <TextInput
           ref={ref}
@@ -252,7 +248,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   fieldRing: { borderRadius: tokens.radius.md, zIndex: 1 },
-  focusRule: { position: 'absolute', bottom: 0, left: tokens.spacing.sm, right: tokens.spacing.sm, height: 2, borderRadius: 1, zIndex: 2 },
   floatingLabel: {
     position: 'absolute',
     top: 6,
@@ -262,10 +257,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spacing.xs,
     transformOrigin: 'left center',
-  },
-  fieldUnderline: {
-    // Square, so the rule reads as a writing line and not a clipped box.
-    borderRadius: 0,
   },
   input: {
     minHeight: 52,
