@@ -902,7 +902,14 @@ export default function BuyerOrderDetailScreen() {
                     </AppText>
                   ) : null}
                 </View>
-                <OrderScheduleBadge schedule={order.schedule} variant="detail" />
+                {order.schedule.deliveryCountdown ? (
+                  <OrderScheduleBadge
+                    schedule={{ ...order.schedule, ...order.schedule.deliveryCountdown, estimated: false }}
+                    variant="detail"
+                  />
+                ) : order.schedule.state === 'DELIVERED' || order.schedule.state === 'CLOSED' ? (
+                  <OrderScheduleBadge schedule={{ ...order.schedule, estimated: false }} variant="detail" />
+                ) : null}
               </View>
             </>
           )}
