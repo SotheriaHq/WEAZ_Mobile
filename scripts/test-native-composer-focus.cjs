@@ -36,7 +36,7 @@ const palettes = [
   { primary: '#b998ff', border: '#555', danger: '#ff9191', surfaceRecessed: '#242424', surfaceAlt: '#333', primarySoft: '#322453', text: '#ddd', disabledSurface: '#222', textMuted: '#aaa' },
 ];
 for (const colors of palettes) {
-  test('mounted native focus has system bottom rule without active perimeter; errors and disable remain distinct ' + colors.text, async () => {
+  test('mounted native focus has a whole-field outline without a bottom rule; errors and disable remain distinct ' + colors.text, async () => {
     const { Input } = load('components/ui/Input.tsx', colors);
     let tree;
     await act(async () => { tree = create(React.createElement(Input, { label: 'Minimum', value: '', floatingLabel: true })); });
@@ -48,18 +48,44 @@ for (const colors of palettes) {
     let field = tree.root.findByType('TextInput');
     assert.equal(field.props.accessibilityLabel, 'Minimum');
     await act(async () => { field.props.onFocus({}); });
-    assert.equal(ring(), undefined);
-    assert.ok(rule(), 'typing exposes a bottom-only focus indicator');
+    assert.equal(ring().borderColor, colors.primary);
+    assert.equal(ring().borderWidth, 2);
+    assert.equal(rule(), undefined, 'typing must never expose a bottom-only focus indicator');
     assert.ok(tree.root.findAllByType('AppText').some(x => x.props.tone === 'primary'));
     field = tree.root.findByType('TextInput');
     await act(async () => { field.props.onBlur({}); });
     assert.equal(rule(), undefined);
+    assert.equal(ring(), undefined);
     await act(async () => { tree.update(React.createElement(Input, { label: 'Minimum', value: '', error: 'Invalid price' })); });
     assert.equal(ring().borderColor, colors.danger);
     assert.ok(tree.root.findAllByType('AppText').some(x => x.props.accessibilityRole === 'alert'));
     await act(async () => { tree.update(React.createElement(Input, { label: 'Minimum', editable: false, value: '1' })); });
     assert.equal(tree.root.findByType('TextInput').props.editable, false);
     assert.equal(rule(), undefined);
+    assert.equal(ring(), undefined);
+    await act(async () => { tree.unmount(); });
+  });
+  test('mounted legacy profile field and bare composer keep stable layout with no bottom-only line ' + colors.text, async () => {
+    const { Input } = load('components/ui/Input.tsx', colors);
+    let tree;
+    await act(async () => { tree = create(React.createElement(Input, { label: 'Website', variant: 'underline', restingUnderline: true })); });
+    const styles = () => tree.root.findAllByType('View').map(v=>flatten(v.props.style));
+    const ring = () => styles().find(s=>s.position === 'absolute' && s.borderColor !== undefined);
+    const geometry = () => styles().find(s=>s.minHeight === 52);
+    assert.equal(ring().borderColor,colors.border);
+    assert.equal(ring().borderWidth,1);
+    const idle=geometry();
+    await act(async () => { tree.root.findByType('TextInput').props.onFocus({}); });
+    assert.equal(ring().borderColor,colors.primary);
+    assert.equal(ring().borderWidth,2);
+    assert.deepEqual(geometry(),idle);
+    assert.ok(styles().every(s=>s.borderBottomWidth === undefined));
+    await act(async () => { tree.root.findByType('TextInput').props.onBlur({}); });
+    await act(async () => { tree.update(React.createElement(Input, { label: 'Message', variant: 'bare', density: 'compact' })); });
+    await act(async () => { tree.root.findByType('TextInput').props.onFocus({}); });
+    assert.equal(ring(),undefined);
+    assert.ok(styles().every(s=>s.borderBottomWidth === undefined));
+    assert.equal(tree.root.findByType('TextInput').props.underlineColorAndroid,'transparent');
     await act(async () => { tree.unmount(); });
   });
   test('mounted neutral composer option has actionable semantics without brand-filled background; errors and selected values remain distinguishable ' + colors.text, async () => {
@@ -96,4 +122,10 @@ test('real Create Design price sheet retains controlled inputs, validation and a
   assert.match(preview, /submitLabelFor\(activeDesignStatus\)[\s\S]*?variant="brand"/);
   assert.match(preview, /title="Delete draft" variant="danger"/);
   assert.match(read('components/ui/AppSelectSheet.tsx'), /title="Add"\s+variant="neutralOutline"/);
+});
+
+
+test('independent raw Android auth and measurement search controls suppress the platform underline', () => {
+  assert.match(read('components/auth/FloatingLabelInput.tsx'), /<TextInput\s+\{\.\.\.rest\}\s+underlineColorAndroid="transparent"/);
+  assert.match(read('components/sizing/MeasurementGuideWorkspace.tsx'), /<TextInput\s+underlineColorAndroid="transparent"\s+accessibilityLabel="Search measurement points"/);
 });

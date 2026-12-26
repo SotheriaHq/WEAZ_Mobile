@@ -72,6 +72,7 @@ export function FloatingLabelInput({
         )}
         <TextInput
           {...rest}
+          underlineColorAndroid="transparent"
           value={value}
           onChangeText={onChangeText}
           onFocus={(event) => {

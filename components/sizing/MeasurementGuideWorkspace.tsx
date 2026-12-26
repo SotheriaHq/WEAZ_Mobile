@@ -90,6 +90,7 @@ export function MeasurementGuideWorkspace({ unit, onUnitChange, onOpenReference 
     <>
       {!showStageCaption ? <AppText variant="captionBold" tone="primary">{active.label}</AppText> : null}
       <TextInput
+        underlineColorAndroid="transparent"
         accessibilityLabel="Search measurement points"
         placeholder="Search measurement points"
         placeholderTextColor={theme.colors.textMuted}
