@@ -16,6 +16,7 @@ import { markOrdersChanged } from '@/src/features/orders/orderRevision';
 import { useQueueClock, syncQueueClock } from '@/src/features/orders/queueClock';
 import { tokens } from '@/src/styles/tokens';
 import { formatMoney } from '@/src/utils/money';
+import { canConfirmReasonRefund, isReasonRefundPolicyValid, reasonRefundRows, refundFeePayerLabel } from '@/src/lib/reasonRefundPolicy';
 import { describeRefund } from '@/src/lib/refundPresentation';
 
 export function OrderQueueActions({ order, onChange, onRefresh }: {
@@ -57,6 +58,7 @@ export function OrderQueueActions({ order, onChange, onRefresh }: {
     finally { if (started === generation.current) { busyRef.current = false; setBusy(false); } }
   };
   const apply = async (action: 'retain' | 'cancel') => {
+    if (action === 'cancel' && (!quote || !canConfirmReasonRefund(quote.reasonPolicy, queue.orderRevision))) return;
     const started = generation.current;
     const result = action === 'retain'
       ? await CustomOrderQueueApi.retain(order.id, queue.orderRevision)
@@ -95,22 +97,28 @@ export function OrderQueueActions({ order, onChange, onRefresh }: {
       <AppBottomSheet visible={dialog !== null} title={dialog === 'cancel' ? 'Review your refund' : dialog === 'retain' ? 'Retain your position' : 'Place a new order'} onClose={() => { if (!busy) setDialog(null); }} scrollable>
         <View style={styles.stack}>
           {dialog === 'cancel' && quote ? <>
-            {([
+            {quote.reasonPolicy === undefined && ([
               [quote.checkoutProcessingFee ? 'Order amount captured' : 'Captured', quote.captureAmount], ['Garment subtotal', quote.garmentSubtotal],
               ['VAT withheld', quote.vatAmount], ['Garment cancellation charge', quote.garmentCharge],
               ['Jump fee cancellation charge', quote.jumpCharge], ['Delivery refunded in full', quote.deliveryAmount],
               ['Total withheld', quote.withheldAmount], ['Refund requested', quote.refundAmount],
             ] as const).map(([label, value]) => <AppText key={label} variant="body">{label}: {formatMoney(value, quote.currency)}</AppText>)}
+            {isReasonRefundPolicyValid(quote.reasonPolicy) ? <View style={styles.stack}>
+              {reasonRefundRows(quote.reasonPolicy).map(([label, value]) => <AppText key={label} variant="body">{label}: {quote.reasonPolicy!.currency} {value}</AppText>)}
+              <AppText variant="body">Processing fee payer: {refundFeePayerLabel(quote.reasonPolicy.processingFeePayer)}</AppText>
+              <AppText variant="body">{quote.reasonPolicy.policyNotice}</AppText>
+            </View> : null}
+            {quote.reasonPolicy !== undefined && !canConfirmReasonRefund(quote.reasonPolicy, queue.orderRevision) ? <AppText variant="body" tone="warning">This quote is not ready for confirmation. ARU must verify the refund and make it actionable first.</AppText> : null}
             {quote.checkoutProcessingFee?.scope === 'CHECKOUT' ? <AppText variant="body">Payment processing fee (whole checkout): {formatMoney(quote.checkoutProcessingFee.feeMinor / 100, quote.checkoutProcessingFee.currency, {withDecimals:true})}. It is separate from this order refund quote and not deducted again or allocated here. Finance reviews any applicable fee refund separately under the accepted policy and mandatory remedies.</AppText> : null}
             {quote.settlement?.status === 'RECORDED' && quote.settlement.currency !== quote.currency ? <AppText variant="body">Estimated refund to your original payment method: {formatMoney(Number(quote.settlement.amount), quote.settlement.currency)}. Uses the original payment rate of {quote.settlement.rate}. Minor-unit rounding is finalized when the refund is recorded.</AppText> : null}
             {quote.settlement?.status === 'REQUIRES_RECONCILIATION' ? <AppText variant="body" tone="warning">Your cancellation will be recorded. ARU must verify the original payment conversion before submitting the refund.</AppText> : null}
-            <AppText variant="body" tone="muted">These deductions also apply if the brand, ARU or automatic expiry cancels before Active. Cancellation requests a refund; it does not confirm bank credit.</AppText>
+            <AppText variant="body" tone="muted">The accepted policy and mandatory consumer rights determine eligible deductions and reimbursements. Cancellation requests a refund; it does not confirm bank credit.</AppText>
             {quote.orderRevision !== queue.orderRevision ? <>
               <AppText variant="body" tone="warning">The order changed. Review an updated refund quote before confirming.</AppText>
               <Button title="Refresh refund quote" variant="ghost" disabled={busy} onPress={() => void operation(async () => { const started = generation.current; const value = await CustomOrderQueueApi.quote(order.id); if (started === generation.current) { setQuote(value); onRefresh(); } })} />
             </> : null}
             <Input label="Cancellation reason (at least 3 characters)" value={reason} onChangeText={setReason} maxLength={1000} multiline />
-            <Button title={busy ? 'Cancelling…' : 'Confirm cancellation'} disabled={busy || reason.trim().length < 3 || quote.orderRevision !== queue.orderRevision} onPress={() => void operation(() => apply('cancel'))} />
+            <Button title={busy ? 'Cancelling…' : 'Confirm cancellation'} disabled={busy || reason.trim().length < 3 || quote.orderRevision !== queue.orderRevision || !canConfirmReasonRefund(quote.reasonPolicy, queue.orderRevision)} onPress={() => void operation(() => apply('cancel'))} />
           </> : null}
           {dialog === 'retain' ? <>
             <AppText variant="body">Use your one retain to add 42 days to the existing cancellation deadline. Your position and priority remain unchanged.</AppText>

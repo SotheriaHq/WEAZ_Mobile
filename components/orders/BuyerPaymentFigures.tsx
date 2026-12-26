@@ -21,6 +21,7 @@ export function BuyerPaymentFigures({ item, wholeCheckout = false }: {
     {typeof amount === 'number' && Number.isFinite(amount) && (
       <Figure label={fee === null ? 'Requested payment amount' : wholeCheckout ? 'Checkout total before processing fee' : 'Amount before processing fee'} amount={amount} currency={currency} />
     )}
+    {refunded && <AppText variant="captionRegular" tone="muted">Fee reimbursement is shown when verified separately under the accepted policy and mandatory remedies.</AppText>}
     {fee !== null && <Figure label="Payment processing fee" amount={fee} currency={currency} />}
     {debit !== null && <Figure label={refunded ? 'Original total charged' : underReview ? 'Total debited · Under review' : 'Total charged'} amount={debit} currency={currency} />}
     {(fee === null || debit === null) && <AppText variant="captionRegular" tone="muted">{

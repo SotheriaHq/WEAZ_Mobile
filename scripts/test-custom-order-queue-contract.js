@@ -99,3 +99,14 @@ assert.equal(emissions, 1, 'unmounted histories must release subscriptions');
 })().catch((error) => { console.error(error); process.exitCode = 1; });
 
 assert(fs.readFileSync(path.join(root,'components/orders/OrderQueueActions.tsx'),'utf8').includes('Payment processing fee (whole checkout)'), 'buyer fee disclosure must not be an individual-order deduction');
+
+const policy = load(path.join(root,'src/lib/reasonRefundPolicy.ts'), {'@/src/legal/legalVersion':{LEGAL_PAGE_VERSION:'2026.12.24-v1.9'}});
+const reasonQuote = {version:'2026.12.24-v1.9',cause:'SHOPPER_VOLUNTARY',principalAmount:'1000.00',processingFeeReimbursement:'0.00',processingFeePayer:'NONE',totalRefundAmount:'1000.00',currency:'NGN',verificationStatus:'VERIFIED',actionable:true,quoteRevision:9,policyNotice:'Review the verified refund'};
+assert(policy.canConfirmReasonRefund(undefined,9));
+assert(policy.canConfirmReasonRefund(reasonQuote,9));
+assert(!policy.canConfirmReasonRefund({...reasonQuote,actionable:false},9));
+assert(!policy.canConfirmReasonRefund(reasonQuote,8));
+assert(!policy.canConfirmReasonRefund({...reasonQuote,cause:'BRAND_CANCELLATION'},9));
+assert(!policy.canConfirmReasonRefund({...reasonQuote,verificationStatus:'REQUIRES_RECONCILIATION'},9));
+assert(!policy.canConfirmReasonRefund({...reasonQuote,totalRefundAmount:'-1.00'},9));
+assert(!policy.canConfirmReasonRefund({...reasonQuote,version:'2026.11.28-v1.8'},9));
