@@ -91,6 +91,42 @@ async function run(){
   assert.equal(view.root.findAllByType('LiquidGlassFill').length,1);
   await act(async()=>view.unmount());
 
+  // Mount every facet family with distinctive counts; they must never reach
+  // shopper chips, even if a background refresh supplies new counts.
+  const suppliedFacets={
+    ...Object.fromEntries(['categories','categoryTypes','brands','colors','sizes','tags'].map((k,i)=>[k,[facet(k,k,98760+i),facet(k+'-disabled',k+' disabled',0,true)]])),
+    audience:['MEN','WOMEN','UNISEX'].map((value,i)=>facet(value,value,98771+i)),
+    fulfilment:['READY_TO_WEAR','MADE_TO_ORDER'].map((value,i)=>facet(value,value,98774+i)),
+    onSale:[],inStockOnly:[],
+    dimensions:[{key:'sample',name:'Detail',isMulti:true,values:[facet('sample','Detail sample',98776)]}],
+    price:{min:1000,max:2000,currency:'NGN',bands:[{min:1000,max:2000,count:98777}]},
+    customFitAnySize:false,truncation:{category:{returned:2,available:98778}},
+  };
+  const countProps={visible:true,filters:{},sort:null,sortMenu:[policy.MARKET_V2_SORTS[0]],defaultSort:null,facets:suppliedFacets,facetsLoading:false,facetsError:null,onClose(){},onApply(){}};
+  await act(async()=>{view=create(React.createElement(MarketV2FilterSheet,countProps));});
+  const chips=()=>view.root.findAllByType('FilterChip');
+  const labels=()=>chips().map(x=>x.props.label);
+  const firstLabels=labels();
+  assert.ok(firstLabels.includes('1000 to 2000') && firstLabels.includes('Detail sample'));
+  assert.ok(firstLabels.includes('categories') && firstLabels.includes('tags'));
+  assert.ok(chips().find(x=>x.props.label==='categories disabled').props.disabled);
+  assert.ok(chips().every(x=>!Object.hasOwn(x.props,'count')),'no inventory count props reach shopper options');
+  assert.ok(!JSON.stringify(view.toJSON()).includes('98778'),'truncated facet notice does not expose counts');
+  const category=()=>chips().find(x=>x.props.label==='categories');
+  await act(async()=>category().props.onPress());
+  assert.equal(category().props.selected,true);
+  const updated={...suppliedFacets,categories:suppliedFacets.categories.map(x=>({...x,count:98799}))};
+  await act(async()=>view.update(React.createElement(MarketV2FilterSheet,{...countProps,facets:updated})));
+  assert.deepEqual(labels(),firstLabels,'count refresh must not alter option labels');
+  assert.equal(category().props.selected,true);
+  assert.ok(chips().every(x=>!Object.hasOwn(x.props,'count')));
+  await act(async()=>view.unmount());
+  // Legacy JS props must not reintroduce numeric inventory in shared chips.
+  await act(async()=>{view=create(React.createElement(FilterChip,{label:'Women',count:98799,onPress(){}}));});
+  assert.equal(view.root.findByType('Pressable').props.accessibilityLabel,'Women');
+  assert.ok(!JSON.stringify(view.toJSON()).includes('98799'));
+  await act(async()=>view.unmount());
+
   let applied=[],closed=0,searches=0;
   const makeProps=()=>({visible:true,filters:{audience:['MEN']},sort:null,sortMenu:[],defaultSort:null,facets:null,facetsLoading:false,facetsError:null,onClose:()=>closed++,onApply:(f,s)=>applied.push({f,s}),onSearch:()=>searches++});
   await act(async()=>{view=create(React.createElement(MarketV2FilterSheet,makeProps()));});
