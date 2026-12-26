@@ -121,7 +121,7 @@ export function RunwayGuide({onDismiss,targetForStep,targetRevision}:RunwayGuide
   </View>;
 }
 const styles=StyleSheet.create({
-  overlay:{...StyleSheet.absoluteFillObject,zIndex:80},
+  overlay:{position:"absolute",top:0,left:0,right:0,bottom:0,zIndex:80},
   shade:{position:'absolute'},
   spot:{position:'absolute',borderWidth:2,borderRadius:12},
   panel:{position:'absolute',left:16,right:16,paddingHorizontal:14,paddingVertical:12,borderRadius:14,gap:5,elevation:8,shadowOpacity:.2,shadowRadius:12},

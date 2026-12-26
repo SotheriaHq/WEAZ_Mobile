@@ -66,7 +66,7 @@ let state;function Host({actor}){ state=useRunwayGuide(actor);return null; }
  assert.match(screenSource,/targetForStep=\{guideTarget\}/);
  assert.match(screenSource,/guideCommentRef=\{guide.visible&&isCommercePageActive/);
  const guideSource=fs.readFileSync(path.join(root,'src/features/feed/components/RunwayGuide.tsx'),'utf8');
- assert.match(guideSource,/overlay:\{\.\.\.StyleSheet.absoluteFillObject/);
+ assert.match(guideSource,/overlay:\{position:"absolute",top:0,left:0,right:0,bottom:0/);
  assert.match(guideSource,/measureInWindow/);
  const slide=fs.readFileSync(path.join(root,'src/features/feed/components/FeedMediaSlide.tsx'),'utf8');
  assert.match(slide,/viewportWidth-8/);assert.match(slide,/viewportHeight-8/);assert.match(slide,/mediaFrame: \{ borderRadius:10/);
