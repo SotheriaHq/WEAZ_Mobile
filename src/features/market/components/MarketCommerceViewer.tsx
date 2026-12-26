@@ -1581,12 +1581,12 @@ export function MarketCommerceViewer({
                   hitSlop={8}
                   style={({ pressed }) => [styles.brandNameLink, pressed && styles.pressed]}
                 >
-                  <AppText variant="captionBold" tone="primary" numberOfLines={1}>
+                  <AppText variant="captionBold" tone="link" numberOfLines={1}>
                     {brandName}
                   </AppText>
                 </Pressable>
               ) : (
-                <AppText variant="captionBold" tone="primary" numberOfLines={1}>
+                <AppText variant="captionBold" tone="link" numberOfLines={1}>
                   {brandName}
                 </AppText>
               )}
@@ -1632,7 +1632,7 @@ export function MarketCommerceViewer({
                 <>
                   <View style={styles.sizeRecommendationHeader}>
                     <AppText variant="title">{sizeRecommendation.recommendedSize}</AppText>
-                    <AppText variant="captionBold" tone="primary">
+                    <AppText variant="captionBold" tone="calm">
                       {CONFIDENCE_LABELS[sizeRecommendation.confidenceLabel]}
                     </AppText>
                   </View>
@@ -1654,7 +1654,7 @@ export function MarketCommerceViewer({
                     accessibilityRole="button"
                     style={({ pressed }) => [styles.inlineLinkButton, pressed && styles.pressed]}
                   >
-                    <AppText variant="captionBold" tone="primary">
+                    <AppText variant="captionBold" tone="link">
                       {WHY_SIZE_EMOJI} Why this size?
                     </AppText>
                   </Pressable>
@@ -1709,7 +1709,7 @@ export function MarketCommerceViewer({
                       pressed && styles.pressed,
                     ]}
                   >
-                    <AppText variant="captionBold" tone="primary">
+                    <AppText variant="captionBold" tone="link">
                       #{tag.replace(/^#/, '')}
                     </AppText>
                   </Pressable>

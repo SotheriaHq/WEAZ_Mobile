@@ -255,7 +255,7 @@ function SuggestionCard({
               {formatPrice(item)}
             </AppText>
           ) : (
-            <AppText variant="captionBold" tone="primary" numberOfLines={1}>
+            <AppText variant="captionBold" tone="calm" numberOfLines={1}>
               {item.category?.name ?? item.brand?.name ?? 'Market pick'}
             </AppText>
           )}
