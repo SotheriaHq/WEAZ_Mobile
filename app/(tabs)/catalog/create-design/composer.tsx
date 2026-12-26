@@ -24,7 +24,7 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import { drillDownPush } from '@/src/utils/mobileNavigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -504,7 +504,13 @@ export default function CreateDesignComposerScreen() {
     selectedTags.length,
     missingRequiredMediaSlots,
   ]);
-  const canPreview = missingRequiredFields.length === 0;
+  const [galleryPreview, setGalleryPreview] = useState<{
+    images: readonly (string | null)[];
+    isCurrent: () => boolean;
+  } | null>(null);
+  const galleryPreviewOperation = useRef<object | null>(null);
+  const preparingImages = galleryPreview?.isCurrent() ? galleryPreview.images : undefined;
+  const canPreview = missingRequiredFields.length === 0 && !preparingImages;
 
   const groupedMeasurementPoints = useMemo(() => {
     if (!measurementPoints.length) return [];
@@ -540,9 +546,28 @@ export default function CreateDesignComposerScreen() {
         customOrderFieldErrors.rushTime,
     );
 
+  useFocusEffect(useCallback(() => () => {
+    galleryPreviewOperation.current = null;
+    setGalleryPreview(null);
+  }, []));
+
   const handlePickMedia = useCallback(
     async (source: 'camera' | 'library') => {
-      return pickMedia(source);
+      if (Platform.OS !== 'android' || source !== 'library') return pickMedia(source);
+      if (galleryPreviewOperation.current) return false;
+      const operation = {};
+      galleryPreviewOperation.current = operation;
+      try {
+        return await pickMedia(source, (images, isCurrent) => {
+          if (galleryPreviewOperation.current !== operation || !isCurrent()) return;
+          setGalleryPreview({ images, isCurrent });
+        });
+      } finally {
+        if (galleryPreviewOperation.current === operation) {
+          galleryPreviewOperation.current = null;
+          setGalleryPreview(null);
+        }
+      }
     },
     [pickMedia],
   );
@@ -879,8 +904,9 @@ export default function CreateDesignComposerScreen() {
                 <Button title="+" size="sm" variant="ghost" onPress={openMediaMenu} />
               </View>
             </View>
-            {assets.length > 0 && (
+            {(assets.length > 0 || preparingImages) && (
               <DesignMediaStrip
+                preparingImages={preparingImages}
                 assets={assets}
                 coverAssetId={coverAssetId}
                 onSetCover={setCoverAssetId}
@@ -1306,7 +1332,7 @@ export default function CreateDesignComposerScreen() {
                   }
                   variant="neutralOutline"
                   loading={saveState.action === 'draft'}
-                  disabled={!canSaveDraft || Boolean(saveState.action)}
+                  disabled={!canSaveDraft || Boolean(preparingImages) || Boolean(saveState.action)}
                   onPress={() => void save('draft')}
                   fullWidth
                 />

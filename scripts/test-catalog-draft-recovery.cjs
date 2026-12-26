@@ -45,6 +45,7 @@ mocks.set('react-native-safe-area-context', { SafeAreaView: 'SafeAreaView',
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) });
 const navigations = [];
 mocks.set('expo-router', { router: { replace: value => navigations.push(value), setParams: noop },
+  useFocusEffect: (effect) => React.useEffect(effect, [effect]),
   useLocalSearchParams: () => ({ recoveryTaskId: 'task', blank: '1' }) });
 for (const name of ['AppBackButton', 'AppBottomSheet', 'AppFloatingMenu', 'AppLoader',
   'AppSelectSheet', 'AppText', 'Button', 'Card', 'Chip', 'Input', 'OptionRow',

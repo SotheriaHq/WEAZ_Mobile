@@ -63,3 +63,86 @@ assert.match(optionsChip, /borderWidth: 0/);
 assert.match(optionsChip, /style=\{styles\.optionMark\}>\s*\{selected \? <AppText[^>]+>✓<\/AppText> : null\}/);
 assert.match(optionsChip, /accessibilityState=\{\{ selected: Boolean\(selected\), disabled: Boolean\(disabled \|\| readOnly\) \}\}/);
 assert.match(chip, /touchTarget: \{\s*minHeight: 44,/);
+
+const androidAutolinking = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).expo?.autolinking?.android;
+assert.ok(androidAutolinking?.buildFromSource?.includes('expo-image-picker'));
+const pickerManifest = require.resolve('expo-image-picker/package.json');
+const pickerVersion = JSON.parse(fs.readFileSync(pickerManifest, 'utf8')).version;
+const { addEarlyPreview, MODULE_PATH } = require('../plugins/with-android-design-gallery-preview');
+const kotlinPath = path.join(path.dirname(pickerManifest), MODULE_PATH);
+const originalPicker = fs.readFileSync(kotlinPath, 'utf8');
+const patchedPicker = addEarlyPreview(originalPicker, pickerVersion);
+assert.equal(addEarlyPreview(patchedPicker, pickerVersion), patchedPicker);
+assert.throws(() => addEarlyPreview(originalPicker, '0.0.0'));
+const report = patchedPicker.indexOf('sendEvent("onDesignPickerPreview", preview)');
+assert.ok(report > patchedPicker.indexOf('var result = launchPicker(pickerLauncher)'));
+assert.ok(report < patchedPicker.indexOf('mediaHandler.readExtras(result.data, options)'));
+assert.match(patchedPicker, /getPendingResultAsync[\s\S]*?mediaHandler\.readExtras\(bareResult, options\)/);
+
+const scopedPickerSource = fs.readFileSync(path.join(root, 'src/utils/scopedMediaPicker.ts'), 'utf8');
+const moduleCode = ts.transpileModule(scopedPickerSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
+}).outputText;
+let listener;
+let resolveNative;
+let listenerRemoved = false;
+let nativeSupported = true;
+const result = { canceled: false, assets: [{ uri: 'file:///prepared.jpg' }] };
+const calls = [];
+const native = {
+  addListener: (_event, fn) => {
+    listener = fn;
+    return { remove: () => { listenerRemoved = true; } };
+  },
+  launchDesignGalleryWithPreviewAsync: (_options, requestId) => {
+    calls.push(requestId);
+    return new Promise((resolve) => { resolveNative = resolve; });
+  },
+};
+const nativePicker = {
+  MediaTypeOptions: { All: 'All', Videos: 'Videos' },
+  getPendingResultAsync: async () => null,
+  launchImageLibraryAsync: async () => { calls.push('fallback'); return result; },
+};
+const mockedModules = {
+  'expo-image-picker': nativePicker,
+  'expo-modules-core': { requireOptionalNativeModule: () => nativeSupported ? native : null },
+  'react-native': { Platform: { OS: 'android' } },
+  '@react-native-async-storage/async-storage': { getItem: async () => null, removeItem: async () => true },
+};
+const pickerModule = { exports: {} };
+new Function('module', 'exports', 'require', moduleCode)(pickerModule, pickerModule.exports, (name) => mockedModules[name]);
+(async () => {
+  const { pickScopedMedia } = pickerModule.exports;
+  const previews = [];
+  let current = true;
+  const request = {
+    source: 'library', options: { allowsMultipleSelection: true, selectionLimit: 2 },
+    onDesignGalleryPreview: (files) => previews.push(files),
+  };
+  const task = pickScopedMedia({ actorId: 'actor', flowId: 'design-editor' }, request, () => current);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.length, 1);
+  const [requestId] = calls;
+  listener({ requestId: 'previous-request', images: ['content://other'] });
+  listener({ requestId, images: ['content://first', 'content://second', 'content://third'] });
+  assert.deepEqual(previews, []);
+  listener({ requestId, images: ['content://selected', ''] });
+  assert.deepEqual(previews, [['content://selected', null]]);
+  assert.equal(listenerRemoved, false);
+  listener({ requestId, images: ['content://duplicate'] });
+  assert.equal(previews.length, 1);
+  current = false;
+  resolveNative(result);
+  assert.deepEqual(await task, { status: 'cancelled' });
+  assert.equal(listenerRemoved, true);
+  nativeSupported = false;
+  const fallback = await pickScopedMedia({ actorId: 'actor', flowId: 'design-editor' }, request, () => true);
+  assert.equal(fallback.status, 'success');
+  assert.deepEqual(fallback.assets, result.assets);
+  assert.equal(calls.at(-1), 'fallback');
+  assert.equal(previews.length, 1);
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

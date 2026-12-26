@@ -1,0 +1,30 @@
+name: Android Design Gallery Native Compile
+
+on:
+  pull_request:
+    paths:
+      - 'plugins/with-android-design-gallery-preview.js'
+      - '.github/workflows/design-gallery-native-compile.yml'
+      - 'package-lock.json'
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - run: |
+          cd android
+          ./gradlew --no-daemon :expo-image-picker:compileDebugKotlin

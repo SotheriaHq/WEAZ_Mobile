@@ -1,9 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
+import { requireOptionalNativeModule } from 'expo-modules-core';
 import { Platform } from 'react-native';
 
 export type MediaPickerScope = { actorId: string; flowId: string; subjectId?: string | null };
-export type MediaPickerRequest = { source: 'camera' | 'library'; options: ImagePicker.ImagePickerOptions };
+export type DesignGalleryPreview = (images: readonly (string | null)[], isCurrent: () => boolean) => void;
+export type MediaPickerRequest = {
+  source: 'camera' | 'library';
+  options: ImagePicker.ImagePickerOptions;
+  onDesignGalleryPreview?: DesignGalleryPreview;
+};
+type DesignGalleryNativeModule = {
+  launchDesignGalleryWithPreviewAsync?: (options: ImagePicker.ImagePickerOptions, requestId: string) => Promise<ImagePicker.ImagePickerResult>;
+  addListener: (event: string, handler: (payload: { requestId?: unknown; images?: unknown }) => void) => { remove: () => void };
+};
 export type PickerPermissionIssue = {
   source: 'camera' | 'library'; title: string; message: string; canAskAgain: boolean;
 };
@@ -36,6 +46,37 @@ export async function readPickerPermission(request: MediaPickerRequest) {
   const required = requiredPickerPermission(request);
   return required === 'camera' ? ImagePicker.getCameraPermissionsAsync() :
     required === 'library' ? ImagePicker.getMediaLibraryPermissionsAsync() : null;
+}
+
+async function launchScopedDesignGallery(
+  request: MediaPickerRequest,
+  requestId: string,
+  isCurrent: () => boolean,
+) {
+  const native = requireOptionalNativeModule<DesignGalleryNativeModule>('ExponentImagePicker');
+  const emit = request.onDesignGalleryPreview;
+  if (!native?.launchDesignGalleryWithPreviewAsync || !emit) {
+    return ImagePicker.launchImageLibraryAsync(request.options);
+  }
+  let sent = false;
+  let subscription: { remove: () => void };
+  try {
+    subscription = native.addListener('onDesignPickerPreview', (payload) => {
+      if (sent || payload?.requestId !== requestId || !isCurrent() || !Array.isArray(payload.images)) return;
+      const max = request.options.selectionLimit ?? 0;
+      if (!max || payload.images.length === 0 || payload.images.length > max) return;
+      sent = true;
+      emit(payload.images.map((uri) =>
+        typeof uri === 'string' && uri.startsWith('content://') ? uri : null), isCurrent);
+    });
+  } catch {
+    return ImagePicker.launchImageLibraryAsync(request.options);
+  }
+  try {
+    return await native.launchDesignGalleryWithPreviewAsync(request.options, requestId);
+  } finally {
+    subscription.remove();
+  }
 }
 
 /** Called only by an explicit user action. Android replay is bound to a durable subject. */
@@ -94,8 +135,11 @@ export async function pickScopedMedia(
       } catch { /* Selection works even when recovery storage is unavailable. */ }
     }
     if (!isCurrent()) return { status: 'cancelled' };
-    const result = await (request.source === 'camera' ? ImagePicker.launchCameraAsync(request.options) :
-      ImagePicker.launchImageLibraryAsync(request.options));
+    const result = await (request.source === 'camera'
+      ? ImagePicker.launchCameraAsync(request.options)
+      : Platform.OS === 'android' && scope.flowId === 'design-editor' && request.onDesignGalleryPreview
+        ? launchScopedDesignGallery(request, operationId, isCurrent)
+        : ImagePicker.launchImageLibraryAsync(request.options));
     if (!isCurrent() || result.canceled || !result.assets?.length) return { status: 'cancelled' };
     return { status: 'success', assets: result.assets, isCurrent };
   } catch {
