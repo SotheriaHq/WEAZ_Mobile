@@ -3,6 +3,8 @@ import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { AppState, Platform } from 'react-native';
 import type * as ExpoNotifications from 'expo-notifications';
+import { toByteArray } from 'base64-js';
+import { securityIdentityFromToken } from '@/src/auth/securityChallenge';
 
 import {
   NotificationsApi,
@@ -51,6 +53,7 @@ function enqueuePushMutation<T>(operation: () => Promise<T>): Promise<T> {
 }
 let lastSuccessfulRegistrationKey: string | null = null;
 let lastSuccessfulRegistrationAt = 0;
+let lastSuccessfulRegistrationIdentity: string | null = null;
 let registrationEpoch = 0;
 let acceptedPushRegistration: PushRegistrationRecord | null = null;
 
@@ -228,6 +231,10 @@ async function ensureAndroidNotificationChannel(NotificationsModule: ExpoNotific
   await ensureAndroidPushChannels(NotificationsModule);
 }
 
+function registrationIdentity(token: string | null | undefined): string | null {
+  return securityIdentityFromToken(token, value => String.fromCharCode(...toByteArray(value)));
+}
+
 export function buildPushRegistrationKey(record: PushRegistrationRecord): string {
   return [
     record.userId,
@@ -331,6 +338,7 @@ function invalidatePushRegistration() {
   registrationEpoch += 1;
   lastSuccessfulRegistrationKey = null;
   lastSuccessfulRegistrationAt = 0;
+  lastSuccessfulRegistrationIdentity = null;
   publishRegistrationState({ result: null, attemptedAt: null });
 }
 
@@ -377,7 +385,8 @@ async function attemptPushRegistration(params: {
   const authToken = readString(params.authToken);
   const apiBaseUrl = readString(getActiveApiBaseUrl());
 
-  if (!userId || !authToken) return { status: 'skipped', reason: 'unauthenticated' };
+  const sessionIdentity = registrationIdentity(authToken);
+  if (!userId || !authToken || !sessionIdentity?.startsWith(`${userId}:`)) return { status: 'skipped', reason: 'unauthenticated' };
   if (!apiBaseUrl) return { status: 'skipped', reason: 'api-base-url-missing' };
   if (isExpoGoAndroid()) return { status: 'skipped', reason: 'expo-go-android-unsupported' };
   // A sign-out anywhere below (it bumps the epoch) cancels this attempt.
@@ -440,6 +449,7 @@ async function attemptPushRegistration(params: {
     if (
       !params.force &&
       lastSuccessfulRegistrationKey === nextKey &&
+      lastSuccessfulRegistrationIdentity === sessionIdentity &&
       Date.now() - lastSuccessfulRegistrationAt < PUSH_REGISTRATION_REVALIDATION_MS
     ) {
       return { status: 'skipped', reason: 'already-registered' };
@@ -483,6 +493,7 @@ async function attemptPushRegistration(params: {
           return { status: 'skipped', reason: 'registration-cancelled' };
         }
         lastSuccessfulRegistrationKey = nextKey;
+        lastSuccessfulRegistrationIdentity = sessionIdentity;
         lastSuccessfulRegistrationAt = nextRecord.registeredAt ?? Date.now();
         return { status: 'registered', token };
       })
@@ -644,7 +655,9 @@ export function useAuthenticatedPushTokenRegistration(params: {
         clearRetry();
         return;
       }
-      if (getPushRegistrationState().result?.status === 'registered') return;
+      if (getPushRegistrationState().result?.status === 'registered' &&
+          lastSuccessfulRegistrationIdentity === registrationIdentity(authToken) &&
+          Date.now() - lastSuccessfulRegistrationAt < PUSH_REGISTRATION_REVALIDATION_MS) return;
       failures = 0;
       attempt();
     });

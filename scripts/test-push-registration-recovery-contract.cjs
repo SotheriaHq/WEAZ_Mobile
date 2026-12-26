@@ -77,6 +77,13 @@ function loadRegistration({ phone = {}, api = {}, storage = {} } = {}) {
       }
       if (request === 'expo-notifications') return notificationsModule;
       if (request === '@/src/api/NotificationsApi') return { NotificationsApi: notificationsApi };
+      if (request === 'base64-js') return {toByteArray: value => Buffer.from(value,'base64')};
+      if (request === '@/src/auth/securityChallenge') return {
+        securityIdentityFromToken: token => {
+          const fixtures = {'token':'user-1:session:1:User','token-A':'user-A:session:1:User','token-B':'user-B:session:1:User','token-u1':'u1:session:1:User','token-u1-refresh':'u1:session:1:User','token-u1-new':'u1:another-session:1:User','token-a':'a:session:1:User','token-b':'b:session:1:User'};
+          return fixtures[token] ?? null;
+        },
+      };
       if (request === '@/src/api/httpClient') return { getActiveApiBaseUrl: () => 'https://api.wiez.test' };
       if (request === '@/src/notifications/pushChannels') return { ensureAndroidPushChannels: async () => undefined };
       throw new Error(`unexpected import ${request}`);
@@ -156,6 +163,17 @@ async function main() {
     const forced = await push.registerAuthenticatedPushToken({ userId: 'u1', authToken: 'token-u1', force: true });
     assert.equal(forced.status, 'registered');
     assert.equal(calls.register.length, 2);
+  }
+
+  // New session for the same shopper must register; JWT refresh of the same
+  // session retains deduplication, and a different account's bearer is refused.
+  {
+    const {push,calls}=loadRegistration();
+    assert.equal((await push.registerAuthenticatedPushToken({userId:'u1',authToken:'token-u1'})).status,'registered');
+    sameData(await push.registerAuthenticatedPushToken({userId:'u1',authToken:'token-u1-refresh'}),{status:'skipped',reason:'already-registered'});
+    assert.equal((await push.registerAuthenticatedPushToken({userId:'u1',authToken:'token-u1-new'})).status,'registered');
+    sameData(await push.registerAuthenticatedPushToken({userId:'u1',authToken:'token-b'}),{status:'skipped',reason:'unauthenticated'});
+    assert.equal(calls.register.length,2);
   }
 
   // Account change: B's write waits for A's to land, so the last write, which

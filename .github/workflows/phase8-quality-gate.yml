@@ -129,7 +129,7 @@ jobs:
         run: npm run test:display-currency
 
       - name: Push registration recovery
-        run: npm run test:push-registration-recovery-contract
+        run: npm run test:push-registration-recovery-contract && npm run test:push-token-registration-contract
 
       - name: Email verification recovery contract
         run: node scripts/test-email-verification-notice-contract.js
