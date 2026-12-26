@@ -77,8 +77,8 @@ function TabItem({ tab, tabIndex, activeTab, swipeProgress, handlePress, handleT
     }
 
     return {
-      fontFamily: isActive ? tokens.fontFamily.bold : tokens.fontFamily.semiBold,
-      fontWeight: isActive ? '700' : '600',
+      fontFamily: tokens.fontFamily.semiBold,
+      fontWeight: '600',
       color: isActive ? (theme.colors.actionBrand ?? theme.colors.primary) : theme.colors.textSecondary,
     };
   }, [activeTab, swipeProgress, tab.key, tabIndex, theme]);
