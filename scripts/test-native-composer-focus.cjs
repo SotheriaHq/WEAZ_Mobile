@@ -36,7 +36,7 @@ const palettes = [
   { primary: '#b998ff', border: '#555', danger: '#ff9191', surfaceRecessed: '#242424', surfaceAlt: '#333', primarySoft: '#322453', text: '#ddd', disabledSurface: '#222', textMuted: '#aaa' },
 ];
 for (const colors of palettes) {
-  test('mounted native focus has a whole-field outline without a bottom rule; errors and disable remain distinct ' + colors.text, async () => {
+  test('mounted native focus scales the field with no outline or bottom rule; errors and disable remain distinct ' + colors.text, async () => {
     const { Input } = load('components/ui/Input.tsx', colors);
     let tree;
     await act(async () => { tree = create(React.createElement(Input, { label: 'Minimum', value: '', floatingLabel: true })); });
@@ -48,14 +48,15 @@ for (const colors of palettes) {
     let field = tree.root.findByType('TextInput');
     assert.equal(field.props.accessibilityLabel, 'Minimum');
     await act(async () => { field.props.onFocus({}); });
-    assert.equal(ring().borderColor, colors.primary);
-    assert.equal(ring().borderWidth, 2);
+    assert.equal(ring(), undefined, 'focus draws no coloured outline');
+    assert.ok(styles().some((s) => JSON.stringify(s.transform) === JSON.stringify([{ scale: 1.015 }])), 'the focused field scales up slightly');
     assert.equal(rule(), undefined, 'typing must never expose a bottom-only focus indicator');
-    assert.ok(tree.root.findAllByType('AppText').some(x => x.props.tone === 'primary'));
+    assert.equal(tree.root.findAllByType('AppText').some(x => x.props.tone === 'primary'), false, 'the label takes no highlight colour');
     field = tree.root.findByType('TextInput');
     await act(async () => { field.props.onBlur({}); });
     assert.equal(rule(), undefined);
     assert.equal(ring(), undefined);
+    assert.ok(styles().every((s) => s.transform === undefined), 'the field returns to its resting size');
     await act(async () => { tree.update(React.createElement(Input, { label: 'Minimum', value: '', error: 'Invalid price' })); });
     assert.equal(ring().borderColor, colors.danger);
     assert.ok(tree.root.findAllByType('AppText').some(x => x.props.accessibilityRole === 'alert'));
@@ -72,13 +73,11 @@ for (const colors of palettes) {
     const styles = () => tree.root.findAllByType('View').map(v=>flatten(v.props.style));
     const ring = () => styles().find(s=>s.position === 'absolute' && s.borderColor !== undefined);
     const geometry = () => styles().find(s=>s.minHeight === 52);
-    assert.equal(ring().borderColor,colors.border);
-    assert.equal(ring().borderWidth,1);
+    assert.equal(ring(),undefined,'fields show no resting border');
     const idle=geometry();
     await act(async () => { tree.root.findByType('TextInput').props.onFocus({}); });
-    assert.equal(ring().borderColor,colors.primary);
-    assert.equal(ring().borderWidth,2);
-    assert.deepEqual(geometry(),idle);
+    assert.equal(ring(),undefined,'focus draws no coloured outline');
+    assert.equal(geometry().minHeight,idle.minHeight);
     assert.ok(styles().every(s=>s.borderBottomWidth === undefined));
     await act(async () => { tree.root.findByType('TextInput').props.onBlur({}); });
     await act(async () => { tree.update(React.createElement(Input, { label: 'Message', variant: 'bare', density: 'compact' })); });

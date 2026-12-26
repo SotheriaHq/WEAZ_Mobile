@@ -775,7 +775,7 @@ export function AppBottomSheet({
                             styles.headerMeta,
                             {
                               backgroundColor: theme.colors.primarySoft,
-                              borderColor: theme.colors.focusRing,
+                              borderColor: 'transparent',
                             },
                           ]}
                         >

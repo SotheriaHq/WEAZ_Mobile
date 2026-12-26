@@ -116,7 +116,7 @@ export function CollapsibleSearch({
             collapsedVariant === 'bare' && styles.iconButtonBare,
             {
               backgroundColor: collapsedVariant === 'bare' ? 'transparent' : (theme.colors.surfaceCard ?? theme.colors.surface),
-              borderColor: collapsedVariant === 'bare' ? 'transparent' : (theme.colors.borderDefault ?? theme.colors.border),
+              borderColor: 'transparent',
               opacity: pressed ? 0.82 : 1,
             },
           ]}

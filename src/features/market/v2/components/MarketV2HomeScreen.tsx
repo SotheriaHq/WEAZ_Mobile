@@ -672,7 +672,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
             accessibilityLabel="Sort and filter the Market"
           >
             <AruIcon name="sort-filter" size={18} active={applied.length > 0} />
-            {applied.length > 0 ? <View pointerEvents="none" style={[styles.appliedFilterMark, { backgroundColor: theme.colors.calm }]} /> : null}
+            {applied.length > 0 ? <View pointerEvents="none" style={[styles.appliedFilterMark, { backgroundColor: theme.colors.textPrimary }]} /> : null}
           </QuickPressable>
         </View>
       </View>

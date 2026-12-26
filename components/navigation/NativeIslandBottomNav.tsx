@@ -333,7 +333,7 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
               >
                 <AppText
                   variant="captionBold"
-                  tone="calm"
+                  tone="default"
                   numberOfLines={1}
                   style={[styles.tabLabelBase, lensHalo]}
                   maxFontSizeMultiplier={1.2}

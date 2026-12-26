@@ -263,9 +263,7 @@ export function AppFloatingMenu({ visible, anchorRef, anchorMetrics, options, on
                 !isLast && { borderBottomWidth: 2, borderBottomColor: theme.colors.border },
                 isFirst && { borderTopLeftRadius: 11, borderTopRightRadius: 11 },
                 isLast && { borderBottomLeftRadius: 11, borderBottomRightRadius: 11 },
-                pressed && {
-                  backgroundColor: theme.colors.primarySoft,
-                },
+                pressed && { transform: [{ scale: 1.02 }] },
                 pressed && styles.optionPressed,
                 option.disabled && styles.optionDisabled,
               ]}

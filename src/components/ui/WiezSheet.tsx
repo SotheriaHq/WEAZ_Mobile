@@ -67,9 +67,9 @@ export function WiezSheet({
                   styles.optionRow,
                   {
                     backgroundColor: pressed
-                      ? theme.colors.calmSoft
+                      ? theme.colors.surfaceAlt
                       : theme.colors.surfaceAlt,
-                    borderColor: pressed ? theme.colors.calm : theme.colors.border,
+                    borderColor: theme.colors.border,
                     opacity: option.disabled ? 0.52 : pressed ? 0.82 : 1,
                   },
                 ]}

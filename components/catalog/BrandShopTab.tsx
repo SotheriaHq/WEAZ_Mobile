@@ -214,13 +214,14 @@ function RailChip({
       onPress={onPress}
       style={({ pressed }) => [
         styles.railChip,
-        { borderBottomColor: selected ? theme.colors.calm : 'transparent' },
+        { borderBottomColor: 'transparent' },
+        selected && { transform: [{ scale: 1.04 }] },
         pressed && { opacity: 0.72 },
       ]}
       accessibilityRole="button"
       accessibilityState={{ selected }}
     >
-      <AppText variant={selected ? 'captionBold' : 'captionRegular'} tone={selected ? 'primary' : 'secondary'}>
+      <AppText variant={selected ? 'captionBold' : 'captionRegular'} tone={selected ? 'default' : 'secondary'}>
         {label}
       </AppText>
     </Pressable>
