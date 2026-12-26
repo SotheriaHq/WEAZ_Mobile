@@ -620,7 +620,7 @@ export const MessagingApi = {
     };
   },
 
-  async uploadMessageAttachment(file: NativeMessageUpload): Promise<UploadedMessageAttachment> {
+  async uploadMessageAttachment(file: NativeMessageUpload, config?: SessionRequestConfig): Promise<UploadedMessageAttachment> {
     const isDocument =
       file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
     assertValidPickedUploadAsset(
@@ -639,6 +639,7 @@ export const MessagingApi = {
       ? '/uploads/message-document'
       : '/uploads/message-image';
     const response = await apiClient.post(endpoint, formData, {
+      ...config,
       timeout: 120_000,
       headers: { 'Content-Type': 'multipart/form-data' },
     });
