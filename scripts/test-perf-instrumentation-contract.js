@@ -409,9 +409,20 @@ check(
   /useRegisterOpenOverlay\(mounted\)/.test(read('components/ui/AppBottomSheet.tsx')),
 );
 // Endless native-driven loops on every card were a 24MB GC every ~1.3s.
+// The shared heartbeat preserves the visible beat without independent card loops.
+const bagPulseSource = read('components/ui/BagPulseIcon.tsx');
+const bagClockSource = read('src/features/bagging/bagHeartbeat.ts');
 check(
-  'card pulses are bounded',
-  /iterations: status === 'bagging' \? -1 : 3/.test(read('components/ui/BagPulseIcon.tsx')) &&
+  'card pulses use one bounded-work foreground clock, never individual loops',
+  /useBagHeartbeat\(animated && status !== 'disabled' && status !== 'bagging'\)/.test(bagPulseSource) &&
+    !/Animated\.(?:loop|timing)|setInterval\(/.test(bagPulseSource) &&
+    (bagClockSource.match(/new Animated\.Value\(/g) || []).length === 1 &&
+    (bagClockSource.match(/setInterval\(/g) || []).length === 1 &&
+    /BAG_HEARTBEAT_PERIOD_MS = 4200/.test(bagClockSource) &&
+    /subscribers > 0 && appActive && !reduceMotion/.test(bagClockSource) &&
+    /active = live && focused/.test(bagClockSource) &&
+    /isInteraction: false/.test(bagClockSource) &&
+    /clearInterval\(timer\)/.test(bagClockSource) &&
     /iterations: 3/.test(read('components/ui/NewDropBadge.tsx')) &&
     /return \(\) => loop\.stop\(\)/.test(read('components/ui/NewDropBadge.tsx')),
 );
