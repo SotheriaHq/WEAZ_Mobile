@@ -37,11 +37,11 @@ async function main(){let mounted;const find=(name,title)=>mounted.root.findAllB
   user='actor-b';identity='actor-b:session-b:1:User';scope=2;
   await act(async()=>mounted.update(React.createElement(Screen)));
   const second=calls[1];assertConfig(second,identity,2);assert.equal(first.config.signal.aborted,true);
-  await act(async()=>second.resolve(response(settings(false))));
+  await act(async()=>second.resolve(response({...settings(false),securityCriticalScenarios:[]})));
   await act(async()=>first.resolve(response(settings(true))));
   assert.equal(find('Toggle','General email updates').props.value,false,'prior account read cannot overwrite new settings');
   await act(async()=>find('Toggle','Password changed').props.onChange(false));
-  assert.equal(patchCount(),0);assert.equal(only('Input').props.secureTextEntry,true);
+  assert.equal(patchCount(),0,'known critical scenario still prompts under stale server list');assert.equal(only('Input').props.secureTextEntry,true);
   await act(async()=>only('Input').props.onChangeText('synthetic-proof'));
   const oldConfirm=find('Button','Confirm').props.onPress;
   identity='actor-b:session-b-new:2:User';scope=3;

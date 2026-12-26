@@ -39,6 +39,13 @@ type PendingCriticalChange =
   | { type: 'securityCriticalEnabled'; nextValue: false; authority: Authority }
   | { type: 'scenario'; scenarioKey: string; nextValue: false; authority: Authority };
 
+// Known account-security alerts still require local confirmation if an older
+// cached server preference catalogue omits their critical classification.
+const KNOWN_SECURITY_SCENARIOS = new Set([
+  'auth.signin.new_device', 'auth.signin.high_risk', 'auth.password.changed',
+  'auth.email.changed', 'auth.two_factor.disabled', 'notification.LOGIN', 'notification.LOGOUT_ALL',
+]);
+
 const GROUP_ORDER = [
   'Security',
   'Orders & Checkout',
@@ -240,7 +247,7 @@ function BoundEmailPreferences({ actorId, status, isAuthenticated }: { actorId?:
   }, [settings]);
 
   const isCritical = useCallback(
-    (scenarioKey: string) => settings?.securityCriticalScenarios.includes(scenarioKey) ?? false,
+    (scenarioKey: string) => KNOWN_SECURITY_SCENARIOS.has(scenarioKey) || (settings?.securityCriticalScenarios.includes(scenarioKey) ?? false),
     [settings?.securityCriticalScenarios],
   );
 
