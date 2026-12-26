@@ -1056,6 +1056,7 @@ export const brandApi = {
     page?: number;
     limit?: number;
     scope?: CollectionScope;
+    publicView?: boolean;
     forceRefresh?: boolean;
   }): Promise<{ items: CollectionDto[]; total: number; hasMore: boolean }> {
     try {
@@ -1086,6 +1087,7 @@ export const brandApi = {
 
       const params = new URLSearchParams();
       if (visibilityQuery) params.set('visibility', visibilityQuery);
+      if (args?.scope === 'store' && args.publicView) params.set('view','public');
       if (args?.limit) params.set('limit', String(args.limit));
 
       const basePath = getCollectionBasePath(args?.scope);
@@ -1508,19 +1510,17 @@ export const brandApi = {
    */
   async getCollectionDetail(
     collectionId: string,
-    opts?: { scope?: CollectionScope; forceRefresh?: boolean },
+    opts?: { scope?: CollectionScope; forceRefresh?: boolean; publicView?: boolean },
   ): Promise<CollectionDetailDto | null> {
     try {
       const basePath = getCollectionBasePath(opts?.scope);
+      const publicView=opts?.scope === 'store' && opts.publicView === true;
       const response = await apiClient.get(
         `${basePath}/${collectionId}`,
-        opts?.forceRefresh
+        publicView || opts?.forceRefresh
           ? {
-              params: { _cb: Date.now() },
-              headers: {
-                'Cache-Control': 'no-store',
-                Pragma: 'no-cache',
-              },
+              params: {...(publicView?{view:'public'}:{}),...(opts?.forceRefresh?{_cb:Date.now()}:{})},
+              ...(opts?.forceRefresh?{headers:{'Cache-Control':'no-store',Pragma:'no-cache'}}:{}),
             }
           : undefined,
       );
