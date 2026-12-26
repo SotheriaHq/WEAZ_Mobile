@@ -71,7 +71,7 @@ type Variant =
   | 'brandProfileTitle'
   | 'brandProfileStatLabel';
 
-type Tone ='default' | 'secondary' | 'muted' | 'inverse' | 'primary' | 'itemPrice' | 'danger' | 'success' | 'warning' | 'disabled';
+type Tone ='default' | 'secondary' | 'muted' | 'inverse' | 'primary' | 'calm' | 'link' | 'itemPrice' | 'danger' | 'success' | 'warning' | 'disabled';
 type TypographyTokenKey =
   | 'display'
   | 'title'
@@ -287,6 +287,11 @@ function getToneColor(tone: Tone, theme: ReturnType<typeof useTheme>['theme']) {
       return theme.colors.textInverse;
     case 'primary':
       return theme.colors.primary;
+    // Calm second colour: selected states and counts.
+    case 'calm':
+      return theme.colors.calmText;
+    case 'link':
+      return theme.colors.link;
     case 'itemPrice':
       return theme.colors.itemPriceText;
     case 'danger':

@@ -1143,7 +1143,7 @@ async function runTests() {
             const unreadText = collectNodes(slot, n => n.type === 'AppText');
             assert.equal(unreadText.length, count ? 1 : 0);
             if (count) {
-              assert.equal(unreadText[0].props.tone, 'primary');
+              assert.equal(unreadText[0].props.tone, 'calm');
               assert.equal(unreadText[0].props.variant, 'islandCount');
               assert.equal(tokens.typography.islandCount.weight, '800');
               assert.equal(unreadText[0].children.join(''), count > 99 ? '99+' : String(count));
@@ -1155,7 +1155,7 @@ async function runTests() {
               const bagCount = collectNodes(bag, n => n.props?.testID === 'island-count-anchor')[0];
               assert.ok(bagCount);
               const bagText = collectNodes(bagCount, n => n.type === 'AppText')[0];
-              assert.equal(bagText.props.tone, 'primary');
+              assert.equal(bagText.props.tone, 'calm');
               assert.equal(bagText.props.variant, 'islandCount');
             }
             await renderer.act(async () => tab.props.onPress());

@@ -333,7 +333,7 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
               >
                 <AppText
                   variant="captionBold"
-                  tone="primary"
+                  tone="calm"
                   numberOfLines={1}
                   style={[styles.tabLabelBase, lensHalo]}
                   maxFontSizeMultiplier={1.2}
@@ -356,7 +356,7 @@ export const NativeIslandTabIcon = React.memo(function NativeIslandTabIcon({
           importantForAccessibility="no-hide-descendants"
         >
           {typeof badge === 'number' && badge > 0 ? (
-            <AppText variant="islandCount" tone="primary" maxFontSizeMultiplier={1.1} style={lensHalo}>
+            <AppText variant="islandCount" tone="calm" maxFontSizeMultiplier={1.1} style={lensHalo}>
               {badge > 99 ? '99+' : badge}
             </AppText>
           ) : null}
