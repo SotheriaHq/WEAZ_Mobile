@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, useState } from 'react';
 import { Animated, StyleSheet } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
@@ -43,8 +43,18 @@ export const BagItButton = memo(function BagItButton({
   mode = 'standard',
   accessibilityLabel,
 }: BagItButtonProps) {
-  const live = !disabled && !busy && Boolean(onPress);
+  const [pending, setPending] = useState(false);
+  const live = !disabled && !busy && !pending && Boolean(onPress);
   const beating = useBagHeartbeat(live);
+  const handlePress = () => {
+    const result = onPress?.();
+    if (result && typeof result.then === 'function') {
+      setPending(true);
+      const settle = () => setPending(false);
+      void result.then(settle, settle);
+    }
+    return result;
+  };
 
   return (
     <Button
@@ -53,7 +63,7 @@ export const BagItButton = memo(function BagItButton({
         variant="ghost"
         disabled={disabled || !onPress}
         loading={busy}
-        onPress={onPress}
+        onPress={handlePress}
         accessibilityLabel={accessibilityLabel ?? label}
         style={styles.pill}
         left={

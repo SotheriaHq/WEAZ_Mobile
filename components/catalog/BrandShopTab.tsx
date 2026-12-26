@@ -1085,6 +1085,7 @@ export function BrandShopTab({
                     >
                       <BagPulseIcon
                         status={getPulseStatus(activeProduct.id, activeStock <= 0)}
+                        animated={!busyByProductId[activeProduct.id] && !cartByProductId[activeProduct.id]}
                         context="single"
                         size={34}
                       />
@@ -1110,6 +1111,7 @@ export function BrandShopTab({
                       >
                         <BagPulseIcon
                           status={getPulseStatus(activeProduct.id, false)}
+                          animated={!busyByProductId[activeProduct.id] && !customBagByProductId[activeProduct.id]}
                           context="single"
                           mode="custom"
                           size={34}

@@ -501,6 +501,7 @@ export function CollectionCommerceViewer({
           <View style={styles.productActions}>
             <Button
               title={BAG_IT_LABEL}
+              bagPulse
               left={<AruIcon name="bag-it" size={16} active theme={item.inBag ? undefined : 'dark'} />}
               size="sm"
               variant={item.inBag ? 'secondary' : 'brand'}
@@ -663,7 +664,7 @@ export function CollectionCommerceViewer({
         </View>
         <View style={styles.stickyActions}>
           <Button title="Bag selected" size="sm" variant="outline" onPress={handleBagSelected} disabled={selectedProducts.length === 0 || Boolean(busy)} loading={busy === 'bag-selected'} />
-          <Button title={BAG_ALL_LABEL} size="sm" variant="brand" onPress={handleBagAll} disabled={Boolean(busy) || isOwnBrand} loading={busy === 'bag-all'} />
+          <Button title={BAG_ALL_LABEL} bagPulse size="sm" variant="brand" onPress={handleBagAll} disabled={Boolean(busy) || isOwnBrand} loading={busy === 'bag-all'} />
         </View>
       </View>
 

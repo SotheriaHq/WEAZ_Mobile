@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
+import { BAG_ALL_LABEL, BAG_IT_LABEL } from '@/src/constants/bagging';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { tokens } from '@/src/styles/tokens';
 import { useAndroidOverlaySystemBars } from '@/src/system/AndroidSystemBars';
@@ -808,6 +809,7 @@ export function AppBottomSheet({
                   {onDone ? (
                     <Button
                       title={doneLabel}
+                      bagPulse={doneLabel === BAG_IT_LABEL || doneLabel === BAG_ALL_LABEL}
                       size="sm"
                       onPress={onDone}
                       disabled={doneDisabled}

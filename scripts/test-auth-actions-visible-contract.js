@@ -66,6 +66,9 @@ function load(file) {
   const localRequire = (name) => {
     if (name === 'react') return React;
     if (name === 'react-native') return native;
+    if (name === '@/src/features/bagging/bagHeartbeat') return {
+      bagHeartbeatContentScale: 1.03, useBagHeartbeat: () => false,
+    };
     if (name === 'expo-linear-gradient') return { LinearGradient: 'View' };
     if (name === '@/components/ui/AppText') {
       return { AppText: (props) => React.createElement('Text', props, props.children) };

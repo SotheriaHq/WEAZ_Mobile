@@ -41,6 +41,12 @@ export const bagHeartbeatScale = pulse.interpolate({
   outputRange: [1, 1.06],
 });
 
+/** Smaller pulse for a complete action label rather than only its icon. */
+export const bagHeartbeatContentScale = pulse.interpolate({
+  inputRange: [0, 1],
+  outputRange: [1, 1.03],
+});
+
 /** Glow ring opacity, rising with each beat. */
 export const bagHeartbeatGlow = pulse.interpolate({
   inputRange: [0, 1],
@@ -51,7 +57,9 @@ let subscribers = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 let running: Animated.CompositeAnimation | null = null;
 let appActive = AppState.currentState === 'active';
-let reduceMotion = false;
+// Stay still until the system preference has been confirmed.
+let reduceMotion = true;
+let motionPreferenceVersion = 0;
 type Removable = { remove(): void };
 let appStateSubscription: Removable | null = null;
 let reduceMotionSubscription: Removable | null = null;
@@ -108,6 +116,7 @@ function handleAppState(next: AppStateStatus) {
 }
 
 function handleReduceMotion(enabled: boolean) {
+  motionPreferenceVersion += 1;
   reduceMotion = enabled;
   if (canRun()) startClock();
   else stopClock();
@@ -118,12 +127,18 @@ function subscribe() {
   if (subscribers === 1) {
     appActive = AppState.currentState === 'active';
     appStateSubscription = AppState.addEventListener('change', handleAppState);
+    reduceMotion = true;
+    const version = ++motionPreferenceVersion;
     reduceMotionSubscription = AccessibilityInfo.addEventListener(
       'reduceMotionChanged',
       handleReduceMotion,
     );
     void AccessibilityInfo.isReduceMotionEnabled()
-      .then(handleReduceMotion)
+      .then((enabled) => {
+        if (subscribers > 0 && version === motionPreferenceVersion) {
+          handleReduceMotion(enabled);
+        }
+      })
       .catch(() => undefined);
   }
   startClock();
@@ -132,6 +147,7 @@ function subscribe() {
     subscribers = Math.max(0, subscribers - 1);
     if (subscribers > 0) return;
     stopClock();
+    motionPreferenceVersion += 1;
     appStateSubscription?.remove();
     appStateSubscription = null;
     reduceMotionSubscription?.remove();
