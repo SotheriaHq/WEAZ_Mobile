@@ -66,6 +66,13 @@ function loadPushRegistration(options = {}) {
       if (request === '@/src/api/NotificationsApi') {
         return { NotificationsApi: notificationsApi };
       }
+      if (request === 'base64-js') return {toByteArray: value => Buffer.from(value,'base64')};
+      if (request === '@/src/auth/securityChallenge') return {
+        securityIdentityFromToken: token => {
+          const fixtures = {'token':'user-1:session:1:User','token-A':'user-A:session:1:User','token-B':'user-B:session:1:User','token-u1':'u1:session:1:User','token-u1-refresh':'u1:session:1:User','token-u1-new':'u1:another-session:1:User','token-a':'a:session:1:User','token-b':'b:session:1:User'};
+          return fixtures[token] ?? null;
+        },
+      };
       if (request === '@/src/api/httpClient') {
         return { getActiveApiBaseUrl: () => 'https://api.threadly.test' };
       }
@@ -587,26 +594,35 @@ async function main() {
     console.log('[PASS] PR-16: Network deactivation failure -> safe cleanup continues');
   }
 
-  // PR-17: SecureStore deletion failure -> Failure surfaced; no false success
+  // PR-17: Failed disk cleanup must not block logout or certify a stale
+  // registration. Server deactivation remains pinned to the outgoing account,
+  // and the next authenticated runtime registration must write again.
   {
     const logoutStore = { 'aru.pushTokenRegistration.v1': storedRecord };
+    const calls = [];
     const { exports: pr17Exports } = loadPushRegistration({
       store: logoutStore,
+      constants:{executionEnvironment:'standalone',expoConfig:{version:'1.0.0',extra:{eas:{projectId:'project-1'}}}},
       secureStore: {
         getItemAsync: async (key) => logoutStore[key] ?? null,
         setItemAsync: async (k, v) => { logoutStore[k] = v; },
         deleteItemAsync: async (key) => {
+          calls.push(['delete',key]);
           if (key === 'aru.pushTokenRegistration.v1') throw new Error('SecureStore hardware locked');
         },
       },
-      notificationsApi: { deactivateCurrentPushToken: async () => ({ success: true }) },
+      notificationsApi: {
+        deactivateCurrentPushToken: async (_token,options) => { calls.push(['deactivate',options.asAccount]); return {success:true}; },
+        registerPushToken: async (_payload,options) => { calls.push(['register',options.asAccount]); return {success:true}; },
+      },
     });
-    await assert.rejects(
-      () => pr17Exports.deactivateRegisteredPushTokenForLogout(),
-      /SecureStore hardware locked/,
-      'PR-17: Deletion failure must be surfaced to prevent false success reporting',
-    );
-    console.log('[PASS] PR-17: SecureStore deletion failure -> failure surfaced, no false success');
+    await assert.doesNotReject(() => pr17Exports.deactivateRegisteredPushTokenForLogout({asAccount:'token'}));
+    assert.ok(calls.some(call=>call[0]==='deactivate'&&call[1]==='token'));
+    assert.ok(calls.some(call=>call[0]==='delete'&&call[1]==='aru.pushTokenRegistration.v1'));
+    assert.ok(logoutStore['aru.pushTokenRegistration.v1'], 'Fixture retains stale disk record after failed deletion');
+    assert.equal((await pr17Exports.registerAuthenticatedPushToken({userId:'user-1',authToken:'token'})).status,'registered');
+    assert.ok(calls.some(call=>call[0]==='register'&&call[1]==='token'), 'New session does not trust retained disk record');
+    console.log('[PASS] PR-17: failed disk cleanup does not block logout or trust stale registration state');
   }
 
   // PR-18: Account switching -> No cross-account token reuse
