@@ -136,6 +136,16 @@ type Theme = {
     surfaceTintGradient: readonly [string, string, ...string[]];
     surfaceTintLocations?: readonly [number, number, ...number[]];
     focusRing: string;
+    /** Calm second colour (Lagoon): selection, links, focus, secondary actions. */
+    calm: string;
+    calmHover: string;
+    calmText: string;
+    calmSoft: string;
+    calmBorder: string;
+    onCalm: string;
+    link: string;
+    selectedSurface: string;
+    selectedText: string;
     onPrimary: string;
     danger: string;
     onDanger: string;
@@ -235,6 +245,15 @@ export const tokens = {
         ] as readonly [string, string, ...string[]],
         surfaceTintLocations: [0, 0.14, 0.28, 0.42, 0.56, 0.70, 0.84, 1.0] as readonly [number, number, ...number[]],
         focusRing: '#9333EA',
+        calm: lightSemanticTokens.calm.base,
+        calmHover: lightSemanticTokens.calm.hover,
+        calmText: lightSemanticTokens.calm.text,
+        calmSoft: lightSemanticTokens.calm.tint,
+        calmBorder: lightSemanticTokens.calm.border,
+        onCalm: lightSemanticTokens.calm.on,
+        link: lightSemanticTokens.calm.text,
+        selectedSurface: lightSemanticTokens.calm.tint,
+        selectedText: lightSemanticTokens.calm.text,
         onPrimary: '#ffffff',
         danger: '#ef4444',
         onDanger: '#ffffff',
@@ -320,6 +339,15 @@ export const tokens = {
         ] as readonly [string, string, ...string[]],
         surfaceTintLocations: [0, 0.14, 0.28, 0.42, 0.56, 0.70, 0.84, 1.0] as readonly [number, number, ...number[]],
         focusRing: '#C084FC',
+        calm: darkSemanticTokens.calm.base,
+        calmHover: darkSemanticTokens.calm.hover,
+        calmText: darkSemanticTokens.calm.text,
+        calmSoft: darkSemanticTokens.calm.tint,
+        calmBorder: darkSemanticTokens.calm.border,
+        onCalm: darkSemanticTokens.calm.on,
+        link: darkSemanticTokens.calm.text,
+        selectedSurface: darkSemanticTokens.calm.tint,
+        selectedText: darkSemanticTokens.calm.text,
         onPrimary: '#ffffff',
         danger: '#ef4444',
         onDanger: '#ffffff',

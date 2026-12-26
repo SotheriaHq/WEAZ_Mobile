@@ -105,6 +105,18 @@ assert.strictEqual(
   'Mobile component accent violet must be #9333ea',
 );
 
+// ARU Calm Lagoon Ramp: identical on both platforms, shade for shade
+assert.deepStrictEqual(
+  mobilePrimitives.brandPrimitives.lagoon,
+  webPrimitives.brandPrimitives.lagoon,
+  'Web and Mobile lagoon (calm) ramps must match',
+);
+for (const theme of ['light', 'dark']) {
+  const web = theme === 'light' ? webSemantic.lightSemanticTokens : webSemantic.darkSemanticTokens;
+  const mobile = theme === 'light' ? mobileSemantic.lightSemanticTokens : mobileSemantic.darkSemanticTokens;
+  assert.deepStrictEqual(mobile.calm, web.calm, `Web and Mobile ${theme} calm roles must match`);
+}
+
 // Standardized Radius Scale
 const REQUIRED_RADIUS_KEYS = ['none', 'xs', 'sm', 'md', 'lg', 'xl', 'modal', 'full'];
 for (const key of REQUIRED_RADIUS_KEYS) {
