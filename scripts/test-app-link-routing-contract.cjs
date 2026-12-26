@@ -38,6 +38,14 @@ assert.deepEqual(authRouting.resolveMobileAuthRoute('https://weaz.me/email/sign-
 assert.equal(authRouting.resolveMobileAuthRoute('https://weaz.me/email/sign-in#token=synthetic'), null);
 assert.equal(authRouting.resolveMobileAuthRoute('https://example.invalid/email/sign-in'), null);
 assert.equal(routing.isClaimedAppLinkPath('/email/sign-in'), true);
+assert.deepEqual(authRouting.resolveMobileAuthRoute('https://weaz.me/email/reset#token=reset-fixture'), { pathname:'/(auth)/reset-password', params:{token:'reset-fixture'} });
+assert.deepEqual(authRouting.resolveMobileAuthRoute('https://weaz.me/email/reset?token=wrong#token=reset-fixture'), { pathname:'/(auth)/reset-password' });
+assert.equal(authRouting.resolveMobileAuthRoute('https://elsewhere.invalid/email/reset#token=reset-fixture'),null);
+assert.equal(authRouting.resolveMobileAuthRoute('arumobile://email/reset#token=reset-fixture'),null);
+assert.deepEqual(authRouting.resolveMobileAuthRoute('https://weaz.me/reset-password#token=reset-fixture'), { pathname:'/(auth)/reset-password', params:{token:'reset-fixture'} });
+assert.deepEqual(authRouting.resolveMobileAuthRoute('https://weaz.me/reset-password?token=conflicting#token=reset-fixture'), { pathname:'/(auth)/reset-password' });
+assert.equal(routing.isClaimedAppLinkPath('/email/reset'),true);
+assert.equal(routing.isClaimedAppLinkPath('/email/reset/other'),false);
 assert.deepEqual(authRouting.resolveMobileAuthRoute('https://weaz.me/email/verify#token=synthetic'), {
   pathname: '/(auth)/verify-email', params: { token: 'synthetic', explicitConfirm: '1' },
 });

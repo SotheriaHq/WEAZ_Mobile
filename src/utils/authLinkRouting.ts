@@ -66,11 +66,28 @@ export function resolveMobileAuthRoute(url: string | null | undefined): MobileAu
         params: { token: getQueryValue(fragment, 'token'), explicitConfirm: '1' },
       };
     }
+    // The new browser fallback route was never claimed by older installed apps.
+    // New versions may safely claim it, and read only the trusted HTTPS fragment.
+    if (path === '/email/reset') {
+      if (parsed.origin !== 'https://weaz.me' || parsed.username || parsed.password) return null;
+      const fragment = new URLSearchParams(parsed.hash.slice(1));
+      const values = fragment.getAll('token').map(value=>value.trim());
+      const token = !parsed.searchParams.has('token') && values.length && values.every(value=>value===values[0]) ? values[0] : '';
+      return { pathname: GROUPED_RESET_PASSWORD_ROUTE, ...(token ? {params:{token}} : null) };
+    }
+
     const match = path.match(AUTH_ROUTE_PATTERN);
     if (!match) return null;
 
     const pathToken = match[2] ? decodeURIComponent(match[2]) : '';
-    const token = getQueryValue(parsed.searchParams, 'token') || pathToken;
+    let token = getQueryValue(parsed.searchParams, 'token') || pathToken;
+    if (match[1] === 'reset-password' && parsed.origin === 'https://weaz.me' && !parsed.username && !parsed.password) {
+      const fragment = new URLSearchParams(parsed.hash.slice(1));
+      if (fragment.has('token')) {
+        const values = [...fragment.getAll('token'), ...parsed.searchParams.getAll('token'), ...(pathToken ? [pathToken] : [])].map(value=>value.trim());
+        token = values.every(value=>value===values[0]) ? values[0] : '';
+      }
+    }
     const pathname =
       match[1] === 'reset-password'
         ? GROUPED_RESET_PASSWORD_ROUTE

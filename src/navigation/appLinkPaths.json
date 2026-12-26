@@ -13,7 +13,7 @@
     "/catalog/",
     "/u/"
   ],
-  "paths": ["/email/verify", "/email/sign-in", "/custom-orders", "/custom-orders/"],
+  "paths": ["/email/reset", "/email/verify", "/email/sign-in", "/custom-orders", "/custom-orders/"],
   "pathPatterns": [
     "/custom-orders/........-....-....-....-............",
     "/custom-orders/........-....-....-....-............/",
