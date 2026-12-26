@@ -563,6 +563,8 @@ async function main() {
   // Studio re-checks on entry so a deep link cannot bypass the menu.
   assert.match(catalogSource, /storeSetupComplete === false/);
   assert.match(catalogSource, /title: 'Set up store'/);
+  assert.match(catalogSource, /key: 'store',[\s\S]{0,120}title: 'Studio',[\s\S]{0,100}topLevelNavigate\('\/studio' as any\)/, 'workspace entry uses the destination name Studio');
+  assert.doesNotMatch(catalogSource, /title: 'Store',[\s\S]{0,100}topLevelNavigate\('\/studio' as any\)/);
   // `essentials`, NOT `setup`. Store setup is two phases — Essentials, then the
   // creation wizard — and `setup` is the wizard alone. Pointing there skipped
   // phase one outright: every brand began setup on the Social step having never
