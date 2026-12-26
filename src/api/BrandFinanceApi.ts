@@ -162,6 +162,16 @@ const mapPayout = (raw: any): BrandPayoutRow => ({
   paidAt: raw?.paidAt ?? null,
 });
 
+export type PayoutChallenge = {
+  challengeRequired: true;
+  amount: number;
+  expiresInSeconds: number;
+  maxAttempts: number;
+  resendAfterSeconds: number;
+  emailHint: string;
+  message: string;
+};
+
 export const brandFinanceApi = {
   async getOverview(brandId: string): Promise<BrandFinanceOverview> {
     const response = await apiClient.get(`/brands/${brandId}/payouts/overview`);
@@ -207,10 +217,16 @@ export const brandFinanceApi = {
     return toArrayOrItems(unwrapData(response.data)).map(mapPayout);
   },
 
-  async requestPayout(brandId: string, amount: number): Promise<unknown> {
+  /** Starts a payout. The server answers with an emailed-code challenge; nothing is paid until it is confirmed. */
+  async requestPayout(brandId: string, amount: number): Promise<PayoutChallenge> {
     const response = await apiClient.post(`/brands/${brandId}/payouts/request`, {
       amount,
     });
+    return unwrapData(response.data) as PayoutChallenge;
+  },
+
+  async confirmPayoutRequest(brandId: string, code: string): Promise<unknown> {
+    const response = await apiClient.post(`/brands/${brandId}/payouts/request/confirm`, { code });
     return unwrapData(response.data);
   },
 
