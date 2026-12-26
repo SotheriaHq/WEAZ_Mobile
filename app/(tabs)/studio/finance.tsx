@@ -35,8 +35,10 @@ import { tokens } from '@/src/styles/tokens';
 import { useScreenChrome } from '@/src/system/ScreenChrome';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useToast } from '@/src/toast/ToastContext';
+import { PayoutRequestSheet } from '@/components/studio/PayoutRequestSheet';
+import { PAYOUT_MINIMUM_NGN } from '@/src/features/payouts/payoutAmount';
 
-const MIN_PAYOUT = 5000;
+const MIN_PAYOUT = PAYOUT_MINIMUM_NGN;
 
 // Finance is the one place that shows kobo — payouts reconcile to the exact
 // figure. Everywhere else rounds to whole Naira.
@@ -104,7 +106,7 @@ function StudioFinanceContent() {
   const { user } = useAuth();
   const brandId = getActiveBrandId(user);
   const canRead = canReadPayouts(user, brandId);
-  const [requesting, setRequesting] = useState(false);
+  const [payoutSheetOpen, setPayoutSheetOpen] = useState(false);
 
   const [refreshing, setRefreshing] = useState(false);
   const key = [...queryKeys.brandFinance.bundle(brandId), user?.id];
@@ -205,27 +207,14 @@ function StudioFinanceContent() {
     }
   }, [refreshSections]);
 
-  const handleRequestPayout = useCallback(async () => {
+  const handleRequestPayout = useCallback(() => {
     if (!brandId || !canRead || !overview || balanceQuery.error) return;
     if (available < MIN_PAYOUT) {
       toast.error(`Minimum payout amount is ${formatMoney(MIN_PAYOUT, currency)}`);
       return;
     }
-    setRequesting(true);
-    try {
-      await brandFinanceApi.requestPayout(brandId, available);
-      toast.success('Payout requested successfully');
-      void refreshSections();
-    } catch (error: any) {
-      toast.error(
-        error?.response?.data?.message ||
-          error?.message ||
-          'Failed to request payout',
-      );
-    } finally {
-      setRequesting(false);
-    }
-  }, [available, balanceQuery.error, brandId, canRead, currency, overview, refreshSections, toast]);
+    setPayoutSheetOpen(true);
+  }, [available, balanceQuery.error, brandId, canRead, currency, overview, toast]);
 
   /**
    * Finance is a Studio screen, so it carries the Studio's header.
@@ -394,11 +383,10 @@ function StudioFinanceContent() {
 
             <View style={styles.heroActions}>
               <Button
-                title={requesting ? 'Submitting…' : 'Request payout'}
+                title="Request payout"
                 variant="brand"
-                onPress={() => void handleRequestPayout()}
-                disabled={requesting || !overview || Boolean(balanceQuery.error) || available < MIN_PAYOUT}
-                loading={requesting}
+                onPress={handleRequestPayout}
+                disabled={!overview || Boolean(balanceQuery.error) || available < MIN_PAYOUT}
               />
               {balanceQuery.error ? <FinanceSectionRetry label="balance" retry={refreshBalance} /> : null}
             </View>
@@ -457,6 +445,16 @@ function StudioFinanceContent() {
         onOpenHelp={profileMenu.openHelp}
         onSignOut={profileMenu.handleSignOut}
       />
+      {brandId ? (
+        <PayoutRequestSheet
+          visible={payoutSheetOpen}
+          brandId={brandId}
+          available={available}
+          format={(value) => formatMoney(value, currency)}
+          onClose={() => setPayoutSheetOpen(false)}
+          onRequested={() => void refreshSections()}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
