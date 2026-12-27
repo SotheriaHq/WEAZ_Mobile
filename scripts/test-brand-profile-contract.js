@@ -210,6 +210,26 @@ async function main() {
   assert.equal(profile.qrTargetUrl, 'https://threadly.test/u/maison-vant');
   assert.equal(profile.shareUrl, 'https://threadly.test/u/maison-vant');
 
+  // Actual API normalization must retain LIMITED rather than inferring OPEN
+  // from the raw setup flag, including during the older backend's rollout.
+  for (const [wireStatus, expectedStatus, verificationStatus, isStoreOpen] of [
+    ['LIMITED', 'LIMITED', 'NOT_SUBMITTED', true],
+    ['OPEN', 'LIMITED', 'PHYSICAL_PENDING', true],
+    ['OPEN', 'OPEN', 'APPROVED', true],
+    ['CLOSED', 'CLOSED', 'REJECTED', false],
+    ['OPEN', 'CLOSED', 'NOT_SUBMITTED', false],
+    ['PENDING_VERIFICATION', 'CLOSED', 'IN_REVIEW', false],
+    ['PENDING_VERIFICATION', 'PENDING_VERIFICATION', 'IN_REVIEW', true],
+  ]) {
+    const { brandApi: fixtureBrandApi } = loadBrandApiWithMock({
+      get: async () => ({ data: { data: { id: 'fixture-brand', storeStatus: wireStatus, verificationStatus, isStoreOpen } } }),
+    });
+    const fixture = await fixtureBrandApi.getProfileById('fixture-brand');
+    assert.equal(fixture.storeStatus, expectedStatus);
+    assert.equal(fixture.isStoreOpen, isStoreOpen);
+    assert.equal(fixture.verificationStatus, verificationStatus);
+  }
+
   const resolverCalls = [];
   const { exports: imageResolver } = loadImageResolverWithMock({
     getPublicFileUrl: async (fileId) => {
@@ -450,11 +470,13 @@ async function main() {
     '@/components/ui/VerifiedSeal': {VerifiedSeal:()=>null,EmailVerifiedTick:()=>null,SEAL_HEADER_SIZE:24},
     '@/src/styles/tokens': {tokens:{spacing:{xs:4,sm:8}}},
   }});
-  const { resolveStoreTabAvailability } = statusRequire('@/components/catalog/ProfileBadge');
+  const { getStoreStatusBadge, resolveStoreTabAvailability } = statusRequire('@/components/catalog/ProfileBadge');
   assert.equal(resolveStoreTabAvailability('OPEN', true), 'Open');
   assert.equal(resolveStoreTabAvailability('OPEN', false), 'Closed', 'explicit closed cannot show green');
   assert.equal(resolveStoreTabAvailability('CLOSED', true), 'Closed');
   assert.equal(resolveStoreTabAvailability('PENDING_VERIFICATION', true), 'Limited');
+  assert.equal(resolveStoreTabAvailability('LIMITED', true), 'Limited');
+  assert.equal(getStoreStatusBadge('LIMITED', true, false), null, 'limited must never be presented as an open profile badge');
   assert.equal(resolveStoreTabAvailability(undefined, undefined), undefined, 'unknown never invents a green dot');
 
   const { warmReadDisposition } = loadPolicyModule('src/query/warmReadPolicy.ts');

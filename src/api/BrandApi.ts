@@ -25,7 +25,7 @@ export interface BrandProfileDto {
   brandDescription: string | null;
   description?: string | null;
   isStoreOpen?: boolean | null;
-  storeStatus?: 'OPEN' | 'CLOSED' | 'PENDING_VERIFICATION' | 'UNAVAILABLE' | null;
+  storeStatus?: 'OPEN' | 'CLOSED' | 'LIMITED' | 'PENDING_VERIFICATION' | 'UNAVAILABLE' | null;
   emailVerified?: boolean | null;
   verified?: boolean | null;
   verificationStatus?: string | null;
@@ -543,14 +543,25 @@ function normalizeBrandProfile(payload: unknown): BrandProfileDto | null {
     asString(bannerMeta.fileId) ??
     asString(bannerMeta.id);
   const storeStatusRaw = asString(source.storeStatus);
-  const storeStatus: BrandProfileDto['storeStatus'] =
-    storeStatusRaw === 'OPEN' || storeStatusRaw === 'CLOSED' || storeStatusRaw === 'PENDING_VERIFICATION'
+  const verificationStatus = asString(source.verificationStatus);
+  const decodedStoreStatus: BrandProfileDto['storeStatus'] =
+    storeStatusRaw === 'OPEN' || storeStatusRaw === 'CLOSED' ||
+    storeStatusRaw === 'LIMITED' || storeStatusRaw === 'PENDING_VERIFICATION'
       ? storeStatusRaw
       : typeof source.isStoreOpen === 'boolean'
         ? source.isStoreOpen
           ? 'OPEN'
           : 'CLOSED'
         : null;
+  // Support the authoritative LIMITED wire value, and the older backend's
+  // OPEN + non-approved combination while the release is rolling out.
+  const storeStatus: BrandProfileDto['storeStatus'] =
+    source.isStoreOpen === false
+      ? 'CLOSED'
+      : decodedStoreStatus === 'OPEN' && verificationStatus?.trim() &&
+          verificationStatus.trim().toUpperCase() !== 'APPROVED'
+        ? 'LIMITED'
+        : decodedStoreStatus;
 
   const tagSource = Array.isArray(source.brandTags)
     ? source.brandTags
@@ -586,9 +597,9 @@ function normalizeBrandProfile(payload: unknown): BrandProfileDto | null {
     isStoreOpen:
       typeof source.isStoreOpen === 'boolean'
         ? source.isStoreOpen
-        : storeStatus === 'OPEN'
+        : decodedStoreStatus === 'OPEN' || decodedStoreStatus === 'LIMITED'
           ? true
-          : storeStatus === 'CLOSED'
+          : decodedStoreStatus === 'CLOSED'
             ? false
             : null,
     storeStatus,
@@ -604,7 +615,7 @@ function normalizeBrandProfile(payload: unknown): BrandProfileDto | null {
         : typeof source.isVerifiedBrand === 'boolean'
           ? source.isVerifiedBrand
           : null,
-    verificationStatus: asString(source.verificationStatus),
+    verificationStatus,
     verificationBadgeVisible:
       typeof source.verificationBadgeVisible === 'boolean'
         ? source.verificationBadgeVisible
