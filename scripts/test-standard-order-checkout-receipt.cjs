@@ -26,7 +26,7 @@ const text=renderer=>JSON.stringify(renderer.toJSON());
 (async()=>{
   let r;
   await act(async()=>{r=Renderer.create(React.createElement(Receipt,{reference:proof.reference}));await Promise.resolve();});
-  assert.match(text(r),/97,500.00/);assert.match(text(r),/1,586.30/);assert.match(text(r),/99,086.30/);assert.match(text(r),/whole checkout, not just this order/);
+  assert.match(text(r),/97,500.00/);assert.match(text(r),/1,586.30/);assert.match(text(r),/99,086.30/);assert.match(text(r),/whole checkout, not just this order/);assert.match(text(r),/"Amount"/);assert.match(text(r),/"Processing fee"/);assert.match(text(r),/"Total charge"/);
   actor='other';
   await act(async()=>{r.update(React.createElement(Receipt,{reference:proof.reference}));await Promise.resolve();});
   assert(!text(r).includes('99,086.30'));assert.match(text(r),/Payment breakdown unavailable/);

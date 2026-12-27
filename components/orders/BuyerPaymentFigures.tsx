@@ -11,7 +11,7 @@ function Figure({ label, amount, currency }: { label: string; amount: number; cu
   </View>;
 }
 
-export function BuyerPaymentFigures({ item, wholeCheckout = false }: {
+export function BuyerPaymentFigures({ item }: {
   item: Parameters<typeof selectPaymentFigures>[0];
   wholeCheckout?: boolean;
 }) {
@@ -19,10 +19,10 @@ export function BuyerPaymentFigures({ item, wholeCheckout = false }: {
   if (!currency) return null;
   return <View style={{ gap:4 }}>
     {typeof amount === 'number' && Number.isFinite(amount) && (
-      <Figure label={fee === null ? 'Requested payment amount' : wholeCheckout ? 'Checkout total before processing fee' : 'Amount before processing fee'} amount={amount} currency={currency} />
+      <Figure label={fee === null ? 'Requested amount' : 'Amount'} amount={amount} currency={currency} />
     )}
-    {fee !== null && <Figure label="Payment processing fee" amount={fee} currency={currency} />}
-    {debit !== null && <Figure label={refunded ? 'Original total charged' : underReview ? 'Total debited · Under review' : 'Total charged'} amount={debit} currency={currency} />}
+    {fee !== null && <Figure label="Processing fee" amount={fee} currency={currency} />}
+    {debit !== null && <Figure label={refunded ? 'Original total charge' : underReview ? 'Total debited · Under review' : 'Total charge'} amount={debit} currency={currency} />}
     {(fee === null || debit === null) && <AppText variant="captionRegular" tone="muted">{
       fee === null && debit === null ? 'Actual fee and total charged are not available.'
         : fee === null ? 'Actual processing fee is not available.' : 'Actual total charged is not available.'

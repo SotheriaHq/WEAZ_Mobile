@@ -80,7 +80,7 @@ const click=async(renderer,title)=>{const b=buttons(renderer).find(n=>n.props.ti
   await act(async()=>{renderer=Renderer.create(React.createElement(CustomHistory,{orderId:'first'}));await Promise.resolve();});
   assert.match(text(renderer),/TH-UC-paid-fixture/);
   assert.match(text(renderer),/97,500.00/);assert.match(text(renderer),/1,586.30/);assert.match(text(renderer),/99,086.30/);
-  assert.match(text(renderer),/entire checkout/);assert.match(text(renderer),/Original total charged/);assert.match(text(renderer),/₦0.00/);
+  assert.match(text(renderer),/entire checkout/);assert.match(text(renderer),/Original total charge/);assert.match(text(renderer),/₦0.00/);
   await act(async()=>{renderer.update(React.createElement(CustomHistory,{orderId:'second'}));await Promise.resolve();});
   assert.match(text(renderer),/Payment attempts could not be loaded/);
   assert(!text(renderer).includes('TH-UC-paid-fixture'));assert(!text(renderer).includes('No payment attempts yet'));
@@ -90,7 +90,7 @@ const click=async(renderer,title)=>{const b=buttons(renderer).find(n=>n.props.ti
   const Figures=load('components/orders/BuyerPaymentFigures.tsx').BuyerPaymentFigures;
   const billing={amount:3000,currency:'NGN',status:'PAID',paymentBreakdown:{scope:'PAYMENT',currency:'NGN',transactionNetMinor:300000,processingFeeMinor:null,totalDebitedMinor:300000,differenceMinor:null,evidence:'VERIFIED'}};
   await act(async()=>{renderer=Renderer.create(React.createElement(Figures,{item:billing}));});
-  assert.match(text(renderer),/Total charged/);assert.match(text(renderer),/3,000.00/);
+  assert.match(text(renderer),/Total charge/);assert.match(text(renderer),/3,000.00/);
   assert.match(text(renderer),/Actual processing fee is not available/);
   assert(!text(renderer).includes('₦0.00'));
   await act(async()=>renderer.unmount());
