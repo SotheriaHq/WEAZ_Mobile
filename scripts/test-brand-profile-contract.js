@@ -230,6 +230,33 @@ async function main() {
     assert.equal(fixture.verificationStatus, verificationStatus);
   }
 
+  // New servers preserve legacy wire status exactly; canonical availability
+  // drives updated clients across every existing verification state.
+  for (const verificationStatus of ['NOT_SUBMITTED', 'PENDING', 'IN_REVIEW', 'ADDITIONAL_INFO_REQUESTED', 'PHYSICAL_PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']) {
+    for (const isStoreOpen of [false, true]) {
+      const legacy = ['PENDING', 'IN_REVIEW', 'ADDITIONAL_INFO_REQUESTED'].includes(verificationStatus)
+        ? 'PENDING_VERIFICATION' : isStoreOpen ? 'OPEN' : 'CLOSED';
+      const availability = !isStoreOpen ? 'CLOSED' : verificationStatus === 'APPROVED' ? 'OPEN' : 'LIMITED';
+      const { brandApi: fixtureBrandApi } = loadBrandApiWithMock({
+        get: async () => ({ data: { data: { id: 'fixture-brand', storeStatus: legacy, storeAvailability: availability, verificationStatus, isStoreOpen } } }),
+      });
+      const fixture = await fixtureBrandApi.getProfileById('fixture-brand');
+      assert.equal(fixture.storeAvailability, availability);
+      assert.equal(fixture.storeStatus, availability);
+      assert.equal(fixture.isStoreOpen, isStoreOpen);
+      assert.equal(fixture.verificationStatus, verificationStatus);
+    }
+  }
+  // Fail safely if a rolling server responds with incompatible fields.
+  for (const [isStoreOpen, verificationStatus, expected] of [[false, 'APPROVED', 'CLOSED'], [true, 'REJECTED', 'LIMITED']]) {
+    const { brandApi: fixtureBrandApi } = loadBrandApiWithMock({
+      get: async () => ({ data: { data: { id: 'fixture-brand', storeStatus: 'OPEN', storeAvailability: 'OPEN', verificationStatus, isStoreOpen } } }),
+    });
+    const fixture = await fixtureBrandApi.getProfileById('fixture-brand');
+    assert.equal(fixture.storeAvailability, expected);
+    assert.equal(fixture.storeStatus, expected);
+  }
+
   const resolverCalls = [];
   const { exports: imageResolver } = loadImageResolverWithMock({
     getPublicFileUrl: async (fileId) => {

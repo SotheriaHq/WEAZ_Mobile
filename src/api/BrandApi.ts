@@ -26,6 +26,7 @@ export interface BrandProfileDto {
   description?: string | null;
   isStoreOpen?: boolean | null;
   storeStatus?: 'OPEN' | 'CLOSED' | 'LIMITED' | 'PENDING_VERIFICATION' | 'UNAVAILABLE' | null;
+  storeAvailability?: 'OPEN' | 'CLOSED' | 'LIMITED' | null;
   emailVerified?: boolean | null;
   verified?: boolean | null;
   verificationStatus?: string | null;
@@ -553,15 +554,30 @@ function normalizeBrandProfile(payload: unknown): BrandProfileDto | null {
           ? 'OPEN'
           : 'CLOSED'
         : null;
-  // Support the authoritative LIMITED wire value, and the older backend's
-  // OPEN + non-approved combination while the release is rolling out.
+  const canonicalRaw = asString(source.storeAvailability)?.trim().toUpperCase();
+  const explicitAvailability =
+    canonicalRaw === 'OPEN' || canonicalRaw === 'CLOSED' || canonicalRaw === 'LIMITED'
+      ? canonicalRaw
+      : null;
+  const knownUnapproved = Boolean(verificationStatus?.trim()) &&
+    verificationStatus?.trim().toUpperCase() !== 'APPROVED';
+  // The additive canonical field is authoritative. A contradictory explicit
+  // closed setup or known non-approved verification must never become OPEN.
+  const storeAvailability: BrandProfileDto['storeAvailability'] =
+    explicitAvailability === null
+      ? null
+      : source.isStoreOpen === false
+        ? 'CLOSED'
+        : explicitAvailability === 'OPEN' && knownUnapproved
+          ? 'LIMITED'
+          : explicitAvailability;
+  // Older servers omit the canonical field; retain the same safe display cap.
   const storeStatus: BrandProfileDto['storeStatus'] =
-    source.isStoreOpen === false
+    storeAvailability ?? (source.isStoreOpen === false
       ? 'CLOSED'
-      : decodedStoreStatus === 'OPEN' && verificationStatus?.trim() &&
-          verificationStatus.trim().toUpperCase() !== 'APPROVED'
+      : decodedStoreStatus === 'OPEN' && knownUnapproved
         ? 'LIMITED'
-        : decodedStoreStatus;
+        : decodedStoreStatus);
 
   const tagSource = Array.isArray(source.brandTags)
     ? source.brandTags
@@ -603,6 +619,7 @@ function normalizeBrandProfile(payload: unknown): BrandProfileDto | null {
             ? false
             : null,
     storeStatus,
+    storeAvailability,
     emailVerified:
       typeof source.emailVerified === 'boolean'
         ? source.emailVerified
