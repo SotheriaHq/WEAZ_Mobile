@@ -7,6 +7,7 @@ import { getMediaSessionEpoch, advanceMediaSessionEpoch } from '@/src/utils/medi
 
 import { apiClient, getApiEnvironmentKey } from './httpClient';
 import { invalidateCoalesced } from '@/src/api/coalesceRequest';
+import { resolveBrandLocationTuple } from '@/src/utils/brandLocationPatch';
 import type { CatalogEntityType } from '@/src/features/catalog/catalogDomain';
 import { resolveCatalogEntityType } from '@/src/features/catalog/catalogEntity';
 import {
@@ -250,9 +251,9 @@ export interface CategoryDto {
 export interface UpdateBrandProfilePayload {
   brandFullName?: string;
   brandDescription?: string;
-  brandCountry?: string;
-  brandState?: string;
-  brandCity?: string;
+  brandCountry?: string | null;
+  brandState?: string | null;
+  brandCity?: string | null;
   /**
    * WRITE key is `brandStreetAddress`; the READ key on the profile is
    * `streetAddress`. They genuinely differ on the backend (see
@@ -512,15 +513,7 @@ function normalizeBrandProfile(payload: unknown): BrandProfileDto | null {
   const logoMeta = asRecord(source.logoImageMeta ?? source.profileImageFile);
   const bannerMeta = asRecord(source.bannerImageMeta ?? source.bannerImageFile);
 
-  const brandCountry =
-    asString(source.brandCountry) ??
-    asString(source.country);
-  const brandState =
-    asString(source.brandState) ??
-    asString(source.state);
-  const brandCity =
-    asString(source.brandCity) ??
-    asString(source.city);
+  const { brandCountry, brandState, brandCity } = resolveBrandLocationTuple(source);
   const streetAddress = asString(source.streetAddress);
 
   const logoImage =
