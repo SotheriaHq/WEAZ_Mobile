@@ -113,6 +113,23 @@ async function main() {
   assert.match(read('src/features/checkout/MobileCheckoutScreen.tsx'), /<CurrencyChargeNote \/>/);
   assert.match(read('app/settings.tsx'), /\/settings\/currency/);
 
+  // Available balance is an amount, not a financial-status label. Keep the
+  // exact formatter and fallback while applying the existing monetary tone.
+  const finance = read('app/(tabs)/studio/finance.tsx');
+  assert.match(finance, /<AppText variant="moneyLarge" tone="itemPrice">\s*\{overview \? formatMoney\(available, currency\) : '—'\}\s*<\/AppText>/);
+  // The shared current-price tone and the existing discounted product contract
+  // must remain distinct from the neutral former amount.
+  assert.match(read('components/ui/AppText.tsx'), /case 'itemPrice':\s*return theme\.colors\.itemPriceText;/);
+  for (const cardPath of [
+    'components/commerce/UnifiedProductCard.tsx',
+    'src/features/market/components/MarketCommerceViewer.tsx',
+  ]) {
+    const card = read(cardPath);
+    assert.match(card, /<AppText variant="moneySmall" tone="itemPrice"/);
+    assert.match(card, /<AppText variant="caption" tone="secondary"[^>]*textDecorationLine: 'line-through'/);
+  }
+
+
   console.log('Display currency checks passed: country suggestion, choice, fallback, estimates and wiring.');
 }
 

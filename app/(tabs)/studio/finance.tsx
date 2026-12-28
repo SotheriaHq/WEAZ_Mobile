@@ -328,7 +328,7 @@ function StudioFinanceContent() {
                 <AppText variant="captionBold" tone="secondary" style={styles.heroLabel}>
                   AVAILABLE BALANCE
                 </AppText>
-                <AppText variant="moneyLarge">
+                <AppText variant="moneyLarge" tone="itemPrice">
                   {overview ? formatMoney(available, currency) : '—'}
                 </AppText>
               </View>
