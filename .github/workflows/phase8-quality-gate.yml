@@ -90,7 +90,9 @@ jobs:
       - name: Edit info field and return navigation
         run: node scripts/test-edit-info-phone.cjs
       - name: Custom order measurement snapshot
-        run: node scripts/test-order-measurement-snapshot.cjs
+        run: |
+          node scripts/test-order-measurement-snapshot.cjs
+          node scripts/test-native-dispute-consent.cjs
 
       - name: Standard order checkout receipt
         run: node scripts/test-standard-order-checkout-receipt.cjs
