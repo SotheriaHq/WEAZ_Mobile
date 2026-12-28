@@ -471,44 +471,8 @@ export default function OrdersScreen() {
           }
         />
       ) : (
-      <FlatList
-        key="orders"
-        style={styles.list}
-        showsVerticalScrollIndicator={false}
-        data={filteredItems}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item, index }) => (
-          <OrderListRow
-            order={item}
-            last={index === filteredItems.length - 1}
-            onPressIn={() =>
-              prefetchDetailOnPress({
-                href: { pathname: '/orders/[orderId]', params: { orderId: item.id } },
-                hero: { src: item.thumbnail },
-              })
-            }
-            onPress={() =>
-              drillDownPush({ pathname: '/orders/[orderId]', params: { orderId: item.id } } as any)
-            }
-          />
-        )}
-        onViewableItemsChanged={handleViewableOrders}
-        viewabilityConfig={orderViewabilityConfig}
-        // No separator view: each row draws its own rule, so the last one can
-        // leave it off rather than ending the list on a line to nowhere.
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              void load();
-              void loadReviewPrompts();
-            }}
-            tintColor={theme.colors.primary}
-          />
-        }
-        ListHeaderComponent={
-          <View style={styles.headerStack}>
+      <>
+        <View testID="buyer-order-filter-rail" style={styles.filterRail}>
             <Button title="Payment history and status" variant="secondary" onPress={() => drillDownPush({ pathname: '/payment-history' } as never)} />
             {/* Counts ARE the status filter. A number reads faster than a word,
                 and a second control saying the same thing is a second control to
@@ -562,7 +526,43 @@ export default function OrdersScreen() {
             />
 
             <Input label="Search orders" hideLabel placeholder="Search orders, brands, or IDs" value={search} onChangeText={setSearch} />
-          </View>
+        </View>
+      <FlatList
+        key="orders"
+        testID="buyer-order-results"
+        style={styles.list}
+        showsVerticalScrollIndicator={false}
+        data={filteredItems}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item, index }) => (
+          <OrderListRow
+            order={item}
+            last={index === filteredItems.length - 1}
+            onPressIn={() =>
+              prefetchDetailOnPress({
+                href: { pathname: '/orders/[orderId]', params: { orderId: item.id } },
+                hero: { src: item.thumbnail },
+              })
+            }
+            onPress={() =>
+              drillDownPush({ pathname: '/orders/[orderId]', params: { orderId: item.id } } as any)
+            }
+          />
+        )}
+        onViewableItemsChanged={handleViewableOrders}
+        viewabilityConfig={orderViewabilityConfig}
+        // No separator view: each row draws its own rule, so the last one can
+        // leave it off rather than ending the list on a line to nowhere.
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              void load();
+              void loadReviewPrompts();
+            }}
+            tintColor={theme.colors.primary}
+          />
         }
         ListEmptyComponent={
           loading ? (
@@ -593,6 +593,7 @@ export default function OrdersScreen() {
           </View>
         }
       />
+      </>
       )}
       <ReviewFormSheet
         visible={Boolean(activeReviewPrompt) && reviewOwner === sessionOwner && sessionOwner !== null}
@@ -628,6 +629,12 @@ const styles = StyleSheet.create({
   },
   headerStack: {
     gap: tokens.spacing.md,
+  },
+  filterRail: {
+    gap: tokens.spacing.md,
+    paddingHorizontal: tokens.spacing.md,
+    paddingTop: tokens.spacing.md,
+    flexShrink: 0,
   },
   sectionTabs: {
     marginHorizontal: tokens.spacing.md,
