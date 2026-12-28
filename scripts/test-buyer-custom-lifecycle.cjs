@@ -39,3 +39,39 @@ test('standard delivery requires the matching server confirmation before returni
   assert.throws(() => completedStandardDeliveryDestination('other', confirmed));
   assert.throws(() => completedStandardDeliveryDestination('order-1', { ...confirmed, buyerConfirmedDeliveryAt: null }));
 });
+
+const issueFile = 'src/features/orders/buyerCustomIssue.ts';
+const issueModule = new Module(issueFile, module);
+issueModule._compile(ts.transpileModule(fs.readFileSync(issueFile, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, issueFile);
+const { canReportCustomIssue, collectCustomIssuePhotoIds, approvedPhotoType } = issueModule.exports;
+
+test('private report is offered only on paid eligible custom order states and through the exact acceptance deadline', () => {
+  const until = '2030-01-02T08:00:00Z';
+  const terminal = { status: 'DELIVERED_PENDING_BUYER_CONFIRMATION', paymentStatus: 'PAID', buyerAcceptanceWindowEndsAt: until };
+  assert.equal(canReportCustomIssue({ status: 'ACCEPTED', paymentStatus: 'PAID' }), true);
+  for (const status of ['QUEUED', 'PENDING_PAYMENT', 'CANCELLED', 'COMPLETED', 'CLOSED']) assert.equal(canReportCustomIssue({ status, paymentStatus: 'PAID' }), false);
+  assert.equal(canReportCustomIssue({ status: 'ACCEPTED', paymentStatus: 'PENDING' }), false);
+  assert.equal(canReportCustomIssue(terminal, Date.parse(until)), true);
+  assert.equal(canReportCustomIssue(terminal, Date.parse(until) + 1), false);
+  assert.equal(canReportCustomIssue({ ...terminal, buyerAcceptanceWindowEndsAt: null }, Date.parse(until)), false);
+});
+
+test('private evidence requires one to three eligible photos, validates returned IDs, and stops if session changes', async () => {
+  const privateId = '064fb7b8-e298-4817-a20b-dbfbb446f8f8';
+  const cachedId = 'edc94333-9598-4920-af29-a918c4c084cf';
+  assert.equal(approvedPhotoType('image/png'), true);
+  assert.equal(approvedPhotoType('image/gif'), false);
+  assert.equal(approvedPhotoType('application/pdf'), false);
+  assert.deepEqual(await collectCustomIssuePhotoIds([{ id: cachedId }, {}], () => true, async () => privateId), [cachedId, privateId]);
+  await assert.rejects(collectCustomIssuePhotoIds([], () => true, async () => privateId), /between one and three/);
+  await assert.rejects(collectCustomIssuePhotoIds([{}, {}, {}, {}], () => true, async () => privateId), /between one and three/);
+  await assert.rejects(collectCustomIssuePhotoIds([{}], () => true, async () => 'https://example.org/photo.png'), /not confirmed/);
+  let accountIsCurrent = true;
+  let uploads = 0;
+  await assert.rejects(collectCustomIssuePhotoIds([{}, {}], () => accountIsCurrent, async () => {
+    uploads += 1;
+    accountIsCurrent = false;
+    return privateId;
+  }), /order or session changed/);
+  assert.equal(uploads, 1);
+});

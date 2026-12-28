@@ -1,3 +1,4 @@
+import CustomOrderIssueForm from '@/components/orders/CustomOrderIssueForm';
 import { OrderCheckoutReceipt } from '@/components/orders/OrderCheckoutReceipt';
 import { CustomOrderPaymentHistory } from '@/components/orders/CustomOrderPaymentHistory';
 import { buyerCustomLifecycle, confirmCustomDeliveryAndContinue, completedStandardDeliveryDestination } from '@/src/features/orders/buyerCustomLifecycle';
@@ -731,6 +732,8 @@ export default function BuyerOrderDetailScreen() {
           See `OrderAttentionPanel` for why.
         */}
         <OrderAttentionPanel items={attentionItems} />
+        {order.kind === 'CUSTOM' && user?.id ? <CustomOrderIssueForm key={`${user.id}:${order.id}`} order={order}
+          onSubmitted={(updated) => mutateOrder(() => updated)} onRefresh={() => { void refetchOrder({ forceRefresh: true }); }} /> : null}
 
         {/*
           The overview, as one card with depth rather than four flat rows.
