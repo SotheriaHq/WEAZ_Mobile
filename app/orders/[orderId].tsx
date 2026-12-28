@@ -1,3 +1,4 @@
+import { OrderReviewActions } from '@/components/reviews/OrderReviewActions';
 import { OrderCheckoutReceipt } from '@/components/orders/OrderCheckoutReceipt';
 import { CustomOrderPaymentHistory } from '@/components/orders/CustomOrderPaymentHistory';
 import { buyerCustomLifecycle, confirmCustomDeliveryAndContinue, completedStandardDeliveryDestination } from '@/src/features/orders/buyerCustomLifecycle';
@@ -811,6 +812,9 @@ export default function BuyerOrderDetailScreen() {
         })() : null}
         <OrderConversationButton orderId={order.id} kind={order.kind} brandName={order.brandName} />
 
+        {paymentSettled && ((order.kind === 'CUSTOM' && order.status === 'COMPLETED') || (order.kind === 'STANDARD' && order.status === 'DELIVERED'))
+          ? <OrderReviewActions key={order.id} scope={order.kind === 'CUSTOM' ? { customOrderId: order.id } : { orderId: order.id }} /> : null}
+
         {confirmable ? (
           <Button title={saving ? 'Confirming…' : 'Confirm delivery'} onPress={() => void handleConfirmDelivery()} disabled={saving} />
         ) : null}
@@ -902,7 +906,14 @@ export default function BuyerOrderDetailScreen() {
                     </AppText>
                   ) : null}
                 </View>
-                <OrderScheduleBadge schedule={order.schedule} variant="detail" />
+                {order.schedule.deliveryCountdown ? (
+                  <OrderScheduleBadge
+                    schedule={{ ...order.schedule, ...order.schedule.deliveryCountdown, estimated: false }}
+                    variant="detail"
+                  />
+                ) : order.schedule.state === 'DELIVERED' || order.schedule.state === 'CLOSED' ? (
+                  <OrderScheduleBadge schedule={{ ...order.schedule, estimated: false }} variant="detail" />
+                ) : null}
               </View>
             </>
           )}

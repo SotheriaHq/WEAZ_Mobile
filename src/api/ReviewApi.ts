@@ -103,6 +103,7 @@ export type ReviewEligibilityDto = {
   orderId?: string;
   customOrderId?: string;
   targets: ReviewEligibilityTargetDto[];
+  captureEnabled?: boolean;
 };
 
 export type ReviewListDto = {

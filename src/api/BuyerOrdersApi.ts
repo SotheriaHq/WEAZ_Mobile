@@ -60,6 +60,7 @@ export interface BuyerOrderSchedule {
   daysRemaining: number | null;
   daysOverdue: number;
   extensionDaysGranted: number;
+  deliveryCountdown?: Pick<BuyerOrderSchedule, 'state' | 'daysRemaining' | 'daysOverdue'>;
 }
 
 const EMPTY_SCHEDULE: BuyerOrderSchedule = {
@@ -87,7 +88,16 @@ function normalizeSchedule(value: unknown): BuyerOrderSchedule {
   if (!value || typeof value !== 'object') return EMPTY_SCHEDULE;
   const source = value as RecordLike;
   const state = typeof source.state === 'string' ? source.state : '';
+  const delivery = source.deliveryCountdown as RecordLike | undefined;
+  const deliveryState = typeof delivery?.state === 'string' ? delivery.state : '';
   return {
+    ...(delivery && SCHEDULE_STATES.has(deliveryState) ? {
+      deliveryCountdown: {
+        state: deliveryState as OrderScheduleState,
+        daysRemaining: delivery.daysRemaining == null ? null : asNumber(delivery.daysRemaining),
+        daysOverdue: asNumber(delivery.daysOverdue, 0),
+      },
+    } : {}),
     expectedProductionAt: optionalString(source.expectedProductionAt),
     expectedDeliveryAt: optionalString(source.expectedDeliveryAt),
     estimated: source.estimated === true,

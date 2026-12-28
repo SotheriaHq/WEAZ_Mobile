@@ -34,7 +34,7 @@ export type ProfileBadgeModel = {
   accessibilityLabel: string;
 };
 
-export type StoreStatus = 'OPEN' | 'CLOSED' | 'PENDING_VERIFICATION' | 'UNAVAILABLE' | null | undefined;
+export type StoreStatus = 'OPEN' | 'CLOSED' | 'LIMITED' | 'PENDING_VERIFICATION' | 'UNAVAILABLE' | null | undefined;
 
 type BrandBadgeSource = {
   emailVerified?: boolean | null;
@@ -165,6 +165,10 @@ export function getStoreStatusBadge(
   if (normalized === 'PENDING_VERIFICATION') {
     return getProfileBadge('pending_verification');
   }
+
+  // The Shop tab already shows Limited. Do not invent an Open profile badge
+  // from the raw setup boolean when the storefront is not taking orders.
+  if (normalized === 'LIMITED') return null;
 
   if (normalized === 'OPEN' || isStoreOpen === true) {
     const badge = getStoreBadgeModel({ isOpen: true, verified });
