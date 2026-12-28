@@ -41,7 +41,7 @@ const Screen=load('app/orders/[orderId].tsx').default;
 const date='2026-12-29T10:00:00Z';
 const base={id:'custom-consent-fixture',kind:'CUSTOM',title:'Synthetic consent order',status:'IN_PRODUCTION',paymentStatus:'PAID',
   amount:1,currency:'NGN',brandName:'Maker',extensionRequests:[],timelineEvents:[],disputes:[],delayDispute:{},
-  schedule:{promisedDeliveryAt:date,originalPromisedDeliveryAt:date},measurementCount:0};
+  schedule:{promisedDeliveryAt:date,originalPromisedDeliveryAt:date},measurementCount:0,measurementSnapshot:{}};
 const proposal={consentBy:'BUYER',resolution:'MEDIATED_EXTENSION',extraDays:1,note:'Synthetic extra day',buyerConsentAt:null,buyerDeclinedAt:null};
 const dispute={id:'consent-fixture-dispute',status:'AWAITING_PARTY_CONSENT',proposal};
 const fixture=(entry=dispute)=>({...base,disputes:[entry]});
