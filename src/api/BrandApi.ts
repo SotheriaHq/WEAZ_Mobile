@@ -26,7 +26,8 @@ export interface BrandProfileDto {
   brandDescription: string | null;
   description?: string | null;
   isStoreOpen?: boolean | null;
-  storeStatus?: 'OPEN' | 'CLOSED' | 'PENDING_VERIFICATION' | 'UNAVAILABLE' | null;
+  storeStatus?: 'OPEN' | 'CLOSED' | 'LIMITED' | 'PENDING_VERIFICATION' | 'UNAVAILABLE' | null;
+  storeAvailability?: 'OPEN' | 'CLOSED' | 'LIMITED' | null;
   emailVerified?: boolean | null;
   verified?: boolean | null;
   verificationStatus?: string | null;
@@ -536,14 +537,40 @@ function normalizeBrandProfile(payload: unknown): BrandProfileDto | null {
     asString(bannerMeta.fileId) ??
     asString(bannerMeta.id);
   const storeStatusRaw = asString(source.storeStatus);
-  const storeStatus: BrandProfileDto['storeStatus'] =
-    storeStatusRaw === 'OPEN' || storeStatusRaw === 'CLOSED' || storeStatusRaw === 'PENDING_VERIFICATION'
+  const verificationStatus = asString(source.verificationStatus);
+  const decodedStoreStatus: BrandProfileDto['storeStatus'] =
+    storeStatusRaw === 'OPEN' || storeStatusRaw === 'CLOSED' ||
+    storeStatusRaw === 'LIMITED' || storeStatusRaw === 'PENDING_VERIFICATION'
       ? storeStatusRaw
       : typeof source.isStoreOpen === 'boolean'
         ? source.isStoreOpen
           ? 'OPEN'
           : 'CLOSED'
         : null;
+  const canonicalRaw = asString(source.storeAvailability)?.trim().toUpperCase();
+  const explicitAvailability =
+    canonicalRaw === 'OPEN' || canonicalRaw === 'CLOSED' || canonicalRaw === 'LIMITED'
+      ? canonicalRaw
+      : null;
+  const knownUnapproved = Boolean(verificationStatus?.trim()) &&
+    verificationStatus?.trim().toUpperCase() !== 'APPROVED';
+  // The additive canonical field is authoritative. A contradictory explicit
+  // closed setup or known non-approved verification must never become OPEN.
+  const storeAvailability: BrandProfileDto['storeAvailability'] =
+    explicitAvailability === null
+      ? null
+      : source.isStoreOpen === false
+        ? 'CLOSED'
+        : explicitAvailability === 'OPEN' && knownUnapproved
+          ? 'LIMITED'
+          : explicitAvailability;
+  // Older servers omit the canonical field; retain the same safe display cap.
+  const storeStatus: BrandProfileDto['storeStatus'] =
+    storeAvailability ?? (source.isStoreOpen === false
+      ? 'CLOSED'
+      : decodedStoreStatus === 'OPEN' && knownUnapproved
+        ? 'LIMITED'
+        : decodedStoreStatus);
 
   const tagSource = Array.isArray(source.brandTags)
     ? source.brandTags
@@ -579,12 +606,13 @@ function normalizeBrandProfile(payload: unknown): BrandProfileDto | null {
     isStoreOpen:
       typeof source.isStoreOpen === 'boolean'
         ? source.isStoreOpen
-        : storeStatus === 'OPEN'
+        : decodedStoreStatus === 'OPEN' || decodedStoreStatus === 'LIMITED'
           ? true
-          : storeStatus === 'CLOSED'
+          : decodedStoreStatus === 'CLOSED'
             ? false
             : null,
     storeStatus,
+    storeAvailability,
     emailVerified:
       typeof source.emailVerified === 'boolean'
         ? source.emailVerified
@@ -597,7 +625,7 @@ function normalizeBrandProfile(payload: unknown): BrandProfileDto | null {
         : typeof source.isVerifiedBrand === 'boolean'
           ? source.isVerifiedBrand
           : null,
-    verificationStatus: asString(source.verificationStatus),
+    verificationStatus,
     verificationBadgeVisible:
       typeof source.verificationBadgeVisible === 'boolean'
         ? source.verificationBadgeVisible

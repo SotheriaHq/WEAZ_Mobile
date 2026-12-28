@@ -264,6 +264,53 @@ async function main() {
     payload: { brandCountry: 'American Samoa', brandState: null, brandCity: null },
   }]);
 
+  // Actual API normalization must retain LIMITED rather than inferring OPEN
+  // from the raw setup flag, including during the older backend's rollout.
+  for (const [wireStatus, expectedStatus, verificationStatus, isStoreOpen] of [
+    ['LIMITED', 'LIMITED', 'NOT_SUBMITTED', true],
+    ['OPEN', 'LIMITED', 'PHYSICAL_PENDING', true],
+    ['OPEN', 'OPEN', 'APPROVED', true],
+    ['CLOSED', 'CLOSED', 'REJECTED', false],
+    ['OPEN', 'CLOSED', 'NOT_SUBMITTED', false],
+    ['PENDING_VERIFICATION', 'CLOSED', 'IN_REVIEW', false],
+    ['PENDING_VERIFICATION', 'PENDING_VERIFICATION', 'IN_REVIEW', true],
+  ]) {
+    const { brandApi: fixtureBrandApi } = loadBrandApiWithMock({
+      get: async () => ({ data: { data: { id: 'fixture-brand', storeStatus: wireStatus, verificationStatus, isStoreOpen } } }),
+    });
+    const fixture = await fixtureBrandApi.getProfileById('fixture-brand');
+    assert.equal(fixture.storeStatus, expectedStatus);
+    assert.equal(fixture.isStoreOpen, isStoreOpen);
+    assert.equal(fixture.verificationStatus, verificationStatus);
+  }
+
+  // New servers preserve legacy wire status exactly; canonical availability
+  // drives updated clients across every existing verification state.
+  for (const verificationStatus of ['NOT_SUBMITTED', 'PENDING', 'IN_REVIEW', 'ADDITIONAL_INFO_REQUESTED', 'PHYSICAL_PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']) {
+    for (const isStoreOpen of [false, true]) {
+      const legacy = ['PENDING', 'IN_REVIEW', 'ADDITIONAL_INFO_REQUESTED'].includes(verificationStatus)
+        ? 'PENDING_VERIFICATION' : isStoreOpen ? 'OPEN' : 'CLOSED';
+      const availability = !isStoreOpen ? 'CLOSED' : verificationStatus === 'APPROVED' ? 'OPEN' : 'LIMITED';
+      const { brandApi: fixtureBrandApi } = loadBrandApiWithMock({
+        get: async () => ({ data: { data: { id: 'fixture-brand', storeStatus: legacy, storeAvailability: availability, verificationStatus, isStoreOpen } } }),
+      });
+      const fixture = await fixtureBrandApi.getProfileById('fixture-brand');
+      assert.equal(fixture.storeAvailability, availability);
+      assert.equal(fixture.storeStatus, availability);
+      assert.equal(fixture.isStoreOpen, isStoreOpen);
+      assert.equal(fixture.verificationStatus, verificationStatus);
+    }
+  }
+  // Fail safely if a rolling server responds with incompatible fields.
+  for (const [isStoreOpen, verificationStatus, expected] of [[false, 'APPROVED', 'CLOSED'], [true, 'REJECTED', 'LIMITED']]) {
+    const { brandApi: fixtureBrandApi } = loadBrandApiWithMock({
+      get: async () => ({ data: { data: { id: 'fixture-brand', storeStatus: 'OPEN', storeAvailability: 'OPEN', verificationStatus, isStoreOpen } } }),
+    });
+    const fixture = await fixtureBrandApi.getProfileById('fixture-brand');
+    assert.equal(fixture.storeAvailability, expected);
+    assert.equal(fixture.storeStatus, expected);
+  }
+
   const resolverCalls = [];
   const { exports: imageResolver } = loadImageResolverWithMock({
     getPublicFileUrl: async (fileId) => {
@@ -504,11 +551,13 @@ async function main() {
     '@/components/ui/VerifiedSeal': {VerifiedSeal:()=>null,EmailVerifiedTick:()=>null,SEAL_HEADER_SIZE:24},
     '@/src/styles/tokens': {tokens:{spacing:{xs:4,sm:8}}},
   }});
-  const { resolveStoreTabAvailability } = statusRequire('@/components/catalog/ProfileBadge');
+  const { getStoreStatusBadge, resolveStoreTabAvailability } = statusRequire('@/components/catalog/ProfileBadge');
   assert.equal(resolveStoreTabAvailability('OPEN', true), 'Open');
   assert.equal(resolveStoreTabAvailability('OPEN', false), 'Closed', 'explicit closed cannot show green');
   assert.equal(resolveStoreTabAvailability('CLOSED', true), 'Closed');
   assert.equal(resolveStoreTabAvailability('PENDING_VERIFICATION', true), 'Limited');
+  assert.equal(resolveStoreTabAvailability('LIMITED', true), 'Limited');
+  assert.equal(getStoreStatusBadge('LIMITED', true, false), null, 'limited must never be presented as an open profile badge');
   assert.equal(resolveStoreTabAvailability(undefined, undefined), undefined, 'unknown never invents a green dot');
 
   const { warmReadDisposition } = loadPolicyModule('src/query/warmReadPolicy.ts');
