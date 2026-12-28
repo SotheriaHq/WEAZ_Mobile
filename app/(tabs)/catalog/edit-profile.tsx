@@ -1,6 +1,6 @@
 import { useScopedMediaPicker } from '@/src/hooks/useScopedMediaPicker';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { KeyboardAwareFormScroll } from '@/components/ui/KeyboardAwareFormScroll';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -30,6 +30,7 @@ import { queryClient } from '@/src/query/queryClient';
 import { queryKeys } from '@/src/query/queryKeys';
 import { BRAND_TAG_OPTIONS, BRAND_TAG_SELECTION_LIMIT } from '@/src/data/brandTags';
 import { normalizeSocialLink } from '@/src/utils/socialLinks';
+import { buildBrandLocationPatch, selectBrandCountry, selectBrandState } from '@/src/utils/brandLocationPatch';
 import { profileSocialFields, socialProfileFieldError, socialProfilePatch, type ProfileSocialField } from '@/src/utils/brandSocialProfileInput';
 import { AppMultiSelectSheet, AppSelectSheet, type SelectSheetOption } from '@/components/ui/AppSelectSheet';
 import { Chip } from '@/components/ui/Chip';
@@ -106,11 +107,9 @@ function toPayload(form: BrandFormState, baseline: BrandFormState): UpdateBrandP
     brandFullName: form.brandFullName.trim(),
     brandDescription: form.brandDescription.trim() || undefined,
     businessType: form.businessType.trim() || undefined,
-    brandCity: form.brandCity.trim() || undefined,
+    ...buildBrandLocationPatch(form, baseline),
     // Write key differs from the read key — see UpdateBrandProfilePayload.
     brandStreetAddress: form.streetAddress.trim() || undefined,
-    brandState: form.brandState.trim() || undefined,
-    brandCountry: form.brandCountry.trim() || undefined,
     brandTags: form.brandTags.slice(0, BRAND_TAG_SELECTION_LIMIT),
     // Only genuinely edited social fields are submitted; historical values are not rewritten.
     ...socialProfilePatch(form,baseline),
@@ -341,6 +340,9 @@ function BrandProfileEditScreen() {
     }
 
     let cancelled = false;
+    // The previous country's options cannot be selected during the new read.
+    setStates([]);
+    setCities([]);
     setLocationLoading(true);
     void locationService.getStates(country).then((nextStates) => {
       if (cancelled) return;
@@ -362,6 +364,7 @@ function BrandProfileEditScreen() {
     }
 
     let cancelled = false;
+    setCities([]);
     setLocationLoading(true);
     void locationService.getCities(country, state).then((nextCities) => {
       if (cancelled) return;
@@ -975,7 +978,17 @@ function BrandProfileEditScreen() {
         loading={locationLoading && countries.length === 0}
         errorMessage={locationError}
         emptyMessage="No countries available."
-        onChange={(value) => updateField({ brandCountry: value, brandState: '', brandCity: '' })}
+        onChange={(value) => {
+          const patch = selectBrandCountry(form.brandCountry, value);
+          if (!patch) return;
+          const apply = () => updateField(patch);
+          if (form.brandCountry.trim()) {
+            Alert.alert('Change brand country?', `Change from ${form.brandCountry} to ${value}? This clears the previous state and city.`, [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Change country', onPress: apply },
+            ]);
+          } else apply();
+        }}
         onClose={() => setLocationSheet(null)}
       />
 
@@ -986,7 +999,10 @@ function BrandProfileEditScreen() {
         value={form.brandState || null}
         loading={locationLoading && states.length === 0}
         emptyMessage="No states available for the selected country."
-        onChange={(value) => updateField({ brandState: value, brandCity: '' })}
+        onChange={(value) => {
+          const patch = selectBrandState(form.brandState, value);
+          if (patch) updateField(patch);
+        }}
         onClose={() => setLocationSheet(null)}
       />
 

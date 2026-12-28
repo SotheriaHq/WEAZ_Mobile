@@ -27,3 +27,47 @@ export const AUTO_OPEN_CONSUMED_PARAMS = {
   autoOpenPickerSource: undefined,
   blank: '1',
 } as const;
+
+export function trackAndroidGalleryReturn({
+  subscribe,
+  schedule,
+  setWaiting,
+}: {
+  subscribe: (listener: (state: string) => void) => () => void;
+  schedule: (callback: () => void) => () => void;
+  setWaiting: (waiting: boolean) => void;
+}) {
+  let active = true;
+  let wasAway = false;
+  let shown = false;
+  let cancelDelay: (() => void) | undefined;
+  const clear = () => {
+    cancelDelay?.();
+    cancelDelay = undefined;
+    if (!shown) return;
+    shown = false;
+    setWaiting(false);
+  };
+  const unsubscribe = subscribe((state) => {
+    if (!active) return;
+    if (state === 'background') {
+      clear();
+      wasAway = true;
+    } else if (state === 'active' && wasAway) {
+      wasAway = false;
+      cancelDelay = schedule(() => {
+        cancelDelay = undefined;
+        if (!active || wasAway) return;
+        shown = true;
+        setWaiting(true);
+      });
+    }
+  });
+  return (notify = true) => {
+    if (!active) return;
+    active = false;
+    unsubscribe();
+    if (notify) clear();
+    else cancelDelay?.();
+  };
+}
