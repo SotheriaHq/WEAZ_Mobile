@@ -14,6 +14,7 @@ const badgePath = path.join(repoRoot, 'components', 'catalog', 'ProfileBadge.tsx
 const appBadgePath = path.join(repoRoot, 'components', 'ui', 'AppBadge.tsx');
 const brandHeaderPath = path.join(repoRoot, 'components', 'catalog', 'BrandProfileHeader.tsx');
 const socialLinksPath = path.join(repoRoot, 'src', 'utils', 'socialLinks.ts');
+const brandLocationPatchPath = path.join(repoRoot, 'src', 'utils', 'brandLocationPatch.ts');
 const editProfilePath = path.join(repoRoot, 'app', '(tabs)', 'catalog', 'edit-profile.tsx');
 const studioWebViewPath = path.join(repoRoot, 'app', '(tabs)', 'studio', 'webview.tsx');
 const brandTagsPath = path.join(repoRoot, 'src', 'data', 'brandTags.ts');
@@ -133,7 +134,44 @@ function loadImageResolverWithMock(mockBrandApi) {
 
 async function main() {
   const calls = [];
+  const patches = [];
+  const locationModule = { exports: {} };
+  vm.runInNewContext(compile(brandLocationPatchPath), {
+    module: locationModule,
+    exports: locationModule.exports,
+    require: createScriptRequire({ repoRoot }),
+  }, { filename: brandLocationPatchPath });
+  const { buildBrandLocationPatch, resolveBrandLocationTuple, selectBrandCountry, selectBrandState } = locationModule.exports;
+  const plain = (value) => JSON.parse(JSON.stringify(value));
+  const historical = { brandCountry: 'American Samoa', brandState: 'Lagos State', brandCity: 'Eti-Osa' };
+  const nigeria = { brandCountry: 'Nigeria', brandState: 'Lagos State', brandCity: 'Eti-Osa' };
+  assert.deepEqual(plain(buildBrandLocationPatch(historical, historical)), {});
+  assert.deepEqual(plain(buildBrandLocationPatch({ ...historical, brandState: ' lagos state ' }, historical)), {});
+  assert.equal(selectBrandCountry('Nigeria', ' nigeria '), null);
+  assert.equal(selectBrandState('Lagos State', 'lagos state'), null);
+  assert.deepEqual(plain(selectBrandCountry('Nigeria', 'American Samoa')), {
+    brandCountry: 'American Samoa', brandState: '', brandCity: '',
+  });
+  assert.deepEqual(plain(selectBrandState('Lagos State', 'Ogun State')), {
+    brandState: 'Ogun State', brandCity: '',
+  });
+  assert.deepEqual(plain(buildBrandLocationPatch({ brandCountry: 'American Samoa', brandState: '', brandCity: '' }, nigeria)), {
+    brandCountry: 'American Samoa', brandState: null, brandCity: null,
+  });
+  assert.deepEqual(plain(buildBrandLocationPatch({ ...nigeria, brandState: 'Ogun State', brandCity: '' }, nigeria)), {
+    brandState: 'Ogun State', brandCity: null,
+  });
+  assert.deepEqual(plain(buildBrandLocationPatch({ ...nigeria, brandCity: '' }, nigeria)), { brandCity: null });
+  assert.deepEqual(plain(buildBrandLocationPatch({ brandCountry: 'Unknown Territory', brandState: 'North', brandCity: 'Unknown area' }, nigeria)), {
+    brandCountry: 'Unknown Territory', brandState: 'North', brandCity: 'Unknown area',
+  });
+  assert.deepEqual(plain(resolveBrandLocationTuple({
+    country: 'American Samoa', state: null, city: null,
+    brandCountry: 'Nigeria', brandState: 'Lagos State', brandCity: 'Eti-Osa',
+  })), { brandCountry: 'American Samoa', brandState: null, brandCity: null });
+  assert.deepEqual(plain(resolveBrandLocationTuple(nigeria)), nigeria);
   const mockApiClient = {
+    patch: async (url, payload) => { patches.push({ url, payload: plain(payload) }); return { data: {} }; },
     get: async (url) => {
       calls.push(url);
       return {
@@ -142,7 +180,13 @@ async function main() {
             id: 'brand-owner-1',
             brandFullName: 'Maison Vant',
             description: 'Luxury menswear.',
-            location: 'New York, USA',
+            location: 'American Samoa',
+            country: 'American Samoa',
+            state: null,
+            city: null,
+            brandCountry: 'Nigeria',
+            brandState: 'Lagos State',
+            brandCity: 'Eti-Osa',
             logoImage: 'https://cdn.test/logo.jpg',
             logoImageId: 'logo-file-id',
             logoImageMeta: {
@@ -209,6 +253,16 @@ async function main() {
   assert.equal(profile.publicProfileUrl, 'https://threadly.test/u/maison-vant');
   assert.equal(profile.qrTargetUrl, 'https://threadly.test/u/maison-vant');
   assert.equal(profile.shareUrl, 'https://threadly.test/u/maison-vant');
+  assert.equal(profile.brandCountry, 'American Samoa');
+  assert.equal(profile.brandState, null);
+  assert.equal(profile.brandCity, null);
+  await brandApi.updateProfile('brand-owner-1', buildBrandLocationPatch({
+    brandCountry: 'American Samoa', brandState: '', brandCity: '',
+  }, nigeria));
+  assert.deepEqual(patches, [{
+    url: '/brands/brand-owner-1',
+    payload: { brandCountry: 'American Samoa', brandState: null, brandCity: null },
+  }]);
 
   const resolverCalls = [];
   const { exports: imageResolver } = loadImageResolverWithMock({
@@ -545,6 +599,10 @@ async function main() {
   }
 
   const editProfileSource = fs.readFileSync(editProfilePath, 'utf8');
+  assert.match(editProfileSource, /buildBrandLocationPatch\(form, baseline\)/);
+  assert.match(editProfileSource, /selectBrandCountry\(form\.brandCountry, value\)/);
+  assert.match(editProfileSource, /selectBrandState\(form\.brandState, value\)/);
+  assert.match(editProfileSource, /Alert\.alert\('Change brand country\?'/);
   assert.match(editProfileSource, /socialProfilePatch\(form,baseline\)/);
   assert.match(editProfileSource, /socialFacebook: normalizeSocialLink\('facebook'/);
   assert.match(editProfileSource, /socialProfileFieldError\('socialTwitter', form, baseline\)/);
