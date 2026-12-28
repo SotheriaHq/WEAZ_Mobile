@@ -115,6 +115,14 @@ async function main() {
 
   // Available balance is an amount, not a financial-status label. Keep the
   // exact formatter and fallback while applying the existing monetary tone.
+  // Order detail amount and line price share the monetary color, without
+  // changing the non-money stat tone or the formatted values.
+  const orderDetail = read('app/orders/[orderId].tsx');
+  assert.match(orderDetail, /variant=\{money \? 'moneyLarge' : emphasis \? 'h3' : 'bodyBold'\}\s*tone=\{money \? 'itemPrice' : tone === 'primary' \? 'primary' : 'default'\}/);
+  assert.match(orderDetail, /<StatTile label="Amount" value=\{formatCurrency\(order\.amount, order\.currency\)\} money \/>/);
+  assert.match(orderDetail, /<AppText variant="captionBold" tone="itemPrice">\{formatCurrency\(item\.price\)\}<\/AppText>/);
+  assert.match(orderDetail, /order\.items\.map\(\(item\) => <DetailItemRow key=\{item\.id\} item=\{item\} \/>\)/);
+
   const finance = read('app/(tabs)/studio/finance.tsx');
   assert.match(finance, /<AppText variant="moneyLarge" tone="itemPrice">\s*\{overview \? formatMoney\(available, currency\) : '—'\}\s*<\/AppText>/);
   // The shared current-price tone and the existing discounted product contract

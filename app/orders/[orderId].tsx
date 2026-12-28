@@ -131,7 +131,7 @@ function StatTile({
         {marker ? <AppText variant="small">{marker}</AppText> : null}
         <AppText
           variant={money ? 'moneyLarge' : emphasis ? 'h3' : 'bodyBold'}
-          tone={tone === 'primary' ? 'primary' : 'default'}
+          tone={money ? 'itemPrice' : tone === 'primary' ? 'primary' : 'default'}
           style={styles.statValueText}
         >
           {value}
@@ -191,7 +191,7 @@ function DetailItemRow({ item }: { item: BuyerOrderItem }) {
           </AppText>
         ) : null}
       </View>
-      <AppText variant="captionBold">{formatCurrency(item.price)}</AppText>
+      <AppText variant="captionBold" tone="itemPrice">{formatCurrency(item.price)}</AppText>
     </View>
   );
 }
