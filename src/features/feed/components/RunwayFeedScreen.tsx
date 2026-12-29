@@ -2852,9 +2852,6 @@ function RunwayFeedSession() {
                 </View>
 
                 <View style={styles.headerRightGroup}>
-                  <QuickPressable onPress={guide.replay} style={styles.headerIconButton} accessibilityRole="button" accessibilityLabel="Runway guide">
-                    <AppText variant="bodyBold">?</AppText>
-                  </QuickPressable>
                   <QuickPressable
                     actOnTouchDown
                     onPress={handleOpenNotifications}

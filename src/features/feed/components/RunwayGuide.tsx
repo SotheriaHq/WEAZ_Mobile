@@ -3,6 +3,7 @@ import { BackHandler, StyleSheet, View, useWindowDimensions } from 'react-native
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';
 import { getApiEnvironmentKey } from '@/src/api/httpClient';
+import { claimRunwayGuide } from '@/src/api/RunwayGuideApi';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { AppText } from '@/components/ui/AppText';
 import { QuickPressable } from '@/components/ui/QuickPressable';
@@ -18,23 +19,34 @@ export function useRunwayGuide(actorId:string | null) {
   useFocusEffect(useCallback(()=>{
     focused.current=true;setHasFocus(true);
     let active=true;
-    if(key && !seenThisSession.has(key)) void AsyncStorage.getItem(key).then(value=>{
-      if (!active || current.current!==key) return;
-      if (value==='seen') seenThisSession.add(key);
-      else if(!seenThisSession.has(key)) setShown(key);
-    }).catch(()=>{ if(active && current.current===key && !seenThisSession.has(key)) setShown(key); });
+    if(key && actorId && !seenThisSession.has(key)) void (async () => {
+      const localSeen = await AsyncStorage.getItem(key).then(value => value === 'seen').catch(() => false);
+      if (!active || current.current !== key || seenThisSession.has(key)) return;
+      if (actorId === 'guest') {
+        seenThisSession.add(key);
+        if (!localSeen) {
+          setShown(key);
+          void AsyncStorage.setItem(key,'seen').catch(()=>undefined);
+        }
+        return;
+      }
+      const result = await claimRunwayGuide(actorId);
+      if (!active || current.current !== key || !result || seenThisSession.has(key)) return;
+      seenThisSession.add(key);
+      void AsyncStorage.setItem(key,'seen').catch(()=>undefined);
+      // An existing local actor marker is migrated without replay. Guests
+      // never mark a signed-in account.
+      if (result.claimed && !localSeen) setShown(key);
+    })();
     return ()=>{active=false; focused.current=false; setHasFocus(false); setShown(null);};
-  },[key]));
+  },[key,actorId]));
   const dismiss=useCallback(()=>{
     if(!key || current.current !== key || !focused.current) return;
     seenThisSession.add(key);
     setShown(null);
     void AsyncStorage.setItem(key,'seen').catch(()=>undefined);
   },[key]);
-  const replay=useCallback(()=>{
-    if(key && current.current===key && focused.current) setShown(key);
-  },[key]);
-  return { visible:!!key && shown===key && hasFocus, focused:hasFocus, dismiss, replay };
+  return { visible:!!key && shown===key && hasFocus, focused:hasFocus, dismiss };
 }
 const guideSteps = [
   {title:'Explore looks',description:'Swipe up or down for looks and left or right for angles. Tap a look for details.'},
