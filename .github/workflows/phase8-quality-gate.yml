@@ -138,6 +138,9 @@ jobs:
 
       - name: Email verification recovery contract
         run: node scripts/test-email-verification-notice-contract.js
+
+      - name: Mounted Native explicit email verification
+        run: node scripts/test-native-email-verification-screen.cjs
       - name: Email and web links open native screens
         run: |
           npm run test:app-link-routing-contract
