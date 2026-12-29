@@ -40,7 +40,7 @@ assertMatches(
   /apiClient\.post\(\s*['"]\/payment\/initialize-unified['"]/,
   'payment initialize endpoint',
 );
-assertIncludes(paymentApi, "{ headers: { 'Idempotency-Key': idempotencyKey } }", 'payment idempotency header');
+assertIncludes(paymentApi, "{ ...config, headers: { ...config?.headers, 'Idempotency-Key': idempotencyKey } }", 'payment idempotency header');
 assertIncludes(paymentApi, "apiClient.post('/payment/verify'", 'payment verify endpoint');
 assertMatches(
   paymentApi,
