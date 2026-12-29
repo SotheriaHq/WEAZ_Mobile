@@ -31,10 +31,7 @@ export function useRunwayGuide(actorId:string | null) {
     setShown(null);
     void AsyncStorage.setItem(key,'seen').catch(()=>undefined);
   },[key]);
-  const replay=useCallback(()=>{
-    if(key && current.current===key && focused.current) setShown(key);
-  },[key]);
-  return { visible:!!key && shown===key && hasFocus, focused:hasFocus, dismiss, replay };
+  return { visible:!!key && shown===key && hasFocus, focused:hasFocus, dismiss };
 }
 const guideSteps = [
   {title:'Explore looks',description:'Swipe up or down for looks and left or right for angles. Tap a look for details.'},
