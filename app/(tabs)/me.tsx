@@ -23,6 +23,7 @@ import { StableImage } from '@/components/ui/StableImage';
 import { OrderListRow } from '@/components/orders/OrderListRow';
 import ProfileImageModal from '@/components/profile/ProfileImageModal';
 import { ProfileApi, type ComputedSizeFitProfile, type PatchedBrand, type SavedItem, type SizeFitProfile, type UserProfile } from '@/src/api/ProfileApi';
+import { SavedItemsApi } from '@/src/api/SavedItemsApi';
 import { BuyerOrdersApi, type BuyerOrderSummary } from '@/src/api/BuyerOrdersApi';
 import { ProfilePhotoViewApi } from '@/src/api/ProfilePhotoViewApi';
 import {
@@ -72,7 +73,7 @@ import {
   assertValidPickedUploadAsset,
 } from '@/src/utils/uploadValidation';
 import { formatMoney } from '@/src/utils/money';
-import { CLIPS_TAB_LABEL } from '@/src/constants/clipping';
+import { CLIPS_TAB_LABEL, UNCLIP_LABEL, CLIP_ERROR_TOAST, CLIP_REMOVED_TOAST } from '@/src/constants/clipping';
 import {
   applyOrderSummaryUpdate,
   getOrderRevision,
@@ -345,7 +346,21 @@ function ProfileAction({
  * items with a price show it; a saved look that is quoted per order reads
  * "Price on request", the same as it does in Market.
  */
-function SavedDesignCard({ item, width }: { item: SavedItem; width: number }) {
+function SavedDesignCard({ item, width, removing = false, onRemove }: { item: SavedItem; width: number; removing?: boolean; onRemove?: () => void }) {
+  const { theme } = useTheme();
+  const cardScope = getApiSessionScope();
+  const cardIdentity = getApiSecurityIdentity();
+  if (item.isContentAvailable === false) {
+    return (
+      <View style={{ width, borderWidth: 2, borderColor: theme.colors.border, borderRadius: 16, backgroundColor: theme.colors.surface, padding: tokens.spacing.md }}>
+        <AppText variant="bodyBold">Unavailable item</AppText>
+        <Pressable disabled={removing} accessibilityRole="button" accessibilityState={{ disabled: removing }}
+          accessibilityLabel={`${UNCLIP_LABEL} Unavailable item`} onPress={onRemove} style={{ paddingVertical: tokens.spacing.sm }}>
+          <AppText variant="bodyBold" tone="primary">{UNCLIP_LABEL}</AppText>
+        </Pressable>
+      </View>
+    );
+  }
   const destinationId =
     item.targetType === 'DESIGN'
       ? item.designId ?? item.targetId
@@ -355,6 +370,7 @@ function SavedDesignCard({ item, width }: { item: SavedItem; width: number }) {
           ? item.collectionId ?? item.targetId
           : item.collectionId ?? item.targetId;
   const onPress = () => {
+    if (!cardIdentity || cardScope !== getApiSessionScope() || cardIdentity !== getApiSecurityIdentity()) return;
     // Dev-only nav timing. Destination (product/design/collection) emits its own
     // screen_mounted/data_ready; this measures tap→navigation_called.
     navPerf.tap('wishlist→product');
@@ -451,6 +467,8 @@ function BuyerProfileContent() {
   const deferredWorkReady = useDeferredScreenWork();
   const contentBottomPadding = standardScreenBottomPadding;
   const { status, user, updateUser, validateToken, signOut } = useAuth();
+  const renderScope = getApiSessionScope();
+  const renderIdentity = getApiSecurityIdentity();
   const toast = useToast();
   const params = useLocalSearchParams<{ tab?: string | string[] }>();
   const requestedTab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
@@ -466,6 +484,8 @@ function BuyerProfileContent() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ProfileTab>('Saved');
+  const [removingSavedId, setRemovingSavedId] = useState<string | null>(null);
+  const removingSavedRef = useRef<string | null>(null);
   // This is deliberately a ref rather than state. `load` is intentionally
   // stable across ordinary auth-profile object updates; capturing the initial
   // `false` value in that stable callback made a later refresh behave like the
@@ -856,6 +876,27 @@ function BuyerProfileContent() {
     }
     // Primitives only — see `fallbackProfileRef` above.
   }, [status, user?.id, warmProfileStateKey]);
+
+  const removeUnavailableClip = useCallback(async (item: SavedItem) => {
+    const current = () => renderScope === getApiSessionScope() && renderIdentity === getApiSecurityIdentity();
+    if (item.isContentAvailable !== false || status !== 'authenticated' || !user?.id || !renderIdentity?.startsWith(`${user.id}:`) || !current() || removingSavedRef.current) return;
+    removingSavedRef.current = item.id;
+    setRemovingSavedId(item.id);
+    try {
+      await SavedItemsApi.unsaveItem(item.targetType, item.targetId, { userId: user.id, scope: renderScope, identity: renderIdentity });
+      if (!current()) return;
+      // Invalidate earlier reads that could resurrect the removed reference.
+      loadRequestIdRef.current += 1;
+      setState(previous => ({ ...previous, saved: previous.saved.filter(row => row.id !== item.id) }));
+      toast.success(CLIP_REMOVED_TOAST);
+      void load({ silent: true, force: true });
+    } catch {
+      if (current()) toast.error(CLIP_ERROR_TOAST);
+    } finally {
+      removingSavedRef.current = null;
+      if (current()) setRemovingSavedId(null);
+    }
+  }, [load, status, toast, user?.id, renderScope, renderIdentity]);
 
   useOrderQueueRefresh(() => { void load({ silent: true, force: true }); }, status === 'authenticated' && activeTab === 'Orders', user?.id);
 
@@ -1448,7 +1489,7 @@ function BuyerProfileContent() {
           ) : (
             <View style={styles.savedGrid}>
               {visibleSavedItems.map((item) => (
-                <SavedDesignCard key={item.id} item={item} width={savedCardWidth} />
+                <SavedDesignCard key={item.id} item={item} width={savedCardWidth} removing={removingSavedId !== null} onRemove={() => void removeUnavailableClip(item)} />
               ))}
             </View>
           )
