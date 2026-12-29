@@ -19,7 +19,7 @@ const mock = {
   '@/src/toast/ToastContext': { useToast: () => ({ success: noop, error: noop }) },
   '@/src/theme/ThemeProvider': { useTheme: () => ({ theme: { colors: {} } }) },
   '@/src/styles/tokens': { tokens: { spacing: {}, radius: {}, color: {}, scrim: noop } },
-  '@/src/features/orders/buyerCustomLifecycle': { buyerCustomLifecycle: noop },
+  '@/src/features/orders/buyerCustomLifecycle': { buyerCustomLifecycle: noop, isWaitingCustomOrder: () => false },
   '@/src/features/orders/useOrderQueueRefresh': { useOrderQueueRefresh: noop },
   '@/src/features/sizing/measurementCatalog': { formatMeasurementLabel: key => key },
   '@/src/utils/money': { formatMoney: String },

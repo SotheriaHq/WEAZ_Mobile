@@ -7,7 +7,7 @@ const file = 'src/features/orders/buyerCustomLifecycle.ts';
 const compiled = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 const loaded = new Module(file, module);
 loaded._compile(compiled, file);
-const { buyerCustomLifecycle, confirmCustomDeliveryAndContinue, completedStandardDeliveryDestination } = loaded.exports;
+const { buyerCustomLifecycle, isWaitingCustomOrder, confirmCustomDeliveryAndContinue, completedStandardDeliveryDestination } = loaded.exports;
 
 test('shopper status follows delivery, confirmation, completion and refund', () => {
   assert.equal(buyerCustomLifecycle('READY_FOR_DISPATCH', 'PAID').label, 'Ready for dispatch');
@@ -16,6 +16,30 @@ test('shopper status follows delivery, confirmation, completion and refund', () 
   assert.equal(buyerCustomLifecycle('COMPLETED', 'PAID').label, 'Completed');
   assert.equal(buyerCustomLifecycle('COMPLETED', 'REFUNDED').label, 'Refunded');
   assert.equal(buyerCustomLifecycle('IN_PRODUCTION','PAID','HELD').label, 'On hold');
+});
+
+test('paid waiting orders have a queue label, not production progress', () => {
+  for (const [lane, label] of [['PENDING', 'Pending'], ['UP_NEXT', 'Up Next'], [undefined, 'Queued']]) {
+    assert.equal(isWaitingCustomOrder('QUEUED', 'PAID', lane), true);
+    const state = buyerCustomLifecycle('QUEUED', 'PAID', lane);
+    assert.equal(state.label, label);
+    assert.equal(state.productionComplete, false);
+    assert.match(state.description, /timing begin when your order becomes Active/);
+  }
+  assert.equal(isWaitingCustomOrder('IN_PRODUCTION','PAID','ACTIVE'), false);
+  assert.equal(buyerCustomLifecycle('IN_PRODUCTION','PAID','ACTIVE'), null);
+  assert.equal(isWaitingCustomOrder('COMPLETED','PAID','PENDING'), false);
+  assert.equal(isWaitingCustomOrder('QUEUED','REFUNDED','PENDING'), false);
+  assert.equal(buyerCustomLifecycle('QUEUED','REFUNDED','PENDING').label, 'Refunded');
+  // Active and issue lifecycle statuses take precedence over stale pending metadata.
+  for (const lane of ['PENDING', 'UP_NEXT']) {
+    assert.equal(isWaitingCustomOrder('IN_PRODUCTION','PAID',lane), false);
+    assert.equal(buyerCustomLifecycle('IN_PRODUCTION','PAID',lane), null);
+    for (const status of ['DISPUTED', 'DELIVERY_ISSUE_REPORTED']) {
+      assert.equal(isWaitingCustomOrder(status,'PAID',lane), false);
+      assert.equal(buyerCustomLifecycle(status,'PAID',lane).label, 'Issue under review');
+    }
+  }
 });
 
 test('only the verified completed response leaves the detail', async () => {
