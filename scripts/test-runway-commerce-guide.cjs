@@ -8,12 +8,16 @@ global.cancelAnimationFrame=clearTimeout;
 let hardwareBack;
 const root=path.resolve(__dirname,'..');
 let environment='sit',values=new Map(),pending=[],defer=false;
+const accountClaims = new Set();
+const claimCalls = [];
+const claimRunwayGuide = async actor => { claimCalls.push(actor); const claimed = !accountClaims.has(actor); accountClaims.add(actor); return { seen:true, claimed }; };
 const storage={getItem:key=>defer?new Promise(resolve=>pending.push({key,resolve})):Promise.resolve(values.get(key)??null),setItem:async(key,value)=>{values.set(key,value)}};
 const fixture=createScriptRequire({repoRoot:root,globals:{requestAnimationFrame:global.requestAnimationFrame,cancelAnimationFrame:global.cancelAnimationFrame},mocks:{
  react:React,'expo-router':{useFocusEffect:effect=>React.useEffect(effect,[effect])},
  '@react-native-async-storage/async-storage':{__esModule:true,default:storage},
  'react-native':{View:'View',StyleSheet:{create:x=>x,absoluteFillObject:{position:'absolute',top:0,left:0,right:0,bottom:0},absoluteFill:{position:'absolute'}},useWindowDimensions:()=>({width:360,height:700}),BackHandler:{addEventListener:(_event,callback)=>{hardwareBack=callback;return {remove:()=>{hardwareBack=null;}}}}},
  '@/src/api/httpClient':{getApiEnvironmentKey:()=>environment},
+ '@/src/api/RunwayGuideApi':{claimRunwayGuide},
  '@/src/theme/ThemeProvider':{useTheme:()=>({theme:{colors:{runwayStage:'#fff',primary:'#8000ff'}}})},
  '@/components/ui/AppText':{AppText:'Text'},'@/components/ui/QuickPressable':{QuickPressable:'Pressable'},
 }});
@@ -49,6 +53,15 @@ let state;function Host({actor}){ state=useRunwayGuide(actor);return null; }
  await act(async()=>screen.unmount());defer=false;assert.notEqual(runwayGuideKey('sit','buyer'),runwayGuideKey('test','buyer'));
  await act(async()=>{screen=create(React.createElement(Host,{actor:'guest'}))});
  assert.equal(state.visible,false,'guest guide stays dismissed on revisits');
+ assert.equal(claimCalls.includes('guest'),false,'guest does not contact the account API');
+ await act(async()=>screen.unmount());
+ accountClaims.add('other-device');
+ await act(async()=>{screen=create(React.createElement(Host,{actor:'other-device'}))});
+ assert.equal(state.visible,false,'account guide claimed on another device is not repeated');
+ await act(async()=>screen.unmount());
+ values.set(runwayGuideKey('sit','legacy-local'),'seen');
+ await act(async()=>{screen=create(React.createElement(Host,{actor:'legacy-local'}))});
+ assert.equal(state.visible,false,'legacy actor marker is migrated silently'); assert(accountClaims.has('legacy-local'));
  await act(async()=>screen.unmount());
  let closed=0, overlay;
  await act(async()=>{overlay=create(React.createElement(RunwayGuide,{onDismiss:()=>{closed++},targetRevision:'test',targetForStep:()=>null}));});
