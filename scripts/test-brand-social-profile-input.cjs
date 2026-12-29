@@ -5,6 +5,9 @@ const root=path.resolve(__dirname,'..');
 const fixture=createScriptRequire({repoRoot:root});
 const {parseBrandSocialProfileInput:p,socialProfilePatch:patch,socialProfileFieldError:error}=fixture('@/src/utils/brandSocialProfileInput');
 for(const [platform,input,expected] of [
+ ['instagram','@facebook.com','https://instagram.com/facebook.com'],
+ ['instagram','@instagram.com','https://instagram.com/instagram.com'],
+ ['tiktok','@instagram.com','https://tiktok.com/@instagram.com'],
  ['instagram','@Maker.ng','https://instagram.com/Maker.ng'],
  ['instagram','https://www.instagram.com/Maker.ng/?igsh=test#bio','https://instagram.com/Maker.ng'],
  ['instagram','instagram.com/maker','https://instagram.com/maker'],
@@ -16,6 +19,14 @@ for(const [platform,input,expected] of [
  ['website','https://maker.ng/collections?colour=red','https://maker.ng/collections?colour=red'],
 ]) assert.equal(p(platform,input),expected);
 for(const [platform,input] of [
+ ['instagram','facebook.com'],
+ ['instagram','instagram.com'],
+ ['tiktok','instagram.com'],
+ ['tiktok','@atelier..qa'],
+ ['tiktok','https://tiktok.com/@atelier..qa'],
+ ['tiktok','https://instagram.com/atelierqa'],
+ ['twitter','@instagram.com'],
+ ['twitter','https://tiktok.com/@atelierqa'],
  ['instagram','https://instagram.com/p/post'],['instagram','https://instagram.com/reels'],['instagram','https://instagram.com/p/../maker'],
  ['instagram','https://instagram.com/%6daker'],['instagram','https://instagram.com:443/maker'],['instagram','https://instagram.com.evil.com/maker'],
  ['instagram','https://instagram.com@evil.com/maker'],['instagram','https://@instagram.com/maker'],['instagram','https://twitter.com/maker'],['instagram','twitter.com'],['instagram','@a..b'],
