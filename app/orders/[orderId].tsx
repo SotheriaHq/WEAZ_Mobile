@@ -1,7 +1,7 @@
 import { OrderReviewActions } from '@/components/reviews/OrderReviewActions';
 import { OrderCheckoutReceipt } from '@/components/orders/OrderCheckoutReceipt';
 import { CustomOrderPaymentHistory } from '@/components/orders/CustomOrderPaymentHistory';
-import { buyerCustomLifecycle, confirmCustomDeliveryAndContinue, completedStandardDeliveryDestination } from '@/src/features/orders/buyerCustomLifecycle';
+import { buyerCustomLifecycle, isWaitingCustomOrder, confirmCustomDeliveryAndContinue, completedStandardDeliveryDestination } from '@/src/features/orders/buyerCustomLifecycle';
 import { Header } from '@/components/ui/Header';
 import { describeRefund } from '@/src/lib/refundPresentation';
 import { useOrderQueueRefresh } from '@/src/features/orders/useOrderQueueRefresh';
@@ -288,8 +288,9 @@ export default function BuyerOrderDetailScreen() {
     );
   }, [order]);
 
+  const waitingForActive = Boolean(order?.kind === 'CUSTOM' && isWaitingCustomOrder(order.status, order.paymentStatus, order.queue?.lane));
   const handleReportDelay = useCallback(async () => {
-    if (!order || order.kind !== 'CUSTOM' || saving) return;
+    if (!order || order.kind !== 'CUSTOM' || saving || waitingForActive) return;
     setSaving(true);
     try {
       const updated = await BuyerOrdersApi.reportDelay(order.id, {
@@ -309,7 +310,7 @@ export default function BuyerOrderDetailScreen() {
     } finally {
       setSaving(false);
     }
-  }, [order, saving, toast, mutateOrder]);
+  }, [order, saving, toast, mutateOrder, waitingForActive]);
 
   /**
    * A settlement this shopper has been asked to agree to.
@@ -478,7 +479,7 @@ export default function BuyerOrderDetailScreen() {
             onPress: () => void handleCloseDelayDispute(),
           },
         });
-      } else if (order.delayDispute.eligible) {
+      } else if (!waitingForActive && order.delayDispute.eligible) {
         items.push({
           id: 'delay:eligible',
           tone: 'danger',
@@ -497,7 +498,7 @@ export default function BuyerOrderDetailScreen() {
             onPress: () => void handleReportDelay(),
           },
         });
-      } else if (order.delayDispute.reason === 'WITHIN_GRACE') {
+      } else if (!waitingForActive && order.delayDispute.reason === 'WITHIN_GRACE') {
         items.push({
           id: 'delay:grace',
           tone: 'neutral',
@@ -563,6 +564,7 @@ export default function BuyerOrderDetailScreen() {
     saving,
     handleCloseDelayDispute,
     handleReportDelay,
+    waitingForActive,
     handleAckNotices,
   ]);
 
@@ -890,15 +892,15 @@ export default function BuyerOrderDetailScreen() {
                 <View style={styles.promiseCopy}>
                   <AppText variant="statLabel" tone="muted">DELIVERY PROMISE</AppText>
                   <AppText variant="bodyBold">
-                    {formatDate(
+                    {waitingForActive ? 'Begins when Active' : formatDate(
                       order.promisedDeliveryAt ?? order.schedule.expectedDeliveryAt,
                     ) || 'Pending'}
                   </AppText>
-                  {order.originalPromisedDeliveryAt ? (
+                  {!waitingForActive && order.originalPromisedDeliveryAt ? (
                     <AppText variant="captionRegular" tone="muted">
                       Originally {formatDate(order.originalPromisedDeliveryAt)}
                     </AppText>
-                  ) : order.schedule.deliveryEstimated ? (
+                  ) : !waitingForActive && order.schedule.deliveryEstimated ? (
                     // A date worked out from the brand's published lead times
                     // is not a promise they made on this order. Say which it is.
                     <AppText variant="captionRegular" tone="muted">
@@ -906,12 +908,12 @@ export default function BuyerOrderDetailScreen() {
                     </AppText>
                   ) : null}
                 </View>
-                {order.schedule.deliveryCountdown ? (
+                {!waitingForActive && order.schedule.deliveryCountdown ? (
                   <OrderScheduleBadge
                     schedule={{ ...order.schedule, ...order.schedule.deliveryCountdown, estimated: false }}
                     variant="detail"
                   />
-                ) : order.schedule.state === 'DELIVERED' || order.schedule.state === 'CLOSED' ? (
+                ) : !waitingForActive && (order.schedule.state === 'DELIVERED' || order.schedule.state === 'CLOSED') ? (
                   <OrderScheduleBadge schedule={{ ...order.schedule, estimated: false }} variant="detail" />
                 ) : null}
               </View>
