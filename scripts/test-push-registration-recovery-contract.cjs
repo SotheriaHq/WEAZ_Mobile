@@ -176,6 +176,42 @@ async function main() {
     assert.equal(calls.register.length,2);
   }
 
+  // Concurrent attempts under one session share the successful registration,
+  // while a genuinely new Expo token must be posted using the current bearer.
+  {
+    const slow = deferred();
+    let deviceToken = 'ExponentPushToken[phone]';
+    const { push, calls, store } = loadRegistration({
+      phone: { getToken: async () => ({ data: deviceToken }) },
+      api: { register: (_, options) =>
+        options.asAccount === 'token-u1' ? slow.promise : { success: true } },
+    });
+    const first = push.registerAuthenticatedPushToken({ userId: 'u1', authToken: 'token-u1' });
+    await new Promise((resolve) => setImmediate(resolve));
+    const refreshed = push.registerAuthenticatedPushToken({ userId: 'u1', authToken: 'token-u1-refresh' });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(calls.register.length, 1, 'refresh must wait for the existing in-flight registration');
+    slow.resolve({ success: true });
+    assert.equal((await first).status, 'registered');
+    sameData(await refreshed, { status: 'skipped', reason: 'already-registered' });
+    assert.equal(calls.register.length, 1, 'refresh within a session must not duplicate POST');
+    deviceToken = 'ExponentPushToken[rotated-phone]';
+    assert.equal((await push.registerAuthenticatedPushToken({ userId: 'u1', authToken: 'token-u1-refresh' })).status, 'registered');
+    sameData(calls.register.map(({payload, options}) => [payload.token, options.asAccount]), [
+      ['ExponentPushToken[phone]', 'token-u1'],
+      ['ExponentPushToken[rotated-phone]', 'token-u1-refresh'],
+    ]);
+    const saved = JSON.parse(store[push.PRIMARY_PUSH_REGISTRATION_STORAGE_KEY]);
+    assert.equal(saved.userId, 'u1');
+    assert.equal(saved.token, deviceToken);
+    await push.deactivateRegisteredPushTokenForLogout({ asAccount: 'token-u1-refresh' });
+    sameData(calls.deactivate.map(({ token, options }) => [token, options.asAccount]), [
+      ['ExponentPushToken[rotated-phone]', 'token-u1-refresh'],
+    ]);
+    assert.equal(store[push.PRIMARY_PUSH_REGISTRATION_STORAGE_KEY], undefined);
+    assert.equal(push.getPushRegistrationState().result, null);
+  }
+
   // Account change: B's write waits for A's to land, so the last write, which
   // owns the device on the server, is the account signed in now.
   {
