@@ -1,4 +1,4 @@
-import { apiClient } from '@/src/api/httpClient';
+import { apiClient, getApiSessionScope, getApiSecurityIdentity, type SessionRequestConfig } from '@/src/api/httpClient';
 import {
   mapCatalogTargetForLegacyApi,
   toSavedItemRequest,
@@ -9,6 +9,7 @@ import { queryKeys } from '@/src/query/queryKeys';
 import { markClipsChanged } from '@/src/features/clipping/clipRevision';
 
 export type SavedItemTargetType = 'COLLECTION' | 'COLLECTION_MEDIA';
+export type SavedReferenceSession = { userId: string; scope: number; identity: string };
 
 const unwrapData = <T,>(payload: unknown): T => {
   if (payload && typeof payload === 'object' && 'data' in (payload as Record<string, unknown>)) {
@@ -51,10 +52,17 @@ export const SavedItemsApi = {
     markClipsChanged();
   },
 
-  async unsaveItem(targetType: SavedItemTargetType, targetId: string): Promise<void> {
-    await apiClient.delete('/saved', { data: { targetType, targetId } });
-    await queryClient.invalidateQueries({ queryKey: savedRootQueryKey() });
-    markClipsChanged();
+  async unsaveItem(targetType: SavedItemTargetType | 'DESIGN' | 'PRODUCT', targetId: string, session?: SavedReferenceSession): Promise<void> {
+    const captured = session ?? { userId: getLifecycleUserId() ?? '', scope: getApiSessionScope(), identity: getApiSecurityIdentity() ?? '' };
+    const current = () => captured.scope === getApiSessionScope() && captured.identity === getApiSecurityIdentity();
+    if (!captured.userId || !captured.identity.startsWith(`${captured.userId}:`) || !current()) {
+      throw new Error('Your sign-in session changed. Start this action again.');
+    }
+    const request: SessionRequestConfig = { data: { targetType, targetId }, _authScope: captured.scope, _securityIdentity: captured.identity };
+    await apiClient.delete('/saved', request);
+    if (!current()) return;
+    await queryClient.invalidateQueries({ queryKey: queryKeys.saved.root(captured.userId) });
+    if (current()) markClipsChanged();
   },
 
   async unsaveCatalogTarget(target: CatalogTargetInput): Promise<void> {
