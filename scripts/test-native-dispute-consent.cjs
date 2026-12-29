@@ -116,7 +116,47 @@ async function main(){
     assert.equal(errors.length,1);
     await open(view);
     await act(async()=>view.unmount());view=null;
-    console.log('Mounted native shopper consent: exact decline request, authoritative response, no optimistic mutation, failed response retained, ineligible proposals hidden.');
+    // A BOTH proposal must record only the buyer's answer while the maker is still pending.
+    const accepting=fixture({...dispute,proposal:{...proposal,consentBy:'BOTH',brandConsentAt:null}});
+    view=await mount(accepting);
+    await open(view);
+    let resolveAccept;
+    answer=()=>new Promise(done=>{resolveAccept=done;});
+    const requestCount=requests.length, mutationCount=mutations, successCount=successes.length;
+    await act(async()=>{buttons(view,'Yes, that works')[0].props.onPress();});
+    assert.deepEqual(requests.slice(requestCount),[[accepting.id,dispute.id,true]]);
+    assert.equal(mutations,mutationCount);
+    assert.equal(order,accepting);
+    assert.equal(order.disputes[0].proposal.buyerConsentAt,null);
+    // A repeat after the pending render must not issue another request, even if
+    // an action callback is invoked directly while its Button is loading.
+    for(const label of ['Yes, that works','No — keep looking at it']){
+      await open(view);
+      assert.equal(buttons(view,'Yes, that works')[0].props.loading,true);
+      assert.equal(buttons(view,'No — keep looking at it')[0].props.loading,true);
+      await act(async()=>{buttons(view,label)[0].props.onPress();});
+      assert.deepEqual(requests.slice(requestCount),[[accepting.id,dispute.id,true]]);
+      assert.equal(order,accepting);
+      assert.equal(mutations,mutationCount);
+    }
+    const accepted={...accepting,disputes:[{...accepting.disputes[0],proposal:{
+      ...accepting.disputes[0].proposal,buyerConsentAt:date,
+    }}]};
+    await act(async()=>{resolveAccept(accepted);});
+    assert.equal(order,accepted);
+    assert.equal(mutations,mutationCount+1);
+    assert.equal(order.disputes[0].status,'AWAITING_PARTY_CONSENT');
+    assert.equal(order.disputes[0].proposal.brandConsentAt,null);
+    assert.equal(order.schedule.promisedDeliveryAt,date);
+    assert.equal(order.schedule.originalPromisedDeliveryAt,date);
+    assert.equal(attention(view).length,0);
+    assert.equal(buttons(view,'Yes, that works').length,0);
+    assert.equal(buttons(view,'No — keep looking at it').length,0);
+    assert.deepEqual(successes.slice(successCount),['Agreed. We have told your maker.']);
+    assert.equal(errors.length,1);
+    assert.deepEqual(requests.slice(requestCount),[[accepting.id,dispute.id,true]]);
+    await act(async()=>view.unmount());view=null;
+    console.log('Mounted native shopper consent: exact decline and accept requests, authoritative responses, no optimistic mutation, pending repeat callbacks denied, failed response retained, ineligible proposals hidden.');
   }finally{
     if(view)await act(async()=>view.unmount());
     global.fetch=priorFetch;
