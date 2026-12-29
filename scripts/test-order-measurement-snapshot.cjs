@@ -16,6 +16,7 @@ const mock = {
   '@/src/cache': { useCachedQuery: () => ({ data: order, refetch: noop, mutate: noop }), cachePolicies: {} },
   '@/src/query/queryKeys': { queryKeys: { orders: { detail: noop } } },
   '@/src/auth/AuthContext': { useAuth: () => ({ status: 'authenticated', user: { id: 'test' } }) },
+  '@/src/api/httpClient': { getApiSecurityIdentity: () => 'test:fixture-session:1:User', getApiSessionScope: () => 1 },
   '@/src/toast/ToastContext': { useToast: () => ({ success: noop, error: noop }) },
   '@/src/theme/ThemeProvider': { useTheme: () => ({ theme: { colors: {} } }) },
   '@/src/styles/tokens': { tokens: { spacing: {}, radius: {}, color: {}, scrim: noop } },

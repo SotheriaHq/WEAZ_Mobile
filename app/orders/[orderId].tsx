@@ -6,7 +6,10 @@ import { Header } from '@/components/ui/Header';
 import { describeRefund } from '@/src/lib/refundPresentation';
 import { useOrderQueueRefresh } from '@/src/features/orders/useOrderQueueRefresh';
 import { OrderQueueActions } from '@/components/orders/OrderQueueActions';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StandardDeliveryReportPanel } from '@/components/orders/StandardDeliveryReportPanel';
+import { getApiSecurityIdentity, getApiSessionScope } from '@/src/api/httpClient';
+import type { DeliveryReportSession } from '@/src/api/StandardDeliveryReportApi';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -213,6 +216,20 @@ export default function BuyerOrderDetailScreen() {
       : undefined;
 
   const [saving, setSaving] = useState(false);
+  // The report uses its own fresh owner read; never authorize it from the
+  // existing cache-first order screen when the shopper/session has changed.
+  const reportIdentity = getApiSecurityIdentity();
+  const reportScope = getApiSessionScope();
+  const reportBuyer = status === 'authenticated' ? user?.id : undefined;
+  const reportSession: DeliveryReportSession | null = reportBuyer && reportIdentity?.startsWith(`${reportBuyer}:`)
+    ? { _authScope: reportScope, _securityIdentity: reportIdentity } : null;
+  const reportKey = JSON.stringify([orderId, preferKind, reportBuyer, reportScope, reportIdentity]);
+  const reportGeneration = useRef({ key: reportKey, value: 0 });
+  if (reportGeneration.current.key !== reportKey) reportGeneration.current = { key: reportKey, value: reportGeneration.current.value + 1 };
+  const reportGenerationAtRender = reportGeneration.current.value;
+  const reportMounted = useRef(true);
+  useEffect(() => { reportMounted.current = true; return () => { reportMounted.current = false; }; }, []);
+  const reportRouteCurrent = () => reportMounted.current && reportGeneration.current.value === reportGenerationAtRender;
 
   // Cache-first: a previously viewed order paints instantly, then revalidates.
   // `prefer` avoids a guaranteed 404 RTT when the notification already knows the kind.
@@ -816,6 +833,11 @@ export default function BuyerOrderDetailScreen() {
 
         {paymentSettled && ((order.kind === 'CUSTOM' && order.status === 'COMPLETED') || (order.kind === 'STANDARD' && order.status === 'DELIVERED'))
           ? <OrderReviewActions key={order.id} scope={order.kind === 'CUSTOM' ? { customOrderId: order.id } : { orderId: order.id }} /> : null}
+
+        {order.kind === 'STANDARD' && order.id === orderId && reportBuyer && reportSession ? (
+          <StandardDeliveryReportPanel key={`${reportBuyer}:${order.id}:${reportScope}`} orderId={order.id}
+            buyerId={reportBuyer} session={reportSession} isCurrentRoute={reportRouteCurrent} />
+        ) : null}
 
         {confirmable ? (
           <Button title={saving ? 'Confirming…' : 'Confirm delivery'} onPress={() => void handleConfirmDelivery()} disabled={saving} />

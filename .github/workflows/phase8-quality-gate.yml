@@ -100,6 +100,9 @@ jobs:
       - name: Standard order checkout receipt
         run: node scripts/test-standard-order-checkout-receipt.cjs
 
+      - name: Shopper standard delivery report review
+        run: node scripts/test-standard-delivery-report.cjs
+
       - name: Native stale cart quantity reconciliation
         run: node scripts/test-native-stale-cart.cjs
 
