@@ -352,7 +352,7 @@ function SavedDesignCard({ item, width, removing = false, onRemove }: { item: Sa
   const cardIdentity = getApiSecurityIdentity();
   if (item.isContentAvailable === false) {
     return (
-      <View style={{ width, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 16, backgroundColor: theme.colors.surface, padding: tokens.spacing.md }}>
+      <View style={{ width, borderWidth: 2, borderColor: theme.colors.border, borderRadius: 16, backgroundColor: theme.colors.surface, padding: tokens.spacing.md }}>
         <AppText variant="bodyBold">Unavailable item</AppText>
         <Pressable disabled={removing} accessibilityRole="button" accessibilityState={{ disabled: removing }}
           accessibilityLabel={`${UNCLIP_LABEL} Unavailable item`} onPress={onRemove} style={{ paddingVertical: tokens.spacing.sm }}>
