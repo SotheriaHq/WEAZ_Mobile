@@ -20,7 +20,6 @@ const mock = {
   '@/src/toast/ToastContext': { useToast:()=>({success:message=>successes.push(message),error:message=>errors.push(message)}) },
   '@/src/theme/ThemeProvider': { useTheme:()=>({theme:{colors:{}}}) },
   '@/src/styles/tokens': { tokens:{spacing:{},radius:{},color:{},elevation:{sm:{}},scrim:noop} },
-  '@/src/features/orders/buyerCustomLifecycle': { buyerCustomLifecycle:noop },
   '@/src/features/orders/useOrderQueueRefresh': { useOrderQueueRefresh:noop },
   '@/src/features/sizing/measurementCatalog': { formatMeasurementLabel:key=>key },
   '@/src/utils/money': { formatMoney:String },
@@ -36,6 +35,7 @@ function load(relative){
   new Function('module','exports','require',js)(target,target.exports,mockRequire);
   return target.exports;
 }
+mock['@/src/features/orders/buyerCustomLifecycle']=load('src/features/orders/buyerCustomLifecycle.ts');
 mock['@/components/orders/OrderAttentionPanel']=load('components/orders/OrderAttentionPanel.tsx');
 const Screen=load('app/orders/[orderId].tsx').default;
 const date='2026-12-29T10:00:00Z';
@@ -156,6 +156,56 @@ async function main(){
     assert.equal(errors.length,1);
     assert.deepEqual(requests.slice(requestCount),[[accepting.id,dispute.id,true]]);
     await act(async()=>view.unmount());view=null;
+    // ORDER02: stale projected dates and delay eligibility must not invent
+    // a production commitment before the order reaches Active.
+    const staleDate = '2026-01-02T10:00:00Z';
+    const staleSchedule = { expectedDeliveryAt:staleDate, deliveryEstimated:true,
+      state:'OVERDUE', deliveryCountdown:{state:'OVERDUE',daysRemaining:-7,daysOverdue:7} };
+    const delayState = {eligible:true,basis:'DELIVERY',reason:'ELIGIBLE'};
+    const pending = {...base,status:'QUEUED',promisedDeliveryAt:staleDate,
+      originalPromisedDeliveryAt:staleDate,schedule:staleSchedule,delayDispute:delayState};
+    const rowLabels = v=>v.root.findAllByType('Pressable').map(row=>String(row.props.accessibilityLabel));
+    const callsBeforeQueue = requests.length, mutationsBeforeQueue = mutations;
+    for(const lane of ['PENDING','UP_NEXT',undefined]){
+      const data={...pending,queue:lane ? {lane} : undefined};
+      view=await mount(data);
+      assert.match(strings(view),/Begins when Active/);
+      assert.match(strings(view),lane==='PENDING'?/Pending/:lane==='UP_NEXT'?/Up Next/:/Queued/);
+      assert.doesNotMatch(strings(view),/Originally|Estimated from this brand/);
+      assert.equal(view.root.findAllByType('OrderScheduleBadge').length,0);
+      assert(!rowLabels(view).some(label=>/past its delivery date|past its production date|Running a little late/.test(label)));
+      assert.equal(buttons(view,'Report the delay').length,0);
+      assert.equal(order,data);
+      await act(async()=>view.unmount());view=null;
+    }
+    view=await mount({...pending,queue:{lane:'PENDING'},delayDispute:{eligible:false,reason:'WITHIN_GRACE'}});
+    assert(!rowLabels(view).some(label=>/Running a little late/.test(label)));
+    await act(async()=>view.unmount());view=null;
+    // An existing delay complaint remains visible and can still be closed.
+    view=await mount({...pending,queue:{lane:'PENDING'},disputes:[{
+      id:'existing-delay',reasonType:'NON_DELIVERY',status:'OPEN',
+    }]});
+    const existing=rowLabels(view).findIndex(label=>/Delay reported/.test(label));
+    assert(existing>=0);
+    const existingRow=view.root.findAllByType('Pressable')[existing];
+    await act(async()=>existingRow.props.onPress());
+    assert.equal(buttons(view,'It arrived — close this').length,1);
+    assert.equal(buttons(view,'Report the delay').length,0);
+    await act(async()=>view.unmount());view=null;
+    // Active retains the original date, countdown and new lateness UI.
+    const activeData={...pending,status:'IN_PRODUCTION',queue:{lane:'ACTIVE'}};
+    view=await mount(activeData);
+    assert.doesNotMatch(strings(view),/Begins when Active/);
+    assert.match(strings(view),/Originally/);
+    const badges=view.root.findAllByType('OrderScheduleBadge');
+    assert.equal(badges.length,1);
+    assert.equal(badges[0].props.schedule.state,'OVERDUE');
+    assert(rowLabels(view).some(label=>/past its delivery date/.test(label)));
+    assert.equal(order,activeData);
+    assert.equal(requests.length,callsBeforeQueue);
+    assert.equal(mutations,mutationsBeforeQueue);
+    await act(async()=>view.unmount());view=null;
+    console.log('Mounted ORDER02 waiting detail: Pending, Up Next and legacy Queued suppress stale dates/countdown and new delay; open complaint and Active timing remain.');
     console.log('Mounted native shopper consent: exact decline and accept requests, authoritative responses, no optimistic mutation, pending repeat callbacks denied, failed response retained, ineligible proposals hidden.');
   }finally{
     if(view)await act(async()=>view.unmount());

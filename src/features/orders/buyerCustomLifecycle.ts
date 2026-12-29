@@ -1,3 +1,15 @@
+const NON_WAITING_STATUSES = new Set([
+  'READY_FOR_DISPATCH', 'IN_TRANSIT', 'DELIVERED_PENDING_BUYER_CONFIRMATION', 'COMPLETED', 'CLOSED',
+  'REFUND_IN_PROGRESS', 'CANCELLED_BY_BUYER_PRE_ACCEPTANCE', 'REJECTED_BY_BRAND',
+  'CANCELLED', 'CANCELLED_BY_BRAND', 'CANCELLED_BY_ADMIN', 'EXPIRED', 'REFUNDED',
+]);
+
+/** Queue placement does not start the production or delivery clock. */
+export function isWaitingCustomOrder(status?: string | null, paymentStatus?: string | null, lane?: string | null) {
+  return paymentStatus !== 'REFUNDED' && !NON_WAITING_STATUSES.has(status ?? '') &&
+    (lane === 'PENDING' || lane === 'UP_NEXT' || (!lane && status === 'QUEUED'));
+}
+
 export function buyerCustomLifecycle(
   status?: string | null,
   paymentStatus?: string | null,
@@ -15,9 +27,17 @@ export function buyerCustomLifecycle(
     case 'REJECTED_BY_BRAND': return { label: 'Declined by the brand', description: 'The brand did not accept this order. Check the payment section for any refund.', productionComplete: false };
     case 'DISPUTED':
     case 'DELIVERY_ISSUE_REPORTED': return { label: 'Issue under review', description: 'Check the issue updates for the next step.', productionComplete: false };
-    default: return lane === 'HELD' || lane === 'ON_HOLD'
-      ? { label: 'On hold', description: 'The order is on hold. Check the order updates for next steps.', productionComplete: false }
-      : null;
+    default:
+      if (isWaitingCustomOrder(status, paymentStatus, lane)) return {
+        label: lane === 'UP_NEXT' ? 'Up Next' : lane === 'PENDING' ? 'Pending' : 'Queued',
+        description: paymentStatus === 'PAID'
+          ? 'Payment received. Production and delivery timing begin when your order becomes Active.'
+          : 'This order is waiting. Production and delivery timing begin when it becomes Active.',
+        productionComplete: false,
+      };
+      return lane === 'HELD' || lane === 'ON_HOLD'
+        ? { label: 'On hold', description: 'The order is on hold. Check the order updates for next steps.', productionComplete: false }
+        : null;
   }
 }
 
