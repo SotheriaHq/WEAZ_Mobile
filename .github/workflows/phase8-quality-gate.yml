@@ -94,6 +94,9 @@ jobs:
           node scripts/test-order-measurement-snapshot.cjs
           node scripts/test-native-dispute-consent.cjs
 
+      - name: Mounted native payout emailed-code confirmation
+        run: node scripts/test-native-payout-sheet.cjs
+
       - name: Standard order checkout receipt
         run: node scripts/test-standard-order-checkout-receipt.cjs
 
