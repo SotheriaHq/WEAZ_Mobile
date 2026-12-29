@@ -26,6 +26,7 @@ import { formatMoney } from '@/src/utils/money';
 import type { SavedDeliveryAddress } from '@/src/api/ProfileApi';
 import { displayNameOf } from '@/src/features/delivery/deliveryAddressBook';
 import { useAuth } from '@/src/auth/AuthContext';
+import { getApiSessionScope } from '@/src/api/httpClient';
 import { queryClient } from '@/src/query/queryClient';
 import { useBagCount } from '@/src/features/bagging/BagCountContext';
 import {
@@ -35,6 +36,7 @@ import {
   savePendingMobileCheckout,
   type PendingMobileCheckout,
   PendingCheckoutStorageError,
+  PendingCheckoutIntentChangedError,
 } from '@/src/features/checkout/mobileCheckoutPending';
 import {
   getMobileCheckoutUnavailableMessage,
@@ -101,6 +103,7 @@ function toShippingAddress(form: CheckoutForm): ShippingAddress {
 }
 
 type QuoteState = {
+  key: string | null;
   status: 'idle' | 'loading' | 'ready' | 'error';
   quote: UnifiedCheckoutQuote | null;
 };
@@ -137,7 +140,19 @@ function missingRequiredFields(form: CheckoutForm): string[] {
   return missing;
 }
 
+type CheckoutActorScope = { actorId: string | null; generation: number; apiScope:number };
 export function MobileCheckoutScreen() {
+  const auth = useAuth();
+  const actorId = auth.status === 'authenticated' ? auth.user?.id ?? null : null;
+  const apiScope=getApiSessionScope();
+  const currentActorScope = useRef<CheckoutActorScope>({actorId,generation:0,apiScope});
+  if (currentActorScope.current.actorId !== actorId||currentActorScope.current.apiScope!==apiScope)
+    currentActorScope.current={actorId,generation:currentActorScope.current.generation+1,apiScope};
+  const actorScope=currentActorScope.current;
+  return <MobileCheckoutActorScreen key={actorScope.generation} actorScope={actorScope} currentActorScope={currentActorScope}/>;
+}
+
+function MobileCheckoutActorScreen({actorScope,currentActorScope}:{actorScope:CheckoutActorScope;currentActorScope:React.MutableRefObject<CheckoutActorScope>}) {
   const { theme } = useTheme();
   const toast = useToast();
   const auth = useAuth();
@@ -153,6 +168,7 @@ export function MobileCheckoutScreen() {
   >([]);
   const [channel, setChannel] = useState<PaymentChannel>('CARD');
   const [quoteState, setQuoteState] = useState<QuoteState>({
+    key: null,
     status: 'idle',
     quote: null,
   });
@@ -161,6 +177,11 @@ export function MobileCheckoutScreen() {
   const [feeConsentError, setFeeConsentError] = useState<string | null>(null);
   const [resumable, setResumable] = useState<PendingMobileCheckout | null>(null);
   const submittingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const legalRequestEpoch = useRef(0);
+  const sameOwnerScope=()=>currentActorScope.current===actorScope&&getApiSessionScope()===actorScope.apiScope&&Boolean(actorScope.actorId);
+  const sameActor = () => mountedRef.current && sameOwnerScope();
+  useEffect(() => { mountedRef.current=true; return () => { mountedRef.current=false; legalRequestEpoch.current+=1; }; }, []);
 
   const hasBagItems = count.combinedCount > 0;
   const fullName = useMemo(
@@ -175,35 +196,29 @@ export function MobileCheckoutScreen() {
     new one, plus its own copy of the country/state/city pickers. The chosen
     address becomes the checkout details below.
   */
-  const [customBag, setCustomBag] = useState<CustomBagState | null>(null);
-  const [bagError, setBagError] = useState<string | null>(null);
+  const [bagSnapshot,setBagSnapshot]=useState<{key:string|null;bag:CustomBagState|null;error:string|null}>({key:null,bag:null,error:null});
   const [bagVersion, setBagVersion] = useState(0);
+  const bagKey=actorScope.actorId?JSON.stringify([actorScope.generation,actorScope.actorId,bagVersion]):null;
+  const customBag=bagSnapshot.key===bagKey?bagSnapshot.bag:null;
+  const bagError=bagSnapshot.key===bagKey?bagSnapshot.error:null;
   const standardCart = useScopedStandardCart(auth.status === 'authenticated', bagVersion);
   const standardCartReady = standardCart.canCheckout;
   const standardCartCurrent = standardCart.current;
   useEffect(() => {
-    if (auth.status !== 'authenticated') {
-      setCustomBag(null);
-      return;
-    }
+    if (!bagKey) { setBagSnapshot({key:null,bag:null,error:null}); return; }
     let active = true;
-    setBagError(null);
-    void MobileStoreApi.listCustomBag()
+    setBagSnapshot({key:bagKey,bag:null,error:null});
+    void MobileStoreApi.listCustomBag({_authScope:actorScope.apiScope})
       .then((bag) => {
-        if (active) setCustomBag(bag);
+        if (active&&sameActor()) setBagSnapshot({key:bagKey,bag,error:null});
       })
       .catch(() => {
-        if (active) {
-          setCustomBag(null);
-          setBagError(
-            'Unable to load custom request prices. Refresh your bag before paying.',
-          );
-        }
+        if (active&&sameActor()) setBagSnapshot({key:bagKey,bag:null,error:'Unable to load custom request prices. Refresh your bag before paying.'});
       });
     return () => {
       active = false;
     };
-  }, [auth.status, auth.user?.id, bagVersion]);
+  }, [bagKey]);
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(
     null,
   );
@@ -226,25 +241,24 @@ export function MobileCheckoutScreen() {
   );
 
   const shippingState = form.state.trim();
+  const quoteKey=actorScope.actorId&&shippingState&&hasBagItems&&standardCartReady
+    ?JSON.stringify([actorScope.generation,actorScope.actorId,bagVersion,count.combinedCount,selectedAddressId,shippingState,quoteVersion]):null;
   useEffect(() => {
-    if (auth.status !== 'authenticated' || !shippingState || !hasBagItems || !standardCartReady) {
-      setQuoteState({ status: 'idle', quote: null });
-      return;
-    }
+    if (!quoteKey) { setQuoteState({key:null,status:'idle',quote:null}); return; }
     const controller = new AbortController();
-    setQuoteState({ status: 'loading', quote: null });
+    setQuoteState({key:quoteKey,status:'loading',quote:null});
     void paymentApi
-      .quoteUnified(shippingState, controller.signal)
+      .quoteUnified(shippingState, controller.signal,{_authScope:actorScope.apiScope})
       .then((quote) => {
-        if (!controller.signal.aborted) setQuoteState({ status: 'ready', quote });
+        if (!controller.signal.aborted&&sameActor()) setQuoteState({key:quoteKey,status:'ready',quote});
       })
       .catch(() => {
-        if (!controller.signal.aborted) setQuoteState({ status: 'error', quote: null });
+        if (!controller.signal.aborted&&sameActor()) setQuoteState({key:quoteKey,status:'error',quote:null});
       });
     return () => {
       controller.abort();
     };
-  }, [auth.status, auth.user?.id, bagVersion, count.combinedCount, hasBagItems, quoteVersion, shippingState, standardCartReady]);
+  }, [quoteKey, shippingState]);
 
   useEffect(() => {
     const userId = auth.user?.id;
@@ -256,17 +270,18 @@ export function MobileCheckoutScreen() {
     setResumable(null);
     loadPendingMobileCheckout(userId)
       .then((pending) => {
-        if (active) setResumable(pending?.phase === 'SUBMITTED' ? pending : null);
+        if (active&&sameActor()) setResumable(pending?.phase === 'SUBMITTED' ? pending : null);
       })
       .catch(() => {
-        if (active) setResumable(null);
+        if (active&&sameActor()) setResumable(null);
       });
     return () => {
       active = false;
     };
   }, [auth.status, auth.user?.id]);
 
-  const quote = quoteState.status === 'ready' ? quoteState.quote : null;
+  const quoteViewStatus=quoteState.key===quoteKey?quoteState.status:(quoteKey?'loading':'idle');
+  const quote = quoteViewStatus === 'ready' ? quoteState.quote : null;
   const bankTransferAvailable = quote?.currency === 'NGN';
   const effectiveChannel: PaymentChannel =
     channel === 'BANK_TRANSFER' && bankTransferAvailable ? 'BANK_TRANSFER' : 'CARD';
@@ -320,22 +335,28 @@ export function MobileCheckoutScreen() {
 
   useEffect(() => {
     let active = true;
+    const epoch=++legalRequestEpoch.current;
     void getRequiredLegalAcceptances(LEGAL_PAYMENT_DOCUMENT_KEYS)
       .then((acceptances) => {
-        if (active) setPaymentLegalAcceptances(acceptances);
+        if (active&&sameActor()&&legalRequestEpoch.current===epoch) setPaymentLegalAcceptances(acceptances);
       })
       .catch(() => {
-        if (active) setPaymentLegalAcceptances([]);
+        if (active&&sameActor()&&legalRequestEpoch.current===epoch) setPaymentLegalAcceptances([]);
       })
       .finally(() => {
-        if (active) navPerf.dataReady('bag→checkout');
+        if (active&&sameActor()&&legalRequestEpoch.current===epoch) navPerf.dataReady('bag→checkout');
       });
     return () => {
       active = false;
     };
   }, []);
 
+  const checkoutAuthorityKey=JSON.stringify([actorScope.generation,actorScope.actorId,quoteKey,feeQuoteKey,acceptedFeeQuoteKey,
+    paymentPolicyAccepted,paymentLegalAcceptances,form,selectedAddressId,addressEditing,effectiveChannel,savedCardId,saveNewCard]);
+  const liveCheckoutRef=useRef({key:checkoutAuthorityKey,quote,acceptedProviderFee});
+  liveCheckoutRef.current={key:checkoutAuthorityKey,quote,acceptedProviderFee};
   const beginCheckout = useCallback(async () => {
+    if(!mountedRef.current||currentActorScope.current!==actorScope||getApiSessionScope()!==actorScope.apiScope)return;
     if (!isMobileCheckoutEnabled()) {
       toast.info(getMobileCheckoutUnavailableMessage());
       return;
@@ -405,6 +426,14 @@ export function MobileCheckoutScreen() {
     if (!acceptedProviderFee) { setFeeConsentError('Confirm the payment processing fee before continuing.'); return; }
     if (submittingRef.current) return;
     submittingRef.current = true;
+    const authorityKey=checkoutAuthorityKey;
+    const stillCurrent=()=>{
+      const live=liveCheckoutRef.current;
+      return sameActor()&&live.key===authorityKey&&Boolean(live.quote?.payable)&&
+        Date.parse(live.quote!.expiresAt)>Date.now()&&live.acceptedProviderFee&&standardCartCurrent();
+    };
+    const stopStale=()=>{submittingRef.current=false;if(sameActor())setSubmitting(false);};
+    if(!stillCurrent()){stopStale();return;}
 
     const userId = auth.user.id;
     const storageMessage =
@@ -412,7 +441,9 @@ export function MobileCheckoutScreen() {
     let storedIntent: PendingMobileCheckout | null;
     try {
       storedIntent = await loadPendingMobileCheckout(userId);
+      if(!stillCurrent()){stopStale();return;}
     } catch {
+      if(!stillCurrent()){stopStale();return;}
       submittingRef.current = false;
       setMessage(storageMessage);
       toast.error(storageMessage);
@@ -426,6 +457,7 @@ export function MobileCheckoutScreen() {
     setSubmitting(true);
     setMessage('Initializing secure checkout from your saved bag...');
     try {
+      if(!stillCurrent()){stopStale();return;}
       await savePendingMobileCheckout({
         phase: 'SUBMITTING',
         reference: null,
@@ -435,8 +467,10 @@ export function MobileCheckoutScreen() {
         userId,
         startedAt:
           reuseIntent && storedIntent ? storedIntent.startedAt : new Date().toISOString(),
-      });
+      },stillCurrent);
+      if(!stillCurrent()){stopStale();return;}
     } catch {
+      if(!stillCurrent()){stopStale();return;}
       submittingRef.current = false;
       setSubmitting(false);
       setMessage(storageMessage);
@@ -458,9 +492,11 @@ export function MobileCheckoutScreen() {
         saveNewCard: effectiveChannel === 'CARD' && !usesSavedCard && saveNewCard,
         saveNewCardConsent: effectiveChannel === 'CARD' && !usesSavedCard && saveNewCard,
       };
+      if(!stillCurrent()){stopStale();return;}
       const validation = usesSavedCard
-        ? await paymentApi.validateSavedCard(paymentData)
+        ? await paymentApi.validateSavedCard(paymentData,{_authScope:actorScope.apiScope})
         : undefined;
+      if(!stillCurrent()){stopStale();return;}
       result = await paymentApi.initializeUnified({
         paymentMethod: 'PAYSTACK',
         email: trimmed.email,
@@ -478,8 +514,10 @@ export function MobileCheckoutScreen() {
         expectedTotalMinor: quote.grandTotalMinor,
         expectedCurrency: quote.currency,
         acceptPaystackProviderFee: acceptedProviderFee,
-      });
+      },{_authScope:actorScope.apiScope});
+      if(!sameOwnerScope()){stopStale();return;}
     } catch (error) {
+      if(!stillCurrent()){stopStale();return;}
       submittingRef.current = false;
       setSubmitting(false);
       const response = errorResponse(error);
@@ -491,7 +529,8 @@ export function MobileCheckoutScreen() {
         toast.error(offlineMessage);
         return;
       }
-      await clearPendingMobileCheckout();
+      await clearPendingMobileCheckout(userId, { idempotencyKey });
+      if(!stillCurrent()){stopStale();return;}
       if (response.data?.code === CHECKOUT_TOTAL_CHANGED) {
         setAcceptedFeeQuoteKey(null);
         setFeeConsentError(null);
@@ -513,7 +552,11 @@ export function MobileCheckoutScreen() {
       toast.error(nextMessage);
       return;
     }
+    // A successful initialization is already an admitted payment attempt.
+    // Quote expiry or a same-account form change must not lose its reference.
+    const receiptCurrent=()=>sameOwnerScope();
     try {
+      if(!receiptCurrent()){stopStale();return;}
       await savePendingMobileCheckout({
         phase: 'SUBMITTED',
         reference: result.reference,
@@ -522,10 +565,18 @@ export function MobileCheckoutScreen() {
         idempotencyKey,
         userId,
         startedAt: new Date().toISOString(),
-      });
+      },receiptCurrent);
+      if(!receiptCurrent()){stopStale();return;}
     } catch (error) {
+      if(!receiptCurrent()){stopStale();return;}
+      if(error instanceof PendingCheckoutIntentChangedError){
+        stopStale();
+        if(sameActor())setMessage('A newer checkout is in progress. Check Payment History for the previous attempt.');
+        return;
+      }
       if (!(error instanceof PendingCheckoutStorageError)) throw error;
     }
+    if(!sameActor()){stopStale();return;}
     submittingRef.current = false;
     setSubmitting(false);
     queryClient.invalidateQueries({ queryKey: ['store'] });
@@ -540,6 +591,9 @@ export function MobileCheckoutScreen() {
     } as never);
   }, [
     acceptedProviderFee,
+    checkoutAuthorityKey,
+    actorScope,
+    currentActorScope,
     standardCartReady,
     standardCartCurrent,
     quote,
@@ -753,7 +807,7 @@ export function MobileCheckoutScreen() {
                 </> : <AppText variant="caption" tone="muted">Payment processing fee: confirmed by the payment provider.</AppText>}
                 <AppText variant="caption" tone="muted">Standard local Nigerian rate: 1.5% + ₦100, capped at ₦2,000 (₦100 waived below ₦2,500). Fees vary by payment method. Confirm the final charge in the secure payment window.</AppText>
               </>
-            ) : quoteState.status === 'error' ? (
+            ) : quoteViewStatus === 'error' ? (
               <>
                 <AppText variant="body" tone="danger">
                   We could not confirm your total.
