@@ -17,6 +17,7 @@ const mock = {
   '@/src/cache': { useCachedQuery:()=>({data:order,refetch:noop,mutate:update=>{mutations++;order=update(order);}}),cachePolicies:{} },
   '@/src/query/queryKeys': { queryKeys:{orders:{detail:noop}} },
   '@/src/auth/AuthContext': { useAuth:()=>({status:'authenticated',user:{id:'fixture-buyer'}}) },
+  '@/src/api/httpClient': { getApiSecurityIdentity:()=> 'fixture-buyer:fixture-session:1:User', getApiSessionScope:()=>1 },
   '@/src/toast/ToastContext': { useToast:()=>({success:message=>successes.push(message),error:message=>errors.push(message)}) },
   '@/src/theme/ThemeProvider': { useTheme:()=>({theme:{colors:{}}}) },
   '@/src/styles/tokens': { tokens:{spacing:{},radius:{},color:{},elevation:{sm:{}},scrim:noop} },
