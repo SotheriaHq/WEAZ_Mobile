@@ -31,7 +31,15 @@ test('paid waiting orders have a queue label, not production progress', () => {
   assert.equal(isWaitingCustomOrder('COMPLETED','PAID','PENDING'), false);
   assert.equal(isWaitingCustomOrder('QUEUED','REFUNDED','PENDING'), false);
   assert.equal(buyerCustomLifecycle('QUEUED','REFUNDED','PENDING').label, 'Refunded');
-  assert.equal(buyerCustomLifecycle('DISPUTED','PAID','PENDING').label, 'Issue under review');
+  // Active and issue lifecycle statuses take precedence over stale pending metadata.
+  for (const lane of ['PENDING', 'UP_NEXT']) {
+    assert.equal(isWaitingCustomOrder('IN_PRODUCTION','PAID',lane), false);
+    assert.equal(buyerCustomLifecycle('IN_PRODUCTION','PAID',lane), null);
+    for (const status of ['DISPUTED', 'DELIVERY_ISSUE_REPORTED']) {
+      assert.equal(isWaitingCustomOrder(status,'PAID',lane), false);
+      assert.equal(buyerCustomLifecycle(status,'PAID',lane).label, 'Issue under review');
+    }
+  }
 });
 
 test('only the verified completed response leaves the detail', async () => {
