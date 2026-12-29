@@ -216,6 +216,7 @@ export interface SavedItem {
   id: string;
   targetType: 'DESIGN' | 'PRODUCT' | 'COLLECTION' | 'COLLECTION_MEDIA';
   targetId: string;
+  isContentAvailable?: boolean;
   designId?: string;
   productId?: string;
   collectionId?: string;
@@ -327,7 +328,7 @@ function normalizeOrders(raw: unknown): Order[] {
   }));
 }
 
-function normalizeSaved(raw: unknown): SavedItem[] {
+export function normalizeSaved(raw: unknown): SavedItem[] {
   const payload = unwrap(raw);
   const source = Array.isArray((payload as any)?.items)
     ? (payload as any).items
@@ -348,10 +349,20 @@ function normalizeSaved(raw: unknown): SavedItem[] {
         rawTargetType === 'COLLECTION_MEDIA'
           ? rawTargetType
           : 'COLLECTION';
+      if (entry.isContentAvailable === false) {
+        if (!['DESIGN', 'PRODUCT', 'COLLECTION', 'COLLECTION_MEDIA'].includes(rawTargetType)) return null;
+        return {
+          id: String(entry.id), targetType, targetId: String(entry.targetId),
+          isContentAvailable: false, title: 'Unavailable item',
+          brand: { id: '', username: '', firstName: '', lastName: '' },
+          createdAt: String(entry.createdAt ?? ''),
+        } as SavedItem;
+      }
       return {
         id: String(entry.id),
         targetType,
         targetId: String(entry.targetId),
+        isContentAvailable: true,
         designId: entry.designId ? String(entry.designId) : undefined,
         productId: entry.productId ? String(entry.productId) : undefined,
         collectionId: entry.collectionId ? String(entry.collectionId) : undefined,

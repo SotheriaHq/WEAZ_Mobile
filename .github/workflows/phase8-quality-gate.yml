@@ -112,6 +112,9 @@ jobs:
       - name: Typecheck
         run: npm exec tsc -- --noEmit
 
+      - name: Unavailable Clips audience contract
+        run: node --test scripts/test-saved-clip-audience.cjs
+
       - name: Studio startup recovery
         run: |
           npm run test:studio-startup-recovery
