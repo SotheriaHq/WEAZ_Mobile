@@ -673,7 +673,7 @@ function MobileCheckoutActorScreen({actorScope,currentActorScope}:{actorScope:Ch
       if (!(error instanceof PendingCheckoutStorageError)) throw error;
     }
     if(!sameActor()){stopStale();return;}
-    const mayOpenCurrentAttempt = receiptSaved && !reuseIntent && stillCurrent();
+    const mayOpenCurrentAttempt = receiptSaved && !reuseIntent && result.reused===false && stillCurrent();
     submittingRef.current = false;
     setSubmitting(false);
     queryClient.invalidateQueries({ queryKey: ['store'] });

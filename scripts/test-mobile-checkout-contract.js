@@ -80,6 +80,7 @@ assertIncludes(paymentApi, "parsed.protocol !== 'https:'", 'hosted payment https
 const pendingModule = read('src/features/checkout/mobileCheckoutPending.ts');
 assertIncludes(pendingModule, 'pending.sessionFence === sessionFence', 'same exact transport session bound to retries');
 assertIncludes(checkoutScreen, 'statusOnly:', 'admitted recovery cannot open a provider');
+assertIncludes(checkoutScreen, 'result.reused===false', 'only explicit server fresh attempt grants hosted opening');
 assertIncludes(paymentApi, 'customQueueDisclosureVersion: CUSTOM_QUEUE_DISCLOSURE_VERSION', 'modern quote declares capability on every request');
 assertIncludes(pendingModule, 'pending.userId === userId', 'a reused checkout key is bound to the account');
 assertIncludes(pendingModule, '!pending.userId || pending.userId !== owner', 'ownerless or foreign pending checkout is never exposed');

@@ -141,6 +141,8 @@ export interface PaymentSummary {
 }
 
 export interface PaymentInitResult {
+  /** Explicit server marker; legacy/malformed omission never grants auto hosted open. */
+  reused?: boolean;
   paymentAttemptId: string;
   reference: string;
   gateway: string;
