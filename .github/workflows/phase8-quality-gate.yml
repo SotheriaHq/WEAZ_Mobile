@@ -264,6 +264,7 @@ jobs:
           node scripts/test-market-home-compact.cjs
           node scripts/test-market-card-media.cjs
           node --test scripts/test-market-v2-full-pagination.cjs
+          npm run test:market-overnight-restore
 
       - name: Market presentation contract
         run: npm run test:market-presentation-contract
