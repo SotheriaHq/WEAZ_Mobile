@@ -16,6 +16,7 @@ import { CurrencyChargeNote } from '@/components/currency/PriceEstimateText';
 import { Card } from '@/components/ui/Card';
 import {
   CHECKOUT_TOTAL_CHANGED,
+  approvedHostedPaymentUrl,
   createMobileCheckoutIdempotencyKey,
   paymentApi,
   type PaymentChannel,
@@ -24,6 +25,7 @@ import {
   type UnifiedCheckoutQuote,
 } from '@/src/api/PaymentApi';
 import { currencySymbol, formatMoney } from '@/src/utils/money';
+import { isHostedPaymentAction } from '@/src/features/checkout/paymentLaunchAuthority';
 import { parseCustomQueueDisclosure, customQueueAcceptanceKey, customQueueAcceptance, customQueueBlocksPayment, exactQueueMajorToMinor, queueMinorToMajor, queueCurrencyDecimals, CUSTOM_QUEUE_DISCLOSURE_REQUOTE_REQUIRED } from '@/src/features/checkout/customQueueDisclosure';
 import type { SavedDeliveryAddress } from '@/src/api/ProfileApi';
 import { displayNameOf } from '@/src/features/delivery/deliveryAddressBook';
@@ -673,7 +675,8 @@ function MobileCheckoutActorScreen({actorScope,currentActorScope}:{actorScope:Ch
       if (!(error instanceof PendingCheckoutStorageError)) throw error;
     }
     if(!sameActor()){stopStale();return;}
-    const mayOpenCurrentAttempt = receiptSaved && !reuseIntent && result.reused===false && stillCurrent();
+    const hostedAction = result.nextAction?.type==='INLINE_POPUP' || result.nextAction?.type==='REDIRECT';
+    const mayOpenCurrentAttempt = receiptSaved && !reuseIntent && result.reused===false && hostedAction && isHostedPaymentAction(result.status) && Boolean(approvedHostedPaymentUrl(result.authorizationUrl)) && stillCurrent();
     submittingRef.current = false;
     setSubmitting(false);
     queryClient.invalidateQueries({ queryKey: ['store'] });

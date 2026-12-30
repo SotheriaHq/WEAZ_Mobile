@@ -81,6 +81,7 @@ const pendingModule = read('src/features/checkout/mobileCheckoutPending.ts');
 assertIncludes(pendingModule, 'pending.sessionFence === sessionFence', 'same exact transport session bound to retries');
 assertIncludes(checkoutScreen, 'statusOnly:', 'admitted recovery cannot open a provider');
 assertIncludes(checkoutScreen, 'result.reused===false', 'only explicit server fresh attempt grants hosted opening');
+assertIncludes(checkoutScreen, 'hostedAction && isHostedPaymentAction(result.status) && Boolean(approvedHostedPaymentUrl(result.authorizationUrl))', 'fresh pending/unsupported/unsafe action remains status-only');
 assertIncludes(paymentApi, 'customQueueDisclosureVersion: CUSTOM_QUEUE_DISCLOSURE_VERSION', 'modern quote declares capability on every request');
 assertIncludes(pendingModule, 'pending.userId === userId', 'a reused checkout key is bound to the account');
 assertIncludes(pendingModule, '!pending.userId || pending.userId !== owner', 'ownerless or foreign pending checkout is never exposed');
