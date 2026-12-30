@@ -1,5 +1,6 @@
+import { CUSTOM_QUEUE_DISCLOSURE_VERSION, type CustomQueueDisclosure, type CustomQueueDisclosureAcceptance } from '@/src/features/checkout/customQueueDisclosure';
 import type { PaymentBreakdown } from '@/src/features/checkout/actualPaymentBreakdown';
-import { apiClient } from '@/src/api/httpClient';
+import { apiClient, type SessionRequestConfig } from '@/src/api/httpClient';
 
 export type PaymentAttemptStatus =
   | 'PENDING'
@@ -34,6 +35,8 @@ export interface CheckoutContactInfo {
   channel?: PaymentChannel;
 }
 
+export type CustomQueueDisclosureDestination = Pick<ShippingAddress,'street'|'apartment'|'city'|'state'|'postalCode'|'country'>;
+
 export interface InitializeUnifiedCheckoutRequest {
   paymentMethod: PaymentMethodType;
   email: string;
@@ -47,6 +50,7 @@ export interface InitializeUnifiedCheckoutRequest {
   expectedTotalMinor?: number;
   expectedCurrency?: string;
   acceptPaystackProviderFee?: boolean;
+  customQueueDisclosureAcceptance?: CustomQueueDisclosureAcceptance;
 }
 
 export interface UnifiedCheckoutQuoteLine {
@@ -62,6 +66,10 @@ export interface UnifiedCheckoutQuoteLine {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  /** Canonical minor amounts and priority from the same custom checkout intent. */
+  lineTotalMinor?: number;
+  queueJumpFeeMinor?: number;
+  prioritySelected?: boolean;
 }
 
 export interface UnifiedCheckoutQuote {
@@ -83,6 +91,7 @@ export interface UnifiedCheckoutQuote {
   blockedLines: Array<{ sessionId: string; sourceTitle: string; reason: string }>;
   quotedAt: string;
   expiresAt: string;
+  customQueueDisclosure?: CustomQueueDisclosure;
 }
 
 export const CHECKOUT_TOTAL_CHANGED = 'CHECKOUT_TOTAL_CHANGED';
@@ -132,6 +141,8 @@ export interface PaymentSummary {
 }
 
 export interface PaymentInitResult {
+  /** Explicit server marker; legacy/malformed omission never grants auto hosted open. */
+  reused?: boolean;
   paymentAttemptId: string;
   reference: string;
   gateway: string;
@@ -245,8 +256,8 @@ export interface BuyerPaymentHistoryPage {
 }
 
 export const paymentApi = {
-  async getBuyerPaymentStatus(reference: string, signal?: AbortSignal): Promise<BuyerPaymentHistoryItem> {
-    return extract<BuyerPaymentHistoryItem>(await apiClient.get(`/payment/attempts/${encodeURIComponent(reference)}/status`, { signal }));
+  async getBuyerPaymentStatus(reference: string, signal?: AbortSignal, config?: SessionRequestConfig): Promise<BuyerPaymentHistoryItem> {
+    return extract<BuyerPaymentHistoryItem>(await apiClient.get(`/payment/attempts/${encodeURIComponent(reference)}/status`, { ...config, signal }));
   },
   async listBuyerPaymentHistory(cursor?: string, signal?: AbortSignal): Promise<BuyerPaymentHistoryPage> {
     return extract<BuyerPaymentHistoryPage>(await apiClient.get('/payment/attempts', { params: { cursor, limit: 20 }, signal }));
@@ -269,30 +280,32 @@ export const paymentApi = {
       `/payment/saved-cards/${encodeURIComponent(id)}/default`,
     );
   },
-  async validateSavedCard(paymentData: Record<string, unknown>) {
+  async validateSavedCard(paymentData: Record<string, unknown>, config?: SessionRequestConfig) {
     return extract<{ sessionId: string }>(
       await apiClient.post('/payment/cards/validate', {
         paymentMethod: 'PAYSTACK',
         paymentData,
-      }),
+      },config),
     );
   },
   async initializeUnified(
     request: InitializeUnifiedCheckoutRequest,
+    config?: SessionRequestConfig,
   ): Promise<PaymentInitResult> {
     const idempotencyKey =
       request.idempotencyKey ?? createMobileCheckoutIdempotencyKey();
     const response = await apiClient.post(
       '/payment/initialize-unified',
       { ...request, idempotencyKey },
-      { headers: { 'Idempotency-Key': idempotencyKey } },
+      { ...config, headers: { ...config?.headers, 'Idempotency-Key': idempotencyKey } },
     );
     return extract<PaymentInitResult>(response);
   },
 
-  async getAttempt(reference: string): Promise<PaymentAttemptSummary> {
+  async getAttempt(reference: string, config?: SessionRequestConfig): Promise<PaymentAttemptSummary> {
     const response = await apiClient.get(
       `/payment/attempts/${encodeURIComponent(reference)}`,
+      config,
     );
     return extract<PaymentAttemptSummary>(response);
   },
@@ -301,12 +314,13 @@ export const paymentApi = {
     reference: string,
     gateway: string,
     statusHint?: string,
+    config?: SessionRequestConfig,
   ): Promise<PaymentVerifyResult> {
     const response = await apiClient.post('/payment/verify', {
       reference,
       gateway,
       statusHint,
-    });
+    },config);
     return extract<PaymentVerifyResult>(response);
   },
 
@@ -314,12 +328,13 @@ export const paymentApi = {
     reference: string,
     gateway: string,
     statusHint?: string,
+    config?: SessionRequestConfig,
   ): Promise<PaymentVerifyResult> {
     const response = await apiClient.post('/custom-orders/payment/verify', {
       reference,
       gateway,
       statusHint,
-    });
+    },config);
     const result = extract<PaymentVerifyResult & { customOrderId?: string }>(
       response,
     );
@@ -331,11 +346,11 @@ export const paymentApi = {
     };
   },
 
-  async quoteUnified(shippingState: string, signal?: AbortSignal): Promise<UnifiedCheckoutQuote> {
+  async quoteUnified(shippingState: string, signal?: AbortSignal, config?:SessionRequestConfig, customQueueDisclosureDestination?: CustomQueueDisclosureDestination): Promise<UnifiedCheckoutQuote> {
     const response = await apiClient.post(
       '/payment/quote-unified',
-      { shippingState },
-      signal ? { signal } : undefined,
+      { shippingState, customQueueDisclosureVersion: CUSTOM_QUEUE_DISCLOSURE_VERSION, ...(customQueueDisclosureDestination ? {customQueueDisclosureDestination} : {}) },
+      signal || config ? {...config,signal} : undefined,
     );
     return extract<UnifiedCheckoutQuote>(response);
   },
