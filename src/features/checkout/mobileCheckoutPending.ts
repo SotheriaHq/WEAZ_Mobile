@@ -15,6 +15,7 @@ export type PendingMobileCheckout = {
   checkoutSessionId?: string | null;
   idempotencyKey: string | null;
   sessionFence?: string | null;
+  intentFingerprint?: string | null;
   userId: string | null;
   startedAt: string;
 };
@@ -63,6 +64,7 @@ export function normalizePendingCheckout(
     checkoutSessionId: readString(source.checkoutSessionId),
     idempotencyKey,
     sessionFence: readString(source.sessionFence),
+    intentFingerprint: readString(source.intentFingerprint),
     userId: readString(source.userId),
     startedAt,
   };
@@ -72,6 +74,7 @@ export function isReusableCheckoutIntent(
   pending: PendingMobileCheckout | null,
   userId: string,
   sessionFence: string,
+  intentFingerprint: string,
   now = Date.now(),
 ): pending is PendingMobileCheckout & { idempotencyKey: string } {
   return Boolean(
@@ -80,6 +83,7 @@ export function isReusableCheckoutIntent(
       pending.idempotencyKey &&
       pending.userId === userId &&
       !!sessionFence && pending.sessionFence === sessionFence &&
+      !!intentFingerprint && pending.intentFingerprint === intentFingerprint &&
       now - Date.parse(pending.startedAt) >= 0 && now - Date.parse(pending.startedAt) <= MOBILE_CHECKOUT_INTENT_MAX_AGE_MS,
   );
 }
@@ -132,7 +136,7 @@ export async function savePendingMobileCheckout(
 ) {
   const owner = readString(checkout.userId);
   const normalized = normalizePendingCheckout(checkout);
-  if (!owner || !normalized || normalized.userId !== owner) throw new PendingCheckoutStorageError();
+  if (!owner || !normalized || normalized.userId !== owner || !normalized.sessionFence || !normalized.intentFingerprint) throw new PendingCheckoutStorageError();
   const generation = storageGeneration;
   await serializeStorage(async () => {
     if (generation !== storageGeneration || !stillCurrent()) throw new PendingCheckoutStorageError();
@@ -140,10 +144,10 @@ export async function savePendingMobileCheckout(
     if (generation !== storageGeneration || !stillCurrent()) throw new PendingCheckoutStorageError();
     const prior=records.get(owner);
     if(normalized.phase==='SUBMITTING') {
-      if(prior && (prior.phase!=='SUBMITTING' || prior.idempotencyKey!==normalized.idempotencyKey || prior.sessionFence!==normalized.sessionFence))
+      if(prior && (prior.phase!=='SUBMITTING' || prior.idempotencyKey!==normalized.idempotencyKey || prior.sessionFence!==normalized.sessionFence || prior.intentFingerprint!==normalized.intentFingerprint))
         throw new PendingCheckoutIntentChangedError();
     } else {
-      if(!prior||!normalized.idempotencyKey||prior.idempotencyKey!==normalized.idempotencyKey||prior.sessionFence!==normalized.sessionFence||
+      if(!prior||!normalized.idempotencyKey||prior.idempotencyKey!==normalized.idempotencyKey||prior.sessionFence!==normalized.sessionFence||prior.intentFingerprint!==normalized.intentFingerprint||
           (prior.phase==='SUBMITTED'&&(prior.reference!==normalized.reference||prior.gateway!==normalized.gateway||prior.checkoutSessionId!==normalized.checkoutSessionId)))
         throw new PendingCheckoutIntentChangedError();
     }

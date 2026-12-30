@@ -161,7 +161,7 @@ assertIncludes(paymentScreen, "resolvedStatus === 'PAID' ? <Button title=\"View 
   const code=ts.transpileModule(read('src/features/checkout/mobileCheckoutPending.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
   vm.runInNewContext(code,{module,exports:module.exports,require:n=>n==='expo-secure-store'?mockStore:require(n),Date,Map,Promise,JSON});
   const {savePendingMobileCheckout:save,loadPendingMobileCheckout:load,clearPendingMobileCheckout:clear,clearAllPendingMobileCheckouts:logout,isReusableCheckoutIntent:reusable}=module.exports;
-  const pending=(owner,key,reference=null)=>({phase:reference?'SUBMITTED':'SUBMITTING',reference,gateway:reference?'PAYSTACK':null,checkoutSessionId:null,idempotencyKey:key,userId:owner,sessionFence:'fixture-session',startedAt:new Date().toISOString()});
+  const pending=(owner,key,reference=null)=>({phase:reference?'SUBMITTED':'SUBMITTING',reference,gateway:reference?'PAYSTACK':null,checkoutSessionId:null,idempotencyKey:key,userId:owner,sessionFence:'fixture-session',intentFingerprint:'fixture-opaque-token',startedAt:new Date().toISOString()});
   const a=pending('fixture-a','a-legacy'), b=pending('fixture-b','b-new');
   raw=JSON.stringify(a);
   assert.equal(await load('fixture-b'),null);
@@ -179,9 +179,12 @@ assertIncludes(paymentScreen, "resolvedStatus === 'PAID' ? <Button title=\"View 
   assert.equal(await clear('fixture-b',{reference:'b-ref'}),true);
   assert.equal(await load('fixture-b'),null);
   assert.equal((await load('fixture-a')).idempotencyKey,a.idempotencyKey);
-  assert.equal(reusable({...a,sessionFence:null},'fixture-a','fixture-session'),false,'old record without scope is status-only');
-  assert.equal(reusable(await load('fixture-a'),'fixture-a','other-session'),false);
-  assert.equal(reusable(await load('fixture-a'),'fixture-a','fixture-session'),true);
+  assert.equal(reusable({...a,sessionFence:null},'fixture-a','fixture-session','fixture-opaque-token'),false,'old record without scope is status-only');
+  assert.equal(reusable(await load('fixture-a'),'fixture-a','other-session','fixture-opaque-token'),false);
+  assert.equal(reusable(await load('fixture-a'),'fixture-a','fixture-session','fixture-opaque-token'),true);
+  assert.equal(reusable(await load('fixture-a'),'fixture-a','fixture-session','changed-opaque-token'),false);
+  assert.equal(reusable({...a,intentFingerprint:null},'fixture-a','fixture-session','fixture-opaque-token'),false);
+  await assert.rejects(save({...a,intentFingerprint:'changed-opaque-token'}),e=>e.name==='PendingCheckoutIntentChangedError');
   await assert.rejects(save(pending('fixture-a','a-new-intent')),e=>e.name==='PendingCheckoutIntentChangedError','uncertain original cannot be replaced');
   assert.equal((await load('fixture-a')).idempotencyKey,'a-legacy');
   assert.equal(await clear('fixture-a',{idempotencyKey:'a-legacy'}),true); // fixture's definitive rejection only

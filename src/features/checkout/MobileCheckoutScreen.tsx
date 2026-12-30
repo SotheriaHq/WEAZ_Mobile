@@ -192,6 +192,9 @@ function MobileCheckoutActorScreen({actorScope,currentActorScope}:{actorScope:Ch
   const submittingRef = useRef(false);
   const mountedRef = useRef(true);
   const legalRequestEpoch = useRef(0);
+  // Raw authority exists only in this mounted screen, never persisted. Every
+  // transition (including A→B→A) permanently retires the previous opaque token.
+  const authorityBindingRef=useRef<{key:string;token:string}|null>(null);
   const sameOwnerScope=()=>currentActorScope.current===actorScope&&getApiSessionScope()===actorScope.apiScope&&Boolean(actorScope.actorId);
   const sameActor = () => mountedRef.current && sameOwnerScope();
   useEffect(() => { mountedRef.current=true; return () => { mountedRef.current=false; legalRequestEpoch.current+=1; }; }, []);
@@ -289,7 +292,7 @@ function MobileCheckoutActorScreen({actorScope,currentActorScope}:{actorScope:Ch
     setResumable(null);
     loadPendingMobileCheckout(userId)
       .then((pending) => {
-        if (active&&sameActor()) setResumable(pending && !isReusableCheckoutIntent(pending,userId,checkoutIntentFence(actorScope)) ? pending : null);
+        if (active&&sameActor()) setResumable(pending && !isReusableCheckoutIntent(pending,userId,checkoutIntentFence(actorScope),authorityBindingRef.current?.token??'') ? pending : null);
       })
       .catch(() => {
         if (active&&sameActor()) setResumable(null);
@@ -408,6 +411,8 @@ function MobileCheckoutActorScreen({actorScope,currentActorScope}:{actorScope:Ch
   const checkoutAuthorityKey=JSON.stringify([actorScope.generation,actorScope.actorId,quoteKey,feeQuoteKey,acceptedFeeQuoteKey,
     queueQuoteKey,acceptedQueueKey,queuePolicyMatches,paymentPolicyAccepted,paymentLegalAcceptances,
     form,selectedAddressId,addressEditing,effectiveChannel,savedCardId,saveNewCard,expectedCustomLines]);
+  if(!authorityBindingRef.current||authorityBindingRef.current.key!==checkoutAuthorityKey) authorityBindingRef.current={key:checkoutAuthorityKey,token:createMobileCheckoutIdempotencyKey()};
+  const intentFingerprint=authorityBindingRef.current.token;
   const liveCheckoutRef=useRef({key:checkoutAuthorityKey,quote,expectedCustomLines,queueContext,acceptedQueueKey,queuePolicyMatches,acceptedProviderFee});
   liveCheckoutRef.current={key:checkoutAuthorityKey,quote,expectedCustomLines,queueContext,acceptedQueueKey,queuePolicyMatches,acceptedProviderFee};
   const beginCheckout = useCallback(async () => {
@@ -494,7 +499,7 @@ function MobileCheckoutActorScreen({actorScope,currentActorScope}:{actorScope:Ch
     const authorityKey=checkoutAuthorityKey;
     const stillCurrent=()=>{
       const live=liveCheckoutRef.current;
-      if(!sameActor()||live.key!==authorityKey||!live.quote||!live.quote.payable||Date.parse(live.quote.expiresAt)<=Date.now()||
+      if(!sameActor()||live.key!==authorityKey||authorityBindingRef.current?.token!==intentFingerprint||!live.quote||!live.quote.payable||Date.parse(live.quote.expiresAt)<=Date.now()||
         !live.acceptedProviderFee||!live.queuePolicyMatches||!standardCartCurrent()) return false;
       const currentQueue=parseCustomQueueDisclosure(live.quote,live.expectedCustomLines);
       const currentKey=customQueueAcceptanceKey(currentQueue,live.queueContext);
@@ -520,7 +525,7 @@ function MobileCheckoutActorScreen({actorScope,currentActorScope}:{actorScope:Ch
       return;
     }
     const sessionFence=checkoutIntentFence(actorScope);
-    const reuseIntent = isReusableCheckoutIntent(storedIntent, userId, sessionFence);
+    const reuseIntent = isReusableCheckoutIntent(storedIntent, userId, sessionFence, intentFingerprint);
     if(storedIntent && !reuseIntent){
       submittingRef.current=false; setSubmitting(false); setResumable(storedIntent);
       const recoveryMessage='A previous checkout may already be admitted. Check Payment History before starting another payment.';
@@ -543,6 +548,7 @@ function MobileCheckoutActorScreen({actorScope,currentActorScope}:{actorScope:Ch
         checkoutSessionId: null,
         idempotencyKey,
         sessionFence,
+        intentFingerprint,
         userId,
         startedAt:
           reuseIntent && storedIntent ? storedIntent.startedAt : new Date().toISOString(),
@@ -652,6 +658,7 @@ function MobileCheckoutActorScreen({actorScope,currentActorScope}:{actorScope:Ch
         checkoutSessionId: result.checkoutSessionId ?? null,
         idempotencyKey,
         sessionFence,
+        intentFingerprint,
         userId,
         startedAt: new Date().toISOString(),
       });
@@ -683,6 +690,7 @@ function MobileCheckoutActorScreen({actorScope,currentActorScope}:{actorScope:Ch
     acceptedProviderFee,
     acceptedQueueKey,
     checkoutAuthorityKey,
+    intentFingerprint,
     expectedCustomLines,
     actorScope,
     currentActorScope,

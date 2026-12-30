@@ -111,8 +111,8 @@ export function parseCustomQueueDisclosure(quote: UnifiedCheckoutQuote | null, e
 }
 export function customQueueAcceptanceKey(state:QueueDisclosureState,context:readonly unknown[]):string|null {
   if (state.kind!=='available') return null;
-  const {quoteId,version,digest,paymentPolicyVersion}=state.offer;
-  return JSON.stringify([context,quoteId,version,digest,paymentPolicyVersion]);
+  const {quoteId,version,digest,paymentPolicyVersion,required,quotedAt,expiresAt,terms,lines}=state.offer;
+  return JSON.stringify([context,quoteId,version,digest,paymentPolicyVersion,required,quotedAt,expiresAt,terms,lines]);
 }
 export function customQueueAcceptance(state:QueueDisclosureState,acceptedKey:string|null,currentKey:string|null):CustomQueueDisclosureAcceptance|undefined {
   if (state.kind!=='available'||!currentKey||acceptedKey!==currentKey) return;
