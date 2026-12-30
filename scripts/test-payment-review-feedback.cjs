@@ -11,10 +11,10 @@ const root=path.resolve(__dirname,'..');
 const reference='TH-UC-review-fixture';
 const review={reference,gateway:'PAYSTACK',subjectType:'UNIFIED_CHECKOUT',state:'REVIEW',status:'PROCESSING',amount:97500,currency:'NGN',orderCount:0,createdAt:'2026-01-01',updatedAt:'2026-01-01'};
 const reviewDebit={...review,paymentBreakdown:{scope:'PAYMENT',currency:'NGN',transactionNetMinor:9750000,processingFeeMinor:null,totalDebitedMinor:10000000,differenceMinor:250000,evidence:'REVIEW'}};
-let reads=0,verifies=0,rows=[review,reviewDebit,{...review,state:'ORDER_READY',status:'PAID',orderCount:1,updatedAt:'2026-01-02',paymentBreakdown:{scope:'PAYMENT',currency:'NGN',transactionNetMinor:9750000,processingFeeMinor:158630,totalDebitedMinor:9908630,differenceMinor:null,evidence:'VERIFIED'}}];
+let apiScope=1,actorId='buyer-fixture',readGate=null,clears=[],reads=0,verifies=0,rows=[review,reviewDebit,{...review,state:'ORDER_READY',status:'PAID',orderCount:1,updatedAt:'2026-01-02',paymentBreakdown:{scope:'PAYMENT',currency:'NGN',transactionNetMinor:9750000,processingFeeMinor:158630,totalDebitedMinor:9908630,differenceMinor:null,evidence:'VERIFIED'}}];
 const routerCalls=[];
 const paymentApi={
-  getBuyerPaymentStatus:async(ref,signal)=>{assert.equal(ref,reference);assert(signal instanceof AbortSignal);reads++;return rows.shift()||review;},
+  getBuyerPaymentStatus:async(ref,signal,config)=>{assert.equal(ref,reference);assert.equal(config._authScope,apiScope);assert(signal instanceof AbortSignal);reads++;if(readGate){const gate=readGate;readGate=null;gate.enter();await gate.wait;return gate.result;}return rows.shift()||review;},
   listBuyerPaymentHistory:async()=>({items:[review],nextCursor:null}),
   verifyWithStatus:async()=>{verifies++;throw Error('Review must not verify');},
   verifyCustomOrderByReference:async()=>{verifies++;throw Error('Review must not verify');},
@@ -32,7 +32,8 @@ const mocks={
   'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
   '@/components/ui/AppText':{AppText:'AppText'},'@/components/ui/Button':{Button:'Button'},
   '@/components/ui/AppBackButton':{AppBackButton:'AppBackButton'},'@/components/ui/Card':{Card:'Card'},
-  '@/src/api/PaymentApi':{paymentApi},'@/src/auth/AuthContext':{useAuth:()=>({status:'authenticated',user:{id:'buyer-fixture'}})},
+  '@/src/api/httpClient':{getApiSessionScope:()=>apiScope},'./mobileCheckoutPending':{clearPendingMobileCheckout:async(actor,expected)=>{clears.push({actor,reference:expected.reference});return true;}},
+  '@/src/api/PaymentApi':{paymentApi},'@/src/auth/AuthContext':{useAuth:()=>({status:'authenticated',user:{id:actorId}})},
 };
 const cache=new Map();
 function load(relative){
@@ -64,7 +65,7 @@ const click=async(renderer,title)=>{const b=buttons(renderer).find(n=>n.props.ti
   assert.match(text(renderer),/No order has been created yet/);
   assert.match(text(renderer),/Last updated:/);assert.match(text(renderer),/Last checked:/);
   assert(!buttons(renderer).some(n=>n.props.title==='Open my orders'||n.props.title==='Verify again'));
-  assert(!text(renderer).includes('discrepancy'));assert.equal(reads,1);
+  assert(!text(renderer).includes('discrepancy'));assert.equal(reads,1);assert.equal(clears.length,0);
   await click(renderer,'Refresh status');assert.equal(reads,2);
   assert.match(text(renderer),/Still under review/);assert.match(text(renderer),/100,000.00/);assert.match(text(renderer),/Actual processing fee is not available/);assert(!text(renderer).includes('2,500.00'));assert.equal(verifies,0);
   await click(renderer,'Back to payment history');assert.equal(routerCalls.at(-1),'/payment-history');
@@ -72,8 +73,15 @@ const click=async(renderer,title)=>{const b=buttons(renderer).find(n=>n.props.ti
   assert.match(text(renderer),/Payment confirmed; order ready/);
   assert.match(text(renderer),/1,586.30/);assert.match(text(renderer),/99,086.30/);
   assert(buttons(renderer).some(n=>n.props.title==='Open my orders'));assert(!text(renderer).includes('Still under review'));
-  assert.equal(verifies,0);
+  assert.equal(verifies,0);assert.deepEqual(clears,[{actor:'buyer-fixture',reference}]);
   await act(async()=>renderer.unmount());
+  let enter,release;const entered=new Promise(r=>enter=r),wait=new Promise(r=>release=r);
+  readGate={enter,wait,result:{...review,state:'ORDER_READY',status:'PAID',orderCount:1}};
+  await act(async()=>{renderer=Renderer.create(React.createElement(Screen));await Promise.resolve()});await entered;
+  const readBeforeSwitch=reads,clearBeforeSwitch=clears.length;actorId='other-fixture';apiScope++;
+  await act(async()=>{renderer.update(React.createElement(Screen));release();await Promise.resolve()});
+  assert.equal(reads,readBeforeSwitch);assert.equal(clears.length,clearBeforeSwitch);assert.match(text(renderer),/Payment reference unavailable/);assert(!text(renderer).includes(reference));
+  await act(async()=>renderer.unmount());actorId='buyer-fixture';
   await act(async()=>{renderer=Renderer.create(React.createElement(History));await Promise.resolve();});
   assert.match(text(renderer),/We’re confirming your payment/);assert(!text(renderer).includes('discrepancy'));
   await act(async()=>renderer.unmount());
