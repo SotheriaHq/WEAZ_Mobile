@@ -133,8 +133,11 @@ for (const relativePath of ['app/(tabs)/studio/_layout.tsx', 'app/(tabs)/catalog
 const login = read('app/(auth)/login.tsx');
 assert.match(
   login,
-  /if \(await sendDirectLoginCode\(normalizedEmail, loginOptions\?\.requestId\)\) \{\s*setLoginStep\('code-login'\);/,
+  /if \(await sendDirectLoginCode\(normalizedEmail, loginOptions\?\.requestId\)\) \{\s*setSignInHelpExpanded\(false\);\s*setLoginStep\('code-login'\);/,
 );
+assert.match(login, /if \(await sendDirectLoginCode\(normalizedEmail, options\.requestId\)\) \{\s*setLoginStep\('code-login'\);/);
+const directSend = login.slice(login.indexOf('const sendDirectLoginCode ='), login.indexOf('const startCodeLogin ='));
+assert.match(directSend, /const revision = emailRevision\.current;[\s\S]*?await requestEmailLoginCode\(\{\s*email: emailToUse,\s*purpose: 'DIRECT_LOGIN',\s*requestId,\s*\}\);\s*if \(!isCurrentEmailRequest\(revision\)\) return false;[\s\S]*?return true;\s*\} catch \(error\) \{\s*if \(!isCurrentEmailRequest\(revision\)\) return false;[\s\S]*?return false;\s*\} finally \{/);
 assert.doesNotMatch(login, /setLoginStep\('code-login'\);\s*void sendDirectLoginCode/);
 assert.doesNotMatch(login, /setLoginStep\('code-login'\);\s*await sendDirectLoginCode/);
 
