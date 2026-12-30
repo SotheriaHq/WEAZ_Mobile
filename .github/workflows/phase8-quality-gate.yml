@@ -125,6 +125,9 @@ jobs:
       - name: App survival contract
         run: npm run test:app-survival-contract
 
+      - name: Native auth Back and signed-out route isolation
+        run: npm run test:auth-back-exit
+
       - name: Patch store contract
         run: npm run test:patch-store-contract
 
