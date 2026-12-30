@@ -251,6 +251,9 @@ jobs:
       - name: Runway commerce and guide parity
         run: node scripts/test-runway-commerce-guide.cjs
 
+      - name: Runway direct angle navigator and swipe equivalence
+        run: node scripts/test-runway-dot-navigation.cjs
+
       - name: Release API transport contract
         run: npm run test:base-url-candidates
 

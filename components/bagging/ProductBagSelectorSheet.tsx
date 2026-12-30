@@ -358,6 +358,8 @@ export default function ProductBagSelectorSheet({
                     <Pressable
                       key={size}
                       disabled={disabled}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected, disabled }}
                       onPress={() => {
                         setSelectionError(null);
                         setSelectedSize(size);
@@ -370,10 +372,11 @@ export default function ProductBagSelectorSheet({
                           backgroundColor: 'transparent',
                           opacity: disabled ? 0.4 : 1,
                         },
+                        selected && { transform: [{ scale: 1.04 }] },
                       ]}
                     >
-                      <LiquidGlassFill glassRole={selected ? 'brand' : 'control'} inset={2} borderRadius={tokens.radius.full} />
-                      <AppText variant="caption" tone={selected ? 'inverse' : 'default'} numberOfLines={1}>
+                      <LiquidGlassFill glassRole="control" inset={2} borderRadius={tokens.radius.full} />
+                      <AppText variant="caption" tone={selected ? 'default' : 'secondary'} numberOfLines={1}>
                         {size}
                       </AppText>
                     </Pressable>
@@ -398,6 +401,8 @@ export default function ProductBagSelectorSheet({
                     <Pressable
                       key={color}
                       disabled={disabled}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected, disabled }}
                       onPress={() => {
                         setSelectionError(null);
                         setSelectedColor(color);
@@ -409,10 +414,11 @@ export default function ProductBagSelectorSheet({
                           backgroundColor: 'transparent',
                           opacity: disabled ? 0.4 : 1,
                         },
+                        selected && { transform: [{ scale: 1.04 }] },
                       ]}
                     >
-                      <LiquidGlassFill glassRole={selected ? 'brand' : 'control'} inset={2} borderRadius={tokens.radius.full} />
-                      <AppText variant="caption" tone={selected ? 'inverse' : 'default'} numberOfLines={1}>
+                      <LiquidGlassFill glassRole="control" inset={2} borderRadius={tokens.radius.full} />
+                      <AppText variant="caption" tone={selected ? 'default' : 'secondary'} numberOfLines={1}>
                         {color}
                       </AppText>
                     </Pressable>
