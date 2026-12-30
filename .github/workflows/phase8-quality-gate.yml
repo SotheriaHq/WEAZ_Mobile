@@ -315,6 +315,7 @@ jobs:
           npm run test:liquid-glass-phase3
           npm run test:island-layering-contract
           npm run test:aru-icon-parity-contract
+          npm run test:clipping-market-chrome-contract
 
       - name: Native product detail metadata gestures
         run: node --test scripts/test-metadata-sheet-gesture.cjs
