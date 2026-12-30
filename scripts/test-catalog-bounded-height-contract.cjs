@@ -109,8 +109,8 @@ assert.match(catalog, /paddingBottom: visualActiveTab === 'Collections' && conte
 assert.match(catalog, /islandEndInset=\{catalogEndInset\}/);
 const collectionCard = read('components/catalog/CollectionCard.tsx');
 assert.match(collectionCard, /cardMetaRow: \{[\s\S]*?flexWrap: 'wrap'/);
-assert.match(collectionCard, /<AppText variant="captionBold" tone="inverse" style=\{styles\.priceText\}>\s*\{priceLabel\}/);
-assert.match(collectionCard, /<AppText variant="captionBold" tone="inverse" style=\{styles\.angleCountText\}>\s*\{pieceCount\} \{countLabel\}/);
+assert.match(collectionCard, /<AppText variant="moneySmall" tone="itemPrice" onDarkStage=\{!textBelow\} style=\{textBelow \? styles\.ownerPriceText : styles\.priceText\}>\s*\{priceLabel\}/);
+assert.match(collectionCard, /<AppText variant="captionBold" tone=\{textBelow \? "muted" : "inverse"\} style=\{styles\.angleCountText\}>\s*\{pieceCount\} \{countLabel\}/);
 
 const source = read('components/catalog/InlineCardGrid.tsx');
 assert.match(source, /numColumns=\{2\}/, 'two cards per row, always (owner: no three across)');
