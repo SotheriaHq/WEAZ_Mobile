@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { AccessibilityInfo, Platform } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
-import { cancelAnimation, Easing, runOnJS, scrollTo, useAnimatedReaction, useScrollOffset, useSharedValue, withTiming,
+import { cancelAnimation, Easing, runOnJS, runOnUI, scrollTo, useAnimatedReaction, useScrollOffset, useSharedValue, withTiming,
   type AnimatedRef } from 'react-native-reanimated';
 import { boundedRunwayDragOffset, classifyRunwayAxis, runwayPagerAnchor, runwaySnapDuration, runwaySnapTarget,
   shouldRefreshRunway, type RunwayAxis } from '@/src/features/feed/utils/runwayPagerPhysics';
 
 export type RunwayPagerSettle = { index: number; anchor: number; offset: number; durationMs: number; velocity: number;
-  canceled: boolean; refresh: boolean };
+  canceled: boolean; refresh: boolean; via?: 'navigator' };
 
 export function useRunwayNativePagingFallback() {
   const [screenReader, setScreenReader] = useState(true);
@@ -21,11 +21,13 @@ export function useRunwayNativePagingFallback() {
 }
 
 export function useRunwayPagerGesture({
-  axis, scrollRef, pageSize, count, identity, enabled, reduceMotion, refreshEnabled = false, onStart, onSettled,
+  axis, scrollRef, pageSize, count, identity, enabled, reduceMotion, refreshEnabled = false, onStart, onSettled, navigatorRef,
 }: {
   axis: RunwayAxis; scrollRef: AnimatedRef<any>; pageSize: number; count: number; identity: string;
   enabled: boolean; reduceMotion: boolean; refreshEnabled?: boolean;
   onStart?: () => void; onSettled: (settle: RunwayPagerSettle) => void;
+  /** Optional direct navigator, guarded by the rendered collection/media/width identity. */
+  navigatorRef?: MutableRefObject<((index: number, expectedIdentity: string) => void) | null>;
 }) {
   const currentOffset = useScrollOffset(scrollRef);
   const size = useSharedValue(pageSize);
@@ -58,7 +60,7 @@ export function useRunwayPagerGesture({
     reduced.value = reduceMotion;
     canRefresh.value = refreshEnabled;
   }, [pageSize, count, reduceMotion, refreshEnabled, size, length, reduced, canRefresh]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     identityOnUI.value = identity;
     serial.value += 1;
     dragging.value = false;
@@ -77,8 +79,8 @@ export function useRunwayPagerGesture({
     if (offset >= 0) scrollTo(scrollRef, axis === 'horizontal' ? offset : 0, axis === 'vertical' ? offset : 0, false);
   }, [axis, scrollRef]);
 
-  const gesture = useMemo(() => {
-    const complete = (target: number, velocity: number, canceled: boolean, refresh: boolean) => {
+  const pager = useMemo(() => {
+    const complete = (target: number, velocity: number, canceled: boolean, refresh: boolean, via?: 'navigator') => {
       'worklet';
       const ticket = serial.value;
       const key = gestureIdentity.value;
@@ -93,14 +95,30 @@ export function useRunwayPagerGesture({
         scrollTo(scrollRef, axis === 'horizontal' ? to : 0, axis === 'vertical' ? to : 0, false);
         commanded.value = -1;
         runOnJS(settled)(key, { index: target, anchor: original, offset: to, durationMs: Date.now() - born.value,
-          velocity, canceled, refresh });
+          velocity, canceled, refresh, ...(via ? { via } : {}) });
       };
       if (duration === 0) { finish(true); return; }
       commanded.value = from;
       commanded.value = withTiming(to, { duration, easing: Easing.out(Easing.cubic) }, finish);
     };
 
-    return Gesture.Pan()
+    // Direct dot selection shares the identical UI-thread animation, cancellation,
+    // identity and settled callback as a swipe. No native second scroll owner.
+    const navigateToIndex = (target: number, expectedIdentity: string) => {
+      'worklet';
+      if (axis !== 'horizontal' || identityOnUI.value !== expectedIdentity || dragging.value ||
+        !Number.isInteger(target) || target < 0 || target >= length.value || size.value <= 1) return;
+      const offset = commanded.value >= 0 ? commanded.value : currentOffset.value;
+      serial.value += 1;
+      cancelAnimation(commanded);
+      anchor.value = runwayPagerAnchor(offset, size.value, length.value);
+      born.value = Date.now();
+      gestureIdentity.value = expectedIdentity;
+      runOnJS(begin)(expectedIdentity);
+      complete(target, 0, false, false, 'navigator');
+    };
+
+    const gesture = Gesture.Pan()
       .enabled(enabled)
       .maxPointers(1)
       .manualActivation(true)
@@ -154,7 +172,17 @@ export function useRunwayPagerGesture({
           complete(anchor.value, 0, true, false);
         }
       });
+    return { gesture, navigateToIndex };
   }, [axis, enabled, scrollRef, currentOffset, size, length, reduced, canRefresh, commanded, anchor, touchX, touchY,
     decision, startOffset, startTranslation, born, gestureIdentity, identityOnUI, serial, dragging, begin, settled]);
-  return gesture;
+  useEffect(() => {
+    if (!navigatorRef) return;
+    const select = (index: number, expectedIdentity: string) => {
+      if (expectedIdentity !== identity) return;
+      runOnUI(pager.navigateToIndex)(index, expectedIdentity);
+    };
+    navigatorRef.current = select;
+    return () => { if (navigatorRef.current === select) navigatorRef.current = null; };
+  }, [identity, navigatorRef, pager]);
+  return pager.gesture;
 }

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react';
-import { Animated, ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Animated, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { GestureDetector } from 'react-native-gesture-handler';
 import { useAnimatedRef } from 'react-native-reanimated';
@@ -75,6 +75,13 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
   const { theme } = useTheme();
   const { width } = useWindowDimensions();
   const carouselRef = useAnimatedRef<ScrollView>();
+  const navigatorRef = useRef<((index: number, expectedIdentity: string) => void) | null>(null);
+  const pendingNavigatorIdentityRef = useRef<string | null>(null);
+  const restoreNavigatorOnActivationRef = useRef(false);
+  // Same collection/media can leave and re-enter the active reel. Every activation
+  // has its own identity, so an old dot handler cannot act on a later activation.
+  const [activation, setActivation] = useState({ active: isActive, epoch: 0 });
+  if (activation.active !== isActive) setActivation({ active: isActive, epoch: activation.epoch + 1 });
   const horizontalGestureActiveRef = useRef(false);
   const pendingStructureRef = useRef<{ key: string; items: FeedViewerMedia[] } | null>(null);
   const selectedMediaIdRef = useRef<string | null>(mediaItems[initialActiveIndex]?.id ?? null);
@@ -232,6 +239,7 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
   const commitCarouselOffset = useCallback(
     (offset: number, result?: RunwayPagerSettle) => {
       horizontalGestureActiveRef.current = false;
+      pendingNavigatorIdentityRef.current = null;
       const measuredIndex = Math.max(
         0,
         Math.min(stableMediaItems.length - 1, Math.round(offset / width)),
@@ -249,14 +257,14 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
         nextIndex,
         jumpDistance,
         corrected: false,
-        pagerOwner: result ? 'ui-gesture' : 'native-accessibility',
+        pagerOwner: result?.via === 'navigator' ? 'ui-navigator' : result ? 'ui-gesture' : 'native-accessibility',
         gestureAnchor: result?.anchor ?? null,
         velocity: result?.velocity ?? null,
         mountedIndices: stableMediaItems
           .map((_, index) => index)
           .filter((index) => shouldMountRunwayAngle(index, nextIndex, true)),
       });
-      if (nextIndex !== previousIndex) {
+      if (nextIndex !== previousIndex && result?.via !== 'navigator') {
         const nextMedia = stableMediaItems[nextIndex] ?? null;
         trackMobileEvent('media_angle_swiped', {
           sourceScreen: 'runway_feed',
@@ -290,11 +298,47 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
     if (Math.abs(offset - Math.round(offset / width) * width) > 1) return;
     commitCarouselOffset(offset);
   }, [nativePagingFallback, width, commitCarouselOffset]);
+  const pagerIdentity = `${mediaIdentity}:${width}:${activation.epoch}`;
+  const latestNavigatorRef = useRef({ identity: pagerIdentity, active: isActive });
   const carouselGesture = useRunwayPagerGesture({ axis: 'horizontal', scrollRef: carouselRef, pageSize: width,
-    count: stableMediaItems.length, identity: `${mediaIdentity}:${width}`,
-    enabled: isActive && hasMultipleItems && !nativePagingFallback, reduceMotion,
+    count: stableMediaItems.length, identity: pagerIdentity,
+    enabled: isActive && hasMultipleItems && !nativePagingFallback, reduceMotion, navigatorRef,
     onStart: handleScrollBeginDrag, onSettled: result => commitCarouselOffset(result.offset, result),
   });
+  useLayoutEffect(() => {
+    const previous = latestNavigatorRef.current;
+    latestNavigatorRef.current = { identity: pagerIdentity, active: isActive };
+    const invalidatedNavigator = Boolean(pendingNavigatorIdentityRef.current && pendingNavigatorIdentityRef.current !== pagerIdentity);
+    const wasMoving = horizontalGestureActiveRef.current;
+    if (invalidatedNavigator) {
+      pendingNavigatorIdentityRef.current = null;
+      horizontalGestureActiveRef.current = false;
+    }
+    if (!isActive && previous.active && (invalidatedNavigator || wasMoving)) {
+      // The shared pager canceled the stale UI-thread command. Restore only the
+      // previously settled angle while this row is inactive, without animation.
+      horizontalGestureActiveRef.current = false;
+      restoreNavigatorOnActivationRef.current = true;
+      carouselRef.current?.scrollTo({ x: previousIndexRef.current * width, y: 0, animated: false });
+      const pending = pendingStructureRef.current;
+      if (pending) {
+        pendingStructureRef.current = null;
+        setPresentedStructure({ collectionId, key: pending.key, items: pending.items });
+      }
+    }
+    if (isActive && !previous.active && restoreNavigatorOnActivationRef.current) {
+      restoreNavigatorOnActivationRef.current = false;
+      carouselRef.current?.scrollTo({ x: previousIndexRef.current * width, y: 0, animated: false });
+    }
+  }, [pagerIdentity, isActive, width, collectionId, carouselRef]);
+  const selectAngle = useCallback((index: number) => {
+    if (!isActive || !hasMultipleItems || index === safeActiveIndex || horizontalGestureActiveRef.current ||
+      !latestNavigatorRef.current.active || latestNavigatorRef.current.identity !== pagerIdentity) return;
+    const navigate = navigatorRef.current;
+    if (!navigate) return;
+    pendingNavigatorIdentityRef.current = pagerIdentity;
+    navigate(index, pagerIdentity);
+  }, [isActive, hasMultipleItems, safeActiveIndex, pagerIdentity]);
 
   if (!stableMediaItems.length) {
     return (
@@ -364,19 +408,30 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
           this carousel drives — see the chromeOpacity prop. */}
       <Animated.View
         style={chromeOpacity ? [styles.dotRow, { opacity: chromeOpacity }] : styles.dotRow}
-        pointerEvents="none">
+        pointerEvents={isActive ? 'box-none' : 'none'}>
         {stableMediaItems.map((_, index) => (
-          <View
+          <Pressable
             key={`${stableMediaItems[index]?.id ?? index}-${index}`}
-            style={[
-              styles.dot,
-              {
-                backgroundColor: theme.colors.textInverse,
-                opacity: index === safeActiveIndex ? 1.0 : 0.38,
-                width: index === safeActiveIndex ? 18 : 6,
-              },
-            ]}
-          />
+            style={styles.dotTarget}
+            disabled={!isActive}
+            accessible={isActive}
+            accessibilityRole="button"
+            accessibilityLabel={`View image ${index + 1} of ${stableMediaItems.length}`}
+            accessibilityState={{ selected: index === safeActiveIndex, disabled: !isActive }}
+            onPress={() => selectAngle(index)}
+          >
+            <View
+              pointerEvents="none"
+              style={[
+                styles.dot,
+                {
+                  backgroundColor: theme.colors.textInverse,
+                  opacity: index === safeActiveIndex ? 1.0 : 0.38,
+                  width: index === safeActiveIndex ? 18 : 6,
+                },
+              ]}
+            />
+          </Pressable>
         ))}
       </Animated.View>
     </View>
@@ -390,13 +445,19 @@ const styles = StyleSheet.create({
   },
   dotRow: {
     position: 'absolute',
-    bottom: 114,
+    // Preserve the previous visual dot center while adding nonoverlapping 44pt targets.
+    bottom: 95,
     left: 0,
     right: 0,
     flexDirection: 'row',
     justifyContent: 'center',
-    gap: 4,
     zIndex: 6,
+  },
+  dotTarget: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   dot: {
     width: 6,

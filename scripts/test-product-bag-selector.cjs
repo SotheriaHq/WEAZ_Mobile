@@ -39,6 +39,26 @@ vm.runInNewContext(code, { module: mod, exports: mod.exports, require(name) { re
 const Selector = mod.exports.default;
 const props = (available, visible = true) => ({ visible, product, status: status(available), onClose: () => { closeCount++; } });
 const sheet = r => r.root.findByType('BottomSheet').props;
+// Mount the actual selector: both choice groups stay neutral and accessible.
+// The selected transform is visual-only; its host padding/border stay identical.
+const chip = (r,label) => r.root.findAllByType('Pressable').find(node =>
+  node.findAllByType('AppText').some(text => text.props.children === label) &&
+  node.findAllByType('Glass').length === 1
+);
+function assertNeutralChip(r,label,selected) {
+  const node=chip(r,label);
+  assert.ok(node, 'mounted option exists: '+label);
+  assert.equal(node.props.accessibilityRole,'button');
+  assert.equal(node.props.accessibilityState.selected,selected);
+  assert.equal(node.props.accessibilityState.disabled,false);
+  assert.equal(Boolean(node.props.disabled),false);
+  assert.equal(node.findByType('Glass').props.glassRole,'control');
+  assert.equal(node.findByType('AppText').props.tone,selected?'default':'secondary');
+  assert.equal(node.props.style[1].backgroundColor,'transparent');
+  assert.equal(node.props.style[1].borderColor,'transparent');
+  assert.equal(node.props.style[2]?.transform?.[0]?.scale,selected?1.04:undefined);
+}
+
 function makeDeferred() {
   let resolve, reject;
   const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
@@ -52,6 +72,15 @@ function makeDeferred() {
   assert.equal(writes.length, 0);
   await act(async () => { r.update(React.createElement(Selector, props(true))); });
   assert.equal(sheet(r).doneDisabled, false);
+  assertNeutralChip(r,'M',true); assertNeutralChip(r,'L',false);
+  assertNeutralChip(r,'Black',true); assertNeutralChip(r,'Blue',false);
+  await act(async()=>{chip(r,'L').props.onPress();chip(r,'Blue').props.onPress();});
+  assertNeutralChip(r,'M',false); assertNeutralChip(r,'L',true);
+  assertNeutralChip(r,'Black',false); assertNeutralChip(r,'Blue',true);
+  assert.equal(sheet(r).doneDisabled,false);
+  await act(async()=>{chip(r,'M').props.onPress();chip(r,'Black').props.onPress();});
+  assertNeutralChip(r,'M',true); assertNeutralChip(r,'Black',true);
+  assert.equal(writes.length,0,'choice styling/toggling alone must not write');
   deferred = makeDeferred();
   let first, second;
   await act(async () => {
