@@ -8,9 +8,11 @@ import { AppBackButton } from '@/components/ui/AppBackButton';
 import { Button } from '@/components/ui/Button';
 import { paymentApi, type BuyerPaymentHistoryItem } from '@/src/api/PaymentApi';
 import { useAuth } from '@/src/auth/AuthContext';
+import { getApiSessionScope } from '@/src/api/httpClient';
+import { clearPendingMobileCheckout } from './mobileCheckoutPending';
 import { PAYMENT_REVIEW_GUIDANCE } from './paymentReviewPresentation';
 
-function Recovery({ reference }: {reference:string}) {
+function Recovery({ reference, actorId, apiScope }: {reference:string;actorId:string;apiScope:number}) {
   const [item, setItem] = useState<BuyerPaymentHistoryItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -19,36 +21,43 @@ function Recovery({ reference }: {reference:string}) {
   const active = useRef(false);
   const readRequest = useRef<AbortController | null>(null);
   const busy = useRef(false);
+  const sameActor=()=>active.current&&getApiSessionScope()===apiScope;
   const read = useCallback(async (manual = false) => {
+    if(!sameActor()) return;
     readRequest.current?.abort();
     const controller = new AbortController();
     readRequest.current = controller;
     setLoading(true); setError(false); setRefreshFeedback(null);
     try {
-      const result = await paymentApi.getBuyerPaymentStatus(reference, controller.signal);
-      if (!controller.signal.aborted && active.current) {
+      const result = await paymentApi.getBuyerPaymentStatus(reference, controller.signal,{_authScope:apiScope});
+      if (!controller.signal.aborted && sameActor()) {
+        if(result.reference!==reference){setItem(null);setError(true);return;}
+        const terminalFailure=['FAILED','CANCELLED','EXPIRED'].includes(result.state) && result.status===result.state && result.orderCount===0;
+        const terminalPaid=result.state==='ORDER_READY'&&result.status==='PAID'&&result.orderCount>0;
+        if(terminalFailure||terminalPaid) await clearPendingMobileCheckout(actorId,{reference});
+        if(controller.signal.aborted||!sameActor())return;
         setItem(result);
         setLastCheckedAt(Date.now());
         if (manual) setRefreshFeedback(result.state === 'REVIEW' ? 'Still under review. We’ll notify you when the status changes.' : 'Latest payment status checked.');
       }
     } catch {
-      if (!controller.signal.aborted && active.current) setError(true);
+      if (!controller.signal.aborted && sameActor()) setError(true);
     } finally {
       if (!controller.signal.aborted && active.current) setLoading(false);
     }
-  }, [reference]);
+  }, [reference,actorId,apiScope]);
   useFocusEffect(useCallback(() => {
     active.current = true; void read();
     return () => { active.current = false; readRequest.current?.abort(); };
   }, [read]));
   const verify = async () => {
-    if (!item || busy.current || ['REVIEW','REFUNDED','ORDER_READY'].includes(item.state)) return;
+    if (!sameActor() || !item || item.reference!==reference || busy.current || ['REVIEW','REFUNDED','ORDER_READY'].includes(item.state)) return;
     busy.current = true; setLoading(true);
     try {
-      if (item.subjectType === 'CUSTOM_ORDER') await paymentApi.verifyCustomOrderByReference(reference, item.gateway);
-      else await paymentApi.verifyWithStatus(reference, item.gateway);
+      if (item.subjectType === 'CUSTOM_ORDER') await paymentApi.verifyCustomOrderByReference(reference, item.gateway,undefined,{_authScope:apiScope});
+      else await paymentApi.verifyWithStatus(reference, item.gateway,undefined,{_authScope:apiScope});
     } catch { /* Network failure is not a failed payment. Read authoritative status below. */ }
-    finally { busy.current = false; if (active.current) await read(); }
+    finally { busy.current = false; if (sameActor()) await read(); }
   };
   const labels: Record<BuyerPaymentHistoryItem['state'], string> = {
     CHECKING:'Payment processing', ACTION_REQUIRED:'Awaiting payment confirmation', CAPTURED_AWAITING_ORDER:'Payment confirmed; order processing',
@@ -79,11 +88,21 @@ function Recovery({ reference }: {reference:string}) {
 }
 export default function MobilePaymentStatusRecovery() {
   const { status, user } = useAuth();
+  const apiScope=getApiSessionScope();
   const params = useLocalSearchParams<{ reference?: string }>();
-  const reference = typeof params.reference === 'string' ? params.reference : '';
+  const routeReference = typeof params.reference === 'string' ? params.reference : '';
+  const actorId=status==='authenticated'?user?.id??null:null;
+  const routeScope=useRef({actorId,apiScope,reference:routeReference,blockedReference:''});
+  const old=routeScope.current;
+  if(old.actorId!==actorId||old.apiScope!==apiScope){
+    routeScope.current={actorId,apiScope,reference:routeReference,blockedReference:old.actorId?old.reference:old.blockedReference};
+  }else if(old.reference!==routeReference){
+    routeScope.current={...old,reference:routeReference,blockedReference:old.blockedReference===routeReference?old.blockedReference:''};
+  }
+  const reference=routeScope.current.blockedReference===routeReference?'':routeReference;
   return <SafeAreaView style={{ flex:1 }}>
     <View style={{ padding:8 }}><AppBackButton fallbackHref="/payment-history" /></View>
-    {status === 'authenticated' && user?.id && reference ? <Recovery key={user.id+':'+reference} reference={reference} /> : <View style={{ padding:16, gap:12 }}>
+    {status === 'authenticated' && user?.id && reference ? <Recovery key={user.id+':'+apiScope+':'+reference} reference={reference} actorId={user.id} apiScope={apiScope} /> : <View style={{ padding:16, gap:12 }}>
       <AppText variant="body">{status === 'loading' ? 'Checking sign-in…' : status === 'authenticated' ? 'Payment reference unavailable' : 'Sign in to check your payment'}</AppText>
       {status === 'authenticated' ? <Button title="Payment history" onPress={() => router.replace('/payment-history' as never)} /> : status !== 'loading' && <Button title="Sign in" onPress={() => router.push({ pathname:'/(auth)/login', params:{ next:'/payment?' + new URLSearchParams({ reference, statusOnly:'1' }).toString() } } as never)} />}
     </View>}

@@ -66,6 +66,8 @@ function load(relative) {
     if(name in mocks)return mocks[name];
     if(name==='@/src/features/bagging/useScopedStandardCart')return load('src/features/bagging/useScopedStandardCart.ts');
     if(name==='@/src/features/bagging/cartQuantity'||name==='./cartQuantity')return load('src/features/bagging/cartQuantity.ts');
+    if(name==='@/src/features/checkout/paymentLaunchAuthority')return load('src/features/checkout/paymentLaunchAuthority.ts');
+    if(name==='@/src/features/checkout/customQueueDisclosure')return load('src/features/checkout/customQueueDisclosure.ts');
     return require(name);
   }},{filename});
   modules.set(relative,mod.exports);return mod.exports;

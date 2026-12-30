@@ -18,6 +18,7 @@ import {
   type PaymentVerifyResult,
 } from '@/src/api/PaymentApi';
 import { useAuth } from '@/src/auth/AuthContext';
+import { getApiSessionScope } from '@/src/api/httpClient';
 import { useBagCount } from '@/src/features/bagging/BagCountContext';
 import {
   clearPendingMobileCheckout,
@@ -74,7 +75,20 @@ function statusCopy(status?: PaymentAttemptStatus) {
   }
 }
 
+type PaymentActorScope={actorId:string|null;generation:number;allowRouteReference:boolean;apiScope:number};
 export function MobilePaymentScreen() {
+  const {status,user}=useAuth();
+  const actorId=status==='authenticated'?user?.id??null:null;
+  const apiScope=getApiSessionScope();
+  const actorRef=useRef<PaymentActorScope>({actorId,generation:0,allowRouteReference:true,apiScope});
+  if(actorRef.current.actorId!==actorId||actorRef.current.apiScope!==apiScope) {
+    const previous=actorRef.current;
+    actorRef.current={actorId,generation:previous.generation+1,allowRouteReference:previous.allowRouteReference&&previous.actorId===null,apiScope};
+  }
+  const actorScope=actorRef.current;
+  return <MobilePaymentActorScreen key={actorScope.generation} actorScope={actorScope} actorRef={actorRef}/>;
+}
+function MobilePaymentActorScreen({actorScope,actorRef}:{actorScope:PaymentActorScope;actorRef:React.MutableRefObject<PaymentActorScope>}) {
   const { theme } = useTheme();
   const toast = useToast();
   const { status: authStatus, user } = useAuth();
@@ -87,7 +101,8 @@ export function MobilePaymentScreen() {
     open?: string;
     statusOnly?: string;
   }>();
-  const [reference, setReference] = useState(() => firstParam(params.reference));
+  const [recoveryOnly,setRecoveryOnly] = useState(false);
+  const [reference, setReference] = useState(() => actorScope.allowRouteReference ? firstParam(params.reference) : '');
   const [gateway, setGateway] = useState(() => firstParam(params.gateway) || 'PAYSTACK');
   const [state, setState] = useState<ScreenState>('loading');
   const [attempt, setAttempt] = useState<PaymentAttemptSummary | null>(null);
@@ -97,38 +112,45 @@ export function MobilePaymentScreen() {
   const verifyingRef = useRef(false);
   const openingRef = useRef(false);
   const [autoVerifyAttempts, setAutoVerifyAttempts] = useState(0);
+  const mountedRef=useRef(true);
+  const sameActor=()=>mountedRef.current&&actorRef.current===actorScope&&getApiSessionScope()===actorScope.apiScope&&Boolean(actorScope.actorId);
+  useEffect(()=>{mountedRef.current=true;return()=>{mountedRef.current=false;};},[]);
 
   const resolvedStatus =
     verifyResult?.status ?? attempt?.status ?? undefined;
   const approvedProviderUrl = approvedHostedPaymentUrl(attempt?.authorizationUrl);
-  const statusOnly = firstParam(params.statusOnly) === '1';
+  const statusOnly = recoveryOnly || firstParam(params.statusOnly) === '1';
   const canOpenProvider = Boolean(approvedProviderUrl) && !statusOnly && isHostedPaymentAction(resolvedStatus) && authStatus === 'authenticated';
-  const shouldAutoOpen = firstParam(params.open) === '1' && !statusOnly;
+  const shouldAutoOpen = actorScope.allowRouteReference && firstParam(params.open) === '1' && !statusOnly;
 
   const redirectIfRecovery = useCallback(async (normalizedReference: string) => {
+    if(!sameActor())return true;
     try {
-      const safe = await paymentApi.getBuyerPaymentStatus(normalizedReference);
+      const safe = await paymentApi.getBuyerPaymentStatus(normalizedReference,undefined,{_authScope:actorScope.apiScope});
+      if(!sameActor())return true;
       if (safe && ['REVIEW','REFUNDED','CAPTURED_AWAITING_ORDER'].includes(safe.state)) {
         router.replace({ pathname:'/payment', params: { reference: normalizedReference, gateway: safe.gateway, statusOnly:'1' } } as never);
         return true;
       }
     } catch { /* Status endpoint may be temporarily unavailable; retain existing verification path. */ }
-    return false;
-  }, []);
+    return !sameActor();
+  }, [actorScope,actorRef]);
   const loadAttempt = useCallback(
     async (nextReference = reference) => {
+      if(!sameActor())return null;
       const normalizedReference = nextReference.trim();
       if (!normalizedReference) {
         const pending = await loadPendingMobileCheckout(userId).catch(() => null);
+        if(!sameActor())return null;
         if (pending?.reference) {
-          setReference(pending.reference);
-          setGateway(pending.gateway || 'PAYSTACK');
-          return loadAttempt(pending.reference);
+          setRecoveryOnly(true);setReference(pending.reference);setGateway(pending.gateway||'PAYSTACK');
+          router.replace({pathname:'/payment',params:{reference:pending.reference,gateway:pending.gateway||'PAYSTACK',statusOnly:'1'}} as never);
+          return null;
         }
         setState('missing');
         setMessage(
           pending?.phase === 'SUBMITTING'
-            ? 'Your last checkout did not finish starting. Return to checkout and tap pay again to continue the same checkout. You will not be charged twice.'
+            ? 'ARU could not confirm your previous checkout. Check Payment History before paying again.'
             : 'ARU could not find a payment reference to verify.',
         );
         return null;
@@ -136,14 +158,16 @@ export function MobilePaymentScreen() {
 
       setState((current) => (current === 'opening' ? current : 'loading'));
       try {
-        if (await redirectIfRecovery(normalizedReference)) return null;
-        const summary = await paymentApi.getAttempt(normalizedReference);
+        if (await redirectIfRecovery(normalizedReference)||!sameActor()) return null;
+        const summary = await paymentApi.getAttempt(normalizedReference,{_authScope:actorScope.apiScope});
+        if(!sameActor())return null;
         setAttempt(summary);
         setGateway(summary.gateway || gateway || 'PAYSTACK');
         setState('ready');
         setMessage(statusCopy(summary.status));
         return summary;
       } catch (error) {
+        if(!sameActor())return null;
         const responseMessage =
           (error as { response?: { data?: { message?: string } } })?.response?.data
             ?.message;
@@ -152,20 +176,21 @@ export function MobilePaymentScreen() {
         return null;
       }
     },
-    [gateway, reference, userId, redirectIfRecovery],
+    [gateway, reference, userId, redirectIfRecovery,actorScope,actorRef],
   );
 
   const refreshLifecycleState = useCallback(async () => {
+    if(!sameActor())return;
     queryClient.invalidateQueries({ queryKey: ['store'] });
     queryClient.invalidateQueries({ queryKey: ['saved'] });
     await refreshGlobalBagCount({ forceRefresh: true });
-  }, [refreshGlobalBagCount]);
+  }, [refreshGlobalBagCount,actorScope,actorRef]);
 
   const verifyAttempt = useCallback(
     async (statusHint?: string) => {
       const normalizedReference = reference.trim();
       const normalizedGateway = (gateway || attempt?.gateway || 'PAYSTACK').trim();
-      if (!normalizedReference || !normalizedGateway || verifyingRef.current) {
+      if (!sameActor() || !normalizedReference || !normalizedGateway || verifyingRef.current) {
         return null;
       }
 
@@ -173,28 +198,32 @@ export function MobilePaymentScreen() {
       setState('verifying');
       setMessage('Verifying latest backend payment status...');
       try {
-        if (await redirectIfRecovery(normalizedReference)) return null;
-        const verifyCustomOrder = () =>
-          paymentApi.verifyCustomOrderByReference(
+        if (await redirectIfRecovery(normalizedReference)||!sameActor()) return null;
+        const verifyCustomOrder = () => {
+          if(!sameActor())throw Error('Payment actor changed');
+          return paymentApi.verifyCustomOrderByReference(
             normalizedReference,
             normalizedGateway,
             statusHint,
+            {_authScope:actorScope.apiScope},
           );
+        };
         const result =
           attempt?.subjectType === 'CUSTOM_ORDER'
             ? await verifyCustomOrder()
             : await paymentApi
-                .verifyWithStatus(normalizedReference, normalizedGateway, statusHint)
+                .verifyWithStatus(normalizedReference, normalizedGateway, statusHint,{_authScope:actorScope.apiScope})
                 .catch((error: unknown) => {
                   const code = (
                     error as { response?: { data?: { code?: string } } }
                   )?.response?.data?.code;
-                  if (code === 'PAYMENT_SUBJECT_CUSTOM_ORDER') return verifyCustomOrder();
+                  if (sameActor()&&code === 'PAYMENT_SUBJECT_CUSTOM_ORDER') return verifyCustomOrder();
                   throw error;
                 });
-        if (await redirectIfRecovery(normalizedReference)) return result;
+        if(!sameActor()||await redirectIfRecovery(normalizedReference)||!sameActor()) return null;
         setVerifyResult(result);
-        const summary = await paymentApi.getAttempt(normalizedReference).catch(() => null);
+        const summary = await paymentApi.getAttempt(normalizedReference,{_authScope:actorScope.apiScope}).catch(() => null);
+        if(!sameActor())return null;
         if (summary) {
           setAttempt(summary);
         }
@@ -207,14 +236,17 @@ export function MobilePaymentScreen() {
             router.replace({ pathname:'/payment', params:{ reference:normalizedReference, gateway:normalizedGateway, statusOnly:'1' } } as never);
             return result;
           }
-          await clearPendingMobileCheckout();
+          await clearPendingMobileCheckout(userId, { reference: normalizedReference });
+          if(!sameActor())return null;
           await refreshLifecycleState();
+          if(!sameActor())return null;
           toast.success('Payment verified.');
         } else if (terminalStatuses.has(finalStatus as PaymentAttemptStatus)) {
           await refreshLifecycleState();
         }
         return result;
       } catch (error) {
+        if(!sameActor())return null;
         const responseMessage =
           (error as { response?: { data?: { message?: string } } })?.response?.data
             ?.message;
@@ -225,19 +257,21 @@ export function MobilePaymentScreen() {
         verifyingRef.current = false;
       }
     },
-    [attempt?.gateway, attempt?.subjectType, gateway, reference, refreshLifecycleState, toast, redirectIfRecovery],
+    [attempt?.gateway, attempt?.subjectType, gateway, reference, userId, refreshLifecycleState, toast, redirectIfRecovery,actorScope,actorRef],
   );
 
   const openProviderCheckout = useCallback(async () => {
-    if (openingRef.current || authStatus !== 'authenticated' || statusOnly || !isHostedPaymentAction(resolvedStatus)) return;
+    if (!sameActor() || openingRef.current || authStatus !== 'authenticated' || statusOnly || !isHostedPaymentAction(resolvedStatus)) return;
     openingRef.current = true;
     try {
       const summary = attempt ?? (await loadAttempt());
+      if(!sameActor())return;
       if (!summary || summary.reference !== reference || !summary.authorizationUrl?.trim()) {
         setMessage('This payment attempt does not have a secure provider URL. Check its status before continuing.');
         return;
       }
-      const safe = await paymentApi.getBuyerPaymentStatus(reference);
+      const safe = await paymentApi.getBuyerPaymentStatus(reference,undefined,{_authScope:actorScope.apiScope});
+      if(!sameActor())return;
       if (safe.reference !== reference || !canLaunchHostedPayment(summary.status, safe.state, safe.status, statusOnly)) {
         router.replace({ pathname:'/payment', params:{ reference, gateway:safe.gateway || gateway, statusOnly:'1' } } as never);
         return;
@@ -250,15 +284,17 @@ export function MobilePaymentScreen() {
       setState('opening');
       setMessage('Opening secure provider checkout...');
       await WebBrowser.openBrowserAsync(authorizationUrl);
+      if(!sameActor())return;
       setMessage('Secure checkout closed. Verifying latest backend status...');
       await verifyAttempt();
     } catch {
+      if(!sameActor())return;
       setMessage('Unable to confirm or open this payment. Check the latest payment status before continuing.');
       setState('ready');
     } finally {
       openingRef.current = false;
     }
-  }, [attempt, authStatus, gateway, loadAttempt, reference, resolvedStatus, statusOnly, verifyAttempt]);
+  }, [attempt, authStatus, gateway, loadAttempt, reference, resolvedStatus, statusOnly, verifyAttempt,actorScope,actorRef]);
 
   useEffect(() => {
     if (authStatus === 'unauthenticated') {

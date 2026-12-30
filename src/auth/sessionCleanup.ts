@@ -8,7 +8,7 @@ import { setApiAuthToken, setApiRefreshToken } from '@/src/api/httpClient';
 import { clearCoalescedRequests } from '@/src/api/coalesceRequest';
 import { invalidateGetDedupe } from '@/src/api/httpClient';
 import { clearCachedMarketFeed } from '@/src/features/feed/api/feedApi';
-import { MOBILE_PENDING_CHECKOUT_STORAGE_KEY } from '@/src/features/checkout/mobileCheckoutPending';
+import { clearAllPendingMobileCheckouts } from '@/src/features/checkout/mobileCheckoutPending';
 import {
   clearDesignEditorBackgroundTasks,
   DESIGN_EDITOR_BACKGROUND_TASKS_STORAGE_KEY,
@@ -131,7 +131,7 @@ export async function clearMobilePrivateSessionState({
     removeRefreshToken(),
     SecureStore.deleteItemAsync(ACTIVE_BRAND_STORAGE_KEY),
     SecureStore.deleteItemAsync(PENDING_BAG_ACTION_STORAGE_KEY),
-    SecureStore.deleteItemAsync(MOBILE_PENDING_CHECKOUT_STORAGE_KEY),
+    clearAllPendingMobileCheckouts(),
     removeCachedAuthUser(),
     purgeMobilePersistedQueryCache(),
     clearCachedMarketFeed(),
