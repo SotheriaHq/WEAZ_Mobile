@@ -1,4 +1,4 @@
-import { apiClient, getApiSessionScope, type SessionRequestConfig } from '@/src/api/httpClient';
+import { apiClient, getApiSessionScope,getApiEnvironmentKey,getApiSecurityIdentity, type SessionRequestConfig } from '@/src/api/httpClient';
 import { normalizeCategoryProposal, type CategoryProposal } from './CategorySuggestionsApi';
 import { retryUploadCompletion } from '../utils/uploadFinalizeRetry';
 import { Platform } from 'react-native';
@@ -149,20 +149,26 @@ export type DesignDetail = {
   visibility: 'PUBLIC' | 'PRIVATE';
   type: 'MALE' | 'FEMALE' | 'EVERYBODY';
   status: ContentPublicationStatus;
+  receiptStatus?:ContentPublicationStatus;
+  receiptId?:string;
+  receiptAliasesValid?:boolean;
+  receiptCoverMediaId?:string|null;
+  receiptMediaArray?:boolean;
   categoryId: string;
   pendingCategoryProposal?: CategoryProposal | null;
   subCategoryId: string;
   filterSelection: DesignFilterSelection;
   filterValueIds: string[];
   tags: string[];
-  minPrice?: number;
-  maxPrice?: number;
+  minPrice?: number|null;
+  maxPrice?: number|null;
   sizingMode: 'NONE' | 'RTW' | 'CUSTOM' | 'RTW_PLUS_FITTINGS';
   customOrderEnabled: boolean;
   customMeasurementKeys: string[];
   fitPreference?: 'SLIM' | 'REGULAR' | 'LOOSE' | 'OVERSIZED' | null;
   targetAgeGroup?: 'ADULT' | 'CHILD' | null;
   draftVersion?: number;
+  receiptVersion?:number;
   coverMediaId?: string | null;
   metadataEditedAt?: string | null;
   medias: Array<{
@@ -173,6 +179,11 @@ export type DesignDetail = {
     aspectRatio?: number | null;
     mediaType: 'image' | 'video';
     viewSlot?: MediaViewSlot | null;
+    receiptId?:string;
+    receiptFileId?:string;
+    receiptAliasesValid?:boolean;
+    receiptViewSlot?:string;
+    receiptOrderIndex?:number;
   }>;
 };
 
@@ -185,8 +196,8 @@ export type DesignSavePayload = {
   subCategoryId?: string;
   type: 'MALE' | 'FEMALE' | 'EVERYBODY';
   tags: string[];
-  minPrice?: number;
-  maxPrice?: number;
+  minPrice?: number|null;
+  maxPrice?: number|null;
   customMeasurementKeys?: string[];
   customOrderConfigurationTemplateId?: string;
   customOrderConfiguration?: DesignCustomOrderConfigurationInput;
@@ -199,6 +210,8 @@ export type DesignSavePayload = {
   coverMediaId?: string;
   action: 'draft' | 'publish';
   designId?: string;
+  designStatus?:ContentPublicationStatus;
+  originalPrices?:{minPrice?:number|null;maxPrice?:number|null};
   originalMediaIds?: string[];
   draftSessionToken?: string;
   draftVersion?: number;
@@ -395,6 +408,19 @@ const normalizePublicationStatus = (value: unknown): ContentPublicationStatus =>
   return 'DRAFT';
 };
 
+const exactDesignPrice=(value:unknown):number|null|undefined=>value===null?null:typeof value==='number'&&Number.isFinite(value)&&value>=0?value:undefined;
+const exactDesignStatus=(value:unknown):ContentPublicationStatus|undefined=>{
+ const raw=value;
+ return typeof raw==='string'&&['DRAFT','IN_REVIEW','CHANGES_REQUESTED','REJECTED','FAILED','PUBLISHED','ARCHIVED','REMOVED'].includes(raw)?raw as ContentPublicationStatus:undefined;
+};
+// Strict raw receipt aliases never repair malformed JSON or conflicting fields.
+const exactReceiptAliases=(values:unknown[],allowNull=false):{valid:boolean;value?:string|null}=>{
+  const supplied=values.filter(value=>value!==undefined);
+  if(!supplied.length)return {valid:true};
+  const value=supplied[0];
+  if(!(typeof value==='string'&&value.length>0&&value===value.trim()||allowNull&&value===null)||supplied.some(alias=>alias!==value))return {valid:false};
+  return {valid:true,value:value as string|null};
+};
 const normalizeCustomOrderConfiguration = (raw: unknown): DesignCustomOrderConfiguration | null => {
   const source = asRecord(unwrapData(raw));
   const id = asString(source.id);
@@ -508,6 +534,8 @@ const mapFilterSelection = (raw: unknown): DesignFilterSelection => {
 
 const normalizeDetail = (payload: unknown): DesignDetail => {
   const source = asRecord(unwrapData(payload));
+  // Preserve the actual returned sequence; exact manifest receipts are not
+  // repaired by sorting or coercing coordinates on the client.
   const medias = Array.isArray(source.medias) ? source.medias : [];
   const designId =
     asString(source.designId) ??
@@ -516,8 +544,17 @@ const normalizeDetail = (payload: unknown): DesignDetail => {
     asString(source.collectionId) ??
     '';
 
+  const rawIdentity=exactReceiptAliases([source.id,source.designId,source.collectionId,source.legacyCollectionId]);
+  const rawStatus=exactReceiptAliases([source.publicationStatus,source.status]);
+  const rawCover=exactReceiptAliases([source.coverMediaId,source.cover_media_id],true);
+  const receiptStatus=exactDesignStatus(rawStatus.value);
   return {
     id: designId,
+    receiptId:rawIdentity.valid&&typeof rawIdentity.value==='string'?rawIdentity.value:undefined,
+    receiptStatus,
+    receiptAliasesValid:rawIdentity.valid&&rawStatus.valid&&!!receiptStatus&&rawCover.valid,
+    receiptCoverMediaId:rawCover.valid?rawCover.value:undefined,
+    receiptMediaArray:Array.isArray(source.medias),
     title: asString(source.title) ?? 'Untitled design',
     description: asString(source.description) ?? '',
     visibility: String(source.visibility ?? '').toUpperCase() === 'PRIVATE' ? 'PRIVATE' : 'PUBLIC',
@@ -534,22 +571,29 @@ const normalizeDetail = (payload: unknown): DesignDetail => {
     filterSelection: mapFilterSelection(source.filters),
     filterValueIds: asStringList(source.filterValueIds),
     tags: asStringList(source.tags),
-    minPrice: asNumber(source.minPrice),
-    maxPrice: asNumber(source.maxPrice),
+    minPrice: exactDesignPrice(source.minPrice),
+    maxPrice: exactDesignPrice(source.maxPrice),
     sizingMode: normalizeSizingMode(source.sizingMode),
     customOrderEnabled: Boolean(source.customOrderEnabled),
     customMeasurementKeys: asStringList(source.customMeasurementKeys),
     fitPreference: normalizeFitPreference(source.fitPreference),
     targetAgeGroup: normalizeTargetAgeGroup(source.targetAgeGroup),
     draftVersion: asNumber(source.draftVersion),
+    receiptVersion:typeof source.draftVersion==='number'&&Number.isSafeInteger(source.draftVersion)&&source.draftVersion>=0?source.draftVersion:undefined,
     coverMediaId: asString(source.coverMediaId),
     metadataEditedAt: asString(source.metadataEditedAt),
     medias: medias.map((entry) => {
       const item = asRecord(entry);
       const file = asRecord(item.file);
+      const rawId=exactReceiptAliases([item.id,item.mediaId]);
+      const rawFile=exactReceiptAliases([file.id,item.fileId,item.fileUploadId]);
+      const rawSlot=exactReceiptAliases([item.viewSlot,item.view_slot],true);
       return {
         id: String(item.id ?? ''),
-        fileId: asString(file.id) ?? asString(item.fileId),
+        receiptId:rawId.valid&&typeof rawId.value==='string'?rawId.value:undefined,
+        receiptFileId:rawFile.valid&&typeof rawFile.value==='string'?rawFile.value:undefined,
+        receiptAliasesValid:rawId.valid&&rawFile.valid&&rawSlot.valid,
+        fileId: asString(file.id) ?? asString(item.fileId)??asString(item.fileUploadId),
         url: asString(file.s3Url) ?? asString(file.url) ?? asString(item.url),
         previewUrl:
           asString(item.previewUrl) ??
@@ -560,6 +604,8 @@ const normalizeDetail = (payload: unknown): DesignDetail => {
         mediaType:
           String(item.type ?? item.mediaType ?? '').toUpperCase().includes('VIDEO') ? 'video' : 'image',
         viewSlot: normalizeMediaViewSlot(asString(item.viewSlot) ?? asString(item.view_slot)),
+        receiptViewSlot:rawSlot.valid&&typeof rawSlot.value==='string'?rawSlot.value:undefined,
+        receiptOrderIndex:typeof item.orderIndex==='number'&&Number.isSafeInteger(item.orderIndex)&&item.orderIndex>=0?item.orderIndex:undefined,
       };
     }),
   };
@@ -577,6 +623,8 @@ const buildMetadata = (payload: DesignSavePayload) => ({
   tags: payload.tags,
   filterValueIds: payload.filterValueIds,
   customMeasurementKeys: payload.customMeasurementKeys,
+  minPrice:payload.minPrice,
+  maxPrice:payload.maxPrice,
   fitPreference: payload.fitPreference,
   targetAgeGroup: payload.targetAgeGroup,
 });
@@ -897,6 +945,7 @@ async function ensureDesignCustomOrderConfiguration(
 export async function getDesignDetail(
   designId: string,
   options?: { forceRefresh?: boolean },
+  scope?: DesignOperationScope,
 ): Promise<DesignDetail> {
   const response = await apiClient.get(
     `/designs/${designId}`,
@@ -907,8 +956,9 @@ export async function getDesignDetail(
             'Cache-Control': 'no-store',
             Pragma: 'no-cache',
           },
+          ...scope?.(),
         }
-      : undefined,
+      : scope?.(),
   );
   return normalizeDetail(response.data);
 }
@@ -919,13 +969,16 @@ export async function startDesignDraftSession(
     deviceName?: string;
     forceNew?: boolean;
     existingToken?: string;
+    manifestEdit?:boolean;
   },
+  scope?: DesignOperationScope,
 ): Promise<DraftSessionResponse> {
   const response = await apiClient.post(`/designs/${designId}/draft-session`, {
     deviceName: options?.deviceName ?? 'ARU mobile',
     forceNew: options?.forceNew ?? false,
     existingToken: options?.existingToken,
-  });
+    ...(options?.manifestEdit===true?{manifestEdit:true}:{}),
+  },scope?.());
   return unwrapData<DraftSessionResponse>(response.data);
 }
 
@@ -952,8 +1005,10 @@ export async function initializeExistingDesignMediaUploads(
   designId: string,
   assets: MobileDesignAsset[],
   scope?: DesignOperationScope,
+  manifestEdit?:NativeDesignMediaEdit,
 ): Promise<InitializeDesignResponse> {
   const response = await apiClient.post(`/designs/${designId}/media/initialize`, {
+    ...(manifestEdit?{manifestEdit}:{}),
     files: assets.map((asset) => ({
       name: asset.fileName,
       type: asset.mimeType,
@@ -970,6 +1025,7 @@ export async function finalizeExistingDesign(
   completions: UploadCompletion[],
   cover: { coverMediaId?: string; coverIndex?: number } = {},
   scope?: DesignOperationScope,
+  mediaManifest?:NativeDesignMediaManifest,
 ) {
   const idempotencyKey = createIdempotencyKey();
   const response = await retryUploadCompletion(() => apiClient.post(
@@ -979,6 +1035,7 @@ export async function finalizeExistingDesign(
       shouldPublish: payload.action === 'publish',
       action: payload.action,
       designMetadata: buildMetadata(payload),
+      ...(mediaManifest?{mediaManifest}:{}),
       ...cover,
       draftSessionToken: payload.draftSessionToken,
       draftVersion: payload.draftVersion,
@@ -1034,12 +1091,10 @@ async function uploadDesignAssetsConcurrently(
   onAssetDone: (doneCount: number, total: number) => void,
   scope: DesignOperationScope,
 ): Promise<UploadCompletion[]> {
-  // Same pairing and skip rule as the old sequential loop: upload i carries
-  // asset i, and an upload with no asset is dropped. Completions keep upload
-  // order, which finalize relies on.
-  const pairs = uploads
-    .map((upload, index) => ({ upload, asset: assets[index] }))
-    .filter((pair): pair is { upload: PresignedUpload; asset: MobileDesignAsset } => Boolean(pair.asset));
+  // A partial or extra response is not an upload plan. Preserve exact paired
+  // completion order; never silently drop a file or asset.
+  if(uploads.length!==assets.length)throw new Error('Incomplete upload instructions. No design media was finalized.');
+  const pairs=uploads.map((upload,index)=>({upload,asset:assets[index]}));
   const completions = new Array<UploadCompletion>(pairs.length);
   let nextIndex = 0;
   let doneCount = 0;
@@ -1073,15 +1128,116 @@ function selectDesignCover(assets: DesignEditorAsset[], uploads: PresignedUpload
   return typeof upload?.orderIndex === 'number' ? { coverIndex: upload.orderIndex } : {};
 }
 
+export type NativeDesignMediaEdit={baseMediaIds:string[];retainedMediaIds:string[];draftVersion:number;draftSessionToken:string};
+export type NativeDesignMediaManifest={mode?:'EMPTY_DRAFT_METADATA_ONLY';baseMediaIds:string[];items:Array<{mediaId?:string;uploadId?:string;viewSlot:BackendMediaViewSlot}>};
+const manifestUuid=(value:unknown):value is string=>typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value);
+export const isManifestEditableDesignStatus=(value:unknown)=>['DRAFT','CHANGES_REQUESTED','REJECTED','FAILED'].includes(String(value??''));
+const manifestChanged=()=>new Error('Design media changed. Reopen the editor before saving.');
+
+export function prepareNativeDesignMediaEdit(payload:DesignSavePayload){
+  if(!isManifestEditableDesignStatus(payload.designStatus))throw new Error('Withdraw this design from review before changing its media.');
+  const base=payload.originalMediaIds;
+  if(!Array.isArray(base)||base.length>DESIGN_EDITOR_MAX_MEDIA||base.some(id=>!manifestUuid(id))||new Set(base).size!==base.length||
+    !Number.isSafeInteger(payload.draftVersion)||payload.draftVersion!<0||!manifestUuid(payload.draftSessionToken))throw manifestChanged();
+  if(payload.assets.length>DESIGN_EDITOR_MAX_MEDIA||new Set(payload.assets.map(asset=>asset.id)).size!==payload.assets.length)throw manifestChanged();
+  const retained:string[]=[],slots=new Set<BackendMediaViewSlot>();
+  for(const asset of payload.assets){
+    const slot=toBackendMediaViewSlot(asset.viewSlot);
+    if(slots.has(slot))throw new Error('Each design photo needs its own view slot.');
+    slots.add(slot);
+    if(asset.existingMediaId!==undefined){
+      if(!manifestUuid(asset.existingMediaId)||!base.includes(asset.existingMediaId)||retained.includes(asset.existingMediaId))throw manifestChanged();
+      retained.push(asset.existingMediaId);
+    }
+  }
+  // B422 permits ONLY exact existing empty DRAFT metadata saves, never removal
+  // of all existing media, publication, or a legacy empty finalize fallback.
+  const emptyDraftMetadataOnly=payload.assets.length===0;
+  if(emptyDraftMetadataOnly&&(base.length!==0||payload.designStatus!=='DRAFT'||payload.action!=='draft'||payload.coverMediaId!==undefined))
+    throw new Error('Add at least one design media item before saving this existing draft.');
+  const coverIndex=payload.coverMediaId?payload.assets.findIndex(asset=>asset.id===payload.coverMediaId):0;
+  if(payload.assets.length&&coverIndex<0)throw new Error('The selected cover is unavailable. Choose a cover again.');
+  return {edit:{baseMediaIds:[...base],retainedMediaIds:retained,draftVersion:payload.draftVersion!,draftSessionToken:payload.draftSessionToken} satisfies NativeDesignMediaEdit,coverIndex,emptyDraftMetadataOnly};
+}
+export function buildNativeDesignMediaManifest(assets:DesignEditorAsset[],edit:NativeDesignMediaEdit,uploads:PresignedUpload[]):NativeDesignMediaManifest{
+  const local=assets.filter(asset=>!asset.existingMediaId);
+  if(uploads.length!==local.length||new Set(uploads.map(upload=>upload.fileId)).size!==uploads.length||
+    new Set(uploads.map(upload=>upload.expectedKey)).size!==uploads.length||uploads.some((upload,index)=>
+      !manifestUuid(upload.fileId)||!upload.expectedKey||upload.method!=='PUT'||typeof upload.uploadUrl!=='string'||!/^https:\/\//i.test(upload.uploadUrl)||
+      upload.viewSlot!==toBackendMediaViewSlot(local[index].viewSlot)))throw new Error('Incomplete upload instructions. Existing design media has not changed.');
+  let localIndex=0;
+  return {baseMediaIds:[...edit.baseMediaIds],items:assets.map(asset=>asset.existingMediaId?
+    {mediaId:asset.existingMediaId,viewSlot:toBackendMediaViewSlot(asset.viewSlot)}:
+    {uploadId:uploads[localIndex++].fileId,viewSlot:toBackendMediaViewSlot(asset.viewSlot)})};
+}
+export type NativeOpenedDesignAuthority={id:string;actorId:string;scope:number;environment:string;securityIdentity:string|null;version:number|undefined;sessionToken:string;baseMediaIds:string[];originalPrices:{minPrice?:number|null;maxPrice?:number|null}};
+export type NativeCurrentDesignAuthority=Omit<NativeOpenedDesignAuthority,'originalPrices'>;
+export function isNativeOpenedDesignAuthorityCurrent(opened:NativeOpenedDesignAuthority|null,current:NativeCurrentDesignAuthority){
+  return !!opened&&opened.id===current.id&&opened.actorId===current.actorId&&opened.scope===current.scope&&opened.environment===current.environment&&opened.securityIdentity===current.securityIdentity&&opened.version===current.version&&opened.sessionToken===current.sessionToken&&opened.baseMediaIds.length===current.baseMediaIds.length&&opened.baseMediaIds.every((id,index)=>id===current.baseMediaIds[index]);
+}
+// A task snapshot is not a media authority receipt. Existing design recovery
+// always reopens the current server detail, never overlays old selections.
+export function designRecoveryMode(activeDesignId:string|null|undefined,recoveryTaskId:string|null|undefined){
+  return recoveryTaskId?(activeDesignId?'REOPEN_CURRENT':'LOCAL_NEW_DRAFT'):'NONE';
+}
+// B421 exact metadata parity: omitted preserves locked counterpart, explicit
+// null clears, and zero remains zero. Do not coerce absent/invalid receipts.
+export type NativeManifestPrices={minPrice:number|null;maxPrice:number|null};
+export function resolveNativeManifestPrices(payload:Pick<DesignSavePayload,'minPrice'|'maxPrice'>,original:Pick<DesignDetail,'minPrice'|'maxPrice'>|undefined):NativeManifestPrices{
+  const valid=(value:unknown):value is number|null=>value===null||typeof value==='number'&&Number.isFinite(value)&&value>=0;
+  if(!original||!valid(original.minPrice)||!valid(original.maxPrice))throw new Error('Design prices could not be verified. Reopen this design.');
+  const minimum=payload.minPrice===undefined?original.minPrice:payload.minPrice;
+  const maximum=payload.maxPrice===undefined?original.maxPrice:payload.maxPrice;
+  if(!valid(minimum)||!valid(maximum)||(minimum!==null&&maximum!==null&&minimum>maximum))throw new Error('Enter a valid non-negative price range.');
+  return {minPrice:minimum,maxPrice:maximum};
+}
+export function nativeManifestPriceInput(raw:string,original:number|null|undefined):number|null|undefined{
+  if(!raw.trim())return original===null||original===undefined?undefined:null;
+  const value=Number(raw);if(!Number.isFinite(value)||value<0)throw new Error('Enter a valid non-negative price.');
+  return value===original?undefined:value;
+}
+const ambiguousManifestSave=()=>new Error('The design save response could not be verified. Reopen the current saved design before retrying.');
+export function matchesNativeManifestOpenDetail(detail:DesignDetail,designId:string,edit:Pick<NativeDesignMediaEdit,'draftVersion'|'baseMediaIds'>){
+  return detail.receiptAliasesValid&&detail.receiptId===designId&&detail.id===designId&&isManifestEditableDesignStatus(detail.receiptStatus)&&Number.isSafeInteger(edit.draftVersion)&&edit.draftVersion>=0&&detail.receiptVersion===edit.draftVersion&&detail.medias.length===edit.baseMediaIds.length&&
+    detail.medias.every((row,index)=>row.receiptAliasesValid&&manifestUuid(row.receiptId)&&row.receiptId===row.id&&row.id===edit.baseMediaIds[index]&&row.receiptOrderIndex!==undefined&&
+      (index===0||row.receiptOrderIndex!>detail.medias[index-1].receiptOrderIndex!||row.receiptOrderIndex===detail.medias[index-1].receiptOrderIndex&&row.id>detail.medias[index-1].id));
+}
+const isExactEmptyDraftMediaReceipt=(detail:DesignDetail)=>detail.receiptMediaArray===true&&detail.medias.length===0&&detail.receiptCoverMediaId===null&&detail.receiptStatus==='DRAFT';
+const matchesNativeManifestFinalHeader=(detail:DesignDetail,designId:string,edit:NativeDesignMediaEdit,expectedPrices:NativeManifestPrices,action:DesignSavePayload['action'])=>
+  (action==='draft'?detail.receiptStatus==='DRAFT':detail.receiptStatus==='IN_REVIEW'||detail.receiptStatus==='PUBLISHED')&&detail.receiptAliasesValid&&detail.receiptId===designId&&detail.id===designId&&detail.receiptVersion===edit.draftVersion+1&&detail.minPrice===expectedPrices.minPrice&&detail.maxPrice===expectedPrices.maxPrice;
+export function assertNativeManifestFinalReceipt(detail:DesignDetail,designId:string,edit:NativeDesignMediaEdit,manifest:NativeDesignMediaManifest,coverIndex:number,expectedPrices:NativeManifestPrices,action:DesignSavePayload['action']){
+  if(manifest.mode==='EMPTY_DRAFT_METADATA_ONLY'){
+    if(action!=='draft'||edit.baseMediaIds.length!==0||edit.retainedMediaIds.length!==0||manifest.baseMediaIds.length!==0||manifest.items.length!==0||!matchesNativeManifestFinalHeader(detail,designId,edit,expectedPrices,action)||!isExactEmptyDraftMediaReceipt(detail))throw ambiguousManifestSave();
+    return;
+  }
+  const rowIds=detail.medias.map(row=>row.receiptId),fileIds=detail.medias.map(row=>row.receiptFileId);
+  const exact=matchesNativeManifestFinalHeader(detail,designId,edit,expectedPrices,action)&&detail.medias.length===manifest.items.length&&
+    rowIds.every(manifestUuid)&&new Set(rowIds).size===rowIds.length&&fileIds.every(manifestUuid)&&new Set(fileIds).size===fileIds.length&&
+    manifest.items.every((entry,index)=>{const row=detail.medias[index];return !!row&&row.receiptAliasesValid&&row.receiptId===row.id&&row.receiptOrderIndex===index&&row.receiptViewSlot===entry.viewSlot&&
+      (entry.mediaId?row.id===entry.mediaId:row.receiptFileId===entry.uploadId&&!edit.baseMediaIds.includes(row.id));})&&!!detail.medias[coverIndex]&&detail.receiptCoverMediaId===detail.medias[coverIndex].receiptId&&
+    detail.minPrice===expectedPrices.minPrice&&detail.maxPrice===expectedPrices.maxPrice;
+  if(!exact)throw ambiguousManifestSave();
+}
+export function matchesNativeManifestSession(session:DraftSessionResponse,designId:string,expectedToken?:string){
+  return session.hasConflict===false&&session.designId===designId&&(session.collectionId===undefined||session.collectionId===designId)&&(session.legacyCollectionId===undefined||session.legacyCollectionId===designId)&&manifestUuid(session.sessionToken)&&(!expectedToken||session.sessionToken===expectedToken);
+}
+async function refreshExactManifestSession(designId:string,edit:NativeDesignMediaEdit,scope:DesignOperationScope){
+  scope();
+  const session=await startDesignDraftSession(designId,{manifestEdit:true,existingToken:edit.draftSessionToken,forceNew:false},scope);
+  scope();
+  if(!matchesNativeManifestSession(session,designId,edit.draftSessionToken))throw manifestChanged();
+}
+
 export async function saveDesignEditor(
   payload: DesignSavePayload,
   onProgress?: (value: number, message: string) => void,
   onDesignCreated?: (designId: string) => void,
   initiatingScope = getApiSessionScope(),
   preparedMedia?: PreparedDesignImages,
+  initiatingIdentity?:{environment:string;securityIdentity:string|null},
 ): Promise<{ id: string; detail: DesignDetail }> {
   try {
-    return await saveDesignEditorWithMedia(payload,onProgress,onDesignCreated,initiatingScope,preparedMedia);
+    return await saveDesignEditorWithMedia(payload,onProgress,onDesignCreated,initiatingScope,preparedMedia,initiatingIdentity);
   } finally {
     void preparedMedia?.dispose();
   }
@@ -1093,6 +1249,7 @@ async function saveDesignEditorWithMedia(
   onDesignCreated?: (designId: string) => void,
   initiatingScope = getApiSessionScope(),
   preparedMedia?: PreparedDesignImages,
+  initiatingIdentity?:{environment:string;securityIdentity:string|null},
 ): Promise<{ id: string; detail: DesignDetail }> {
   /**
    * No silent "Untitled design" fallback.
@@ -1103,17 +1260,43 @@ async function saveDesignEditorWithMedia(
    * apart. The title is now required before Save draft is pressable; this is
    * the boundary guard that keeps any other caller from reintroducing it.
    */
+  const initiatingEnvironment=initiatingIdentity?.environment??getApiEnvironmentKey();
+  const initiatingSecurityIdentity=initiatingIdentity?initiatingIdentity.securityIdentity:getApiSecurityIdentity();
   const scope = (): SessionRequestConfig => {
-    if (getApiSessionScope() !== initiatingScope) {
+    if (getApiSessionScope() !== initiatingScope||getApiEnvironmentKey()!==initiatingEnvironment||getApiSecurityIdentity()!==initiatingSecurityIdentity) {
       throw new Error('Your sign-in changed. Open this design again before saving.');
     }
     return { _authScope: initiatingScope };
   };
+  scope();
   const trimmedTitle = payload.title.trim();
+  if(payload.assets.length>DESIGN_EDITOR_MAX_MEDIA)throw new Error('Too many design media items. Remove an item before saving.');
+  const existingPlan=payload.designId?prepareNativeDesignMediaEdit(payload):null;
+  const openedExpectedPrices=existingPlan?resolveNativeManifestPrices(payload,payload.originalPrices):null;
+  let expectedPrices=openedExpectedPrices;
   if (!trimmedTitle) {
     throw new Error('Give this design a title before saving it.');
   }
 
+  if(existingPlan&&payload.designId){
+    const current=await getDesignDetail(payload.designId,{forceRefresh:true},scope);scope();
+    if(!matchesNativeManifestOpenDetail(current,payload.designId,existingPlan.edit)||existingPlan.emptyDraftMetadataOnly&&!isExactEmptyDraftMediaReceipt(current))throw manifestChanged();
+    if(current.minPrice!==payload.originalPrices?.minPrice||current.maxPrice!==payload.originalPrices?.maxPrice)throw manifestChanged();
+    expectedPrices=resolveNativeManifestPrices(payload,current);
+  }
+  if(existingPlan?.emptyDraftMetadataOnly&&payload.designId){
+    const {edit,coverIndex}=existingPlan;
+    // B422 performs exact session/version/owner/zero-row/null-cover validation
+    // in its locked metadata transaction. Neither cover key is sent.
+    await refreshExactManifestSession(payload.designId,edit,scope);
+    const manifest:NativeDesignMediaManifest={mode:'EMPTY_DRAFT_METADATA_ONLY',baseMediaIds:[],items:[]};
+    onProgress?.(0.7,'Saving draft...');
+    const detail=await finalizeExistingDesign(payload.designId,{...payload,title:trimmedTitle,draftVersion:edit.draftVersion,draftSessionToken:edit.draftSessionToken},[],{},scope,manifest);
+    try{scope();}catch{throw ambiguousManifestSave();}
+    assertNativeManifestFinalReceipt(detail,payload.designId,edit,manifest,coverIndex,expectedPrices!,'draft');
+    onProgress?.(1,'Draft saved.');
+    return {id:payload.designId,detail};
+  }
   // Two network round trips that depend on nothing below, so they start now
   // and overlap image compression instead of following it. The no-op catch
   // only keeps an early failure from surfacing as an unhandled rejection
@@ -1123,7 +1306,7 @@ async function saveDesignEditorWithMedia(
 
   onProgress?.(0.05, 'Preparing media...');
   const processedFilteredAssets = await Promise.all(
-    payload.assets.slice(0, DESIGN_EDITOR_MAX_MEDIA).map(async (asset) => {
+    payload.assets.map(async (asset) => {
       if (asset.mediaKind === 'video' || asset.existingMediaId) return asset;
       try {
         const warmed = await preparedMedia?.get(designMediaPreparationKey(asset,initiatingScope));
@@ -1226,97 +1409,44 @@ async function saveDesignEditorWithMedia(
     return { id: designId, detail };
   }
 
-  onProgress?.(0.12, 'Saving design metadata...');
-  await updateDesign(payload.designId, {
-    ...payload,
-    title: trimmedTitle,
-  }, scope);
-
-  const removedExistingMediaIds = (payload.originalMediaIds ?? []).filter(
-    (mediaId) => !existingMediaIds.includes(mediaId),
-  );
-  if (removedExistingMediaIds.length > 0) {
-    onProgress?.(0.2, 'Removing deleted media...');
-    await Promise.all(
-      removedExistingMediaIds.map((mediaId) => deleteDesignMedia(payload.designId!, mediaId, scope)),
-    );
-  }
-
-  const initialized =
-    localAssets.length > 0
-      ? await initializeExistingDesignMediaUploads(payload.designId, localAssets, scope)
-      : { designId: payload.designId, id: payload.designId, uploads: [] };
-
-  const uploads = Array.isArray(initialized.uploads) ? initialized.uploads : [];
-
-  // As in the new-design path: custom-order setup overlaps the uploads.
-  const customOrderReady =
-    payload.action === 'publish'
-      ? ensureDesignCustomOrderConfiguration(payload.designId, payload, scope)
-      : null;
-  customOrderReady?.catch(() => undefined);
-
-  if (uploads.length > 0) {
-    onProgress?.(0.24, uploads.length > 1 ? `Uploading ${uploads.length} photos...` : 'Uploading media...');
-  }
-  const completions = await uploadDesignAssetsConcurrently(uploads, localAssets, (done, total) => {
-    onProgress?.(
-      0.24 + (done / Math.max(total, 1)) * 0.36,
-      total > 1 ? `Uploaded ${done} of ${total}...` : 'Uploading media...',
-    );
-  }, scope);
-
-  if (customOrderReady) {
-    onProgress?.(0.66, 'Preparing custom orders...');
-    await customOrderReady;
-  }
-
-  onProgress?.(0.7, payload.action === 'publish' ? 'Finalizing design...' : 'Saving draft...');
-  /**
-   * Finalize carries NO `draftVersion`.
-   *
-   * `payload.draftVersion` is the version this editor read when it opened, and
-   * by the time we get here we have deliberately invalidated it ourselves: the
-   * `updateDesign` PATCH above increments it server-side, and so does every
-   * media delete. Sending the opening version to finalize therefore always
-   * described a draft that no longer existed, and the server correctly
-   * answered "Draft was modified by another session" — about this session, on
-   * this device, mid-save. The media had already uploaded, so the design was
-   * left half-saved with a Retry that repeated the same sequence and failed
-   * the same way.
-   *
-   * Concurrency is not lost by dropping it here. `draftSessionToken` goes with
-   * the request and the server still rejects a caller that does not hold the
-   * live editing session, which is the check that actually distinguishes
-   * another editor from this one. The version number cannot: it does not
-   * record WHO moved it.
-   */
-  const detail = await finalizeExistingDesign(
-    payload.designId,
-    {
-      ...payload,
-      title: trimmedTitle,
-      draftVersion: undefined,
-    },
-    completions,
-    selectDesignCover(processedFilteredAssets, uploads, payload.coverMediaId),
-    scope,
-  );
-  const finalMediaIds = detail.medias.map((media) => media.id);
-  const orderedExistingMediaIds = processedFilteredAssets
-    .map((asset) => asset.existingMediaId)
-    .filter((mediaId): mediaId is string => Boolean(mediaId && finalMediaIds.includes(mediaId)));
-  const appendedMediaIds = finalMediaIds.filter((mediaId) => !orderedExistingMediaIds.includes(mediaId));
-  const nextOrder = [...orderedExistingMediaIds, ...appendedMediaIds];
-
-  if (nextOrder.length > 0 && nextOrder.length === finalMediaIds.length) {
-    const hasSameOrder = nextOrder.every((mediaId, index) => mediaId === finalMediaIds[index]);
-    if (!hasSameOrder) {
-      await reorderDesignMedia(payload.designId, nextOrder, scope).catch(() => undefined);
-    }
-  }
-
+  // B420 is authoritative for existing media. No metadata PATCH, DELETE or
+  // reorder fallback occurs before/after its one exact session/version-bound
+  // atomic finalize. A failed upload leaves every prior media reference intact.
+  const {edit,coverIndex}=existingPlan!;
+  await refreshExactManifestSession(payload.designId,edit,scope);
+  const initialized=localAssets.length?
+    await initializeExistingDesignMediaUploads(payload.designId,localAssets,scope,edit):
+    {designId:payload.designId,uploads:[]};
   scope();
+  if(resolveDesignIdFromInitializeResponse(initialized)!==payload.designId)throw manifestChanged();
+  const uploads=Array.isArray(initialized.uploads)?initialized.uploads:[];
+  const mediaManifest=buildNativeDesignMediaManifest(processedFilteredAssets,edit,uploads);
+  if(uploads.length)onProgress?.(0.24,uploads.length>1?`Uploading ${uploads.length} photos...`:'Uploading media...');
+  const completions=await uploadDesignAssetsConcurrently(uploads,localAssets,(done,total)=>{
+    onProgress?.(0.24+(done/Math.max(total,1))*0.36,total>1?`Uploaded ${done} of ${total}...`:'Uploading media...');
+  },scope);
+  // Separate existing publication prerequisite, NOT part of the media
+  // transaction. Wait until uploads succeeded before touching it. A later
+  // finalize failure can leave custom-order configuration changed.
+  await refreshExactManifestSession(payload.designId,edit,scope);
+  if(payload.action==='publish'){
+    const current=await getDesignDetail(payload.designId,{forceRefresh:true},scope);scope();
+    if(!matchesNativeManifestOpenDetail(current,payload.designId,edit)||current.minPrice!==payload.originalPrices?.minPrice||current.maxPrice!==payload.originalPrices?.maxPrice)throw manifestChanged();
+    onProgress?.(0.66,'Preparing custom orders...');
+    await ensureDesignCustomOrderConfiguration(payload.designId,payload,scope);
+    await refreshExactManifestSession(payload.designId,edit,scope);
+  }
+  onProgress?.(0.7,payload.action==='publish'?'Finalizing design...':'Saving draft...');
+  let detail = await finalizeExistingDesign(payload.designId,{...payload,title:trimmedTitle,draftVersion:edit.draftVersion,draftSessionToken:edit.draftSessionToken},completions,{coverIndex},scope,mediaManifest);
+  try{scope();}catch{throw ambiguousManifestSave();}
+  // The B421 no-completion transaction returns the updated collection without
+  // include:medias. Only its exact successful retained-only sparse header may
+  // be followed by one authoritative fresh read, never another finalize.
+  if(completions.length===0&&mediaManifest.items.every(item=>!!item.mediaId)&&detail.medias.length===0){
+    if(!matchesNativeManifestFinalHeader(detail,payload.designId,edit,expectedPrices!,payload.action)||detail.receiptCoverMediaId!==mediaManifest.items[coverIndex]?.mediaId)throw ambiguousManifestSave();
+    try{scope();detail=await getDesignDetail(payload.designId,{forceRefresh:true},scope);scope();}catch{throw ambiguousManifestSave();}
+  }
+  assertNativeManifestFinalReceipt(detail,payload.designId,edit,mediaManifest,coverIndex,expectedPrices!,payload.action);
   onProgress?.(1, payload.action === 'publish' ? 'Design published.' : 'Draft saved.');
   return { id: payload.designId, detail };
 }

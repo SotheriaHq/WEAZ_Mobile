@@ -1,7 +1,8 @@
 import { useScopedMediaPicker } from '@/src/hooks/useScopedMediaPicker';
 import { normalizeCategoryProposal, type CategoryProposal } from '@/src/api/CategorySuggestionsApi';
 import { createDesignMediaPreparation } from './designEditorMediaPreparation';
-import { getApiSessionScope } from '@/src/api/httpClient';
+import { getApiSessionScope,getApiEnvironmentKey,getApiSecurityIdentity } from '@/src/api/httpClient';
+import {useDesignManifestBootstrapFence} from './useDesignManifestBootstrapFence';
 import React, {
   createContext,
   useCallback,
@@ -23,6 +24,9 @@ import {
   deleteDesign,
   saveDesignEditor,
   startDesignDraftSession,
+  isManifestEditableDesignStatus,
+  resolveNativeManifestPrices,nativeManifestPriceInput,matchesNativeManifestSession,matchesNativeManifestOpenDetail,
+  isNativeOpenedDesignAuthorityCurrent,designRecoveryMode,type NativeOpenedDesignAuthority,
   type DesignCustomOrderConfigurationInput,
   type DesignCustomOrderConfiguration,
   type DesignCategoryOption,
@@ -270,9 +274,10 @@ function syncFormFromDetail(detail: DesignDetail): FormState {
     categoryId: detail.categoryId ?? '',
     pendingCategoryProposal: detail.pendingCategoryProposal ?? null,
     subCategoryId: detail.subCategoryId ?? '',
-    // A stored 0 shows the placeholder, not a "0" the creator has to delete.
-    minPrice: typeof detail.minPrice === 'number' ? blankZeroAmount(detail.minPrice) : '',
-    maxPrice: typeof detail.maxPrice === 'number' ? blankZeroAmount(detail.maxPrice) : '',
+    // For manifest price parity, displayed zero is distinct from blank/null.
+    // Clearing a stored zero is an explicit null edit; leaving '0' omits it.
+    minPrice: typeof detail.minPrice === 'number' ? String(detail.minPrice) : '',
+    maxPrice: typeof detail.maxPrice === 'number' ? String(detail.maxPrice) : '',
     productionLeadDays: '',
     buyerInstructionText: '',
     baseProductionCharge: '',
@@ -670,8 +675,10 @@ export function DesignEditorProvider({
   const [originalMediaIds, setOriginalMediaIds] = useState<string[]>([]);
   const [activeDesignId, setActiveDesignId] = useState<string | null>(designId ?? null);
   const [activeDesignStatus, setActiveDesignStatus] = useState<ContentPublicationStatus>('DRAFT');
+  const beginBootstrapFence=useDesignManifestBootstrapFence(activeDesignId,user?.id??null);
   const [draftSessionToken, setDraftSessionToken] = useState<string | undefined>(undefined);
   const [draftVersion, setDraftVersion] = useState<number | undefined>(undefined);
+  const openedManifestAuthorityRef=useRef<NativeOpenedDesignAuthority|null>(null);
   const [saveAction, setSaveAction] = useState<SaveAction | null>(null);
   const [saveProgress, setSaveProgress] = useState(0);
   const [saveMessage, setSaveMessage] = useState('');
@@ -706,7 +713,7 @@ export function DesignEditorProvider({
     setAssets(syncAssetsFromDetail(detail));
     setCoverAssetIdState(detail.coverMediaId ?? null);
     setOriginalMediaIds(detail.medias.map((media) => media.id));
-    setDraftVersion(detail.draftVersion);
+    setDraftVersion(detail.receiptVersion);
     setActiveDesignId(detail.id);
     setActiveDesignStatus(detail.status);
   }, []);
@@ -767,23 +774,29 @@ export function DesignEditorProvider({
 
   const loadBootstrap = useCallback(
     async (forceTakeOver = false) => {
+      openedManifestAuthorityRef.current=null;
+      const bootScope=getApiSessionScope(),bootEnvironment=getApiEnvironmentKey(),bootIdentity=getApiSecurityIdentity();
+      const bootCurrent=beginBootstrapFence({scope:bootScope,environment:bootEnvironment,securityIdentity:bootIdentity},()=>({scope:getApiSessionScope(),environment:getApiEnvironmentKey(),securityIdentity:getApiSecurityIdentity()}));
+      const currentBoot=()=>mountedRef.current&&bootCurrent();
+      const bootRequestScope=()=>{if(!currentBoot())throw new Error('Your sign-in changed. Reopen this design.');return {_authScope:bootScope};};
       setBooting(true);
       setLoadingError(null);
       const metadataTask = Promise.allSettled([
-        fetchDesignCategoriesQuery().then((items) => { if (mountedRef.current) setCategories(items); return items; }),
+        fetchDesignCategoriesQuery().then((items) => { if (currentBoot()) setCategories(items); return items; }),
         fetchDesignFilterDimensionsQuery().then((items) => {
-          if (mountedRef.current) setFilterDimensions(items.filter((dimension) =>
+          if (currentBoot()) setFilterDimensions(items.filter((dimension) =>
             (dimension.appliesTo.includes('DESIGN') || dimension.appliesTo.includes('COLLECTION')) && !isLegacyDiscoveryDimensionSlug(dimension.slug)));
           return items;
         }),
       ]);
       // Detail hydration and taxonomy are independent network reads.
-      const detailTask = activeDesignId ? getDesignDetail(activeDesignId) : null;
+      const detailTask = activeDesignId ? getDesignDetail(activeDesignId,{forceRefresh:true},bootRequestScope) : null;
       // Attach rejection handling immediately while taxonomy is still in flight.
       void detailTask?.catch(() => undefined);
       if (!activeDesignId && !normalizedRecoveryTaskId) void loadMeasurementPoints(INITIAL_FORM.audience);
       try {
         const [categoriesResult, filtersResult] = await metadataTask;
+        if(!currentBoot())return;
 
         const metadataWarnings: string[] = [];
 
@@ -814,11 +827,12 @@ export function DesignEditorProvider({
         // Staged assets are now consumed eagerly during state initialization (see initialStagedAssets above).
 
         let recoveredForm: FormState | null = null;
-        if (!activeDesignId && normalizedRecoveryTaskId && user?.id) {
+        if (designRecoveryMode(activeDesignId,normalizedRecoveryTaskId)==='LOCAL_NEW_DRAFT' && normalizedRecoveryTaskId && user?.id) {
           const snapshot = await readDesignEditorRecoverySnapshot(
             normalizedRecoveryTaskId,
             user.id,
           );
+          if (!currentBoot())return;
           if (snapshot) {
             recoveredForm = hydrateFromRecoverySnapshot(snapshot);
           } else {
@@ -828,8 +842,17 @@ export function DesignEditorProvider({
 
         if (activeDesignId) {
           const detail = await detailTask!;
+          if(!currentBoot())return;
+          if(detail.id!==activeDesignId||detail.receiptId!==activeDesignId||!detail.receiptAliasesValid||!detail.receiptStatus)throw new Error('The current design could not be verified. Reopen the editor.');
+          if(isManifestEditableDesignStatus(detail.receiptStatus)&&!matchesNativeManifestOpenDetail(detail,activeDesignId,{draftVersion:detail.receiptVersion!,baseMediaIds:detail.medias.map(media=>media.id)}))throw new Error('Design media or version could not be verified. Reopen the editor.');
+          if(designRecoveryMode(activeDesignId,normalizedRecoveryTaskId)==='REOPEN_CURRENT'){
+            // Do not replay an old task's local selections over a fresh server
+            // design. No exact task+version+session recovery receipt exists.
+            toast.info('The current saved design was reopened. Previous unsaved media selections are not replayed; select them again before saving.');
+          }
           hydrateFromDetail(detail);
-          const activeCustomConfiguration = await getActiveDesignCustomConfiguration(detail.id).catch(() => null);
+          const activeCustomConfiguration = await getActiveDesignCustomConfiguration(detail.id,bootRequestScope).catch(() => null);
+          if(!currentBoot())return;
           savedRushEnabledRef.current = Boolean(activeCustomConfiguration?.rushEnabled);
           if (activeCustomConfiguration) {
             setSelectedCustomOrderConfigurationId(activeCustomConfiguration.id);
@@ -877,7 +900,8 @@ export function DesignEditorProvider({
             setSelectedCustomOrderConfigurationId('');
           }
 
-          if (detail.status === 'DRAFT') {
+          if (!currentBoot())return;
+          if (isManifestEditableDesignStatus(detail.receiptStatus)) {
             /**
              * Resume this device's own session, and take over rather than block.
              *
@@ -898,21 +922,26 @@ export function DesignEditorProvider({
              * so we take the draft over and say so, instead of locking them out
              * of their own work.
              */
-            const resumeToken =
-              draftSessionToken ??
-              (await readDraftSessionToken(user?.id, activeDesignId));
+            const resumeToken = await readDraftSessionToken(user?.id, activeDesignId);
+            if(!currentBoot())return;
             let session = await startDesignDraftSession(activeDesignId, {
               forceNew: forceTakeOver,
+              manifestEdit:true,
               existingToken: resumeToken,
               deviceName: 'ARU mobile',
-            });
+            },bootRequestScope);
+            if(!currentBoot())return;
             if (session.hasConflict) {
               session = await startDesignDraftSession(activeDesignId, {
                 forceNew: true,
+                manifestEdit:true,
                 deviceName: 'ARU mobile',
-              });
+              },bootRequestScope);
+              if(!currentBoot())return;
               toast.info('This draft was open in another session. You are editing it here now.');
             }
+            if(!matchesNativeManifestSession(session,activeDesignId)||!user?.id||detail.id!==activeDesignId)throw new Error('This design editing session could not be confirmed. Reopen the editor.');
+            openedManifestAuthorityRef.current={id:detail.id,actorId:user.id,scope:bootScope,environment:bootEnvironment,securityIdentity:bootIdentity,version:detail.receiptVersion,sessionToken:session.sessionToken,baseMediaIds:detail.medias.map(media=>media.id),originalPrices:{minPrice:detail.minPrice,maxPrice:detail.maxPrice}};
             setDraftConflict(null);
             setDraftSessionToken(session.sessionToken);
             void writeDraftSessionToken(user?.id, activeDesignId, session.sessionToken);
@@ -925,6 +954,7 @@ export function DesignEditorProvider({
 
         bootstrappedRef.current = true;
       } catch (error: any) {
+        if(!currentBoot())return;
         const message =
           typeof error?.response?.data?.message === 'string'
             ? error.response.data.message
@@ -933,11 +963,12 @@ export function DesignEditorProvider({
               : 'Could not load the mobile design studio.';
         setLoadingError(message);
       } finally {
-        setBooting(false);
+        if(currentBoot())setBooting(false);
       }
     },
     [
       activeDesignId,
+      beginBootstrapFence,
       draftSessionToken,
       hydrateFromDetail,
       hydrateFromRecoverySnapshot,
@@ -1185,6 +1216,22 @@ export function DesignEditorProvider({
         toast.error(publishValidationMessage);
         return;
       }
+      if(activeDesignId&&!isManifestEditableDesignStatus(activeDesignStatus)){
+        toast.error('Withdraw this design from review before changing its media.');
+        return;
+      }
+      const opened=openedManifestAuthorityRef.current;
+      if(activeDesignId&&(!draftSessionToken||!isNativeOpenedDesignAuthorityCurrent(opened,{id:activeDesignId,actorId:user.id,scope:getApiSessionScope(),environment:getApiEnvironmentKey(),securityIdentity:getApiSecurityIdentity(),version:draftVersion,sessionToken:draftSessionToken,baseMediaIds:originalMediaIds}))){
+        toast.error('Your editing session or design changed. Reopen this design before saving.');return;
+      }
+      let manifestPriceInput:{minPrice?:number|null;maxPrice?:number|null}|null=null;
+      if(activeDesignId){
+        try{manifestPriceInput={minPrice:nativeManifestPriceInput(form.minPrice,opened?.originalPrices.minPrice),maxPrice:nativeManifestPriceInput(form.maxPrice,opened?.originalPrices.maxPrice)};resolveNativeManifestPrices(manifestPriceInput,opened?.originalPrices)}catch(error){toast.error(error instanceof Error?error.message:'Price range unavailable.');return;}
+      }
+      if(activeDesignId&&!assets.length&&(action!=='draft'||activeDesignStatus!=='DRAFT'||originalMediaIds.length!==0||coverAssetId!=null)){
+        toast.error('Add at least one design media item before saving this existing draft.');
+        return;
+      }
       if (!canSaveDraft) {
         toast.error(
           draftTitle.length === 0
@@ -1229,6 +1276,8 @@ export function DesignEditorProvider({
       setSaveMessage(action === 'publish' ? 'Preparing to go live...' : 'Preparing draft...');
       isSavingRef.current = true;
       const initiatingScope = getApiSessionScope();
+      const initiatingEnvironment=getApiEnvironmentKey(),initiatingIdentity=getApiSecurityIdentity();
+      const currentSave=()=>initiatingScope===getApiSessionScope()&&initiatingEnvironment===getApiEnvironmentKey()&&initiatingIdentity===getApiSecurityIdentity();
 
       /**
        * Let the button paint its spinner before the heavy work starts.
@@ -1246,7 +1295,7 @@ export function DesignEditorProvider({
       });
 
       try {
-        if (initiatingScope !== getApiSessionScope()) return;
+        if(!currentSave())return;
         const allowedFilterDimensionIds = new Set(filterDimensions.map((dimension) => dimension.id));
         const filterValueIds = selectedFilterValueIds.filter((valueId) =>
           filterDimensions.some(
@@ -1322,8 +1371,8 @@ export function DesignEditorProvider({
           subCategoryId: form.subCategoryId || undefined,
           type: form.audience,
           tags,
-          minPrice: form.minPrice ? Number(form.minPrice) : undefined,
-          maxPrice: form.maxPrice ? Number(form.maxPrice) : undefined,
+          minPrice: manifestPriceInput?manifestPriceInput.minPrice:form.minPrice ? Number(form.minPrice) : undefined,
+          maxPrice: manifestPriceInput?manifestPriceInput.maxPrice:form.maxPrice ? Number(form.maxPrice) : undefined,
           customMeasurementKeys,
           customOrderConfiguration: storeCustomOrdersAllowed === true ? customOrderConfiguration : undefined,
           productionLeadDays: form.productionLeadDays ? Number(form.productionLeadDays) : undefined,
@@ -1335,6 +1384,8 @@ export function DesignEditorProvider({
           coverMediaId: coverAssetId ?? undefined,
           action,
           designId: activeDesignId ?? undefined,
+          designStatus:activeDesignStatus,
+          originalPrices:opened?.originalPrices,
           originalMediaIds,
           draftSessionToken,
           draftVersion,
@@ -1429,9 +1480,10 @@ export function DesignEditorProvider({
             },
             initiatingScope,
             preparedMedia,
+            {environment:initiatingEnvironment,securityIdentity:initiatingIdentity},
           );
 
-          if (initiatingScope !== getApiSessionScope()) return;
+          if(!currentSave())return;
           const targetVisibility =
             action === 'draft' ? 'Drafts' : resolvePublishVisibility(result.detail.status);
           const publishCompleteMessage =
@@ -1453,7 +1505,7 @@ export function DesignEditorProvider({
           if (mountedRef.current) {
             hydrateFromDetail(result.detail);
             setActiveDesignId(result.id);
-            setDraftVersion(result.detail.draftVersion);
+            setDraftVersion(result.detail.receiptVersion);
           }
 
           // Invalidate owner content caches so the new/updated item appears in the
@@ -1481,7 +1533,7 @@ export function DesignEditorProvider({
             params: { tab: 'Collections', visibility: targetVisibility },
           } as any);
         } catch (error: any) {
-          if (initiatingScope !== getApiSessionScope()) return;
+          if(!currentSave())return;
           const draftFallback = 'We couldn’t save this draft. Please try again.';
           const publishFallback = 'We couldn’t publish this design. Please try again.';
           const message = extractApiErrorMessage(
@@ -1534,6 +1586,7 @@ export function DesignEditorProvider({
     },
     [
       activeDesignId,
+      activeDesignStatus,
       assets,
       canSaveDraft,
       customMeasurementKeys,
