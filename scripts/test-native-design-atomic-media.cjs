@@ -10,6 +10,7 @@ const originals=base.map((mediaId,index)=>asset(index+1,slots[index],mediaId));
 const replacement=[asset(99,'DETAIL'),originals[0],originals[1],originals[2],originals[3],originals[5]];
 const initial={title:'Synthetic',visibility:'PUBLIC',type:'EVERYBODY',tags:['fixture'],designId,designStatus:'DRAFT',originalMediaIds:base,assets:replacement,coverMediaId:'ui-99',action:'draft',draftSessionToken:session,draftVersion:7,minPrice:120,maxPrice:240,originalPrices:{minPrice:120,maxPrice:240}};
 let calls=[],mode='success',scope=1,env='sit-fixture',identity='actor:session:1:BRAND',sessionCalls=0,committedDetail=null;
+const assertExactEmptyArray=value=>{assert(Array.isArray(value));assert.equal(value.length,0);assert.deepEqual(Reflect.ownKeys(value),['length']);};
 const write=(route,body,config)=>{calls.push({route,body:JSON.parse(JSON.stringify(body??{})),config});assert.equal(config?._authScope,1);};
 const instruction={fileId:id(99),expectedKey:'synthetic/new',uploadUrl:'https://fixture.invalid/upload',method:'PUT',viewSlot:'DETAIL'};
 const fixtureDetail=()=>({id:mode==='wrong-open-id'?id(333):designId,designId:mode==='conflict-open-id'?id(333):designId,collectionId:designId,legacyCollectionId:designId,status:mode==='bad-open-status'?'UNKNOWN':mode==='empty-open-status'?'CHANGES_REQUESTED':mode==='array-open-status'?['DRAFT']:mode==='lower-open-status'?'draft':'DRAFT',...(mode==='conflict-open-status'?{publicationStatus:'PUBLISHED'}:{}),...(mode==='conflict-open-cover'?{coverMediaId:id(1),cover_media_id:id(2)}:{}),draftVersion:mode==='stale-before-init'||mode==='empty-stale-version'?8:mode==='string-open-version'?'7':7,minPrice:mode==='zero-original'||mode==='empty-original-zero'?0:120,maxPrice:240,...(mode.startsWith('empty')&&mode!=='empty-open-no-cover'?{coverMediaId:mode==='empty-open-cover'?id(1):null}:{}),medias:mode==='empty-open-no-medias'?undefined:mode.startsWith('empty')&&mode!=='empty-open-nonempty'?[]:base.map((mediaId,index)=>({id:mediaId,orderIndex:mode==='missing-open-order'&&index===1?undefined:index,viewSlot:mode==='legacy-null-open-slot'&&index===0?null:slots[index],...(mode==='conflict-open-file'&&index===0?{file:{id:id(701)},fileId:id(702)}:{}),...(mode==='conflict-open-slot'&&index===0?{view_slot:'BACK'}:{})}))});
@@ -24,8 +25,11 @@ const apiClient={
    if(mode==='finalize-failure'||mode==='config-then-finalize-failure')throw Error('synthetic rollback');
    if(mode==='stale-version')throw Error('Design media changed. Reopen the editor before retrying.');
    if(body.mediaManifest.mode==='EMPTY_DRAFT_METADATA_ONLY'){
-    assert.deepEqual(body.mediaManifest,{mode:'EMPTY_DRAFT_METADATA_ONLY',baseMediaIds:[],items:[]});
-    assert.deepEqual(body.completions,[]);assert.equal(body.shouldPublish,false);assert.equal(body.action,'draft');
+    assert(body.mediaManifest&&typeof body.mediaManifest==='object'&&!Array.isArray(body.mediaManifest));
+    assert.deepEqual(Reflect.ownKeys(body.mediaManifest).sort(),['baseMediaIds','items','mode']);
+    assert.equal(body.mediaManifest.mode,'EMPTY_DRAFT_METADATA_ONLY');
+    assertExactEmptyArray(body.mediaManifest.baseMediaIds);assertExactEmptyArray(body.mediaManifest.items);
+    assertExactEmptyArray(body.completions);assert.equal(body.shouldPublish,false);assert.equal(body.action,'draft');
     assert(!Object.hasOwn(body,'coverMediaId')&&!Object.hasOwn(body,'coverIndex'));assert.equal(body.draftVersion,7);assert.equal(body.draftSessionToken,session);
     if(mode==='empty-finalize-failure')throw Error('synthetic rollback');
     if(mode==='empty-final-scope')env='other';
@@ -127,7 +131,7 @@ async function run(){
  const zeroDraft={...initial,originalMediaIds:[],assets:[],coverMediaId:undefined};
  reset('empty');const emptySaved=await api.saveDesignEditor(zeroDraft);
  assert.deepEqual(routes(),['GET /designs/'+designId,'draft-session','finalize']);
- assert.equal(emptySaved.detail.receiptStatus,'DRAFT');assert.equal(emptySaved.detail.receiptVersion,8);assert.equal(emptySaved.detail.receiptCoverMediaId,null);assert.deepEqual(emptySaved.detail.medias,[]);
+ assert.equal(emptySaved.detail.receiptStatus,'DRAFT');assert.equal(emptySaved.detail.receiptVersion,8);assert.equal(emptySaved.detail.receiptCoverMediaId,null);assertExactEmptyArray(emptySaved.detail.medias);
  reset('empty-original-zero');const zeroCleared=await api.saveDesignEditor({...zeroDraft,originalPrices:{minPrice:0,maxPrice:240},minPrice:null,maxPrice:undefined});assert.equal(zeroCleared.detail.minPrice,null);assert.equal(zeroCleared.detail.maxPrice,240);
  for(const invalid of [{action:'publish'},{designStatus:'CHANGES_REQUESTED'},{designStatus:'REJECTED'},{originalMediaIds:base},{coverMediaId:'stale-cover'},{coverMediaId:null}]){
    reset('empty');await assert.rejects(api.saveDesignEditor({...zeroDraft,...invalid}),/at least one design media/);assert.equal(calls.length,0);
