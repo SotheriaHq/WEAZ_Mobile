@@ -1,0 +1,53 @@
+name: Isolated x86 Native startup and Runway proof
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  actual-x86-proof:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/sit-x86-native-visual-proof-20270101'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_OFFLINE: '1'
+      EXPO_PUBLIC_ANDROID_PACKAGE: com.wiez.wiez.emulatorqa
+      EXPO_PUBLIC_API_URL: http://10.0.2.2:3040
+      EXPO_PUBLIC_API_BASE_URL: http://10.0.2.2:3040
+      EXPO_PUBLIC_WEB_APP_URL: http://10.0.2.2:3040
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify unprivileged KVM, tooling and isolated network namespace
+        run: |
+          set -euo pipefail
+          bash -n scripts/test-x86-native-visual-proof.sh
+          python3 -m py_compile scripts/test-x86-native-fixture.py scripts/test-x86-native-visual-proof.py
+          test -r /dev/kvm && test -w /dev/kvm
+          for command in sdkmanager avdmanager emulator adb ffmpeg tesseract unshare ip python3 timeout java; do command -v "$command"; done
+          unshare --user --map-root-user --net sh -ec 'ip link set lo up; test -z "$(ip route show)"; test -r /dev/kvm && test -w /dev/kvm'
+          emulator -accel-check
+          sdkmanager --list_installed
+          sdkmanager --install 'system-images;android-35;default;x86_64' </dev/null
+          printf 'no\n' | avdmanager create avd --force --name aru_qa_x86 --package 'system-images;android-35;default;x86_64'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.12.0
+          cache: npm
+      - name: Build local ephemeral x86 debug application
+        run: |
+          set -euo pipefail
+          npm ci
+          npx --no-install expo prebuild --platform android --no-install
+          cd android
+          ./gradlew assembleDebug --no-daemon -PreactNativeArchitectures=x86_64
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          sha256sum app/build/outputs/apk/debug/app-debug.apk
+      - name: Execute actual Android app inside isolated network namespace
+        run: |
+          set -euo pipefail
+          unshare --user --map-root-user --net bash scripts/test-x86-native-visual-proof.sh
