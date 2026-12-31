@@ -33,5 +33,5 @@ export function ColdStartupGate({ children, shellReady, hideNative, recoverNativ
 }
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FFFFFF' },
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: '#FFFFFF', zIndex: 1000 },
+  overlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: '#FFFFFF', zIndex: 1000 },
 });

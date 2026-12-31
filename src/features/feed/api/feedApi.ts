@@ -165,7 +165,7 @@ export const writeCachedMarketFeed = async (
       console.warn('[feed-cache]', {
         event: 'persisted-cache-write-failed',
         itemCount: items.length,
-        reason: getStorageErrorReason(error),
+        reason: 'storage-write-failed',
       });
     }
   }
