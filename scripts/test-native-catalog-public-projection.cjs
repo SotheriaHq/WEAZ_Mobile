@@ -35,7 +35,7 @@ const mocks = {
   '@/src/query/queryClient': {WIEZ_MEDIA_URL_GC_TIME_MS:1000,WIEZ_QUERY_STALE_TIME_MS:1000},
   '@tanstack/react-query': {useQuery:opts=>opts,useQueryClient:()=>client},
 };
-const load = createScriptRequire({repoRoot:root,mocks});
+const load = createScriptRequire({repoRoot:root,mocks,globals:{URLSearchParams}});
 const { brandApi } = load('@/src/api/BrandApi',parent);
 const { queryKeys } = load('@/src/query/queryKeys',parent);
 const queries = load('@/src/query/catalogQueries',parent);
