@@ -19,7 +19,7 @@ jobs:
       SENTRY_DISABLE_AUTO_UPLOAD: 'true'
       CI: 'true'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 resolved in prior CI
         with:
           persist-credentials: false
       - name: Verify unprivileged KVM, tooling and isolated network namespace
@@ -27,14 +27,19 @@ jobs:
           set -euo pipefail
           bash -n scripts/test-x86-native-visual-proof.sh
           python3 -m py_compile scripts/test-x86-native-fixture.py scripts/test-x86-native-visual-proof.py
-          test -r /dev/kvm && test -w /dev/kvm
+          if [ ! -e /dev/kvm ]; then echo "::error::KVM_DEVICE_ABSENT"; exit 1; fi
+          ls -l /dev/kvm
+          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then echo "::error::KVM_DEVICE_PRESENT_BUT_UNPRIVILEGED_READ_WRITE_DENIED"; exit 1; fi
           for command in sdkmanager avdmanager emulator adb ffmpeg tesseract unshare ip python3 timeout java; do command -v "$command"; done
-          unshare --user --map-root-user --net sh -ec 'ip link set lo up; test -z "$(ip route show)"; test -r /dev/kvm && test -w /dev/kvm'
+          if ! unshare --user --map-root-user --net sh -ec 'ip link set lo up; test -z "$(ip route show)"; test -r /dev/kvm && test -w /dev/kvm'; then echo "::error::ISOLATED_NAMESPACE_KVM_UNAVAILABLE"; exit 1; fi
           emulator -accel-check
           sdkmanager --list_installed
-          sdkmanager --install 'system-images;android-35;default;x86_64' </dev/null
+          sdkmanager --install --channel=0 'system-images;android-35;default;x86_64' </dev/null
+          test -f "$ANDROID_HOME/system-images/android-35/default/x86_64/package.xml"
+          sha256sum "$ANDROID_HOME/system-images/android-35/default/x86_64/package.xml"
+          emulator -version
           printf 'no\n' | avdmanager create avd --force --name aru_qa_x86 --package 'system-images;android-35;default;x86_64'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4 resolved in prior CI
         with:
           node-version: 22.12.0
           cache: npm
