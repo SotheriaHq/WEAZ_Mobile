@@ -11,7 +11,7 @@ const apiClient={
   post:async(url,body,options)=>{calls.push({method:'POST',url,body,options});if (changeScopeOnInitialize && url==='/designs/initialize') authScope++;return{data:{data:url==='/categories/suggestions'?proposal:url==='/designs/initialize'?{id:'design-1',uploads:[]}:{id:'design-1',title:'Jacket',pendingCategorySuggestion:proposal,categoryId:null,categoryTypeId:null,status:'DRAFT',medias:[]}}};},
 };
 const requireSource=createScriptRequire({repoRoot,mocks:{
-  '@/src/api/httpClient':{apiClient,getApiSessionScope:()=>authScope},'react-native':{Platform:{OS:'ios'}},
+  '@/src/api/httpClient':{apiClient,getApiSessionScope:()=>authScope,getApiEnvironmentKey:()=> 'synthetic-sit',getApiSecurityIdentity:()=> 'synthetic-actor:session:1:BRAND'},'react-native':{Platform:{OS:'ios'}},
   'expo-file-system':{File:class{constructor(){throw Error('Unexpected file I/O');}}},
   'expo/fetch':{fetch:()=>{throw Error('Unexpected storage I/O');}},
 },globals:{setTimeout,clearTimeout,AbortSignal,AbortController}});
