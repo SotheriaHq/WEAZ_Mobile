@@ -79,6 +79,7 @@ export const queryKeys = {
         visibility?: CollectionVisibilityKey;
         status?: string | string[] | null;
         limit?: number | null;
+        publicView?: boolean;
       },
     ) =>
       [
@@ -90,10 +91,11 @@ export const queryKeys = {
           visibility: filters?.visibility ?? null,
           status: filters?.status ?? null,
           limit: filters?.limit ?? null,
+          ...(filters?.publicView ? { publicView:true } : {}),
         }),
       ] as const,
-    collectionDetail: (collectionId?: string | null, scope?: CollectionScopeKey) =>
-      ['brand', 'collectionDetail', normalizeId(collectionId), scope ?? 'design'] as const,
+    collectionDetail: (collectionId?: string | null, scope?: CollectionScopeKey, publicView=false) =>
+      ['brand', 'collectionDetail', normalizeId(collectionId), scope ?? 'design', ...(scope==='store' && publicView?['public-projection']:[])] as const,
   },
   design: {
     detail: (designId?: string | null) => ['design', 'detail', normalizeId(designId)] as const,

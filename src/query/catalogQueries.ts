@@ -24,6 +24,7 @@ type BrandCollectionsArgs = {
   visibility?: 'PUBLIC' | 'PRIVATE';
   status?: CollectionPublicationStatus | CollectionPublicationStatus[];
   limit?: number;
+  publicView?: boolean;
 };
 
 const isEnabled = (value: unknown, enabled = true) => Boolean(value) && enabled;
@@ -58,8 +59,8 @@ export async function refreshBrandProfileQuery(queryClient: QueryClient, brandId
 }
 
 export function useBrandCollectionsQuery(args: BrandCollectionsArgs, options?: EnabledOption) {
-  const { ownerId, scope = 'design', visibility, status, limit } = args;
-  const queryKey = queryKeys.brand.collections(ownerId, { scope, visibility, status, limit });
+  const { ownerId, scope = 'design', visibility, status, limit, publicView } = args;
+  const queryKey = queryKeys.brand.collections(ownerId, { scope, visibility, status, limit, publicView });
   return useQuery({
     queryKey,
     queryFn: async () => {
@@ -69,6 +70,7 @@ export function useBrandCollectionsQuery(args: BrandCollectionsArgs, options?: E
         visibility,
         status,
         limit,
+        publicView,
         forceRefresh: true,
       });
       return result.items;
@@ -90,6 +92,7 @@ export async function refreshBrandCollectionsQuery(
     visibility: args.visibility,
     status: args.status,
     limit: args.limit,
+    publicView: args.publicView,
     forceRefresh: true,
   });
   queryClient.setQueryData(
@@ -98,6 +101,7 @@ export async function refreshBrandCollectionsQuery(
       visibility: args.visibility,
       status: args.status,
       limit: args.limit,
+      publicView: args.publicView,
     }),
     result.items,
   );
@@ -245,7 +249,7 @@ export function useUserDesignsQuery(args: BrandCollectionsArgs, options?: Enable
 export function useCollectionDetailQuery(
   collectionId?: string | null,
   scope?: CollectionScope,
-  options?: EnabledOption,
+  options?: EnabledOption & { publicView?: boolean },
 ): UseQueryResult<CollectionDetailDto | null, Error> {
   const queryClient = useQueryClient();
   const initialData =
@@ -254,9 +258,9 @@ export function useCollectionDetailQuery(
       : undefined;
 
   return useQuery<CollectionDetailDto | null>({
-    queryKey: queryKeys.brand.collectionDetail(collectionId, scope),
+    queryKey: queryKeys.brand.collectionDetail(collectionId, scope, options?.publicView),
     queryFn: async () => {
-      const data = await brandApi.getCollectionDetail(String(collectionId), { scope });
+      const data = await brandApi.getCollectionDetail(String(collectionId), { scope, publicView: options?.publicView });
       if (scope === 'design') {
         queryClient.setQueryData(queryKeys.design.detail(collectionId), data);
       }
@@ -271,10 +275,11 @@ export async function refreshCollectionDetailQuery(
   queryClient: QueryClient,
   collectionId?: string | null,
   scope?: CollectionScope,
+  publicView=false,
 ) {
   if (!collectionId) return null;
-  const data = await brandApi.getCollectionDetail(collectionId, { scope, forceRefresh: true });
-  queryClient.setQueryData(queryKeys.brand.collectionDetail(collectionId, scope), data);
+  const data = await brandApi.getCollectionDetail(collectionId, { scope, forceRefresh: true, publicView });
+  queryClient.setQueryData(queryKeys.brand.collectionDetail(collectionId, scope, publicView), data);
   if (scope === 'design') {
     queryClient.setQueryData(queryKeys.design.detail(collectionId), data);
   }
