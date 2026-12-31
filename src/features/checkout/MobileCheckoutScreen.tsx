@@ -1,4 +1,5 @@
 import { SavedPaymentMethods } from '@/components/payments/SavedPaymentMethods';
+import { CustomQueueTerms, checkoutQueueAdvisory } from '@/components/orders/CustomQueueTerms';
 import { CustomOrderPriceBreakdown } from '@/components/orders/CustomOrderPriceBreakdown';
 import { useScopedStandardCart } from '@/src/features/bagging/useScopedStandardCart';
 import { MobileStoreApi, type CustomBagState } from '@/src/api/StoreApi';
@@ -915,21 +916,17 @@ function MobileCheckoutActorScreen({actorScope,currentActorScope}:{actorScope:Ch
           {queueDisclosure.kind === 'available' ? (
             <Card style={styles.card}>
               <AppText variant="subtitle">Custom-order waiting terms</AppText>
-              <AppText variant="caption" tone="muted">Payment is captured when you place the order and held in escrow while waiting. Production and delivery timing begin only when the order becomes Active. Current capacity is advisory; activation, queue position and delivery dates are not guaranteed.</AppText>
               {queueDisclosure.offer.lines.map(line => {
                 const item = quote?.items.find(entry => entry.lineId === line.lineId);
                 return <View key={line.lineId} style={styles.queueLine}>
                   <AppText variant="bodyBold">{line.brandName ?? item?.brandName ?? 'Brand'} · {item?.name ?? 'Custom request'}</AppText>
-                  <AppText variant="captionRegular">{line.advisory === 'CAPACITY_AVAILABLE_NOW' ? 'Capacity appears available now; activation is not guaranteed.' : 'Waiting expected before activation.'}</AppText>
-                  <AppText variant="caption" tone="muted">{line.waitingCount} currently waiting{line.protectedUpNext ? ' · Up Next is protected' : ''}. {line.prioritySelected ? 'Paid priority selected.' : line.priorityAvailable ? 'Paid priority is available but not selected.' : 'Paid priority is not available.'}</AppText>
+                  <AppText variant="bodyBold">{checkoutQueueAdvisory(line,queueDisclosure.offer.lines.filter(candidate=>candidate.brandId===line.brandId).length)}</AppText>
+                  <AppText variant="caption" tone="muted">{line.protectedUpNext ? 'Up Next is protected. ' : ''}{line.prioritySelected ? 'Paid priority selected.' : line.priorityAvailable ? 'Paid priority is available but not selected.' : 'Paid priority is not available.'}</AppText>
                   <AppText variant="bodyBold" tone="itemPrice">Priority fee: {formatQueueMinor(line.jumpFeeMinor, line.currency)}</AppText>
                   <AppText variant="bodyBold" tone="itemPrice">Custom request: {formatQueueMinor(line.lineTotalMinor, line.currency)}</AppText>
                 </View>;
               })}
-              <AppText variant="captionRegular">Waiting orders expire after {queueDisclosure.offer.terms.waitingDays} days. One retain is available from {queueDisclosure.offer.terms.retainOpensHoursBeforeExpiry} to {queueDisclosure.offer.terms.retainClosesHoursBeforeExpiry} hours before expiry.</AppText>
-              <AppText variant="captionRegular">Before Active, the quoted cancellation terms deduct {queueDisclosure.offer.terms.garmentDeductionPercent}% of the garment subtotal and {queueDisclosure.offer.terms.jumpDeductionPercent}% of any jump fee. {queueDisclosure.offer.terms.cancellationVatWithheld ? 'Recorded VAT is withheld. ' : ''}{queueDisclosure.offer.terms.deliveryRefundedInFull ? 'Delivery is refunded in full. ' : ''}Mandatory consumer rights still apply.</AppText>
-              <AppText variant="captionRegular">Paid queue jump is optional. If you cancel your order, the payment processing fee is not refunded. Company-caused or stuck-payment cases follow a separate policy.</AppText>
-              <AppText variant="captionRegular">Paid priority does not displace Up Next; its quoted rate is {queueDisclosure.offer.terms.paidPriorityPercent}% of garment subtotal. At most {queueDisclosure.offer.terms.maxConsecutivePriorityPromotions} priority orders activate consecutively before an ordinary eligible order.</AppText>
+              <CustomQueueTerms key={queueQuoteKey??queueDisclosure.offer.quoteId} terms={queueDisclosure.offer.terms} />
               <Pressable
                 onPress={() => { setAcceptedQueueKey(queueAccepted ? null : queueQuoteKey); setQueueConsentError(null); }}
                 accessibilityRole="checkbox" accessibilityLabel="Accept custom-order waiting terms"

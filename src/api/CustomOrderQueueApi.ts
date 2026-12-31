@@ -44,6 +44,7 @@ export type BrandQueueSummary = {
   intakeAllowed: boolean;
   jumpAvailable: boolean;
   openOrderCount: number;
+  buyerOpenOrderCount?: number;
   serverNow: string;
 };
 
