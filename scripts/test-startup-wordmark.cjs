@@ -5,6 +5,14 @@ const {createScriptRequire}=require('./helpers/mobile-script-require');
 global.IS_REACT_ACT_ENVIRONMENT=true;
 const root=path.resolve(__dirname,'..');
 let reduced=false,theme='light',timings=[];
+// The module VM does not inherit Node timers. Inject a deterministic native
+// timer boundary so a stalled trace must still reveal static branding.
+let nextTimer=0;
+const fallbackTimers=new Map();
+const fallbackClock={
+ setTimeout(callback,delay){const id=++nextTimer;fallbackTimers.set(id,{callback,delay});return id;},
+ clearTimeout(id){fallbackTimers.delete(id);},
+};
 const host=x=>x;
 const native={View:host('View'),Text:host('Text'),Image:host('Image'),StyleSheet:{create:x=>x},useColorScheme:()=>theme,useWindowDimensions:()=>({width:390,height:800})};
 const animated={
@@ -16,7 +24,7 @@ const animated={
  interpolate:(value,input,output)=>value<=input[0]?output[0]:value>=input.at(-1)?output.at(-1):output[0],
 };
 const svg={__esModule:true,default:host('Svg'),Circle:host('Circle'),ClipPath:host('ClipPath'),Defs:host('Defs'),FeGaussianBlur:host('FeGaussianBlur'),Filter:host('Filter'),G:host('G'),LinearGradient:host('Gradient'),Mask:host('Mask'),Path:host('Path'),Rect:host('Rect'),Stop:host('Stop')};
-const fixture=createScriptRequire({repoRoot:root,mocks:{
+const fixture=createScriptRequire({repoRoot:root,globals:fallbackClock,mocks:{
  react:React,'react-native':native,'react-native-reanimated':{__esModule:true,default:animated,...animated},
  'react-native-svg':svg,'expo-status-bar':{StatusBar:host('StatusBar')},'expo-image':{Image:host('Image')},
  '../../assets/images/aru-wordmark-light.png':'full-wordmark-asset',
@@ -40,7 +48,7 @@ async function main(){
  const duration=model.STARTUP_TRACE_DURATION_MS;
  let visible=0,screen;
  await act(async()=>{screen=create(React.createElement(StartupWordmark,{onVisible:()=>visible++}))});
- assert.equal(visible,0);assert.equal(screen.root.findByProps({testID:'startup-attribution'}).props.style.opacity,undefined,'attribution visible from first frame');assert.equal(screen.root.findAllByType('Image').length,1,'complete independent raster behind the optional trace');assert.ok(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity>0);
+ assert.equal(visible,0);assert.equal(fallbackTimers.size,1,'one bounded static fallback timer');assert.equal(screen.root.findByProps({testID:'startup-attribution'}).props.style.opacity,undefined,'attribution visible from first frame');assert.equal(screen.root.findAllByType('Image').length,1,'complete independent raster behind the optional trace');assert.ok(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity>0);
  assert.equal(screen.root.findAllByType('Svg').length,1);
  assert.equal(model.ARU_STARTUP_STROKES[0].start,0);assert.ok(model.ARU_STARTUP_STROKES[0].end>0);
  for(let index=1;index<model.ARU_STARTUP_STROKES.length;index++) assert.equal(model.ARU_STARTUP_STROKES[index].start,model.ARU_STARTUP_STROKES[index-1].end,'one sequential front');
@@ -67,11 +75,17 @@ async function main(){
  await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
  await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
  assert.equal(visible,1);assert.equal(timings.length,1);assert.ok(timings[0].options.duration<=duration);
- await act(async()=>{await new Promise(resolve=>setTimeout(resolve,duration+50));});assert.equal(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1,'static fallback completes even without an animation callback');assert.equal(screen.root.findAllByType('Svg').length,0);assert.equal(timings.length,1);
- await act(async()=>screen.unmount());
+ const [fallbackId,fallback]=[...fallbackTimers.entries()][0];assert.equal(fallback.delay,duration);
+ await act(async()=>{fallbackTimers.delete(fallbackId);fallback.callback();});assert.equal(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1,'static fallback completes even without an animation callback');assert.equal(screen.root.findAllByType('Svg').length,0);assert.equal(timings.length,1);
+ await act(async()=>screen.unmount());assert.equal(fallbackTimers.size,0);
+ // Fast boot may unmount before the animation or timer. Cleanup is mandatory;
+ // no artificial minimum splash dwell and no late state write.
+ await act(async()=>{screen=create(React.createElement(StartupWordmark,{onVisible:()=>visible++}))});
+ assert.equal(fallbackTimers.size,1);await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
+ await act(async()=>screen.unmount());assert.equal(fallbackTimers.size,0,'fast boot cancels fallback timer');
  reduced=true;theme='dark';timings=[];
  await act(async()=>{screen=create(React.createElement(StartupWordmark,{onVisible:()=>visible++}))});
- assert.equal(screen.root.findAllByType('Image').length,1,'reduced motion paints complete raster directly');assert.equal(screen.root.findAllByType('Svg').length,0);assert.equal(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1);
+ assert.equal(fallbackTimers.size,0,'reduced motion needs no fallback timer');assert.equal(screen.root.findAllByType('Image').length,1,'reduced motion paints complete raster directly');assert.equal(screen.root.findAllByType('Svg').length,0);assert.equal(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1);
  assert.equal(screen.root.findByProps({testID:'startup-attribution'}).props.style.opacity,undefined,'reduced motion shows full mark and attribution immediately');
  assert.equal(screen.root.findAllByType('Text')[1].props.style[1].color,'#104537');
  assert.equal(screen.root.findAllByType('Text')[2].props.style[1].color,'#766044');
