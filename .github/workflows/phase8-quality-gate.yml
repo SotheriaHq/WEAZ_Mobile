@@ -219,6 +219,7 @@ jobs:
           node scripts/test-brand-social-profile-input.cjs
           node scripts/test-catalog-scroll-restore.cjs
           node scripts/test-owner-public-media-cache.cjs
+          node scripts/test-native-catalog-public-projection.cjs
           node scripts/test-stable-image-identity.cjs
           npm run test:profile-root
           npm run test:catalog-bounded-height
