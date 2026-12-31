@@ -6,7 +6,7 @@ import { QueueBrandNotices } from '@/components/orders/QueueBrandNotices';
  * Backend domain: Design. Not the commerce Market tab (`MarketScreen` / discover).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, FlatList, InteractionManager, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { ActivityIndicator, AppState, Animated, Easing, FlatList, InteractionManager, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
@@ -45,9 +45,10 @@ import { brandApi, type CollectionDetailMediaDto } from '@/src/api/BrandApi';
 import { SavedItemsApi } from '@/src/api/SavedItemsApi';
 import { DEFAULT_MARKET_FILTER_CHIPS, type MarketFilterChip, setCollectionMediaThread } from '@/src/api/MarketApi';
 import { trackMobileEvent } from '@/src/analytics/mobileAnalytics';
-import { clearMarketFeedSnapshot, consumeMarketFeedDirty, fetchMarketFeedPage, readCachedMarketFeed, readMemoryCachedMarketFeed, writeCachedMarketFeed } from '@/src/features/feed/api/feedApi';
+import { clearMarketFeedSnapshot, consumeMarketFeedDirty, fetchMarketFeedPage, readCachedMarketFeed, readMemoryCachedMarketFeed, writeCachedMarketFeed, persistRunwayPosition } from '@/src/features/feed/api/feedApi';
 import { isSessionReadDenied, warmReadDisposition } from '@/src/query/warmReadPolicy';
 import { feedSkeletonPhase, reconcileFeedItems, mergeRunwayRefreshIntent, type RunwayRefreshMode } from '../utils/runwayRefreshPolicy';
+import { projectRunwayResume, resolveRunwayResumeIndex, createRunwaySettleFence, type RunwayResume, type RunwayListReceipt, type RunwayCorrectionTicket } from '../utils/runwayResume';
 import { getFeedCacheMemoryKey, buildFeedCacheIdentity } from '@/src/features/feed/utils/feedKeys';
 import { brandAvatarDevLog, feedDevLog, feedMediaDevLog, isWiezDebugEnabled, layoutDevLog, scrollDevLog } from '@/src/features/feed/utils/feedDiagnostics';
 import type { MarketItem } from '@/src/types/market';
@@ -96,6 +97,8 @@ import { RunwayGuide, useRunwayGuide } from './RunwayGuide';
 // Persists across tab switches / component remounts within the same app session.
 let feedScrollOffset = 0;
 let feedActiveIndex = 0;
+let feedPositionKey: string | null = null;
+let feedListReceiptSerial = 0;
 let feedMountCount = 0;
 
 /**
@@ -891,7 +894,7 @@ const FeedSkeleton = ({
  */
 export function RunwayFeedScreen() {
   const { status, user } = useAuth();
-  const viewerKey = status === 'authenticated' ? `viewer:${user?.id ?? 'pending'}` : status;
+  const viewerKey = JSON.stringify([status, getFeedCacheMemoryKey(buildFeedCacheIdentity({ tag: null, userId: status === 'authenticated' ? user?.id ?? null : null }))]);
   return <RunwayFeedSession key={viewerKey} />;
 }
 
@@ -951,6 +954,7 @@ function RunwayFeedSession() {
     }));
   }
   const initialFeedSnapshot = initialFeedCacheRef.current?.snapshot ?? null;
+  const initialResumeIndex = resolveRunwayResumeIndex(sortFeedItemsForDisplay(initialFeedSnapshot?.items ?? []), initialFeedSnapshot?.resume ?? null);
   
   const feedListRef = useAnimatedRef<FlatList<FeedListEntry>>();
   // Drives the per-page transit scrim (see RunwayFeedItem). Native-driven, so it
@@ -969,7 +973,8 @@ function RunwayFeedSession() {
   useEffect(() => startMarketSignalRuntime(), []);
   const [filterChips, setFilterChips] = useState<MarketFilterChip[]>(DEFAULT_MARKET_FILTER_CHIPS);
   const [selectedFilterId, setSelectedFilterId] = useState(initialFeedChip.id);
-  const [activePageIndex, setActivePageIndex] = useState(0);
+  const [activePageIndex, setActivePageIndex] = useState(initialResumeIndex);
+  const [resumePlaceholder, setResumePlaceholder] = useState<{ key: string; resume: RunwayResume } | null>(null);
   const [carouselRevision, setCarouselRevision] = useState(0);
   const nativePagingFallback = useRunwayNativePagingFallback();
   const feedGestureActiveRef = useRef(false);
@@ -1066,11 +1071,11 @@ function RunwayFeedSession() {
   const patchedBrandIds = usePatchedBrandIds();
   const [nextCursor, setNextCursor] = useState<string | null>(() => initialFeedSnapshot?.nextCursor ?? null);
   const [hasNextPage, setHasNextPage] = useState(() => initialFeedSnapshot?.hasNextPage ?? false);
-  const [loading, setLoading] = useState(() => !initialFeedSnapshot);
+  const [loading, setLoading] = useState(() => !initialFeedSnapshot?.items.length);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isNetworkError, setIsNetworkError] = useState(false);
-  const [hasLoadedFirstPage, setHasLoadedFirstPage] = useState(() => Boolean(initialFeedSnapshot));
+  const [hasLoadedFirstPage, setHasLoadedFirstPage] = useState(() => Boolean(initialFeedSnapshot?.items.length));
 
   // Staleness guards - prevent refetch on every tab focus
 
@@ -1097,7 +1102,7 @@ function RunwayFeedSession() {
   useScreenArrival('tabs→runway');
   useSkeletonTiming(loading, 'tabs→runway');
 
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     itemsRef.current = items;
   }, [items]);
 
@@ -1183,7 +1188,24 @@ function RunwayFeedSession() {
     requestScope.live = true;
     return () => { requestScope.live = false; };
   }, [requestScope]);
-  const paintedFeedKey = useRef(initialFeedSnapshot ? feedKey : null);
+  const paintedFeedKey = useRef(initialFeedSnapshot?.items.length ? feedKey : null);
+  const previousFeedKey = useRef(feedKey);
+  const allowInitialResumeRef = useRef(true);
+  const positionInitializedRef = useRef(false);
+  React.useLayoutEffect(() => {
+    const changedFilter = previousFeedKey.current !== feedKey;
+    if (changedFilter) allowInitialResumeRef.current = false;
+    if (!positionInitializedRef.current || feedPositionKey !== feedKey || changedFilter) {
+      positionInitializedRef.current = true;
+      feedPositionKey = feedKey;
+      // The memory window can have been trimmed around a deep anchor. The
+      // global index belonged to the old list and must not seed this mount.
+      feedActiveIndex = changedFilter ? 0 : initialResumeIndex;
+      feedScrollOffset = 0;
+    }
+  }, [feedKey, initialResumeIndex]);
+  const scopeHasPainted = paintedFeedKey.current === feedKey;
+  const safeResumePlaceholder = resumePlaceholder?.key === feedKey ? resumePlaceholder.resume : null;
   const cursorGeneration = useRef(0);
   const firstPageFlight = useRef<{ scope: typeof requestScope; mode: RunwayRefreshMode; done: Promise<void> } | null>(null);
   const feedLoopEnabled = false;
@@ -1199,9 +1221,37 @@ function RunwayFeedSession() {
     return next;
   }, [items]);
   const feedListKey = useMemo(
-    () => `market-feed-${feedLoopEnabled ? 'loop' : 'linear'}-${activeTag ?? 'all'}`,
-    [activeTag, feedLoopEnabled],
+    () => `market-feed-${feedLoopEnabled ? 'loop' : 'linear'}-${feedKey}`,
+    [feedKey, feedLoopEnabled],
   );
+  const settleFence = useMemo(() => createRunwaySettleFence(Boolean(initialFeedSnapshot?.resume && initialFeedSnapshot.items.length)), []);
+  const pendingCorrectionRef = useRef<RunwayCorrectionTicket | null>(null);
+  const listReceipt = useMemo<RunwayListReceipt>(() => ({
+    scope: requestScope, key: feedKey, rows: items, height: pageHeight, serial: ++feedListReceiptSerial,
+  }), [requestScope, feedKey, items, pageHeight]);
+  React.useLayoutEffect(() => {
+    settleFence.activate(listReceipt);
+    let frame: number | null = null;
+    const ticket = pendingCorrectionRef.current;
+    if (ticket && ticket.scope !== requestScope) pendingCorrectionRef.current = null;
+    if (ticket?.scope === requestScope && ticket.rows === listReceipt.rows) {
+      pendingCorrectionRef.current = null;
+      // The next data array must already have committed. A newer real gesture,
+      // anchor, geometry or list receipt makes this old correction obsolete.
+      frame = requestAnimationFrame(() => {
+        if (!settleFence.canCorrect(ticket, listReceipt, requestScope.live,
+          paintedFeedKey.current === feedKey && feedPositionKey === feedKey,
+          itemsRef.current, feedActiveIndex, feedGestureActiveRef.current)) return;
+        if (listReceipt.height <= 0) return;
+        feedScrollOffset = ticket.index * listReceipt.height;
+        feedListRef.current?.scrollToOffset({ offset: feedScrollOffset, animated: false });
+      });
+    }
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      settleFence.deactivate(listReceipt);
+    };
+  }, [settleFence, listReceipt, requestScope, feedKey]);
 
   /**
    * Circular buffer: [ghost(last)] [item0...itemN] [ghost(first)]
@@ -1382,7 +1432,11 @@ function RunwayFeedSession() {
     if (!feedViewportReady) return;
     const previousHeight = appliedPageHeightRef.current;
     appliedPageHeightRef.current = pageHeight;
-    if (previousHeight <= 0 || previousHeight === pageHeight || feedActiveIndex <= 0) return;
+    if (previousHeight <= 0) {
+      feedScrollOffset = activePageIndex * pageHeight;
+      return;
+    }
+    if (previousHeight === pageHeight || feedActiveIndex <= 0) return;
 
     correctionCountRef.current += 1;
     const targetOffset = feedActiveIndex * pageHeight;
@@ -1394,11 +1448,17 @@ function RunwayFeedSession() {
       currentIndex: feedActiveIndex,
       targetOffset,
     });
-    requestAnimationFrame(() => {
+    const ticket = settleFence.correction(requestScope, itemsRef.current, feedActiveIndex);
+    if (!ticket) return;
+    const frame = requestAnimationFrame(() => {
+      if (!settleFence.canCorrect(ticket, listReceipt, requestScope.live,
+        paintedFeedKey.current === feedKey && feedPositionKey === feedKey,
+        itemsRef.current, feedActiveIndex, feedGestureActiveRef.current)) return;
       feedScrollOffset = targetOffset;
       feedListRef.current?.scrollToOffset({ offset: targetOffset, animated: false });
     });
-  }, [feedViewportReady, pageHeight]);
+    return () => cancelAnimationFrame(frame);
+  }, [feedViewportReady, pageHeight, activePageIndex, settleFence, listReceipt, requestScope, feedKey]);
 
   useEffect(() => {
     if (!feedLoopEnabled || feedViewportHeight <= 0 || pageHeight <= 1 || feedItems.length < 3) {
@@ -1431,12 +1491,12 @@ function RunwayFeedSession() {
    * a tap in progress.
    */
   useEffect(() => {
-    if (status !== 'authenticated' || items.length === 0) return;
+    if (status !== 'authenticated' || items.length === 0 || !scopeHasPainted) return;
     for (const item of items) {
       if (!item.brandId) continue;
       seedBrandPatchStatus(item.brandId, Boolean(item.viewerState?.isPatched ?? item.isPatched));
     }
-  }, [items, status]);
+  }, [items, status, scopeHasPainted]);
 
   useEffect(() => {
     if (!deferredWorkReady) return;
@@ -1444,7 +1504,8 @@ function RunwayFeedSession() {
   }, [deferredWorkReady, loadPatchedBrands]);
 
   useEffect(() => {
-      const activeItem = items[activePageIndex];
+    if (!scopeHasPainted) return;
+    const activeItem = items[activePageIndex];
     const previousIndex = previousActivePageIndexRef.current;
     const jumpDistance = Math.abs(activePageIndex - previousIndex);
     previousActivePageIndexRef.current = activePageIndex;
@@ -1458,7 +1519,7 @@ function RunwayFeedSession() {
       itemLayoutLength: pageHeight || null,
       isModernAdre: activeItem?.collectionTitle?.includes('Modern Ad') || false,
     });
-  }, [activePageIndex, items, pageHeight]);
+  }, [activePageIndex, items, pageHeight, scopeHasPainted]);
 
   // Warm the image cache as soon as feed rows exist, rather than waiting for
   // deferred non-visual work. A user can swipe before idle work runs, which
@@ -1466,6 +1527,7 @@ function RunwayFeedSession() {
   // The shared prefetch helper deduplicates requests for five minutes, so this
   // remains bounded when paging appends rows.
   useEffect(() => {
+    if (!scopeHasPainted) return;
     const candidateIndices = [
       activePageIndex + 1,
       activePageIndex - 1,
@@ -1492,7 +1554,7 @@ function RunwayFeedSession() {
         mediaIndex: candidateMedia.mediaIndex,
       });
     });
-  }, [activePageIndex, items]);
+  }, [activePageIndex, items, scopeHasPainted]);
 
   useEffect(() => {
     if (!deferredWorkReady) return undefined;
@@ -1516,6 +1578,16 @@ function RunwayFeedSession() {
   }, [deferredWorkReady, user?.id]);
 
   useEffect(() => {
+    if (previousFeedKey.current === feedKey) return;
+    previousFeedKey.current = feedKey;
+    pendingCorrectionRef.current = null;
+    settleFence.clearRestoration();
+    paintedFeedKey.current = null;
+    itemsRef.current = [];
+    setItems([]);
+    setLoading(true);
+    setHasLoadedFirstPage(false);
+    setResumePlaceholder(null);
     devLog('HomeFeed', 'Filter change', { activeTag, oldIndex: activePageIndex, reason: 'activeTag changed' });
     setActivePageIndex(0);
     initializedLoopKeyRef.current = null;
@@ -1539,7 +1611,7 @@ function RunwayFeedSession() {
     viewedFeedItemKeysRef.current.clear();
     pendingCollectionIdsRef.current.clear();
     hydratedCollectionIdsRef.current.clear();
-  }, [activeTag]);
+  }, [feedKey]);
 
   const toErrorMessage = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong');
   const isLikelyNetworkError = (msg: string) => /network|timeout|failed to fetch|connection/i.test(msg);
@@ -1560,13 +1632,24 @@ function RunwayFeedSession() {
     setIsNetworkError(false);
     flight.done = Promise.resolve().then(async () => {
       try {
+        let resume: RunwayResume | null = null;
         if (flight.mode === 'initial') {
           const cached = await readCachedMarketFeed(cacheIdentity);
           if (!requestScope.live) return;
           if (cached && flight.mode === 'initial') {
-            if (paintedFeedKey.current !== feedKey) {
+            resume = allowInitialResumeRef.current ? cached.snapshot.resume : null;
+            if (resume && !cached.snapshot.items.length) {
+              setResumePlaceholder({ key: feedKey, resume });
+              setHasLoadedFirstPage(true);
+              setLoading(false);
+            }
+            if (cached.snapshot.items.length && paintedFeedKey.current !== feedKey) {
               const cachedItems = sortFeedItemsForDisplay(cached.snapshot.items);
               paintedFeedKey.current = feedKey;
+              const restoreIndex = resolveRunwayResumeIndex(cachedItems, resume);
+              feedActiveIndex = restoreIndex;
+              setActivePageIndex(restoreIndex);
+              if (resume) settleFence.suppressRestoration();
               itemsRef.current = cachedItems;
               setItems(cachedItems);
               setNextCursor(cached.snapshot.nextCursor);
@@ -1574,7 +1657,7 @@ function RunwayFeedSession() {
               setHasLoadedFirstPage(true);
               setLoading(false);
             }
-            if (cached.isFresh && lastRevalidatedFeedKey === feedKey) return;
+            if (cached.snapshot.items.length && cached.isFresh && lastRevalidatedFeedKey === feedKey) return;
           }
         }
 
@@ -1585,7 +1668,24 @@ function RunwayFeedSession() {
         const paint = () => {
           if (!requestScope.live) return;
           const previous = paintedFeedKey.current === feedKey ? itemsRef.current : [];
-          const next = reconcileFeedItems(previous, incoming, feedActiveIndex, flight.mode);
+          // A cached anchor is a location hint, never authority. The fresh
+          // response supplies every rendered row and every viewer action.
+          const previousAnchor = projectRunwayResume(previous, previous[feedActiveIndex]?.collectionId);
+          const desiredResume = flight.mode === 'pull' ? null : previousAnchor ?? resume;
+          const incomingIds = new Set(incoming.map(item => item.collectionId));
+          const currentById = new Map(incoming.map(item => [item.collectionId, item]));
+          const safePrevious = previous.filter(item => incomingIds.has(item.collectionId)).map(item => currentById.get(item.collectionId)!);
+          const previousIndex = resolveRunwayResumeIndex(safePrevious, desiredResume);
+          const next = reconcileFeedItems(safePrevious, incoming, previousIndex, flight.mode);
+          const targetIndex = resolveRunwayResumeIndex(next, desiredResume);
+          const oldIndex = feedActiveIndex;
+          feedActiveIndex = targetIndex;
+          setActivePageIndex(targetIndex);
+          if (desiredResume && (!previous.length || oldIndex !== targetIndex)) settleFence.suppressRestoration();
+          if (flight.mode === 'pull') settleFence.clearRestoration();
+          setResumePlaceholder(null);
+          pendingCorrectionRef.current = previous.length && oldIndex !== targetIndex && feedListRef.current
+            ? settleFence.correction(requestScope, next, targetIndex) : null;
           cursorGeneration.current += 1;
           lastRevalidatedFeedKey = feedKey;
           paintedFeedKey.current = feedKey;
@@ -1598,7 +1698,7 @@ function RunwayFeedSession() {
             items: next,
             nextCursor: result.nextCursor ?? null,
             hasNextPage: result.hasNextPage,
-          }).catch(() => {});
+          }, next[targetIndex]?.collectionId).catch(() => {});
         };
         if (feedGestureActiveRef.current && paintedFeedKey.current === feedKey && itemsRef.current.length) {
           deferredFeedRefreshRef.current = paint;
@@ -1609,9 +1709,14 @@ function RunwayFeedSession() {
         if (denied) {
           deferredFeedRefreshRef.current = null;
           deferredPaginationRef.current = null;
+          pendingCorrectionRef.current = null;
           lastRevalidatedFeedKey = null;
           void clearMarketFeedSnapshot(cacheIdentity);
           paintedFeedKey.current = null;
+          setResumePlaceholder(null);
+          feedActiveIndex = 0;
+          feedScrollOffset = 0;
+          setActivePageIndex(0);
           cursorGeneration.current += 1;
           itemsRef.current = [];
           setItems([]);
@@ -1633,12 +1738,12 @@ function RunwayFeedSession() {
       }
     });
     return flight.done;
-  }, [activeTag, cacheIdentity, feedKey, requestScope, status, user?.id]);
+  }, [activeTag, cacheIdentity, feedKey, requestScope, status, user?.id, settleFence]);
 
   const hydrateCollectionMedia = useCallback(async (item: MarketItem | null | undefined) => {
     const collectionId = item?.collectionId?.trim();
-    if (!collectionId) return;
-    if (!item) return;
+    if (!collectionId || !item || !requestScope.live || paintedFeedKey.current !== feedKey ||
+        !itemsRef.current.some(current => current.collectionId === collectionId)) return;
     const hasStrictFeedMedia = Boolean(
       (Array.isArray(item.mediaItems) && item.mediaItems.length > 0) || item.primaryMedia,
     );
@@ -1746,7 +1851,7 @@ function RunwayFeedSession() {
     } finally {
       if (requestScope.live) pendingCollectionIdsRef.current.delete(collectionId);
     }
-  }, [requestScope]);
+  }, [requestScope, feedKey]);
 
   // Hydrate the current design and its immediate runway before the swipe
   // settles. Legacy feed rows need their angle list from the detail endpoint;
@@ -1754,7 +1859,7 @@ function RunwayFeedSession() {
   // the request. The refs inside `hydrateCollectionMedia` deduplicate and bound
   // this to the current page, two forward pages, and one backward page.
   useEffect(() => {
-    if (!items.length) return;
+    if (!items.length || !scopeHasPainted) return;
     const candidateIndices = [
       activePageIndex,
       activePageIndex + 1,
@@ -1769,7 +1874,7 @@ function RunwayFeedSession() {
       seenCollectionIds.add(collectionId);
       void hydrateCollectionMedia(candidate);
     });
-  }, [activePageIndex, hydrateCollectionMedia, items]);
+  }, [activePageIndex, hydrateCollectionMedia, items, scopeHasPainted]);
 
   // Viewability is DIAGNOSTICS ONLY here — `latestViewableIndexRef` is read in
   // exactly one place, the `vertical-settle-warning` in handleFeedMomentumEnd.
@@ -1814,7 +1919,8 @@ function RunwayFeedSession() {
 
     settledWorkRef.current = InteractionManager.runAfterInteractions(() => {
       settledWorkRef.current = null;
-      if (!activeItem) return;
+      if (!activeItem || !requestScope.live || paintedFeedKey.current !== feedKey ||
+          itemsRef.current[nextIndex]?.collectionId !== activeItem.collectionId) return;
 
       const viewedKey = `${activeItem.collectionId}:${nextIndex}`;
       if (!viewedFeedItemKeysRef.current.has(viewedKey)) {
@@ -1855,15 +1961,22 @@ function RunwayFeedSession() {
         deferredUntilIdle: true,
       });
     });
-  }, [activeTag, feedLoopEnabled, hydrateCollectionMedia, items]);
+  }, [activeTag, feedLoopEnabled, hydrateCollectionMedia, items, feedKey, requestScope]);
 
   useEffect(() => {
-    if (!items.length) return;
+    if (!items.length || paintedFeedKey.current !== feedKey) return;
+    if (!settleFence.mayScheduleSettledWork()) {
+      // Keep suppression across background refreshes and automatic native
+      // offset callbacks, including an anchor at index zero. A real accepted
+      // gesture alone clears it (or an explicit filter/pull).
+      settledFromIndexRef.current = activePageIndex;
+      return;
+    }
     const previousIndex = settledFromIndexRef.current;
     settledFromIndexRef.current = activePageIndex;
     scheduleSettledFeedWork(previousIndex, activePageIndex);
     return () => settledWorkRef.current?.cancel();
-  }, [activePageIndex, items.length, scheduleSettledFeedWork]);
+  }, [activePageIndex, items.length, scheduleSettledFeedWork, feedKey, settleFence]);
 
   const openCommentsSheet = useCallback((item: MarketItem) => {
     if (!item.collectionId) return;
@@ -2483,13 +2596,21 @@ function RunwayFeedSession() {
   );
 
   const handleFeedScrollBeginDrag = useCallback(() => {
+    if (!settleFence.begin(listReceipt, requestScope.live,
+      paintedFeedKey.current === feedKey && feedPositionKey === feedKey, itemsRef.current)) return;
     feedGestureActiveRef.current = true;
     scrollStartedAtRef.current = Date.now();
     hideMetaOverlay();
-  }, [hideMetaOverlay]);
+  }, [hideMetaOverlay, settleFence, listReceipt, requestScope, feedKey]);
 
   const commitFeedSettledOffset = useCallback(
-    (offset: number, result?: RunwayPagerSettle) => {
+    (offset: number, result?: RunwayPagerSettle): boolean => {
+      // Reject a queued native/custom callback before it mutates any global,
+      // gesture state, React state, persistence or analytics inputs.
+      if (!Number.isFinite(offset) || pageHeight <= 0 || !feedItems.length ||
+          !settleFence.settle(listReceipt, requestScope.live,
+            paintedFeedKey.current === feedKey && feedPositionKey === feedKey,
+            itemsRef.current, feedGestureActiveRef.current)) return false;
       feedGestureActiveRef.current = false;
       const rawIndex = Math.max(
         0,
@@ -2547,7 +2668,7 @@ function RunwayFeedSession() {
           setTimeout(() => {
             feedTeleportingRef.current = false;
           }, 80);
-          return;
+          return true;
         }
 
         if (rawIndex === 0) {
@@ -2559,17 +2680,21 @@ function RunwayFeedSession() {
           setTimeout(() => {
             feedTeleportingRef.current = false;
           }, 80);
-          return;
+          return true;
         }
 
         const realIndex = feedItems[rawIndex]?.realIndex ?? 0;
         setActivePageIndex(Math.min(realIndex, items.length - 1));
-        return;
+        return true;
       }
 
       settledFromIndexRef.current = previousIndex;
       feedActiveIndex = measuredRealIndex;
       setActivePageIndex(measuredRealIndex);
+      const anchor = feedItems[rawIndex]?.item.collectionId;
+      if (anchor && requestScope.live && paintedFeedKey.current === feedKey) {
+        void persistRunwayPosition(cacheIdentity, { items: itemsRef.current, nextCursor, hasNextPage }, anchor);
+      }
       const refreshPaint = deferredFeedRefreshRef.current;
       const pagePaint = deferredPaginationRef.current;
       deferredFeedRefreshRef.current = null;
@@ -2585,11 +2710,15 @@ function RunwayFeedSession() {
       // active-row paint commits before pagination mutates the list.
       if (measuredRealIndex >= items.length - FEED_PREFETCH_LEAD_PAGES && hasNextPage) {
         requestAnimationFrame(() => {
+          if (!settleFence.currentList(listReceipt, requestScope.live,
+            paintedFeedKey.current === feedKey && feedPositionKey === feedKey, itemsRef.current) ||
+            feedActiveIndex !== measuredRealIndex || feedGestureActiveRef.current) return;
           void loadMore();
         });
       }
+      return true;
     },
-    [activePageIndex, feedItems, feedLoopEnabled, feedLoopHeadOffset, hasNextPage, items.length, pageHeight],
+    [activePageIndex, feedItems, feedLoopEnabled, feedLoopHeadOffset, hasNextPage, items.length, pageHeight, cacheIdentity, feedKey, nextCursor, requestScope, settleFence, listReceipt],
   );
 
   // Android drops onMomentumScrollEnd when the finger releases exactly on a
@@ -2641,6 +2770,11 @@ function RunwayFeedSession() {
   const feedKeyExtractor = useCallback((entry: FeedListEntry) => entry.listKey, []);
 
   const handleScrollToIndexFailed = useCallback(({ index }: { index: number }) => {
+    if (!settleFence.currentList(listReceipt, requestScope.live,
+      paintedFeedKey.current === feedKey && feedPositionKey === feedKey, itemsRef.current) ||
+      index !== feedActiveIndex || feedGestureActiveRef.current) return;
+    const ticket = settleFence.correction(requestScope, itemsRef.current, index);
+    if (!ticket) return;
     correctionCountRef.current += 1;
     scrollDevLog('vertical-correction', {
       reason: 'initial-index-recovery',
@@ -2650,13 +2784,13 @@ function RunwayFeedSession() {
       pageHeight,
     });
     requestAnimationFrame(() => {
+      if (!settleFence.canCorrect(ticket, listReceipt, requestScope.live,
+        paintedFeedKey.current === feedKey && feedPositionKey === feedKey,
+        itemsRef.current, feedActiveIndex, feedGestureActiveRef.current)) return;
       feedScrollOffset = index * pageHeight;
-      feedListRef.current?.scrollToOffset({
-        offset: index * pageHeight,
-        animated: false,
-      });
+      feedListRef.current?.scrollToOffset({ offset: feedScrollOffset, animated: false });
     });
-  }, [pageHeight]);
+  }, [pageHeight, settleFence, listReceipt, requestScope, feedKey]);
 
   const loadMore = useCallback(async () => {
     if (!hasNextPage || !nextCursor || loading || refreshing || loadingMoreInFlightRef.current || deferredPaginationRef.current) return;
@@ -2686,9 +2820,18 @@ function RunwayFeedSession() {
     }
   }, [activeTag, feedKey, hasNextPage, loading, nextCursor, refreshing, requestScope]);
 
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active' || !requestScope.live || paintedFeedKey.current !== feedKey || feedGestureActiveRef.current) return;
+      const anchor = itemsRef.current[feedActiveIndex]?.collectionId;
+      if (anchor) void persistRunwayPosition(cacheIdentity, { items: itemsRef.current, nextCursor, hasNextPage }, anchor);
+    });
+    return () => subscription.remove();
+  }, [cacheIdentity, feedKey, nextCursor, hasNextPage, requestScope]);
+
   const onRefresh = useCallback(() => loadFirstPage('pull'), [loadFirstPage]);
   const feedGestureScope = `${status}:${user?.id ?? 'guest'}:${feedListKey}`;
-  const feedGestureIdentity = `${feedGestureScope}:${pageHeight}`;
+  const feedGestureIdentity = `${feedGestureScope}:${listReceipt.serial}:${pageHeight}`;
   const previousGestureScope = useRef(feedGestureScope);
   useEffect(() => {
     const sameScope = previousGestureScope.current === feedGestureScope;
@@ -2709,8 +2852,7 @@ function RunwayFeedSession() {
     count: feedItems.length, identity: feedGestureIdentity, enabled: !nativePagingFallback && feedViewportReady && !commentsTarget && feedItems.length > 0,
     reduceMotion, refreshEnabled: !refreshing && activePageIndex === 0,
     onStart: handleFeedScrollBeginDrag, onSettled: result => {
-      commitFeedSettledOffset(result.offset, result);
-      if (result.refresh) void onRefresh();
+      if (commitFeedSettledOffset(result.offset, result) && result.refresh) void onRefresh();
     },
   });
 
@@ -2886,7 +3028,7 @@ function RunwayFeedSession() {
         </>
       ) : null}
 
-      {!showBlockingLoader && guide.visible && items.length > 0 ? <RunwayGuide onDismiss={guide.dismiss} targetForStep={guideTarget} targetRevision={`${activePageIndex}:${visibleMetaCollectionId??""}`} /> : null}
+      {!showBlockingLoader && scopeHasPainted && guide.visible && items.length > 0 ? <RunwayGuide onDismiss={guide.dismiss} targetForStep={guideTarget} targetRevision={`${activePageIndex}:${visibleMetaCollectionId??""}`} /> : null}
 
       {(showBlockingLoader || isSkeletonFadingOut) ? (
         <Animated.View style={[StyleSheet.absoluteFill, { zIndex: 100, opacity: skeletonOpacity }]} pointerEvents={showBlockingLoader ? 'auto' : 'none'}>
@@ -2896,7 +3038,15 @@ function RunwayFeedSession() {
 
       {/* Non-content states sit directly on the stage, which is a themed surface
           now, so they resolve ambient tokens like every other screen's do. */}
-      {error && isNetworkError && !showBlockingLoader ? (
+      {!scopeHasPainted && safeResumePlaceholder ? (
+        <View style={styles.loadingWrap} testID="runway-resume-placeholder">
+          <AppText variant="bodyBold">{safeResumePlaceholder.rows.find(row => row.collectionId === safeResumePlaceholder.anchorCollectionId)?.title || 'Runway'}</AppText>
+          <AppText variant="captionRegular">{error ? 'Reconnect to restore this design.' : 'Restoring your place on Runway…'}</AppText>
+          {error ? <NetworkErrorState onRetry={() => void loadFirstPage('initial')} /> : null}
+        </View>
+      ) : !scopeHasPainted && !error && items.length > 0 ? (
+        <FeedSkeleton pageHeight={pageHeight} topOffset={insets.top} bottomClearance={bottomClearance} />
+      ) : error && isNetworkError && !showBlockingLoader ? (
         <View style={styles.loadingWrap}>
           <NetworkErrorState onRetry={() => void loadFirstPage('dirty')} />
         </View>
@@ -2926,7 +3076,7 @@ function RunwayFeedSession() {
           ]}
           onLayout={handleFeedViewportLayout}
         >
-          {!feedViewportReady ? (
+          {!feedViewportReady || !scopeHasPainted || !feedItems.length ? (
             <FeedSkeleton pageHeight={fallbackPageHeight} topOffset={insets.top} bottomClearance={bottomClearance} />
           ) : (
           <GestureDetector gesture={feedPagerGesture}>
@@ -2956,7 +3106,7 @@ function RunwayFeedSession() {
             maxToRenderPerBatch={3}
             updateCellsBatchingPeriod={16}
             windowSize={5}
-            initialScrollIndex={feedActiveIndex > 0 ? Math.min(feedActiveIndex, feedItems.length - 1) : undefined}
+            resumeIndex={activePageIndex}
             scrollEnabled={!commentsTarget && nativePagingFallback}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"

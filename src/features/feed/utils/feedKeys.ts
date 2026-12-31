@@ -1,9 +1,6 @@
 import { getApiEnvironmentKey } from '@/src/api/httpClient';
 import type { FeedCacheIdentity } from '@/src/features/feed/api/feed.dto';
 
-const normalizePart = (value: string | null | undefined) =>
-  (value && value.trim().length ? value.trim() : 'anonymous').replace(/[^a-zA-Z0-9._-]/g, '_');
-
 export const PERSISTED_FEED_CACHE_PREFIX = 'wiez.feed.';
 
 export const buildFeedCacheIdentity = ({
@@ -20,12 +17,7 @@ export const buildFeedCacheIdentity = ({
 });
 
 export const getFeedCacheMemoryKey = (identity: FeedCacheIdentity) =>
-  [
-    identity.feedType,
-    identity.apiEnvironmentKey,
-    normalizePart(identity.userId),
-    normalizePart(identity.tag ?? 'all'),
-  ].join(':');
+  JSON.stringify([identity.feedType, identity.apiEnvironmentKey, identity.userId, identity.tag]);
 
 export const getPersistedFeedCacheKey = (identity: FeedCacheIdentity) =>
   `${PERSISTED_FEED_CACHE_PREFIX}${getFeedCacheMemoryKey(identity)}`;

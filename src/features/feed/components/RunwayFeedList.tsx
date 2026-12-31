@@ -4,7 +4,7 @@ import { Animated, FlatList, type FlatListProps } from 'react-native';
 import { useCommitCost } from '@/src/perf/commitCost';
 import type { FeedListEntry } from '@/src/features/feed/components/feedComponentTypes';
 
-export type RunwayFeedListProps = FlatListProps<FeedListEntry>;
+export type RunwayFeedListProps = FlatListProps<FeedListEntry> & { resumeIndex?: number };
 
 // Animated so the vertical scroll offset can drive the per-page scrim on the
 // native thread (`Animated.event(..., { useNativeDriver: true })`). A plain
@@ -67,7 +67,10 @@ const RunwayFeedListInner = React.forwardRef<FlatList<FeedListEntry>, RunwayFeed
     the actual tell: rows appearing at all means the memos are being defeated.
   */
   useCommitCost('RunwayList');
-  return <AnimatedFlatList ref={ref} {...props} />;
+  const { resumeIndex, ...listProps } = props;
+  const initialScrollIndex = resumeIndex === undefined ? listProps.initialScrollIndex :
+    resumeIndex > 0 && listProps.data?.length ? Math.min(resumeIndex, listProps.data.length - 1) : undefined;
+  return <AnimatedFlatList ref={ref} {...listProps} initialScrollIndex={initialScrollIndex} />;
 });
 
 export const RunwayFeedList = React.memo(RunwayFeedListInner);
