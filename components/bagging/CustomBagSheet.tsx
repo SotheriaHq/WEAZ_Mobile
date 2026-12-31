@@ -1,4 +1,5 @@
 import type { BrandQueueSummary } from '@/src/api/CustomOrderQueueApi';
+import { CustomQueueTerms, composerQueueAdvisory, buyerQueueOpenCount, composerPriorityAvailability } from '@/components/orders/CustomQueueTerms';
 import { CustomOrderPriceBreakdown } from '@/components/orders/CustomOrderPriceBreakdown';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -150,6 +151,7 @@ export default function CustomBagSheet({
   const [queueSummary, setQueueSummary] = useState<BrandQueueSummary | null>(null);
   const [queueJumpSelected, setQueueJumpSelected] = useState(false);
   const requestGeneration = useRef(0);
+  const priceGeneration=useRef(0);
   useEffect(() => {
     requestGeneration.current += 1;
     setQueueSummary(null); setQueueJumpSelected(false);
@@ -177,7 +179,10 @@ export default function CustomBagSheet({
     [status?.custom.requiredMeasurementKeys],
   );
 
-  const invalidateQuote = useCallback(() => {
+  const invalidateQuote = useCallback((keepPriority=false) => {
+    priceGeneration.current+=1;
+    setPricing(false);
+    if(!keepPriority){setQueueSummary(null);setQueueJumpSelected(false);}
     setQuote(null);
     setNoMatchAcknowledged(false);
     setError(null);
@@ -283,7 +288,11 @@ export default function CustomBagSheet({
     }
 
     const generation = requestGeneration.current;
+    const priceRequest=++priceGeneration.current;
+    const currentPriceRequest=()=>generation===requestGeneration.current&&priceRequest===priceGeneration.current;
     setPricing(true);
+    setQueueSummary(null);
+    setQuote(null);
     setError(null);
     try {
       const next = await MobileStoreApi.previewCustomPrice({
@@ -293,8 +302,14 @@ export default function CustomBagSheet({
         queueJumpSelected,
         shippingAddress,
       });
-      if (generation !== requestGeneration.current) return;
-      setQueueSummary(next.queueSummary ?? null);
+      if(!currentPriceRequest())return;
+      const summary=next.queueSummary??null;
+      setQueueSummary(summary);
+      if(queueJumpSelected&&composerPriorityAvailability(summary)!=='available'){
+        setQueueJumpSelected(false);
+        setError('Paid priority could not be confirmed. Get a new price without priority before continuing.');
+        return;
+      }
       setQuote(next);
       setNoMatchAcknowledged(false);
       if (next.quoteStatus === 'MANUAL_QUOTE_REQUIRED') {
@@ -303,12 +318,13 @@ export default function CustomBagSheet({
         setError('ARU could not hold a price for this request. Try again.');
       }
     } catch (nextError) {
-      if (generation !== requestGeneration.current) return;
+      if(!currentPriceRequest())return;
+      setQueueSummary(null);setQueueJumpSelected(false);setQuote(null);
       const message = toApiErrorMessage(nextError, 'Unable to price this custom request.');
       setError(message);
       toast.error(message);
     } finally {
-      if (generation === requestGeneration.current) setPricing(false);
+      if(currentPriceRequest())setPricing(false);
     }
   };
 
@@ -403,6 +419,8 @@ export default function CustomBagSheet({
     [invalidateQuote],
   );
 
+  const buyerOpenOrders=buyerQueueOpenCount(queueSummary);
+  const priorityAvailability=composerPriorityAvailability(queueSummary);
   return (
     <AppBottomSheet
       visible={visible}
@@ -514,14 +532,15 @@ export default function CustomBagSheet({
               <AppText variant="subtitle">The brand's custom order queue</AppText>
               {product?.previousOrderId ? <AppText variant="body">This is a new order at the current price and back of the queue. A separate payment is required; your previous refund continues independently.</AppText> : null}
               {queueSummary ? <>
-                <AppText variant="body">Your {queueSummary.openOrderCount} open orders with this brand. Brand queue: {queueSummary.counts.ACTIVE} Active | {queueSummary.counts.UP_NEXT} Up Next | {queueSummary.counts.PENDING} Pending | {queueSummary.counts.IN_DELIVERY} In Delivery</AppText>
+                {buyerOpenOrders!==null?<AppText variant="body">You have {buyerOpenOrders} open {buyerOpenOrders===1?'order':'orders'} with this brand.</AppText>:null}
+                <AppText variant="bodyBold">{composerQueueAdvisory(queueSummary)}</AppText>
                 {queueSummary.intakeAllowed === false ? <AppText variant="body" tone="warning">This brand is not accepting new custom orders.</AppText> : null}
-                {queueSummary.jumpAvailable ? <>
+                {priorityAvailability==='available' ? <>
                   <AppText variant="body">Optional priority costs 20% of the garment subtotal. It joins the paid FIFO group behind the current Up Next. At most two priority orders advance before one ordinary order. Priority is not a delivery date.</AppText>
-                  <ThemedSwitch value={queueJumpSelected} disabled={busy} onValueChange={(selected) => { setQueueJumpSelected(selected); invalidateQuote(); }} accessibilityLabel="Add paid queue priority at 20 percent of garment subtotal" />
-                </> : null}
-              </> : <AppText variant="body" tone="muted">Get your price to see the brand's current queue and available priority options.</AppText>}
-              <AppText variant="body" tone="muted">Payment is captured at checkout and held until Active. Pending and Up Next expire in 42 days. Cancelling before Active withholds captured VAT, 10% of garment subtotal and 10% of any jump fee. Delivery is refunded in full, regardless of who cancels. Queue position is not a delivery promise.</AppText>
+                  <ThemedSwitch value={queueJumpSelected} disabled={busy} onValueChange={(selected) => { setQueueJumpSelected(selected); invalidateQuote(true); }} accessibilityLabel="Add paid queue priority at 20 percent of garment subtotal" />
+                </> : <AppText variant="captionRegular" tone="muted">{priorityAvailability==='unavailable'?'Paid priority is not available.':'Paid priority availability will be confirmed when you get your price.'}</AppText>}
+              </> : <AppText variant="body" tone="muted">{composerQueueAdvisory(null)} Get your price to see available priority options.</AppText>}
+              <CustomQueueTerms enabled={visible} />
             </View>
             {quote && manualQuote ? (
               <Card padding="md" style={styles.summaryCard}>
