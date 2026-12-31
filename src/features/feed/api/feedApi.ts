@@ -2,8 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { getMarketFeed, type GetMarketFeedParams } from '@/src/api/MarketApi';
 import type { FeedCacheIdentity, FeedPageResult, PersistedFeedSnapshot } from '@/src/features/feed/api/feed.dto';
-import { createBoundedStartupCache, isStartupCacheFresh } from '@/src/state/boundedStartupCache';
-import { hasMediaUrlSignature, isUsableMediaUrl } from '@/src/utils/mediaUrlPolicy';
+import { createBoundedStartupCache, isStartupCacheFresh, startupCacheBytes } from '@/src/state/boundedStartupCache';
+import { parseRunwayResume, projectRunwayResume } from '@/src/features/feed/utils/runwayResume';
 import { sanitizeFeedItems } from '@/src/features/feed/api/feed.schema';
 import {
   getFeedCacheMemoryKey,
@@ -13,14 +13,14 @@ import {
 import { feedDevLog, feedDevWarn } from '@/src/features/feed/utils/feedDiagnostics';
 
 const FEED_CACHE_TTL_MS = 5 * 60_000;
-const PERSISTED_CACHE_VERSION = 2;
+const PERSISTED_CACHE_VERSION = 3;
 
 const memoryCache = new Map<string, PersistedFeedSnapshot>();
-const feedDisk = createBoundedStartupCache(AsyncStorage, 'wiez.public.feed.v3', {maxEntries: 8, maxBytes: 1024 * 1024, maxEntryBytes: 256 * 1024});
+const feedDisk = createBoundedStartupCache(AsyncStorage, 'wiez.public.feed.v4', {maxEntries: 8, maxBytes: 1024 * 1024, maxEntryBytes: 256 * 1024});
 let feedGeneration = 0;
 let migration: Promise<void> | null = null;
 const migrateLegacyFeed = () => migration ??= AsyncStorage.getAllKeys().then(keys => {
-  const feedKeys = keys.filter(key => key.startsWith(PERSISTED_FEED_CACHE_PREFIX));
+  const feedKeys = keys.filter(key => key.startsWith(PERSISTED_FEED_CACHE_PREFIX) || key === 'wiez.public.feed.v3');
   return feedKeys.length ? AsyncStorage.multiRemove(feedKeys) : undefined;
 }).catch(() => undefined);
 function remember(key: string, snapshot: PersistedFeedSnapshot) {
@@ -28,13 +28,6 @@ function remember(key: string, snapshot: PersistedFeedSnapshot) {
   for (const [entryKey, entry] of memoryCache) if (!isStartupCacheFresh(entry.cachedAt)) memoryCache.delete(entryKey);
   while(memoryCache.size > 8) memoryCache.delete(memoryCache.keys().next().value!);
 }
-function stripPrivateAndSigned(value: unknown): unknown {
-  if (typeof value === 'string' && /^https?:\/\//i.test(value)) return hasMediaUrlSignature(value) || !isUsableMediaUrl(value) ? null : value;
-  if (Array.isArray(value)) return value.map(stripPrivateAndSigned);
-  if (!value || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.entries(value).filter(([key]) => !['viewerState','isLiked','isThreaded','isPatched','isBagged','canBag'].includes(key)).map(([key, entry])=>[key, stripPrivateAndSigned(entry)]));
-}
-
 /**
  * Cross-screen signal that the runway feed should revalidate on next focus.
  * Set when a realtime event (e.g. a design review approval/publish) changes what
@@ -106,8 +99,10 @@ export const readCachedMarketFeed = async (identity: FeedCacheIdentity) => {
       });
       return null;
     }
-    const sanitizedItems = sanitizeFeedItems(Array.isArray(parsed.items) ? parsed.items : []);
-    const snapshot = { ...parsed, items: sanitizedItems };
+    const resume = parseRunwayResume(parsed.resume);
+    if (!resume) return null;
+    // Disk is metadata-only; never turn persisted input into authenticated/live items.
+    const snapshot: PersistedFeedSnapshot = { version: PERSISTED_CACHE_VERSION, identity, items: [], nextCursor: null, hasNextPage: false, cachedAt: parsed.cachedAt, resume };
     remember(memoryKey, snapshot);
     feedDevLog('stale-cache-used', {
       source: 'persisted',
@@ -135,6 +130,7 @@ export const readCachedMarketFeed = async (identity: FeedCacheIdentity) => {
 export const writeCachedMarketFeed = async (
   identity: FeedCacheIdentity,
   page: FeedPageResult,
+  anchorCollectionId?: string | null,
 ) => {
   const items = sanitizeFeedItems(page.items);
   if (!items.length && page.items.length > 0) {
@@ -148,6 +144,7 @@ export const writeCachedMarketFeed = async (
     nextCursor: page.nextCursor ?? null,
     hasNextPage: page.hasNextPage,
     cachedAt: Date.now(),
+    resume: projectRunwayResume(items, anchorCollectionId),
   };
 
   const key = getFeedCacheMemoryKey(identity);
@@ -159,14 +156,7 @@ export const writeCachedMarketFeed = async (
       version: snapshot.version,
       itemCount: items.length,
     });
-    const publicItems = sanitizeFeedItems((stripPrivateAndSigned(items.slice(0, 30)) as typeof items).map(item => {
-      const media = item.primaryMedia;
-      if (!media || media.displayUrl) return item;
-      const displayUrl = media.previewUrl ?? media.thumbnailUrl;
-      return displayUrl ? { ...item, primaryMedia: { ...media, displayUrl } } : item;
-    }));
-    if (items.length && !publicItems.length) await feedDisk.remove(key);
-    else await feedDisk.save(key, { ...snapshot, items: publicItems, nextCursor: null, hasNextPage: false });
+    await saveRunwayResume(key, snapshot);
   } catch (error) {
     if (__DEV__) {
       console.warn('[feed-cache]', {
@@ -179,6 +169,34 @@ export const writeCachedMarketFeed = async (
 
   return snapshot;
 };
+
+
+// Only an exact, bounded public metadata envelope is durable. Authenticated
+// gateway links are signed even for public Runway media; keep those bytes
+// memory-only under the existing native media policy.
+async function saveRunwayResume(key: string, snapshot: PersistedFeedSnapshot): Promise<void> {
+  const resume = parseRunwayResume(snapshot.resume);
+  if (!resume) { await feedDisk.remove(key); return; }
+  const disk: PersistedFeedSnapshot = { version: PERSISTED_CACHE_VERSION, identity: snapshot.identity,
+    items: [], nextCursor: null, hasNextPage: false, cachedAt: snapshot.cachedAt, resume };
+  if (startupCacheBytes(JSON.stringify({ key, value: disk, savedAt: disk.cachedAt })) > 32 * 1024) return;
+  await feedDisk.save(key, disk, snapshot.cachedAt);
+}
+
+export async function persistRunwayPosition(identity: FeedCacheIdentity, page: FeedPageResult, anchorCollectionId: string): Promise<void> {
+  const key = getFeedCacheMemoryKey(identity);
+  const current = memoryCache.get(key);
+  if (!isMatchingSnapshot(current ?? null, identity) || !current?.items.length) return;
+  const resume = projectRunwayResume(page.items, anchorCollectionId);
+  if (!resume || resume.anchorCollectionId !== anchorCollectionId) return;
+  // Keep the feed's original freshness/authority time; movement is not a fetch.
+  const center = page.items.findIndex(item => item.collectionId === anchorCollectionId);
+  const from = Math.max(0, center - 10);
+  const snapshot = { ...current, items: page.items.slice(from, from + 30), nextCursor: page.nextCursor ?? null,
+    hasNextPage: page.hasNextPage, resume };
+  remember(key, snapshot);
+  await saveRunwayResume(key, snapshot);
+}
 
 export const clearMarketFeedSnapshot = async (identity: FeedCacheIdentity) => {
   memoryCache.delete(getFeedCacheMemoryKey(identity));
@@ -197,7 +215,7 @@ export const clearCachedMarketFeed = async () => {
 
   try {
     const keys = await AsyncStorage.getAllKeys();
-    const feedKeys = keys.filter((key) => key.startsWith(PERSISTED_FEED_CACHE_PREFIX));
+    const feedKeys = keys.filter((key) => key.startsWith(PERSISTED_FEED_CACHE_PREFIX) || key === 'wiez.public.feed.v3');
     if (feedKeys.length > 0) {
       await AsyncStorage.multiRemove(feedKeys);
     }

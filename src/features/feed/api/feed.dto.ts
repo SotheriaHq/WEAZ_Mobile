@@ -1,5 +1,7 @@
 import type { MarketFeedResponse, MarketItem } from '@/src/types/market';
 
+import type { RunwayResume } from '@/src/features/feed/utils/runwayResume';
+
 export type FeedFilterKey = string | null;
 
 export type FeedCacheIdentity = {
@@ -10,7 +12,8 @@ export type FeedCacheIdentity = {
 };
 
 export type PersistedFeedSnapshot = {
-  version: 2;
+  version: 3;
+  resume: RunwayResume | null;
   identity: FeedCacheIdentity;
   items: MarketItem[];
   nextCursor: string | null;

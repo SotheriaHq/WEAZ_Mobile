@@ -45,7 +45,7 @@
     "test:notification-routing-contract": "node scripts/test-notification-routing-contract.js",
     "test:notification-settings-contract": "node scripts/test-notification-settings-contract.js && node scripts/test-email-preference-authority.cjs",
     "test:settings-sections": "node scripts/test-settings-sections-contract.cjs",
-    "test:market-overnight-restore": "node scripts/test-market-overnight-restore-contract.cjs",
+    "test:market-overnight-restore": "node scripts/test-market-overnight-restore-contract.cjs && node scripts/test-runway-process-restore.cjs",
     "test:review-feedback": "node scripts/test-review-feedback-contract.cjs",
     "test:catalog-bounded-height": "node scripts/test-catalog-bounded-height-contract.cjs",
     "test:push-token-registration-contract": "node scripts/test-push-token-registration-contract.js",

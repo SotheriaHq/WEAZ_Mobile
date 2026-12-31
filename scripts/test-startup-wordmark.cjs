@@ -6,7 +6,7 @@ global.IS_REACT_ACT_ENVIRONMENT=true;
 const root=path.resolve(__dirname,'..');
 let reduced=false,theme='light',timings=[];
 const host=x=>x;
-const native={View:host('View'),Text:host('Text'),StyleSheet:{create:x=>x},useColorScheme:()=>theme,useWindowDimensions:()=>({width:390,height:800})};
+const native={View:host('View'),Text:host('Text'),Image:host('Image'),StyleSheet:{create:x=>x},useColorScheme:()=>theme,useWindowDimensions:()=>({width:390,height:800})};
 const animated={
  createAnimatedComponent:component=>component,View:host('AnimatedView'),
  useReducedMotion:()=>reduced,useSharedValue:value=>React.useRef({value}).current,
@@ -19,35 +19,32 @@ const svg={__esModule:true,default:host('Svg'),Circle:host('Circle'),ClipPath:ho
 const fixture=createScriptRequire({repoRoot:root,mocks:{
  react:React,'react-native':native,'react-native-reanimated':{__esModule:true,default:animated,...animated},
  'react-native-svg':svg,'expo-status-bar':{StatusBar:host('StatusBar')},'expo-image':{Image:host('Image')},
- '../../assets/images/aru-splash-icon.png':'light-asset','../../assets/images/aru-splash-icon-dark.png':'dark-asset',
+ '../../assets/images/aru-wordmark-light.png':'full-wordmark-asset',
 }});
 const {StartupWordmark}=fixture('@/src/brand/StartupWordmark');
 const model=fixture('@/src/brand/startupWordmarkGeometry');
 async function main(){
  const configured=JSON.parse(fs.readFileSync(path.join(root,'app.json'),'utf8')).expo.plugins.find(p=>Array.isArray(p)&&p[0]==='expo-splash-screen')[1];
- assert.equal(configured.image,'./assets/images/aru-startup-ink-point.png');assert.equal(configured.dark.image,configured.image);
- const seedAsset=fs.readFileSync(path.join(root,'assets/images/aru-startup-ink-point.png'));
- assert.equal(seedAsset.readUInt32BE(16),720);assert.equal(seedAsset.readUInt32BE(20),720);
- assert.equal(seedAsset[24],8);assert.equal(seedAsset[25],6,'RGBA native seed');
+ assert.equal(configured.image,'./assets/images/aru-wordmark-light.png');assert.equal(configured.dark.image,configured.image);
+ const seedAsset=fs.readFileSync(path.join(root,'assets/images/aru-wordmark-light.png'));
+ assert.equal(seedAsset.readUInt32BE(16),720);assert.equal(seedAsset.readUInt32BE(20),272);
+ assert.equal(seedAsset[24],8);assert.equal(seedAsset[25],6,'RGBA native complete mark');
  const zlib=require('node:zlib');let chunks=[];for(let at=8;at<seedAsset.length;){const len=seedAsset.readUInt32BE(at);if(seedAsset.toString('ascii',at+4,at+8)==='IDAT')chunks.push(seedAsset.subarray(at+8,at+8+len));at+=12+len;}
- const raw=zlib.inflateSync(Buffer.concat(chunks)),stride=720*4;let prev=Buffer.alloc(stride),bounds=[720,720,-1,-1];
+ const raw=zlib.inflateSync(Buffer.concat(chunks)),stride=720*4;let prev=Buffer.alloc(stride),bounds=[720,272,-1,-1];
  const paeth=(a,b,c)=>{const p=a+b-c,pa=Math.abs(p-a),pb=Math.abs(p-b),pc=Math.abs(p-c);return pa<=pb&&pa<=pc?a:pb<=pc?b:c;};
- for(let y=0,at=0;y<720;y++){const filter=raw[at++],line=Buffer.alloc(stride);for(let x=0;x<stride;x++){const a=x>=4?line[x-4]:0,b=prev[x],c=x>=4?prev[x-4]:0;const pred=filter===1?a:filter===2?b:filter===3?Math.floor((a+b)/2):filter===4?paeth(a,b,c):0;line[x]=(raw[at++]+pred)&255;if(x%4===3&&line[x]>=128){const i=(x-3)/4;bounds=[Math.min(bounds[0],i),Math.min(bounds[1],y),Math.max(bounds[2],i),Math.max(bounds[3],y)];}}prev=line;}
- const point=model.STARTUP_INK_POINT;
- assert.ok(Math.abs((bounds[0]+bounds[2])/2-point.x)<=1&&Math.abs((bounds[1]+bounds[3])/2-(point.y+224))<=1,'native PNG exact initial point, not blank or full A');
- assert.ok(bounds[2]-bounds[0]<12&&bounds[3]-bounds[1]<12,'native splash is tiny ink only');
- assert.ok((Math.hypot(point.x-360,point.y+224-360)+point.radius)*model.STARTUP_SPLASH_SIZE/720<96,'point fits Android center safe circle');assert.equal(configured.imageWidth,model.STARTUP_SPLASH_SIZE);assert.equal(configured.backgroundColor,model.startupBackground('light'));assert.equal(configured.dark.backgroundColor,model.startupBackground('dark'));
+ for(let y=0,at=0;y<272;y++){const filter=raw[at++],line=Buffer.alloc(stride);for(let x=0;x<stride;x++){const a=x>=4?line[x-4]:0,b=prev[x],c=x>=4?prev[x-4]:0;const pred=filter===1?a:filter===2?b:filter===3?Math.floor((a+b)/2):filter===4?paeth(a,b,c):0;line[x]=(raw[at++]+pred)&255;if(x%4===3&&line[x]>=128){const i=(x-3)/4;bounds=[Math.min(bounds[0],i),Math.min(bounds[1],y),Math.max(bounds[2],i),Math.max(bounds[3],y)];}}prev=line;}
+ assert.ok(bounds[2]-bounds[0]>600&&bounds[3]-bounds[1]>200,'native PNG contains the complete ARU silhouette, not a dot');
+ assert.ok(Math.hypot(720,272)*model.STARTUP_MARK_WIDTH/(2*720)<96,'complete logo fits Android center safe circle');assert.equal(configured.imageWidth,model.STARTUP_MARK_WIDTH);assert.equal(configured.backgroundColor,model.startupBackground('light'));assert.equal(configured.dark.backgroundColor,model.startupBackground('dark'));
  assert.equal(model.ARU_STARTUP_STROKES.length,5);assert.ok(model.ARU_STARTUP_STROKES[0].d.startsWith('M94 176'),'bottom endpoint leads to apex, not two limbs');assert.equal(model.ARU_STARTUP_STROKES[0].start,0);assert.equal(model.ARU_STARTUP_STROKES.at(-1).end,1);
  assert.ok((model.ARU_STARTUP_WORDMARK_PATH.match(/C/g)||[]).length>100,'smooth traced curves, not typed or rectangular text');
  const duration=model.STARTUP_TRACE_DURATION_MS;
  let visible=0,screen;
  await act(async()=>{screen=create(React.createElement(StartupWordmark,{onVisible:()=>visible++}))});
- assert.equal(visible,0);assert.equal(screen.root.findByProps({testID:'startup-attribution'}).props.style[1].opacity,0,'attribution hidden before full trace');assert.equal(screen.root.findAllByType('Image').length,0,'never layer a second A over the single trace');
+ assert.equal(visible,0);assert.equal(screen.root.findByProps({testID:'startup-attribution'}).props.style.opacity,undefined,'attribution visible from first frame');assert.equal(screen.root.findAllByType('Image').length,1,'complete independent raster behind the optional trace');assert.ok(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity>0);
  assert.equal(screen.root.findAllByType('Svg').length,1);
  assert.equal(model.ARU_STARTUP_STROKES[0].start,0);assert.ok(model.ARU_STARTUP_STROKES[0].end>0);
  for(let index=1;index<model.ARU_STARTUP_STROKES.length;index++) assert.equal(model.ARU_STARTUP_STROKES[index].start,model.ARU_STARTUP_STROKES[index-1].end,'one sequential front');
- assert.equal(duration,2600);
- assert.equal(model.startupAttributionProgress(0),0);assert.equal(model.startupAttributionProgress(2599),0);assert.equal(model.startupAttributionProgress(2600),0);assert.equal(model.startupAttributionProgress(3020),1);
+ assert.equal(duration,1000,'bounded trace cannot delay boot');
  assert.equal(model.startupTraceProgress(0),0);assert.equal(model.startupTraceProgress(1),1);
  assert.ok(model.startupTraceProgress(.2)<.2 && model.startupTraceProgress(.8)>.8);
  assert.ok(Math.abs(model.startupTraceProgress(.5)-.5)<1e-5);
@@ -55,7 +52,7 @@ async function main(){
  assert.equal(screen.root.findByProps({testID:'startup-wordmark'}).props.style[1].backgroundColor,'#FFFFFF');
  const ink=screen.root.findByProps({testID:'startup-ink-seed'}).props.style;
  assert.equal(ink.backgroundColor,model.STARTUP_INK_POINT.color);assert.ok(ink.width>0&&ink.width<4);
- assert.equal(ink.left+ink.width/2,model.STARTUP_INK_POINT.x*model.STARTUP_SPLASH_SIZE/720);
+ assert.equal(ink.left+ink.width/2,model.STARTUP_INK_POINT.x*model.STARTUP_MARK_WIDTH/720);
  assert.equal(screen.root.findAllByType('Mask').length,1);
  const silhouettes=screen.root.findAllByType('Path').filter(x=>x.props.d===model.ARU_STARTUP_WORDMARK_PATH);
  assert.equal(silhouettes.length,2);assert.equal(silhouettes[0].props.mask,silhouettes[1].props.mask,'same live mask for the projection');
@@ -70,12 +67,12 @@ async function main(){
  await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
  await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
  assert.equal(visible,1);assert.equal(timings.length,1);assert.ok(timings[0].options.duration<=duration);
- await act(async()=>timings[0].callback(true));assert.equal(timings.length,2);assert.equal(timings[1].options.duration,model.STARTUP_ATTRIBUTION_FADE_MS);
+ await act(async()=>{await new Promise(resolve=>setTimeout(resolve,duration+50));});assert.equal(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1,'static fallback completes even without an animation callback');assert.equal(screen.root.findAllByType('Svg').length,0);assert.equal(timings.length,1);
  await act(async()=>screen.unmount());
  reduced=true;theme='dark';timings=[];
  await act(async()=>{screen=create(React.createElement(StartupWordmark,{onVisible:()=>visible++}))});
- assert.equal(screen.root.findAllByType('Image').length,0,'reduced motion paints logo directly');
- assert.equal(screen.root.findByProps({testID:'startup-attribution'}).props.style[1].opacity,1,'reduced motion shows full mark and attribution immediately');
+ assert.equal(screen.root.findAllByType('Image').length,1,'reduced motion paints complete raster directly');assert.equal(screen.root.findAllByType('Svg').length,0);assert.equal(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1);
+ assert.equal(screen.root.findByProps({testID:'startup-attribution'}).props.style.opacity,undefined,'reduced motion shows full mark and attribution immediately');
  assert.equal(screen.root.findAllByType('Text')[1].props.style[1].color,'#104537');
  assert.equal(screen.root.findAllByType('Text')[2].props.style[1].color,'#766044');
  assert.equal(screen.root.findByProps({testID:'startup-wordmark'}).props.style[1].backgroundColor,'#FFFFFF','startup stays light even if device is dark');

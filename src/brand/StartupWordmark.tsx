@@ -1,9 +1,9 @@
-import React, { useCallback, useRef } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, FeGaussianBlur, Filter, G, LinearGradient, Mask, Path, Rect, Stop } from 'react-native-svg';
 import { StatusBar } from 'expo-status-bar';
-import Animated, { Extrapolation, interpolate, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
-import { ARU_STARTUP_STROKES, ARU_STARTUP_WORDMARK_PATH, STARTUP_FLOOR_PROJECTION, STARTUP_SPLASH_SIZE, STARTUP_INK_POINT, STARTUP_TRACE_DURATION_MS, STARTUP_ATTRIBUTION_FADE_MS, startupBackground, startupTraceProgress, startupAttributionProgress } from './startupWordmarkGeometry';
+import Animated, { Extrapolation, interpolate, useAnimatedProps, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import { ARU_STARTUP_STROKES, ARU_STARTUP_WORDMARK_PATH, STARTUP_FLOOR_PROJECTION, STARTUP_SPLASH_SIZE, STARTUP_MARK_WIDTH, STARTUP_INK_POINT, STARTUP_TRACE_DURATION_MS, startupBackground, startupTraceProgress } from './startupWordmarkGeometry';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
@@ -26,10 +26,15 @@ function Stroke({ stroke, progress, clipPath }: { stroke: typeof ARU_STARTUP_STR
 export function StartupWordmark({ onVisible }: { onVisible: () => void }) {
   const reduced = useReducedMotion();
   const { width: screenWidth } = useWindowDimensions();
-  const width = Math.min(STARTUP_SPLASH_SIZE, Math.max(156, screenWidth - 48));
+  const width = Math.min(STARTUP_MARK_WIDTH, Math.max(1, screenWidth - 48));
   const height = width * 272 / 720;
   const progress = useSharedValue(reduced ? 1 : startupTraceProgress(elapsedAt()));
-  const attribution = useSharedValue(reduced ? 1 : startupAttributionProgress(elapsedMsAt()));
+  const [staticComplete, setStaticComplete] = useState(reduced === true);
+  useEffect(() => {
+    if (reduced) { setStaticComplete(true); return; }
+    const timer = setTimeout(() => setStaticComplete(true), STARTUP_TRACE_DURATION_MS);
+    return () => clearTimeout(timer);
+  }, [reduced]);
   const laidOut = useRef(false);
   const layout = useCallback(() => {
     if (laidOut.current) return;
@@ -40,21 +45,14 @@ export function StartupWordmark({ onVisible }: { onVisible: () => void }) {
     const elapsed = Math.min(1,elapsedMs/STARTUP_TRACE_DURATION_MS);
     const start = reduced ? 1 : startupTraceProgress(elapsed);
     progress.value = start;
-    attribution.value = reduced ? 1 : startupAttributionProgress(elapsedMs);
     if (start < 1) progress.value = withTiming(1, {
       duration: STARTUP_TRACE_DURATION_MS * (1 - elapsed),
       easing: (t) => {
         'worklet';
         return (startupTraceProgress(elapsed+(1-elapsed)*t)-start)/(1-start);
       },
-    }, (finished) => {
-      if (finished) attribution.value = withTiming(1,{duration:STARTUP_ATTRIBUTION_FADE_MS,easing:(t)=>{'worklet';return t;}});
     });
-    else if (!reduced && attribution.value < 1) {
-      attribution.value = withTiming(1,{duration:STARTUP_ATTRIBUTION_FADE_MS*(1-attribution.value),easing:(t)=>{'worklet';return t;}});
-    }
-  }, [onVisible, progress, attribution, reduced]);
-  const attributionStyle=useAnimatedStyle(()=>({opacity:attribution.value}));
+  }, [onVisible, progress, reduced]);
   const finalMaskProps = useAnimatedProps(() => ({ opacity: progress.value === 1 ? 1 : 0 }));
   const floor=STARTUP_FLOOR_PROJECTION;
   const shadow=floor.light;
@@ -66,6 +64,11 @@ export function StartupWordmark({ onVisible }: { onVisible: () => void }) {
   return <View style={[styles.root,{backgroundColor:startupBackground()}]} onLayout={layout} testID="startup-wordmark" accessible accessibilityLabel="ARU, powered by Soteria Genesis">
     <StatusBar style="dark" />
     <View style={[styles.logoStage,{width,height:STARTUP_SPLASH_SIZE}]} pointerEvents="none">
+      {/* Independent raster layer: the native SVG mask cannot hide the logo.
+          Animation is optional enhancement, never the only visible brand. */}
+      <Image source={require('../../assets/images/aru-wordmark-light.png')} resizeMode="contain"
+        testID="startup-static-wordmark" style={{position:'absolute',width,height,top:(STARTUP_SPLASH_SIZE-height)/2, opacity: staticComplete || reduced ? 1 : 0.55}} />
+      {!staticComplete && !reduced ? <>
       <View testID="startup-ink-seed" style={{position:'absolute',left:point.x*width/720-seedRadius,top:(STARTUP_SPLASH_SIZE-height)/2+point.y*width/720-seedRadius,width:2*seedRadius,height:2*seedRadius,borderRadius:seedRadius,backgroundColor:point.color}} />
       <Svg width={width*floor.width/720} height={width*floor.height/720} viewBox={floor.viewBox}
         style={{position:'absolute',left:-width*floor.leftPad/720,top:(STARTUP_SPLASH_SIZE-height)/2}}>
@@ -94,15 +97,16 @@ export function StartupWordmark({ onVisible }: { onVisible: () => void }) {
         </G>
         <Path d={ARU_STARTUP_WORDMARK_PATH} fill="url(#startupInk)" fillRule="evenodd" mask={mask} />
       </Svg>
+      </> : null}
 
     </View>
-    <Animated.View style={[styles.attribution,attributionStyle]} testID="startup-attribution" accessible={false}>
+    <View style={styles.attribution} testID="startup-attribution" accessible={false}>
       <Text style={[styles.powered,{color:'#6B6275'}]}>Powered by</Text>
       <View style={styles.soteriaName}>
         <Text style={[styles.soteria,{color:'#104537'}]}>Soteria</Text>
         <Text style={[styles.soteria,{color:'#766044'}]}>Genesis</Text>
       </View>
-    </Animated.View>
+    </View>
   </View>
 }
 const styles=StyleSheet.create({
