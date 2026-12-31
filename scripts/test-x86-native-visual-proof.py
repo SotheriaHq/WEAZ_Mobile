@@ -116,7 +116,8 @@ def trace_proof(clip,reduced=False):
 def first_visual_content(clip,expected=None):
     sequence=[sample(f)[0] for f in pixels(clip,True,fps=15)]
     for i in range(2,len(sequence)):
-        if sequence[i] is not None and sequence[i-2:i+1]==[sequence[i]]*3 and (expected is None or sequence[i]==expected):
+        if sequence[i] is not None and sequence[i-2:i+1]==[sequence[i]]*3:
+            assert expected is None or sequence[i]==expected, f"First stable visual anchor {sequence[i]} did not match expected {expected}"
             # Relative to capture start (began 0.6 sec before issuing navigation),
             # not physical cold-start performance.
             print(f"First stable synthetic visual frame {i/15:.3f}s after capture start (15fps)",flush=True)
