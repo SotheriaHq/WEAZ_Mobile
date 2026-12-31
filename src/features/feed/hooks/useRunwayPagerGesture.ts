@@ -21,13 +21,16 @@ export function useRunwayNativePagingFallback() {
 }
 
 export function useRunwayPagerGesture({
-  axis, scrollRef, pageSize, count, identity, enabled, reduceMotion, refreshEnabled = false, onStart, onSettled, navigatorRef,
+  axis, scrollRef, pageSize, count, identity, enabled, reduceMotion, refreshEnabled = false, onStart, onSettled, navigatorRef, activityRef,
 }: {
   axis: RunwayAxis; scrollRef: AnimatedRef<any>; pageSize: number; count: number; identity: string;
   enabled: boolean; reduceMotion: boolean; refreshEnabled?: boolean;
   onStart?: () => void; onSettled: (settle: RunwayPagerSettle) => void;
   /** Optional direct navigator, guarded by the rendered collection/media/width identity. */
   navigatorRef?: MutableRefObject<((index: number, expectedIdentity: string) => void) | null>;
+  /** Discrete JS admission probe: do not paint structural changes in the UI drag/snap.
+   * Not a frame listener; used only at async result/correction boundaries. */
+  activityRef?: MutableRefObject<(() => boolean) | null>;
 }) {
   const currentOffset = useScrollOffset(scrollRef);
   const size = useSharedValue(pageSize);
@@ -47,6 +50,12 @@ export function useRunwayPagerGesture({
   const serial = useSharedValue(0);
   const dragging = useSharedValue(false);
   const mounted = useRef(true);
+  useLayoutEffect(() => {
+    if (!activityRef) return;
+    const active = () => dragging.value || commanded.value >= 0;
+    activityRef.current = active;
+    return () => { if(activityRef.current===active) activityRef.current=null; };
+  }, [activityRef,dragging,commanded]);
   const callbacks = useRef({ onStart, onSettled, identity });
   callbacks.current = { onStart, onSettled, identity };
 

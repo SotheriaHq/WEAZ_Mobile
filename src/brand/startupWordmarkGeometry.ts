@@ -52,8 +52,7 @@ export const STARTUP_TRACE_DURATION_MS = 1000;
 // Startup only: fixed light, independent of any account/app theme preference.
 export const startupBackground = (_scheme?: 'light' | 'dark') => '#FFFFFF';
 
-// Exact cubic-bezier(.42,0,.58,1), evaluated from the absolute elapsed clock.
-// A fallback remount resumes the same curve instead of restarting or retracing.
+// Exact cubic-bezier(.42,0,.58,1), evaluated from the single visible UI-thread trace.
 export function startupTraceProgress(elapsed: number): number {
   'worklet';
   if (elapsed <= 0) return 0;

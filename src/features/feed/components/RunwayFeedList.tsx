@@ -68,8 +68,9 @@ const RunwayFeedListInner = React.forwardRef<FlatList<FeedListEntry>, RunwayFeed
   */
   useCommitCost('RunwayList');
   const { resumeIndex, ...listProps } = props;
-  const initialScrollIndex = resumeIndex === undefined ? listProps.initialScrollIndex :
-    resumeIndex > 0 && listProps.data?.length ? Math.min(resumeIndex, listProps.data.length - 1) : undefined;
+  // Mount-only anchor: changing the active page must never re-issue initial positioning.
+  const initialScrollIndex = React.useRef(resumeIndex === undefined ? listProps.initialScrollIndex :
+    resumeIndex > 0 && listProps.data?.length ? Math.min(resumeIndex, listProps.data.length - 1) : undefined).current;
   return <AnimatedFlatList ref={ref} {...listProps} initialScrollIndex={initialScrollIndex} />;
 });
 

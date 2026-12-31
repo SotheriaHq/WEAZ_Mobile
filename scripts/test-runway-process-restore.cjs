@@ -180,14 +180,24 @@ async function splashChecks() {
   const module={exports:{}};
   const geometry={exports:{}};
   vm.runInNewContext(compile('src/brand/startupWordmarkGeometry.ts'),{module:geometry,exports:geometry.exports});
-  let reduced=false, visible=0;
+  let reduced=false, visible=0, hideCalls=0, recoverCalls=0, timingCalls=0;
+  let nextId=0;
+  const timers=new Map(),frames=new Map();
+  const clocks={
+    setTimeout:(callback,delay)=>{const id=++nextId;timers.set(id,{callback,delay});return id;},
+    clearTimeout:id=>timers.delete(id),
+    requestAnimationFrame:callback=>{const id=++nextId;frames.set(id,callback);return id;},
+    cancelAnimationFrame:id=>frames.delete(id),
+  };
+  const tickFrame=async()=>{const pending=[...frames.values()];frames.clear();await Renderer.act(async()=>pending.forEach(callback=>callback()));};
   const names=['Circle','ClipPath','Defs','FeGaussianBlur','Filter','G','LinearGradient','Mask','Path','Rect','Stop'];
   const svg={__esModule:true,default:'Svg',...Object.fromEntries(names.map(x=>[x,x]))};
   const reanimated={__esModule:true,default:{createAnimatedComponent:x=>x},Extrapolation:{CLAMP:'clamp'},
     interpolate:()=>0,useAnimatedProps:fn=>fn(),useReducedMotion:()=>reduced,
-    useSharedValue:value=>React.useRef({value}).current,withTiming:()=>0}; // deliberately failed trace
+    useSharedValue:value=>React.useRef({value}).current,cancelAnimation:()=>{},runOnJS:fn=>fn,
+    withTiming:()=>{timingCalls++;return 0;}}; // deliberately stalled native trace
   vm.runInNewContext(compile('src/brand/StartupWordmark.tsx'),{
-    module,exports:module.exports,Date,setTimeout,clearTimeout,
+    module,exports:module.exports,...clocks,
     require:request=>{
       if(request==='react')return React;
       if(request==='react-native')return {Image:'Image',View:'View',Text:'Text',StyleSheet:{create:x=>x},useWindowDimensions:()=>({width:360})};
@@ -201,38 +211,60 @@ async function splashChecks() {
   });
   for(const mode of [false,true]) {
     reduced=mode;
-    let tree;
-    await Renderer.act(async()=>{tree=Renderer.create(React.createElement(module.exports.StartupWordmark,{onVisible:()=>visible++}));});
-    const mark=tree.root.findByProps({testID:'startup-static-wordmark'});
-    assert(mark.props.style.opacity>0,'complete static logo always visible even stalled animation');
+    let tree, resolveHide;
+    const props={hideNative:()=>{hideCalls++;return new Promise(resolve=>{resolveHide=resolve;});},
+      recoverNativeHide:()=>recoverCalls++,onTraceComplete:()=>visible++,loading:true};
+    await Renderer.act(async()=>{tree=Renderer.create(React.createElement(module.exports.StartupWordmark,props));});
+    assert.equal(tree.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1,'static brand during native handoff');
     assert.equal(tree.root.findByProps({testID:'startup-attribution'}).props.style.opacity,undefined);
+    assert.equal(tree.root.findByProps({testID:'startup-loading'}).props.children,'Loading…');
     const layout=tree.root.findByProps({testID:'startup-wordmark'}).props.onLayout;
     await Renderer.act(async()=>layout());
+    assert.equal(hideCalls,mode?2:1);assert.equal(timingCalls,mode?1:0);
+    await Renderer.act(async()=>resolveHide());
+    await tickFrame();await tickFrame();
+    if(mode) {
+      assert.equal(tree.root.findAllByProps({testID:'startup-ink-seed'}).length,0);
+      assert.equal(timingCalls,1,'reduced motion does not start trace');
+    } else {
+      assert.equal(tree.root.findAllByProps({testID:'startup-static-wordmark'}).length,0,'no full mark obscures actual trace');
+      assert.equal(timingCalls,1);assert.equal(visible,0);
+      const watchdog=[...timers].find(([,timer])=>timer.delay===module.exports.STARTUP_TRACE_WATCHDOG_MS);
+      assert.ok(watchdog,'bounded watchdog for stalled animation callback');
+      timers.delete(watchdog[0]);await Renderer.act(async()=>watchdog[1].callback());
+    }
     assert.equal(visible,mode?2:1);
-    if(mode) assert.equal(tree.root.findAllByProps({testID:'startup-ink-seed'}).length,0);
+    assert.equal(tree.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1,'stalled/reduced trace recovers complete raster');
+    assert.ok(tree.root.findByProps({testID:'startup-wordmark'}).props.accessibilityLabel.includes('Powered by Soteria Genesis'));
     await Renderer.act(async()=>tree.unmount());
+    assert.equal(timers.size,0);assert.equal(frames.size,0);assert.equal(recoverCalls,0);
   }
 }
 async function main(){
   await cacheChecks(); settleFenceChecks(); await mountedRunwayChecks(); await splashChecks();
   const screen=read('src/features/feed/components/RunwayFeedScreen.tsx');
   assert(screen.includes('previousFeedKey.current === feedKey) return'));
-  assert(screen.includes('cached.snapshot.items.length && cached.isFresh'));
+  assert(screen.includes('cached.snapshot.items.length && paintedFeedKey.current !== feedKey && launchCheckpointRef.current'));
+  assert(screen.includes('chooseRunwayRequestAnchor({pull:flight.mode'));
+  assert(screen.includes('testID="runway-retry-eligibility"'));
+  assert(!screen.includes('rememberRunwayEligibility(liveEligibility,cachedItems'));
+  assert(screen.includes('readRunwayCheckpoint({userId:viewer.userId'));
   assert(screen.includes('resolveRunwayResumeIndex(next, desiredResume)'));
   assert(screen.includes('!scopeHasPainted || !feedItems.length'));
-  assert(screen.includes('persistRunwayPosition(cacheIdentity'));
+  assert(screen.includes('persistRunwayCheckpoint(cacheIdentity,anchor)'));
+  assert(!screen.includes('persistRunwayPosition(cacheIdentity'));
   assert(screen.includes("AppState.addEventListener('change'"));
   assert(screen.includes('runway-resume-placeholder'));
   assert(screen.includes('settleFence.suppressRestoration()'));
   assert(screen.includes('!settleFence.mayScheduleSettledWork()'));
-  assert(screen.includes('!settleFence.settle(listReceipt, requestScope.live'));
+  assert(screen.includes('!settleFence.settle(listReceipt, isRequestScopeCurrent()'));
   assert(screen.includes('!settleFence.canCorrect(ticket, listReceipt'));
   assert(screen.includes('listReceipt.serial'));
   assert(!screen.includes('useNativeDriver: true, listener'));
 
   assert(screen.includes('resumeIndex={activePageIndex}'));
   assert(screen.includes('positionInitializedRef.current = true'));
-  assert(screen.includes('!requestScope.live || paintedFeedKey.current !== feedKey'));
+  assert(screen.includes('!isRequestScopeCurrent() || paintedFeedKey.current !== feedKey'));
   assert(screen.includes('if (!items.length || !scopeHasPainted) return'));
   assert(!read('app.json').includes('aru-startup-ink-point.png'));
   console.log('Runway process restore, scope/expiry/zero-capability, mounted static startup fallback passed');

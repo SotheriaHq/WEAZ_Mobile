@@ -2,17 +2,16 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, FeGaussianBlur, Filter, G, LinearGradient, Mask, Path, Rect, Stop } from 'react-native-svg';
 import { StatusBar } from 'expo-status-bar';
-import Animated, { Extrapolation, interpolate, useAnimatedProps, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Extrapolation, interpolate, runOnJS, useAnimatedProps, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { ARU_STARTUP_STROKES, ARU_STARTUP_WORDMARK_PATH, STARTUP_FLOOR_PROJECTION, STARTUP_SPLASH_SIZE, STARTUP_MARK_WIDTH, STARTUP_INK_POINT, STARTUP_TRACE_DURATION_MS, startupBackground, startupTraceProgress } from './startupWordmarkGeometry';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
 const [mainOutline,uOutline] = ARU_STARTUP_WORDMARK_PATH.split(' M').map((part,index)=>index ? 'M'+part : part);
-// Font/local auth readiness can unmount and remount the fallback in one cold
-// launch. The stroke clock starts once at the first visible JS layout.
-let startupStartedAt: number | null = null;
-const elapsedMsAt = () => startupStartedAt === null ? 0 : Math.max(0,Date.now()-startupStartedAt);
-const elapsedAt = () => Math.min(1,elapsedMsAt()/STARTUP_TRACE_DURATION_MS);
+// Native hide normally completes immediately. A bounded recovery gives a stalled
+// bridge one chance to hide synchronously without holding routed work forever.
+export const STARTUP_NATIVE_HIDE_TIMEOUT_MS = 350;
+export const STARTUP_TRACE_WATCHDOG_MS = STARTUP_TRACE_DURATION_MS + 200;
 
 function Stroke({ stroke, progress, clipPath }: { stroke: typeof ARU_STARTUP_STROKES[number]; progress: SharedValue<number>; clipPath?: string }) {
   const animatedProps = useAnimatedProps(() => ({
@@ -23,52 +22,91 @@ function Stroke({ stroke, progress, clipPath }: { stroke: typeof ARU_STARTUP_STR
     clipPath={clipPath} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={[stroke.length+2, stroke.length+2]} animatedProps={animatedProps} />;
 }
 
-export function StartupWordmark({ onVisible }: { onVisible: () => void }) {
+export function StartupWordmark({ hideNative, recoverNativeHide, onTraceComplete, loading }: {
+  hideNative: () => Promise<void>;
+  recoverNativeHide: () => void;
+  onTraceComplete: () => void;
+  loading: boolean;
+}) {
   const reduced = useReducedMotion();
   const { width: screenWidth } = useWindowDimensions();
   const width = Math.min(STARTUP_MARK_WIDTH, Math.max(1, screenWidth - 48));
   const height = width * 272 / 720;
-  const progress = useSharedValue(reduced ? 1 : startupTraceProgress(elapsedAt()));
-  const [staticComplete, setStaticComplete] = useState(reduced === true);
-  useEffect(() => {
-    if (reduced) { setStaticComplete(true); return; }
-    const timer = setTimeout(() => setStaticComplete(true), STARTUP_TRACE_DURATION_MS);
-    return () => clearTimeout(timer);
-  }, [reduced]);
+  const progress = useSharedValue(0);
+  const [phase, setPhase] = useState<'handoff' | 'trace' | 'complete'>('handoff');
   const laidOut = useRef(false);
+  const alive = useRef(true);
+  const handedOff = useRef(false);
+  const finished = useRef(false);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const frames = useRef<number[]>([]);
+  const finish = useCallback(() => {
+    if (!alive.current || finished.current) return;
+    finished.current = true;
+    setPhase('complete');
+    onTraceComplete();
+  }, [onTraceComplete]);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      if (hideTimer.current !== null) clearTimeout(hideTimer.current);
+      frames.current.forEach(cancelAnimationFrame);
+      cancelAnimation(progress);
+    };
+  }, [progress]);
+  const handoff = useCallback((ready: boolean) => {
+    if (!alive.current || handedOff.current) return;
+    handedOff.current = true;
+    if (hideTimer.current !== null) clearTimeout(hideTimer.current);
+    if (!ready) {
+      // Do not spend a hidden animation clock behind the native splash.
+      try { recoverNativeHide(); } catch { finish(); return; /* route readiness remains independent */ }
+    }
+    frames.current.push(requestAnimationFrame(() => {
+      frames.current.push(requestAnimationFrame(() => {
+        if (!alive.current) return;
+        if (reduced) finish();
+        else setPhase('trace');
+      }));
+    }));
+  }, [finish, recoverNativeHide, reduced]);
   const layout = useCallback(() => {
     if (laidOut.current) return;
     laidOut.current = true;
-    if (startupStartedAt === null) startupStartedAt = Date.now();
-    onVisible(); // native splash disappears only after this matching JS frame
-    const elapsedMs = elapsedMsAt();
-    const elapsed = Math.min(1,elapsedMs/STARTUP_TRACE_DURATION_MS);
-    const start = reduced ? 1 : startupTraceProgress(elapsed);
-    progress.value = start;
-    if (start < 1) progress.value = withTiming(1, {
-      duration: STARTUP_TRACE_DURATION_MS * (1 - elapsed),
-      easing: (t) => {
-        'worklet';
-        return (startupTraceProgress(elapsed+(1-elapsed)*t)-start)/(1-start);
-      },
+    hideTimer.current = setTimeout(() => handoff(false), STARTUP_NATIVE_HIDE_TIMEOUT_MS);
+    try { void hideNative().then(() => handoff(true), () => handoff(false)); }
+    catch { handoff(false); }
+  }, [handoff, hideNative]);
+  useEffect(() => {
+    if (phase !== 'trace') return;
+    if (reduced) { finish(); return; }
+    progress.value = 0;
+    // This effect runs after the seed-only trace frame is committed. The UI
+    // thread owns the actual one-second reveal; the watchdog is only a fallback.
+    const watchdog = setTimeout(finish, STARTUP_TRACE_WATCHDOG_MS);
+    progress.value = withTiming(1, {
+      duration: STARTUP_TRACE_DURATION_MS,
+      easing: startupTraceProgress,
+    }, (completed) => {
+      'worklet';
+      if (completed) runOnJS(finish)();
     });
-  }, [onVisible, progress, reduced]);
+    return () => {clearTimeout(watchdog);cancelAnimation(progress);};
+  }, [finish, phase, progress, reduced]);
   const finalMaskProps = useAnimatedProps(() => ({ opacity: progress.value === 1 ? 1 : 0 }));
   const floor=STARTUP_FLOOR_PROJECTION;
   const shadow=floor.light;
   const point=STARTUP_INK_POINT;
-  // Native splash is a centered square. Keep the exact same seed visible in
-  // JS immediately, even before the vector renderer presents its first frame.
+  // The native full mark is replaced by the seed only during the actual trace.
   const seedRadius=point.radius*width/720;
-  const mask=reduced ? undefined : 'url(#startupStrokeMask)';
-  return <View style={[styles.root,{backgroundColor:startupBackground()}]} onLayout={layout} testID="startup-wordmark" accessible accessibilityLabel="ARU, powered by Soteria Genesis">
+  const mask='url(#startupStrokeMask)';
+  const tracing = phase === 'trace' && !reduced;
+  return <View style={[styles.root,{backgroundColor:startupBackground()}]} onLayout={layout} testID="startup-wordmark" accessible accessibilityLabel={loading ? 'ARU, Powered by Soteria Genesis, Loading' : 'ARU, Powered by Soteria Genesis'}>
     <StatusBar style="dark" />
     <View style={[styles.logoStage,{width,height:STARTUP_SPLASH_SIZE}]} pointerEvents="none">
-      {/* Independent raster layer: the native SVG mask cannot hide the logo.
-          Animation is optional enhancement, never the only visible brand. */}
-      <Image source={require('../../assets/images/aru-wordmark-light.png')} resizeMode="contain"
-        testID="startup-static-wordmark" style={{position:'absolute',width,height,top:(STARTUP_SPLASH_SIZE-height)/2, opacity: staticComplete || reduced ? 1 : 0.55}} />
-      {!staticComplete && !reduced ? <>
+      {!tracing ? <Image source={require('../../assets/images/aru-wordmark-light.png')} resizeMode="contain"
+        testID="startup-static-wordmark" style={{position:'absolute',width,height,top:(STARTUP_SPLASH_SIZE-height)/2, opacity:1}} /> : <>
       <View testID="startup-ink-seed" style={{position:'absolute',left:point.x*width/720-seedRadius,top:(STARTUP_SPLASH_SIZE-height)/2+point.y*width/720-seedRadius,width:2*seedRadius,height:2*seedRadius,borderRadius:seedRadius,backgroundColor:point.color}} />
       <Svg width={width*floor.width/720} height={width*floor.height/720} viewBox={floor.viewBox}
         style={{position:'absolute',left:-width*floor.leftPad/720,top:(STARTUP_SPLASH_SIZE-height)/2}}>
@@ -97,9 +135,10 @@ export function StartupWordmark({ onVisible }: { onVisible: () => void }) {
         </G>
         <Path d={ARU_STARTUP_WORDMARK_PATH} fill="url(#startupInk)" fillRule="evenodd" mask={mask} />
       </Svg>
-      </> : null}
+      </>}
 
     </View>
+    {loading ? <Text testID="startup-loading" accessibilityLiveRegion="polite" style={styles.loading}>Loading…</Text> : null}
     <View style={styles.attribution} testID="startup-attribution" accessible={false}>
       <Text style={[styles.powered,{color:'#6B6275'}]}>Powered by</Text>
       <View style={styles.soteriaName}>
@@ -114,6 +153,7 @@ const styles=StyleSheet.create({
   logoStage:{alignItems:'center',justifyContent:'center'},
   // Official Soteria Genesis site forest and warm-gold palette, not ARU purple.
   attribution:{position:'absolute',bottom:42,alignItems:'center',gap:3},
+  loading:{color:'#6B6275',fontSize:13,position:'absolute',bottom:98},
   powered:{fontSize:11,fontWeight:'500',letterSpacing:.2},
   soteriaName:{flexDirection:'row',alignItems:'center',gap:4},
   soteria:{fontSize:16,fontWeight:'500',letterSpacing:.15},

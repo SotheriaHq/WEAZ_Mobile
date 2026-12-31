@@ -45,11 +45,14 @@ import { brandApi, type CollectionDetailMediaDto } from '@/src/api/BrandApi';
 import { SavedItemsApi } from '@/src/api/SavedItemsApi';
 import { DEFAULT_MARKET_FILTER_CHIPS, type MarketFilterChip, setCollectionMediaThread } from '@/src/api/MarketApi';
 import { trackMobileEvent } from '@/src/analytics/mobileAnalytics';
-import { clearMarketFeedSnapshot, consumeMarketFeedDirty, fetchMarketFeedPage, readCachedMarketFeed, readMemoryCachedMarketFeed, writeCachedMarketFeed, persistRunwayPosition } from '@/src/features/feed/api/feedApi';
+import { clearMarketFeedSnapshot, consumeMarketFeedDirty, fetchMarketFeedPage, readCachedMarketFeed, readMemoryCachedMarketFeed, writeCachedMarketFeed, readRunwayCheckpoint, persistRunwayCheckpoint, consumeRunwayCheckpoint } from '@/src/features/feed/api/feedApi';
 import { isSessionReadDenied, warmReadDisposition } from '@/src/query/warmReadPolicy';
-import { feedSkeletonPhase, reconcileFeedItems, mergeRunwayRefreshIntent, type RunwayRefreshMode } from '../utils/runwayRefreshPolicy';
+import { feedSkeletonPhase, mergeRunwayRefreshIntent, type RunwayRefreshMode } from '../utils/runwayRefreshPolicy';
+import { canUseRunwayPagination,shouldShowRunwayGlobalError,createRunwayActiveRetryFence, chooseRunwayRequestAnchor, currentRunwayEligibility, rememberRunwayEligibility, pruneRunwayEligibility, planWarmRunwayRefresh, runwayMotionIdentity } from '../utils/runwayWarmRefresh';
+import { useRunwayReceiptAuthority,useRunwayBootstrap } from '../hooks/useRunwayReceiptAuthority';
 import { projectRunwayResume, resolveRunwayResumeIndex, createRunwaySettleFence, type RunwayResume, type RunwayListReceipt, type RunwayCorrectionTicket } from '../utils/runwayResume';
 import { getFeedCacheMemoryKey, buildFeedCacheIdentity } from '@/src/features/feed/utils/feedKeys';
+import { getApiSecurityIdentity, getApiSessionScope, getApiEnvironmentKey } from '@/src/api/httpClient';
 import { brandAvatarDevLog, feedDevLog, feedMediaDevLog, isWiezDebugEnabled, layoutDevLog, scrollDevLog } from '@/src/features/feed/utils/feedDiagnostics';
 import type { MarketItem } from '@/src/types/market';
 import { FeedEmptyState } from '@/components/designs/FeedEmptyState';
@@ -112,7 +115,6 @@ let feedMountCount = 0;
  * reshuffled correctly because it always hits the network. That is the
  * "same content in the same stream" report.
  */
-let lastRevalidatedFeedKey: string | null = null;
 const carouselIndexMap = new Map<string, number>();
 
 const devLog = __DEV__ ? (prefix: string, ...args: any[]) => feedDevLog(prefix, { args }) : () => {};
@@ -412,26 +414,28 @@ type FeedActionRailProps = {
   active: boolean;
   pairedBag: boolean;
   canBag: boolean;
-  onPatchBrand: (brandId?: string | null, brandName?: string | null) => void;
+  onPatchBrand: (brandId?: string | null, brandName?: string | null, item?:MarketItem) => void;
   onOpenBrand: (brandId?: string | null, username?: string | null) => void;
   onSaveLook: (item: MarketItem) => void;
   onThreadPress: (
     mediaId: string | null | undefined,
-    collectionId?: string | null,
+    collection?: MarketItem,
     fallbackThreaded?: boolean,
     fallbackCount?: number,
   ) => void;
   onOpenComments: (item: MarketItem) => void;
   guideCommentRef?: (view:View|null)=>void;
+  canAct: ()=>boolean;
 };
 
 type FeedBagActionProps = {
   item: MarketItem;
   active: boolean;
   paired?: boolean;
+  canAct: ()=>boolean;
 };
 
-const FeedBagAction = React.memo(function FeedBagAction({ item, active, paired = false }: FeedBagActionProps) {
+const FeedBagAction = React.memo(function FeedBagAction({ item, active, paired = false, canAct }: FeedBagActionProps) {
   const { bagSource, loadingByProductId } = useMobileBagging();
   const reduceMotion = useReduceMotion();
   const { scheme, theme } = useTheme();
@@ -441,7 +445,7 @@ const FeedBagAction = React.memo(function FeedBagAction({ item, active, paired =
   const feedViewerCanBag = Boolean(item.viewerState?.canBag);
 
   const handlePress = useCallback(() => {
-    if (!active || !feedViewerCanBag || isLoading || item.acceptsOrders === false) return;
+    if (!canAct() || !active || !feedViewerCanBag || isLoading || item.acceptsOrders === false) return;
     trackMobileEvent('bag_tapped', {
       sourceScreen: 'runway_feed',
       sourceType: 'DESIGN',
@@ -461,7 +465,7 @@ const FeedBagAction = React.memo(function FeedBagAction({ item, active, paired =
       sourceId,
       name: item.collectionTitle,
     });
-  }, [active, bagSource, feedViewerCanBag, isLoading, item.acceptsOrders, item.brandId, item.collectionTitle, item.viewerState?.canBag, sourceId]);
+  }, [active, canAct, bagSource, feedViewerCanBag, isLoading, item.acceptsOrders, item.brandId, item.collectionTitle, item.viewerState?.canBag, sourceId]);
 
   if (!feedViewerCanBag) return null;
 
@@ -602,22 +606,23 @@ const FeedActionRail = React.memo(function FeedActionRail({
   onThreadPress,
   onOpenComments,
   guideCommentRef,
+  canAct,
 }: FeedActionRailProps) {
   const handlePatchPress = useCallback(() => {
-    onPatchBrand(item.brandId, brandName);
-  }, [brandName, item.brandId, onPatchBrand]);
+    if(canAct())onPatchBrand(item.brandId, brandName,item);
+  }, [canAct,brandName,item,onPatchBrand]);
 
   const handleBrandPress = useCallback(() => {
-    onOpenBrand(item.brandId, item.username);
-  }, [item.brandId, item.username, onOpenBrand]);
+    if(canAct())onOpenBrand(item.brandId, item.username);
+  }, [canAct,item.brandId, item.username, onOpenBrand]);
 
   const handleThreadActionPress = useCallback(() => {
-    onThreadPress(currentMediaId, item.collectionId, isThreaded, threadCountRaw);
-  }, [currentMediaId, isThreaded, item.collectionId, onThreadPress, threadCountRaw]);
+    if(canAct())onThreadPress(currentMediaId, item, isThreaded, threadCountRaw);
+  }, [canAct,currentMediaId, isThreaded, item, onThreadPress, threadCountRaw]);
 
   const handleCommentsPress = useCallback(() => {
-    onOpenComments(item);
-  }, [item, onOpenComments]);
+    if(canAct())onOpenComments(item);
+  }, [canAct,item, onOpenComments]);
 
   return (
     <View style={[styles.rail, { bottom: bottomClearance + 24 }]}>
@@ -639,13 +644,13 @@ const FeedActionRail = React.memo(function FeedActionRail({
         onPress={handleThreadActionPress}
       />
 
-      {canBag && !pairedBag ? <FeedBagAction item={item} active={active} /> : null}
+      {canBag && !pairedBag ? <FeedBagAction item={item} active={active} canAct={canAct} /> : null}
 
       <FeedSaveLookAction
         item={item}
         saved={isSavedLook}
         busy={isSavingLook}
-        onPress={onSaveLook}
+        onPress={item=>{if(canAct())onSaveLook(item)}}
       />
 
       <FeedCommentsAction comments={comments} onPress={handleCommentsPress} guideRef={guideCommentRef} />
@@ -894,7 +899,7 @@ const FeedSkeleton = ({
  */
 export function RunwayFeedScreen() {
   const { status, user } = useAuth();
-  const viewerKey = JSON.stringify([status, getFeedCacheMemoryKey(buildFeedCacheIdentity({ tag: null, userId: status === 'authenticated' ? user?.id ?? null : null }))]);
+  const viewerKey = JSON.stringify([status, getApiEnvironmentKey(), getApiSessionScope(), getApiSecurityIdentity(), getFeedCacheMemoryKey(buildFeedCacheIdentity({ tag: null, userId: status === 'authenticated' ? user?.id ?? null : null }))]);
   return <RunwayFeedSession key={viewerKey} />;
 }
 
@@ -925,10 +930,10 @@ function RunwayFeedSession() {
   const guideStage = useRef<View>(null);
   const guideCommentViews = useRef(new Map<number,View>());
   const guideMessageViews = useRef(new Map<number,View>());
-  const handleMessageBrand = useCallback((item: MarketItem) => {
+  const handleMessageBrand = useCallback((item: MarketItem,canAct:()=>boolean) => {
     const target = buildRunwayMessageTarget(user, status, item);
     if (!target) return;
-    requireAuth(() => { drillDownPush(target as any); }, { message: 'Sign in to message this brand.', nextPath: '/' });
+    requireAuth(() => { if(canAct())drillDownPush(target as any); }, { message: 'Sign in to message this brand.', nextPath: '/' });
   }, [requireAuth, status, user]);
   // Single shared notification source — same store the catalog/profile bell and
   // the island "Me" badge read from, so every 🔔 count stays in sync with web.
@@ -954,7 +959,14 @@ function RunwayFeedSession() {
     }));
   }
   const initialFeedSnapshot = initialFeedCacheRef.current?.snapshot ?? null;
-  const initialResumeIndex = resolveRunwayResumeIndex(sortFeedItemsForDisplay(initialFeedSnapshot?.items ?? []), initialFeedSnapshot?.resume ?? null);
+  const initialResumeIndex = useMemo(() => resolveRunwayResumeIndex(sortFeedItemsForDisplay(initialFeedSnapshot?.items ?? []), initialFeedSnapshot?.resume ?? null), [initialFeedSnapshot]);
+  const liveEligibilityRef = useRef<Map<string,number> | null>(null);
+  if (!liveEligibilityRef.current) {
+    liveEligibilityRef.current = new Map();
+    // A persisted/memory snapshot is position-only on a new session mount.
+  }
+  const liveEligibility = liveEligibilityRef.current;
+  const [eligibilityRevision,setEligibilityRevision]=useState(0);
   
   const feedListRef = useAnimatedRef<FlatList<FeedListEntry>>();
   // Drives the per-page transit scrim (see RunwayFeedItem). Native-driven, so it
@@ -973,15 +985,33 @@ function RunwayFeedSession() {
   useEffect(() => startMarketSignalRuntime(), []);
   const [filterChips, setFilterChips] = useState<MarketFilterChip[]>(DEFAULT_MARKET_FILTER_CHIPS);
   const [selectedFilterId, setSelectedFilterId] = useState(initialFeedChip.id);
+  const [checkpointReady,setCheckpointReady]=useState(false);
+  const launchCheckpointRef=useRef<Awaited<ReturnType<typeof readRunwayCheckpoint>>>(null);
+  const explicitFilterSelectionRef=useRef(false);
   const [activePageIndex, setActivePageIndex] = useState(initialResumeIndex);
   const [resumePlaceholder, setResumePlaceholder] = useState<{ key: string; resume: RunwayResume } | null>(null);
   const [carouselRevision, setCarouselRevision] = useState(0);
   const nativePagingFallback = useRunwayNativePagingFallback();
   const feedGestureActiveRef = useRef(false);
+  const feedPagerMotionRef = useRef<(() => boolean) | null>(null);
+  const isFeedMotionActive = useCallback(() => feedGestureActiveRef.current || (!nativePagingFallback && !!feedPagerMotionRef.current?.()), [nativePagingFallback]);
+  const pendingAnchorValidationRef = useRef<string | null>(null);
+  const pendingAnchorAttemptRef=useRef<string|null>(null);
+  const networkReceiptKeyRef=useRef<string|null>(null);
+  const automaticAnchorRetry=useMemo(()=>createRunwayActiveRetryFence<MarketItem>(),[]);
+  const autoNavFocusRef=useRef(false);
+  const [autoNavFocused,setAutoNavFocused]=useState(false);
+  const [autoAppActive,setAutoAppActive]=useState(AppState.currentState==='active');
+  useFocusEffect(useCallback(()=>{autoNavFocusRef.current=true;setAutoNavFocused(true);return()=>{autoNavFocusRef.current=false;setAutoNavFocused(false);};},[]));
+  useEffect(()=>{const sub=AppState.addEventListener('change',state=>setAutoAppActive(state==='active'));return()=>sub.remove();},[]);
+  const guideFocusedRef=useRef(guide.focused);guideFocusedRef.current=guide.focused;
+  const canAutoValidate=useCallback(()=>autoNavFocusRef.current&&guideFocusedRef.current&&AppState.currentState==='active',[]);
+  const [eligibilityChecking,setEligibilityChecking]=useState(false);
+  const loadFirstPageRef = useRef<(mode:RunwayRefreshMode)=>Promise<void>>(() => Promise.resolve());
   const deferredFeedRefreshRef = useRef<(() => void) | null>(null);
   const deferredPaginationRef = useRef<(() => void) | null>(null);
   const [measuredFeedViewportHeight, setFeedViewportHeight] = useState(0);
-  const [commentsTarget, setCommentsTarget] = useState<{ collectionId: string; title: string } | null>(null);
+  const [commentsTarget, setCommentsTarget] = useState<{ collectionId: string; title: string; item:MarketItem } | null>(null);
   /**
    * The Runway page scales down into the band above the comment sheet.
    *
@@ -1010,7 +1040,7 @@ function RunwayFeedSession() {
   const [commentsSheetHeight, setCommentsSheetHeight] = useState(() =>
     getCommentsSheetHeight(windowHeight),
   );
-  const pendingCollectionIdsRef = useRef(new Set<string>());
+  const pendingCollectionIdsRef = useRef(new Map<string,MarketItem>());
   const hydratedCollectionIdsRef = useRef(new Set<string>());
   const feedTeleportingRef = useRef(false);
   const loadingMoreInFlightRef = useRef(false);
@@ -1060,6 +1090,8 @@ function RunwayFeedSession() {
         desired: boolean;
         confirmed: { threaded: boolean; count: number };
         collectionId: string | null;
+        item:MarketItem;
+        hydratedReceipt:FeedViewerMedia[]|null;
         timer: ReturnType<typeof setTimeout> | null;
         inFlight: boolean;
       }
@@ -1069,8 +1101,8 @@ function RunwayFeedSession() {
   // The shared patch store: the same pills as the catalog and every other
   // screen, persisted across restarts (src/features/patches/patchStore.ts).
   const patchedBrandIds = usePatchedBrandIds();
-  const [nextCursor, setNextCursor] = useState<string | null>(() => initialFeedSnapshot?.nextCursor ?? null);
-  const [hasNextPage, setHasNextPage] = useState(() => initialFeedSnapshot?.hasNextPage ?? false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasNextPage, setHasNextPage] = useState(false);
   const [loading, setLoading] = useState(() => !initialFeedSnapshot?.items.length);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1079,7 +1111,7 @@ function RunwayFeedSession() {
 
   // Staleness guards - prevent refetch on every tab focus
 
-  const showBlockingLoader = warmReadDisposition({ hasData: hasLoadedFirstPage, pending: loading, error: null }) === 'loading';
+  const showBlockingLoader = !checkpointReady || warmReadDisposition({ hasData: hasLoadedFirstPage, pending: loading, error: null }) === 'loading';
 
   // Dev-only nav timing for tabs→runway. Shell (skeleton or cached items)
   // renders at mount; data is ready once the initial feed load settles.
@@ -1096,11 +1128,11 @@ function RunwayFeedSession() {
     }
   }, []);
   useEffect(() => {
-    if (!loading) navPerf.dataReady('tabs→runway');
-  }, [loading]);
+    if (!loading && checkpointReady) navPerf.dataReady('tabs→runway');
+  }, [loading,checkpointReady]);
   // T10 from the flag that actually decides whether a skeleton is on screen.
   useScreenArrival('tabs→runway');
-  useSkeletonTiming(loading, 'tabs→runway');
+  useSkeletonTiming(loading || !checkpointReady, 'tabs→runway');
 
   React.useLayoutEffect(() => {
     itemsRef.current = items;
@@ -1178,17 +1210,53 @@ function RunwayFeedSession() {
   );
   const visibleFilterChips = useMemo(() => filterChips.filter(chip => chip.id !== 'for-you' || Boolean(user?.id)), [filterChips, user?.id]);
   const activeTag = activeFilter?.tag ?? null;
+  const securityIdentity = getApiSecurityIdentity();
+  const apiEnvironmentKey=getApiEnvironmentKey();
   const cacheIdentity = useMemo(() => buildFeedCacheIdentity({
     tag: activeTag,
     userId: status === 'authenticated' ? user?.id ?? null : null,
-  }), [activeTag, status, user?.id]);
+  }), [activeTag, status, user?.id, securityIdentity,apiEnvironmentKey]);
   const feedKey = getFeedCacheMemoryKey(cacheIdentity);
-  const requestScope = useMemo(() => ({ feedKey, live: false }), [feedKey]);
+  const sessionScope=getApiSessionScope();
+  const requestScope = useMemo(() => ({ feedKey, live: false, sessionScope, apiEnvironmentKey:cacheIdentity.apiEnvironmentKey,securityIdentity:cacheIdentity.securityIdentity }), [feedKey,sessionScope,cacheIdentity.securityIdentity,cacheIdentity.apiEnvironmentKey]);
+  const isRequestScopeCurrent=useCallback(()=>requestScope.live&&getApiEnvironmentKey()===requestScope.apiEnvironmentKey&&getApiSessionScope()===requestScope.sessionScope&&getApiSecurityIdentity()===requestScope.securityIdentity,[requestScope]);
   React.useLayoutEffect(() => {
     requestScope.live = true;
     return () => { requestScope.live = false; };
   }, [requestScope]);
   const paintedFeedKey = useRef(initialFeedSnapshot?.items.length ? feedKey : null);
+  useEffect(()=>{
+    if(status==='loading'||(status==='authenticated'&&!user?.id))return;
+    let live=true;
+    const viewer=buildFeedCacheIdentity({tag:null,userId:status==='authenticated'?user?.id??null:null});
+    const current=()=>live&&getApiEnvironmentKey()===viewer.apiEnvironmentKey&&getApiSessionScope()===sessionScope&&getApiSecurityIdentity()===viewer.securityIdentity;
+    void (async()=>{
+      if(!current())return;
+      const checkpoint=await readRunwayCheckpoint({userId:viewer.userId,apiEnvironmentKey:viewer.apiEnvironmentKey,securityIdentity:viewer.securityIdentity});
+      if(!current())return;
+      if(checkpoint){
+        let available=DEFAULT_MARKET_FILTER_CHIPS;
+        let selected=available.find(chip=>chip.tag===checkpoint.tag);
+        if(!selected){
+          try{if(!current())return;const loaded=await fetchMarketFilterChipsQuery(user?.id);if(!current())return;if(loaded.length)available=loaded;}catch{}
+          if(!current())return;
+          selected=available.find(chip=>chip.tag===checkpoint.tag);
+        }
+        if(selected && (status==='authenticated'||selected.id!=='for-you')){
+          launchCheckpointRef.current=checkpoint;
+          if (initialFeedSnapshot?.resume?.anchorCollectionId!==checkpoint.anchorCollectionId || initialFeedSnapshot?.identity.tag!==checkpoint.tag) {
+            paintedFeedKey.current=null;itemsRef.current=[];liveEligibility.clear();setItems([]);setActivePageIndex(0);feedActiveIndex=0;feedScrollOffset=0;feedScrollY.setValue(0);setHasLoadedFirstPage(false);setLoading(true);
+          }
+          setFilterChips(available);setSelectedFilterId(selected.id);
+        }
+      }
+      // Without a captured durable checkpoint, legacy cached rows are only
+      // old presentation hints; do not mount them as a resume position.
+      if(!launchCheckpointRef.current){paintedFeedKey.current=null;itemsRef.current=[];liveEligibility.clear();setItems([]);setActivePageIndex(0);feedActiveIndex=0;feedScrollOffset=0;feedScrollY.setValue(0);setHasLoadedFirstPage(false);setLoading(true);}
+      setCheckpointReady(true);
+    })().catch(()=>{if(current()){paintedFeedKey.current=null;itemsRef.current=[];liveEligibility.clear();setItems([]);setActivePageIndex(0);feedActiveIndex=0;setHasLoadedFirstPage(false);setLoading(true);setCheckpointReady(true)}});
+    return()=>{live=false};
+  },[status,user?.id,securityIdentity,apiEnvironmentKey,sessionScope]);
   const previousFeedKey = useRef(feedKey);
   const allowInitialResumeRef = useRef(true);
   const positionInitializedRef = useRef(false);
@@ -1202,10 +1270,37 @@ function RunwayFeedSession() {
       // global index belonged to the old list and must not seed this mount.
       feedActiveIndex = changedFilter ? 0 : initialResumeIndex;
       feedScrollOffset = 0;
+      if (changedFilter) feedScrollY.setValue(0);
     }
-  }, [feedKey, initialResumeIndex]);
-  const scopeHasPainted = paintedFeedKey.current === feedKey;
+  }, [feedKey, initialResumeIndex, feedScrollY]);
+  const scopeHasPainted = checkpointReady && networkReceiptKeyRef.current===feedKey && paintedFeedKey.current === feedKey;
+  const selectFilter=useCallback((id:string)=>{
+    if(id===selectedFilterId)return;
+    launchCheckpointRef.current=null;allowInitialResumeRef.current=false;
+    explicitFilterSelectionRef.current=true;setSelectedFilterId(id);
+  },[selectedFilterId]);
   const safeResumePlaceholder = resumePlaceholder?.key === feedKey ? resumePlaceholder.resume : null;
+  const onExpiredRunwayRows=useCallback((expired:string[])=>{
+    if(!isRequestScopeCurrent())return;
+    const next={...collectionMediaMapRef.current};
+    for(const id of expired)delete next[id];
+    collectionMediaMapRef.current=next;setCollectionMediaMap(next);
+    setVisibleMetaCollectionId(current=>current&&expired.includes(current)?null:current);
+    setCommentsTarget(current=>current&&expired.includes(current.collectionId)?null:current);
+  },[isRequestScopeCurrent]);
+  const currentReceiptScope=useCallback(()=>isRequestScopeCurrent()&&paintedFeedKey.current===feedKey,[isRequestScopeCurrent,feedKey]);
+  const currentReceiptRows=useCallback(()=>itemsRef.current,[]);
+  const {canAct:canActOnRunwayRow,expiryRevision}=useRunwayReceiptAuthority({
+    current:currentReceiptScope,
+    getRows:currentReceiptRows,known:liveEligibility,ready:scopeHasPainted,
+    committedRevision:eligibilityRevision,committedRows:items,onExpired:onExpiredRunwayRows,
+  });
+  const canActOnRunwayMedia=useCallback((item:MarketItem|null|undefined,mediaId:string)=>{
+    if(!item||!canActOnRunwayRow(item))return false;
+    const fallback=buildFallbackMediaItems(item);const hydrated=collectionMediaMapRef.current[item.collectionId]??[];
+    const current=hydrated.length>fallback.length?hydrated:fallback.length?fallback:hydrated;
+    return current.length?current.some(media=>media.id===mediaId):item.id===mediaId;
+  },[canActOnRunwayRow]);
   const cursorGeneration = useRef(0);
   const firstPageFlight = useRef<{ scope: typeof requestScope; mode: RunwayRefreshMode; done: Promise<void> } | null>(null);
   const feedLoopEnabled = false;
@@ -1226,32 +1321,52 @@ function RunwayFeedSession() {
   );
   const settleFence = useMemo(() => createRunwaySettleFence(Boolean(initialFeedSnapshot?.resume && initialFeedSnapshot.items.length)), []);
   const pendingCorrectionRef = useRef<RunwayCorrectionTicket | null>(null);
+  const appliedCorrectionRef = useRef<{receipt:RunwayListReceipt;index:number} | null>(null);
+  const [correctionRevision,setCorrectionRevision]=useState(0);
+  const positionEpochRef = useRef(0);
   const listReceipt = useMemo<RunwayListReceipt>(() => ({
     scope: requestScope, key: feedKey, rows: items, height: pageHeight, serial: ++feedListReceiptSerial,
   }), [requestScope, feedKey, items, pageHeight]);
   React.useLayoutEffect(() => {
     settleFence.activate(listReceipt);
     let frame: number | null = null;
-    const ticket = pendingCorrectionRef.current;
-    if (ticket && ticket.scope !== requestScope) pendingCorrectionRef.current = null;
+    let ticket = pendingCorrectionRef.current;
+    if (ticket && ticket.scope !== requestScope) pendingCorrectionRef.current = ticket = null;
+    // One correction owner for a committed data/geometry pair, never two
+    // independent scroll commands in the same frame.
+    if (checkpointReady && feedViewportReady && listReceipt.rows.length && paintedFeedKey.current === feedKey) {
+      const previousHeight = appliedPageHeightRef.current;
+      if (previousHeight <= 0) {
+        appliedPageHeightRef.current=listReceipt.height;
+        feedScrollOffset = feedActiveIndex * listReceipt.height;
+        feedScrollY.setValue(feedScrollOffset);
+      } else if (previousHeight !== listReceipt.height) {
+        if(feedActiveIndex===0)appliedPageHeightRef.current=listReceipt.height;
+        else if(!ticket)pendingCorrectionRef.current=ticket=settleFence.correction(requestScope,listReceipt.rows,feedActiveIndex);
+      }
+      if(ticket&&ticket.rows!==listReceipt.rows)pendingCorrectionRef.current=ticket=settleFence.correction(requestScope,listReceipt.rows,feedActiveIndex);
+    }
     if (ticket?.scope === requestScope && ticket.rows === listReceipt.rows) {
-      pendingCorrectionRef.current = null;
-      // The next data array must already have committed. A newer real gesture,
-      // anchor, geometry or list receipt makes this old correction obsolete.
+      const correction = ticket;
       frame = requestAnimationFrame(() => {
-        if (!settleFence.canCorrect(ticket, listReceipt, requestScope.live,
+        if (!settleFence.canCorrect(correction, listReceipt, isRequestScopeCurrent(),
           paintedFeedKey.current === feedKey && feedPositionKey === feedKey,
-          itemsRef.current, feedActiveIndex, feedGestureActiveRef.current)) return;
-        if (listReceipt.height <= 0) return;
-        feedScrollOffset = ticket.index * listReceipt.height;
-        feedListRef.current?.scrollToOffset({ offset: feedScrollOffset, animated: false });
+          itemsRef.current, feedActiveIndex, isFeedMotionActive()) ||
+          listReceipt.height <= 0 || !feedListRef.current ||
+          (appliedCorrectionRef.current?.receipt === listReceipt && appliedCorrectionRef.current.index === correction.index)) return;
+        pendingCorrectionRef.current=null;appliedPageHeightRef.current=listReceipt.height;
+        appliedCorrectionRef.current = {receipt:listReceipt,index:correction.index};
+        correctionCountRef.current += 1;
+        feedScrollOffset = correction.index * listReceipt.height;
+        scrollDevLog('vertical-correction', {reason:'committed-position',receipt:listReceipt.serial,correctionCount:correctionCountRef.current,currentIndex:correction.index,targetOffset:feedScrollOffset});
+        feedListRef.current.scrollToOffset({ offset: feedScrollOffset, animated: false });
       });
     }
     return () => {
       if (frame !== null) cancelAnimationFrame(frame);
       settleFence.deactivate(listReceipt);
     };
-  }, [settleFence, listReceipt, requestScope, feedKey]);
+  }, [settleFence, listReceipt, requestScope, feedKey, feedViewportReady, feedScrollY, isFeedMotionActive, checkpointReady,correctionRevision]);
 
   /**
    * Circular buffer: [ghost(last)] [item0...itemN] [ghost(first)]
@@ -1429,38 +1544,6 @@ function RunwayFeedSession() {
   }, [viewportGeometryKey]);
 
   useEffect(() => {
-    if (!feedViewportReady) return;
-    const previousHeight = appliedPageHeightRef.current;
-    appliedPageHeightRef.current = pageHeight;
-    if (previousHeight <= 0) {
-      feedScrollOffset = activePageIndex * pageHeight;
-      return;
-    }
-    if (previousHeight === pageHeight || feedActiveIndex <= 0) return;
-
-    correctionCountRef.current += 1;
-    const targetOffset = feedActiveIndex * pageHeight;
-    scrollDevLog('vertical-correction', {
-      reason: 'window-geometry-change',
-      correctionCount: correctionCountRef.current,
-      previousHeight,
-      pageHeight,
-      currentIndex: feedActiveIndex,
-      targetOffset,
-    });
-    const ticket = settleFence.correction(requestScope, itemsRef.current, feedActiveIndex);
-    if (!ticket) return;
-    const frame = requestAnimationFrame(() => {
-      if (!settleFence.canCorrect(ticket, listReceipt, requestScope.live,
-        paintedFeedKey.current === feedKey && feedPositionKey === feedKey,
-        itemsRef.current, feedActiveIndex, feedGestureActiveRef.current)) return;
-      feedScrollOffset = targetOffset;
-      feedListRef.current?.scrollToOffset({ offset: targetOffset, animated: false });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [feedViewportReady, pageHeight, activePageIndex, settleFence, listReceipt, requestScope, feedKey]);
-
-  useEffect(() => {
     if (!feedLoopEnabled || feedViewportHeight <= 0 || pageHeight <= 1 || feedItems.length < 3) {
       return;
     }
@@ -1478,9 +1561,6 @@ function RunwayFeedSession() {
     });
   }, [currentLoopKey, feedItems.length, feedLoopEnabled, feedLoopHeadOffset, feedViewportHeight, pageHeight]);
 
-  useEffect(() => {
-    collectionMediaMapRef.current = collectionMediaMap;
-  }, [collectionMediaMap]);
 
   /**
    * Seed the pill from the feed payload itself.
@@ -1493,10 +1573,10 @@ function RunwayFeedSession() {
   useEffect(() => {
     if (status !== 'authenticated' || items.length === 0 || !scopeHasPainted) return;
     for (const item of items) {
-      if (!item.brandId) continue;
+      if (!item.brandId || !currentRunwayEligibility(liveEligibility,item.collectionId)) continue;
       seedBrandPatchStatus(item.brandId, Boolean(item.viewerState?.isPatched ?? item.isPatched));
     }
-  }, [items, status, scopeHasPainted]);
+  }, [items, status, scopeHasPainted, liveEligibility]);
 
   useEffect(() => {
     if (!deferredWorkReady) return;
@@ -1513,11 +1593,9 @@ function RunwayFeedSession() {
       visibleIndex: activePageIndex,
       previousIndex,
       jumpDistance,
-      itemId: activeItem?.id,
-      itemTitle: activeItem?.collectionTitle,
+      hasEligibleActiveItem: canActOnRunwayRow(activeItem),
       snapToInterval: pageHeight || null,
       itemLayoutLength: pageHeight || null,
-      isModernAdre: activeItem?.collectionTitle?.includes('Modern Ad') || false,
     });
   }, [activePageIndex, items, pageHeight, scopeHasPainted]);
 
@@ -1536,8 +1614,8 @@ function RunwayFeedSession() {
     ];
     candidateIndices.forEach((candidateIndex) => {
       const candidateItem = candidateIndex >= 0 ? items[candidateIndex] : null;
-      const candidateMedia = candidateItem ? buildFallbackMediaItems(candidateItem)[0] : null;
-      if (!candidateMedia) return;
+      const candidateMedia = candidateItem && canActOnRunwayRow(candidateItem) ? buildFallbackMediaItems(candidateItem)[0] : null;
+      if (!candidateMedia||!candidateItem||!canActOnRunwayMedia(candidateItem,candidateMedia.id)) return;
       // Same source and cache key `FeedMediaSlide` -> `FeedImage` renders, or
       // the prefetch lands under a key the visible image never reads.
       const target = resolveFeedImagePrefetchTarget({
@@ -1554,14 +1632,14 @@ function RunwayFeedSession() {
         mediaIndex: candidateMedia.mediaIndex,
       });
     });
-  }, [activePageIndex, items, scopeHasPainted]);
+  }, [activePageIndex, items, scopeHasPainted, canActOnRunwayRow,canActOnRunwayMedia]);
 
   useEffect(() => {
-    if (!deferredWorkReady) return undefined;
+    if (!deferredWorkReady||!isRequestScopeCurrent()) return undefined;
     let mounted = true;
 
     void fetchMarketFilterChipsQuery(user?.id).then((chips) => {
-      if (!mounted || !chips.length) return;
+      if (!mounted || !isRequestScopeCurrent()||!chips.length) return;
       devLog('HomeFeed', 'Filter chips loaded', chips.map(c => ({ id: c.id, label: c.label, tag: c.tag })));
       setFilterChips(chips);
       setSelectedFilterId((current) => {
@@ -1575,12 +1653,16 @@ function RunwayFeedSession() {
     return () => {
       mounted = false;
     };
-  }, [deferredWorkReady, user?.id]);
+  }, [deferredWorkReady, user?.id,isRequestScopeCurrent]);
 
   useEffect(() => {
     if (previousFeedKey.current === feedKey) return;
     previousFeedKey.current = feedKey;
     pendingCorrectionRef.current = null;
+    pendingAnchorValidationRef.current = null;pendingAnchorAttemptRef.current=null;
+    automaticAnchorRetry.reset();networkReceiptKeyRef.current=null;
+    setNextCursor(null);setHasNextPage(false);
+    liveEligibility.clear();
     settleFence.clearRestoration();
     paintedFeedKey.current = null;
     itemsRef.current = [];
@@ -1617,7 +1699,7 @@ function RunwayFeedSession() {
   const isLikelyNetworkError = (msg: string) => /network|timeout|failed to fetch|connection/i.test(msg);
 
   const loadFirstPage = useCallback((mode: RunwayRefreshMode) => {
-    if (!requestScope.live || status === 'loading' || (status === 'authenticated' && !user?.id)) return Promise.resolve();
+    if (!checkpointReady || !isRequestScopeCurrent() || status === 'loading' || (status === 'authenticated' && !user?.id) || (mode==='initial'&&!canAutoValidate())) return Promise.resolve();
     const existing = firstPageFlight.current;
     if (existing?.scope === requestScope) {
       existing.mode = mergeRunwayRefreshIntent(existing.mode, mode);
@@ -1625,17 +1707,20 @@ function RunwayFeedSession() {
       return existing.done;
     }
 
+    if (mode==='pull') {deferredFeedRefreshRef.current=null;launchCheckpointRef.current=null;}
     const flight = { scope: requestScope, mode, done: Promise.resolve() };
     firstPageFlight.current = flight;
     setRefreshing(mode === 'pull');
+    setEligibilityChecking(true);
     setError(null);
     setIsNetworkError(false);
     flight.done = Promise.resolve().then(async () => {
+      let queuedPull = false;
       try {
         let resume: RunwayResume | null = null;
         if (flight.mode === 'initial') {
           const cached = await readCachedMarketFeed(cacheIdentity);
-          if (!requestScope.live) return;
+          if (!isRequestScopeCurrent()) return;
           if (cached && flight.mode === 'initial') {
             resume = allowInitialResumeRef.current ? cached.snapshot.resume : null;
             if (resume && !cached.snapshot.items.length) {
@@ -1643,8 +1728,9 @@ function RunwayFeedSession() {
               setHasLoadedFirstPage(true);
               setLoading(false);
             }
-            if (cached.snapshot.items.length && paintedFeedKey.current !== feedKey) {
+            if (cached.snapshot.items.length && paintedFeedKey.current !== feedKey && launchCheckpointRef.current && cached.snapshot.resume?.anchorCollectionId===launchCheckpointRef.current.anchorCollectionId) {
               const cachedItems = sortFeedItemsForDisplay(cached.snapshot.items);
+              // Existing metadata is a location hint, not fresh authority.
               paintedFeedKey.current = feedKey;
               const restoreIndex = resolveRunwayResumeIndex(cachedItems, resume);
               feedActiveIndex = restoreIndex;
@@ -1652,65 +1738,131 @@ function RunwayFeedSession() {
               if (resume) settleFence.suppressRestoration();
               itemsRef.current = cachedItems;
               setItems(cachedItems);
-              setNextCursor(cached.snapshot.nextCursor);
-              setHasNextPage(cached.snapshot.hasNextPage);
+              // Legacy cursor is never reused before a fresh server receipt.
+              setNextCursor(null);setHasNextPage(false);
               setHasLoadedFirstPage(true);
               setLoading(false);
             }
-            if (cached.snapshot.items.length && cached.isFresh && lastRevalidatedFeedKey === feedKey) return;
+            // A remount always requests current authority, even with a warm hint.
           }
         }
 
         navPerf.mark(`runway_refresh_${flight.mode}`, 'tabs→runway');
-        const result = await fetchMarketFeedPage({ cursor: null, tag: activeTag, counts: 'combined' });
-        if (!requestScope.live) return;
+        const checkpoint=launchCheckpointRef.current;
+        const checkpointAnchor=checkpoint && checkpoint.tag===activeTag?checkpoint.anchorCollectionId:null;
+        // On a fresh process/scope ONLY the durable captured checkpoint can
+        // authorize a resume query; legacy metadata/inert cache cannot revive
+        // a consumed checkpoint after an interrupted cache write.
+        const bootstrap=networkReceiptKeyRef.current!==feedKey;
+        const requestedAnchor = chooseRunwayRequestAnchor({pull:flight.mode==='pull',bootstrap,checkpointAnchor,activeAnchor:paintedFeedKey.current===feedKey?itemsRef.current[feedActiveIndex]?.collectionId??null:null});
+        const userValidatedAnchor=!!requestedAnchor && pendingAnchorValidationRef.current===requestedAnchor;
+        if(userValidatedAnchor)pendingAnchorAttemptRef.current=requestedAnchor;
+        const result = await fetchMarketFeedPage({ cursor: null, tag: activeTag, counts: 'combined',
+          ...(requestedAnchor ? {resumeAnchorId:requestedAnchor,resumeSecurityIdentity:cacheIdentity.securityIdentity,resumeViewer:status==='authenticated'?'authenticated' as const:'guest' as const} : {}) });
+        if (!isRequestScopeCurrent()) return;
+        // A pull requested during an anchor query must still fetch the normal
+        // ranked first page, not treat the pinned response as a manual reset.
+        if (flight.mode === 'pull' && requestedAnchor) {queuedPull=true;return;}
+        if(requestedAnchor && !result.resumeStatus){
+          if(!canActOnRunwayRow(itemsRef.current[feedActiveIndex]))setError('Runway could not verify the saved position. Try again.');
+          return;
+        }
+        if(checkpoint&&checkpoint.tag===activeTag&&checkpoint.anchorCollectionId===requestedAnchor&&result.resumeStatus){
+          if(result.resumeStatus==='UNAVAILABLE'){
+            await consumeRunwayCheckpoint({userId:cacheIdentity.userId,apiEnvironmentKey:cacheIdentity.apiEnvironmentKey,securityIdentity:cacheIdentity.securityIdentity},checkpoint);
+            if(!isRequestScopeCurrent())return;
+          }
+          if(launchCheckpointRef.current===checkpoint)launchCheckpointRef.current=null;
+        }
         const incoming = sortFeedItemsForDisplay(result.items);
         const paint = () => {
-          if (!requestScope.live) return;
-          const previous = paintedFeedKey.current === feedKey ? itemsRef.current : [];
-          // A cached anchor is a location hint, never authority. The fresh
-          // response supplies every rendered row and every viewer action.
+          if (!isRequestScopeCurrent()) return;
+          const previous = !bootstrap&&paintedFeedKey.current === feedKey ? itemsRef.current : [];
+          const previousGeometry=paintedFeedKey.current===feedKey?itemsRef.current:[];
+          if (flight.mode === 'pull' && requestedAnchor) {queuedPull=true;return;}
+          // Same-viewer warm rows are a position window, not a visibility list.
+          // Preserve occupied offsets; only a fresh exact anchor receipt may
+          // update it, and stale rows render inert rather than old media/actions.
           const previousAnchor = projectRunwayResume(previous, previous[feedActiveIndex]?.collectionId);
-          const desiredResume = flight.mode === 'pull' ? null : previousAnchor ?? resume;
-          const incomingIds = new Set(incoming.map(item => item.collectionId));
-          const currentById = new Map(incoming.map(item => [item.collectionId, item]));
-          const safePrevious = previous.filter(item => incomingIds.has(item.collectionId)).map(item => currentById.get(item.collectionId)!);
-          const previousIndex = resolveRunwayResumeIndex(safePrevious, desiredResume);
-          const next = reconcileFeedItems(safePrevious, incoming, previousIndex, flight.mode);
-          const targetIndex = resolveRunwayResumeIndex(next, desiredResume);
+          const desiredResume = flight.mode==='pull'||bootstrap?null:previousAnchor;
+          const plan = planWarmRunwayRefresh(previous,incoming,feedActiveIndex,requestedAnchor,result.resumeStatus,flight.mode==='pull');
+          if (plan.kind === 'hold') {
+            const freshById=new Map(incoming.filter(row=>row.collectionId!==plan.invalidatedId).map(row=>[row.collectionId,row]));
+            const sameSlots=plan.items.map(row=>freshById.get(row.collectionId)??row);
+            const matched=sameSlots.filter(row=>freshById.get(row.collectionId)===row);
+            liveEligibility.clear();rememberRunwayEligibility(liveEligibility,matched);
+            collectionMediaMapRef.current={};setCollectionMediaMap({});hydratedCollectionIdsRef.current.clear();
+            setVisibleMetaCollectionId(current=>current&&currentRunwayEligibility(liveEligibility,current)?current:null);
+            setCommentsTarget(null);
+            setEligibilityRevision(revision=>revision+1);
+            itemsRef.current=sameSlots;setItems(sameSlots);
+            if(plan.invalidatedId)void clearMarketFeedSnapshot(cacheIdentity);
+            const active=sameSlots[feedActiveIndex];
+            if(canAutoValidate()&&active&&active.collectionId!==requestedAnchor&&automaticAnchorRetry.claim(active,canActOnRunwayRow(active),firstPageFlight.current===flight||isFeedMotionActive())==='start')void loadFirstPageRef.current('dirty');
+            return;
+          }
+          const next = plan.items;
+          const targetIndex = previous.length ? plan.index : (bootstrap&&result.resumeStatus==='RESTORED'&&requestedAnchor?Math.max(0,next.findIndex(row=>row.collectionId===requestedAnchor)):resolveRunwayResumeIndex(next, desiredResume));
           const oldIndex = feedActiveIndex;
+          if (plan.kind === 'replace' && previous.length) {
+            positionEpochRef.current += 1;
+            liveEligibility.clear();
+            const retained = new Set(next.map(row=>row.collectionId));
+            const safeMedia = Object.fromEntries(Object.entries(collectionMediaMapRef.current).filter(([id])=>retained.has(id)));
+            collectionMediaMapRef.current=safeMedia;setCollectionMediaMap(safeMedia);
+          }
+          const freshRows=plan.anchorUnavailable ? incoming.filter(row=>row.collectionId!==requestedAnchor) : incoming;
+          // A fresh response authorizes only its actual matching payloads.
+          liveEligibility.clear();
+          rememberRunwayEligibility(liveEligibility,freshRows);
+          setVisibleMetaCollectionId(current=>current&&currentRunwayEligibility(liveEligibility,current)?current:null);
+          setCommentsTarget(null);
+          pruneRunwayEligibility(liveEligibility,next);
+          collectionMediaMapRef.current={};setCollectionMediaMap({});
+          hydratedCollectionIdsRef.current.clear();
+          setEligibilityRevision(revision=>revision+1);
           feedActiveIndex = targetIndex;
           setActivePageIndex(targetIndex);
-          if (desiredResume && (!previous.length || oldIndex !== targetIndex)) settleFence.suppressRestoration();
+          if ((desiredResume||bootstrap&&result.resumeStatus==='RESTORED') && (!previous.length || oldIndex !== targetIndex)) settleFence.suppressRestoration();
           if (flight.mode === 'pull') settleFence.clearRestoration();
           setResumePlaceholder(null);
-          pendingCorrectionRef.current = previous.length && oldIndex !== targetIndex && feedListRef.current
+          pendingCorrectionRef.current = previousGeometry.length && oldIndex !== targetIndex && feedListRef.current
             ? settleFence.correction(requestScope, next, targetIndex) : null;
           cursorGeneration.current += 1;
-          lastRevalidatedFeedKey = feedKey;
           paintedFeedKey.current = feedKey;
+          networkReceiptKeyRef.current=feedKey;
           itemsRef.current = next;
           setItems(next);
-          setNextCursor(result.nextCursor ?? null);
-          setHasNextPage(result.hasNextPage);
+          if(plan.useFreshCursor){setNextCursor(result.nextCursor ?? null);setHasNextPage(result.hasNextPage);}
           setHasLoadedFirstPage(true);
+          // Cache only fresh response DTOs; the stable visual prefix is not a
+          // new authority receipt and must never acquire a renewed cache TTL.
           void writeCachedMarketFeed(cacheIdentity, {
-            items: next,
+            items: freshRows,
             nextCursor: result.nextCursor ?? null,
             hasNextPage: result.hasNextPage,
-          }, next[targetIndex]?.collectionId).catch(() => {});
+          }, freshRows.find(row=>row.collectionId===next[targetIndex]?.collectionId)?.collectionId).catch(() => {});
+          if(userValidatedAnchor&&pendingAnchorValidationRef.current===requestedAnchor&&result.resumeStatus)pendingAnchorValidationRef.current=null;
+          if ((flight.mode==='pull'||explicitFilterSelectionRef.current||(userValidatedAnchor&&result.resumeStatus==='RESTORED'&&next[targetIndex]?.collectionId===requestedAnchor)) && next[targetIndex] && canActOnRunwayRow(next[targetIndex])) {
+            explicitFilterSelectionRef.current=false;launchCheckpointRef.current=null;
+            void persistRunwayCheckpoint(cacheIdentity,next[targetIndex].collectionId);
+          }
         };
-        if (feedGestureActiveRef.current && paintedFeedKey.current === feedKey && itemsRef.current.length) {
+        if (isFeedMotionActive() && paintedFeedKey.current === feedKey && itemsRef.current.length) {
           deferredFeedRefreshRef.current = paint;
         } else paint();
       } catch (failure) {
-        if (!requestScope.live) return;
+        if (!isRequestScopeCurrent()) return;
         const denied = isSessionReadDenied(failure);
         if (denied) {
           deferredFeedRefreshRef.current = null;
           deferredPaginationRef.current = null;
           pendingCorrectionRef.current = null;
-          lastRevalidatedFeedKey = null;
+          pendingAnchorValidationRef.current = null;pendingAnchorAttemptRef.current=null;
+          automaticAnchorRetry.reset();networkReceiptKeyRef.current=null;
+          liveEligibility.clear();
+          setCommentsTarget(null);setVisibleMetaCollectionId(null);
+          collectionMediaMapRef.current={};setCollectionMediaMap({});hydratedCollectionIdsRef.current.clear();
           void clearMarketFeedSnapshot(cacheIdentity);
           paintedFeedKey.current = null;
           setResumePlaceholder(null);
@@ -1724,26 +1876,45 @@ function RunwayFeedSession() {
           setHasNextPage(false);
           setHasLoadedFirstPage(false);
         }
-        if (warmReadDisposition({ hasData: paintedFeedKey.current === feedKey, pending: false, error: failure }) === 'error') {
+        if (warmReadDisposition({ hasData: paintedFeedKey.current === feedKey&&canActOnRunwayRow(itemsRef.current[feedActiveIndex]), pending: false, error: failure }) === 'error') {
           const message = denied ? 'Runway is unavailable for this session.' : toErrorMessage(failure);
           setError(message);
           setIsNetworkError(!denied && isLikelyNetworkError(message));
         }
       } finally {
         if (firstPageFlight.current === flight) firstPageFlight.current = null;
-        if (requestScope.live) {
+        if (isRequestScopeCurrent()) {
           setLoading(false);
           setRefreshing(false);
+          setEligibilityChecking(false);
+          const pending = pendingAnchorValidationRef.current;
+          if (queuedPull) void loadFirstPageRef.current('pull');
+          else if (pending && pendingAnchorAttemptRef.current!==pending && !isFeedMotionActive() && itemsRef.current[feedActiveIndex]?.collectionId===pending && !currentRunwayEligibility(liveEligibility,pending)) {
+            // Follow-on flight consumes this exact genuine settled anchor.
+            void loadFirstPageRef.current('dirty');
+          } else {
+            const active=itemsRef.current[feedActiveIndex];
+            if(canAutoValidate()&&automaticAnchorRetry.take(active,canActOnRunwayRow(active),isFeedMotionActive()))void loadFirstPageRef.current('dirty');
+          }
         }
       }
     });
     return flight.done;
-  }, [activeTag, cacheIdentity, feedKey, requestScope, status, user?.id, settleFence]);
+  }, [activeTag, cacheIdentity, feedKey, requestScope, status, user?.id, settleFence, isFeedMotionActive, liveEligibility, checkpointReady,canActOnRunwayRow,automaticAnchorRetry,canAutoValidate]);
+  loadFirstPageRef.current=loadFirstPage;
+  // One automatic active-row revalidation per exact retained receipt. A
+  // failed/unknown response leaves a usable Retry, never a retry loop.
+  useEffect(()=>{
+    if(!autoNavFocused||!autoAppActive||!canAutoValidate()||!scopeHasPainted||!isRequestScopeCurrent()||networkReceiptKeyRef.current!==feedKey)return;
+    const active=itemsRef.current[feedActiveIndex];
+    const busy=firstPageFlight.current?.scope===requestScope||isFeedMotionActive();
+    const eligible=canActOnRunwayRow(active);
+    if(automaticAnchorRetry.take(active,eligible,busy)||automaticAnchorRetry.claim(active,eligible,busy)==='start')void loadFirstPageRef.current('dirty');
+  },[scopeHasPainted,feedKey,activePageIndex,items,expiryRevision,eligibilityRevision,isRequestScopeCurrent,canActOnRunwayRow,requestScope,isFeedMotionActive,automaticAnchorRetry,canAutoValidate,autoNavFocused,autoAppActive]);
 
   const hydrateCollectionMedia = useCallback(async (item: MarketItem | null | undefined) => {
     const collectionId = item?.collectionId?.trim();
-    if (!collectionId || !item || !requestScope.live || paintedFeedKey.current !== feedKey ||
-        !itemsRef.current.some(current => current.collectionId === collectionId)) return;
+    if (!collectionId || !item || !canActOnRunwayRow(item)) return;
     const hasStrictFeedMedia = Boolean(
       (Array.isArray(item.mediaItems) && item.mediaItems.length > 0) || item.primaryMedia,
     );
@@ -1757,12 +1928,12 @@ function RunwayFeedSession() {
       return;
     }
     if (hydratedCollectionIdsRef.current.has(collectionId)) return;
-    if (pendingCollectionIdsRef.current.has(collectionId)) return;
+    if (pendingCollectionIdsRef.current.get(collectionId)===item) return;
 
-    pendingCollectionIdsRef.current.add(collectionId);
+    pendingCollectionIdsRef.current.set(collectionId,item);
     try {
       const detail = await brandApi.getCollectionDetail(collectionId, { scope: 'design' });
-      if (!requestScope.live) return;
+      if (!canActOnRunwayRow(item)) return;
       if (!detail) {
         hydratedCollectionIdsRef.current.add(collectionId);
         return;
@@ -1821,13 +1992,9 @@ function RunwayFeedSession() {
         return;
       }
 
-      setCollectionMediaMap((prev) => {
-        if (prev[collectionId]?.length) return prev;
-        return {
-          ...prev,
-          [collectionId]: normalizedMediaItems,
-        };
-      });
+      if (!canActOnRunwayRow(item)||collectionMediaMapRef.current[collectionId]?.length)return;
+      const mediaMap={...collectionMediaMapRef.current,[collectionId]:normalizedMediaItems};
+      collectionMediaMapRef.current=mediaMap;setCollectionMediaMap(mediaMap);
       // Only write thread state when there are NEW keys. A no-op map clone was
       // re-rendering every visible row after each settle hydration — the
       // progressive "shakier after a few scrolls" report.
@@ -1849,9 +2016,9 @@ function RunwayFeedSession() {
     } catch {
       // Keep the feed on its current fallback media if hydration fails.
     } finally {
-      if (requestScope.live) pendingCollectionIdsRef.current.delete(collectionId);
+      if (pendingCollectionIdsRef.current.get(collectionId)===item) pendingCollectionIdsRef.current.delete(collectionId);
     }
-  }, [requestScope, feedKey]);
+  }, [requestScope, feedKey, liveEligibility,canActOnRunwayRow]);
 
   // Hydrate the current design and its immediate runway before the swipe
   // settles. Legacy feed rows need their angle list from the detail endpoint;
@@ -1919,8 +2086,7 @@ function RunwayFeedSession() {
 
     settledWorkRef.current = InteractionManager.runAfterInteractions(() => {
       settledWorkRef.current = null;
-      if (!activeItem || !requestScope.live || paintedFeedKey.current !== feedKey ||
-          itemsRef.current[nextIndex]?.collectionId !== activeItem.collectionId) return;
+      if (!activeItem || !canActOnRunwayRow(activeItem) || itemsRef.current[nextIndex]!==activeItem) return;
 
       const viewedKey = `${activeItem.collectionId}:${nextIndex}`;
       if (!viewedFeedItemKeysRef.current.has(viewedKey)) {
@@ -1942,7 +2108,7 @@ function RunwayFeedSession() {
       if (nextIndex !== previousIndex) {
         trackMobileEvent('feed_item_swiped', {
           sourceScreen: 'runway_feed',
-          fromItemId: items[previousIndex]?.collectionId ?? null,
+          fromItemId: canActOnRunwayRow(items[previousIndex])?items[previousIndex].collectionId:null,
           toItemId: activeItem.collectionId,
           direction: nextIndex > previousIndex ? 'down' : 'up',
           fromPosition: previousIndex,
@@ -1961,7 +2127,7 @@ function RunwayFeedSession() {
         deferredUntilIdle: true,
       });
     });
-  }, [activeTag, feedLoopEnabled, hydrateCollectionMedia, items, feedKey, requestScope]);
+  }, [activeTag, feedLoopEnabled, hydrateCollectionMedia, items, canActOnRunwayRow]);
 
   useEffect(() => {
     if (!items.length || paintedFeedKey.current !== feedKey) return;
@@ -1979,13 +2145,14 @@ function RunwayFeedSession() {
   }, [activePageIndex, items.length, scheduleSettledFeedWork, feedKey, settleFence]);
 
   const openCommentsSheet = useCallback((item: MarketItem) => {
-    if (!item.collectionId) return;
+    if (!canActOnRunwayRow(item)) return;
     setCommentsTarget({
       collectionId: item.collectionId,
       title: item.collectionTitle,
+      item,
     });
     void hydrateCollectionMedia(item);
-  }, [hydrateCollectionMedia]);
+  }, [hydrateCollectionMedia,canActOnRunwayRow]);
 
   const closeCommentsSheet = useCallback(() => {
     setCommentsTarget(null);
@@ -2014,6 +2181,7 @@ function RunwayFeedSession() {
     async (mediaId: string) => {
       const entry = threadSyncRef.current.get(mediaId);
       if (!entry || entry.inFlight || entry.timer) return;
+      if(!canActOnRunwayMedia(entry.item,mediaId)||(collectionMediaMapRef.current[entry.item.collectionId]??null)!==entry.hydratedReceipt){threadSyncRef.current.delete(mediaId);return;}
       const want = entry.desired;
       if (want === entry.confirmed.threaded) {
         threadSyncRef.current.delete(mediaId);
@@ -2023,6 +2191,7 @@ function RunwayFeedSession() {
       const previous = entry.confirmed;
       try {
         const result = await setCollectionMediaThread(mediaId, want);
+        if(!canActOnRunwayMedia(entry.item,mediaId)||(collectionMediaMapRef.current[entry.item.collectionId]??null)!==entry.hydratedReceipt||threadSyncRef.current.get(mediaId)!==entry)return;
         entry.confirmed = { threaded: result.threaded, count: result.threads };
         trackMobileEvent('thread_toggled', {
           sourceScreen: 'runway_feed',
@@ -2035,6 +2204,7 @@ function RunwayFeedSession() {
           result: 'success',
         });
       } catch {
+        if(!canActOnRunwayMedia(entry.item,mediaId)||(collectionMediaMapRef.current[entry.item.collectionId]??null)!==entry.hydratedReceipt||threadSyncRef.current.get(mediaId)!==entry)return;
         trackMobileEvent('thread_toggled', {
           sourceScreen: 'runway_feed',
           itemId: entry.collectionId ?? mediaId,
@@ -2068,7 +2238,7 @@ function RunwayFeedSession() {
       });
       if (!entry.timer) void flushThreadIntent(mediaId);
     },
-    [paintThreadState],
+    [paintThreadState,canActOnRunwayMedia],
   );
 
   /**
@@ -2080,7 +2250,7 @@ function RunwayFeedSession() {
   const handleThreadPress = useCallback(
     (
       mediaId: string | null | undefined,
-      collectionId?: string | null,
+      item?:MarketItem,
       fallbackThreaded = false,
       fallbackCount = 0,
     ) => {
@@ -2088,17 +2258,21 @@ function RunwayFeedSession() {
       if (!normalizedMediaId) return;
       if (status !== 'authenticated') return;
 
-      const normalizedCollectionId = typeof collectionId === 'string' ? collectionId.trim() : '';
+      if(!item||!canActOnRunwayMedia(item,normalizedMediaId))return;
+      const normalizedCollectionId=item.collectionId;
       const shown = threadStateByMediaRef.current[normalizedMediaId] ?? {
         threaded: fallbackThreaded,
         count: fallbackCount,
       };
       let entry = threadSyncRef.current.get(normalizedMediaId);
+      if(entry&&(entry.item!==item||entry.hydratedReceipt!==(collectionMediaMapRef.current[item.collectionId]??null))){if(entry.timer)clearTimeout(entry.timer);threadSyncRef.current.delete(normalizedMediaId);entry=undefined;}
       if (!entry) {
         entry = {
           desired: shown.threaded,
           confirmed: shown,
           collectionId: normalizedCollectionId || null,
+          item,
+          hydratedReceipt:collectionMediaMapRef.current[item.collectionId]??null,
           timer: null,
           inFlight: false,
         };
@@ -2131,7 +2305,7 @@ function RunwayFeedSession() {
         void flushThreadIntent(normalizedMediaId);
       }, THREAD_SETTLE_MS);
     },
-    [activePageIndex, flushThreadIntent, paintThreadState, status],
+    [activePageIndex, flushThreadIntent, paintThreadState, status,canActOnRunwayMedia],
   );
 
   /**
@@ -2149,7 +2323,7 @@ function RunwayFeedSession() {
    * subscribes, so this feed follows them).
    */
   const handlePatchBrand = useCallback(
-    (brandId?: string | null, brandName?: string | null) => {
+    (brandId?: string | null, brandName?: string | null,item?:MarketItem) => {
       const normalizedBrandId = typeof brandId === 'string' ? brandId.trim() : '';
       if (!normalizedBrandId) return;
 
@@ -2157,7 +2331,9 @@ function RunwayFeedSession() {
         async () => {
           // Flips the pill now; rapid taps settle into one request. Toast once,
           // for a change that actually happened, never per tap.
+          if(!canActOnRunwayRow(item))return;
           const outcome = await toggleBrandPatch(normalizedBrandId);
+          if(!canActOnRunwayRow(item))return;
           if (outcome.status === 'settled' && outcome.changed) {
             toast.success(`${outcome.patched ? 'Patched' : 'Unpatched'} ${brandName ?? 'brand'}`);
           } else if (outcome.status === 'failed') {
@@ -2174,7 +2350,7 @@ function RunwayFeedSession() {
         { message: 'Sign in to patch brands' },
       );
     },
-    [requireAuth, toast],
+    [requireAuth, toast,canActOnRunwayRow],
   );
 
   const handleOpenBrand = useCallback((brandId?: string | null, username?: string | null) => {
@@ -2229,7 +2405,7 @@ function RunwayFeedSession() {
 
     requireAuth(
       async () => {
-        if (savingLookByCollectionIdRef.current[collectionId]) return;
+        if (!canActOnRunwayRow(item)||savingLookByCollectionIdRef.current[collectionId]) return;
 
         const wasSaved = Boolean(savedLookByCollectionIdRef.current[collectionId]);
         const nextSaved = !wasSaved;
@@ -2252,6 +2428,7 @@ function RunwayFeedSession() {
               designId: collectionId,
               legacyCollectionId: collectionId,
             });
+            if(!canActOnRunwayRow(item))return;
             trackMobileEvent('design_unsaved', {
               sourceScreen: 'runway_feed',
               targetType: 'DESIGN',
@@ -2267,6 +2444,7 @@ function RunwayFeedSession() {
               designId: collectionId,
               legacyCollectionId: collectionId,
             });
+            if(!canActOnRunwayRow(item))return;
             trackMobileEvent('design_saved', {
               sourceScreen: 'runway_feed',
               targetType: 'DESIGN',
@@ -2278,6 +2456,7 @@ function RunwayFeedSession() {
             toast.success(CLIP_ADDED_TOAST);
           }
         } catch (error) {
+          if(!canActOnRunwayRow(item))return;
           savedLookByCollectionIdRef.current = {
             ...savedLookByCollectionIdRef.current,
             [collectionId]: wasSaved,
@@ -2297,7 +2476,7 @@ function RunwayFeedSession() {
       },
       { message: 'Sign in to save looks' },
     );
-  }, [activePageIndex, requireAuth, toast]);
+  }, [activePageIndex, requireAuth, toast,canActOnRunwayRow]);
 
   const handleCarouselIndexChange = useCallback((collectionId: string, nextIndex: number) => {
     if ((carouselIndexMap.get(collectionId) ?? 0) === nextIndex) return;
@@ -2389,6 +2568,14 @@ function RunwayFeedSession() {
   const renderFeedItem = useCallback(
     ({ item: entry, index }: { item: FeedListEntry; index: number }) => {
       const item = entry.item;
+      const hydratedReceipt=collectionMediaMap[item.collectionId]??null;
+      const canAct=()=>canActOnRunwayRow(item)&&(collectionMediaMapRef.current[item.collectionId]??null)===hydratedReceipt;
+      if (!canAct()) return (
+        <View testID="runway-awaiting-eligibility" style={{height:pageHeight,backgroundColor:theme.colors.runwayStage,alignItems:'center',justifyContent:'center'}}>
+          <AppText variant="captionRegular">{error&&entry.realIndex===activePageIndex?'Unable to verify this design.':'Restoring this design…'}</AppText>
+          {entry.realIndex===activePageIndex&&!eligibilityChecking?(<QuickPressable testID="runway-retry-eligibility" accessibilityRole="button" accessibilityLabel="Retry design verification" onPress={()=>{if(canAutoValidate()&&isRequestScopeCurrent()&&itemsRef.current[feedActiveIndex]===item&&!canActOnRunwayRow(item))void loadFirstPageRef.current('dirty')}}><AppText variant="bodyBold">Retry</AppText></QuickPressable>):null}
+        </View>
+      );
       const fallbackMediaItems = fallbackMediaByCollection[item.collectionId] ?? [];
       const hydratedMediaItems = collectionMediaMap[item.collectionId] ?? [];
       const mediaItems =
@@ -2492,8 +2679,8 @@ function RunwayFeedSession() {
           activeMediaIndex={activeMediaIndex}
           isActive={isActiveFeedItem}
           renderVersion={rowRenderVersion}
-          onCarouselIndexChange={handleCarouselIndexChange}
-          onContentPress={toggleMetaOverlay}
+          onCarouselIndexChange={(...args)=>{if(canAct())handleCarouselIndexChange(...args)}}
+          onContentPress={id=>{if(canAct())toggleMetaOverlay(id)}}
           badgeOverlay={
             <NewDropBadge
               itemId={item.collectionId}
@@ -2507,6 +2694,7 @@ function RunwayFeedSession() {
           actionRail={
             <FeedActionRail
               item={item}
+              canAct={canAct}
               brandName={brandName}
               currentMediaId={currentMediaId}
               isThreaded={isThreaded}
@@ -2546,16 +2734,16 @@ function RunwayFeedSession() {
               visible={isMetaVisible}
               commerceActions={pairedActions.bag || pairedActions.message ? (
                 <View style={styles.pairedCommerce}>
-                  {pairedActions.bag ? <FeedBagAction item={item} active={isCommercePageActive} paired /> : null}
+                  {pairedActions.bag ? <FeedBagAction item={item} active={isCommercePageActive} paired canAct={canAct} /> : null}
                   {pairedActions.message ? (
-                    <QuickPressable ref={guide.visible&&isCommercePageActive ? view=>{if(view)guideMessageViews.current.set(index,view);else guideMessageViews.current.delete(index);} : undefined} style={styles.pairedMessageButton} onPress={() => handleMessageBrand(item)}
+                    <QuickPressable ref={guide.visible&&isCommercePageActive ? view=>{if(view)guideMessageViews.current.set(index,view);else guideMessageViews.current.delete(index);} : undefined} style={styles.pairedMessageButton} onPress={() => {if(canAct())handleMessageBrand(item,canAct)}}
                       accessibilityRole="button" accessibilityLabel="Message Brand">
                       <AppText variant="captionBold" tone="inverse" style={styles.pairedActionText}>Message Brand</AppText>
                     </QuickPressable>
                   ) : null}
                 </View>
               ) : null}
-              onBrandPress={() => handleOpenBrand(item.brandId, item.username)}
+              onBrandPress={() => {if(canAct())handleOpenBrand(item.brandId,item.username)}}
             />
           }
         />
@@ -2564,6 +2752,11 @@ function RunwayFeedSession() {
     [
       activePageIndex,
       carouselRevision,
+      eligibilityRevision,
+      expiryRevision,
+      eligibilityChecking,error,isRequestScopeCurrent,canAutoValidate,
+      canActOnRunwayRow,
+      liveEligibility,
       nativePagingFallback,
       reduceMotion,
       bottomClearance,
@@ -2596,7 +2789,7 @@ function RunwayFeedSession() {
   );
 
   const handleFeedScrollBeginDrag = useCallback(() => {
-    if (!settleFence.begin(listReceipt, requestScope.live,
+    if (!settleFence.begin(listReceipt, isRequestScopeCurrent(),
       paintedFeedKey.current === feedKey && feedPositionKey === feedKey, itemsRef.current)) return;
     feedGestureActiveRef.current = true;
     scrollStartedAtRef.current = Date.now();
@@ -2607,10 +2800,12 @@ function RunwayFeedSession() {
     (offset: number, result?: RunwayPagerSettle): boolean => {
       // Reject a queued native/custom callback before it mutates any global,
       // gesture state, React state, persistence or analytics inputs.
+      const realGesture=feedGestureActiveRef.current || (!!result && !result.canceled);
       if (!Number.isFinite(offset) || pageHeight <= 0 || !feedItems.length ||
-          !settleFence.settle(listReceipt, requestScope.live,
+          (!realGesture && !settleFence.mayScheduleSettledWork()) ||
+          !settleFence.settle(listReceipt, isRequestScopeCurrent(),
             paintedFeedKey.current === feedKey && feedPositionKey === feedKey,
-            itemsRef.current, feedGestureActiveRef.current)) return false;
+            itemsRef.current, realGesture)) return false;
       feedGestureActiveRef.current = false;
       const rawIndex = Math.max(
         0,
@@ -2688,12 +2883,18 @@ function RunwayFeedSession() {
         return true;
       }
 
+      if(realGesture){pendingCorrectionRef.current=null;appliedPageHeightRef.current=listReceipt.height;}
       settledFromIndexRef.current = previousIndex;
       feedActiveIndex = measuredRealIndex;
       setActivePageIndex(measuredRealIndex);
       const anchor = feedItems[rawIndex]?.item.collectionId;
-      if (anchor && requestScope.live && paintedFeedKey.current === feedKey) {
-        void persistRunwayPosition(cacheIdentity, { items: itemsRef.current, nextCursor, hasNextPage }, anchor);
+      if (anchor && isRequestScopeCurrent() && paintedFeedKey.current === feedKey) {
+        if (canActOnRunwayRow(feedItems[rawIndex]?.item)) {
+          if (realGesture) {launchCheckpointRef.current=null;void persistRunwayCheckpoint(cacheIdentity,anchor);}
+        } else if (realGesture) {
+          pendingAnchorValidationRef.current=anchor;pendingAnchorAttemptRef.current=null;
+          void loadFirstPageRef.current('dirty');
+        }
       }
       const refreshPaint = deferredFeedRefreshRef.current;
       const pagePaint = deferredPaginationRef.current;
@@ -2701,6 +2902,8 @@ function RunwayFeedSession() {
       deferredPaginationRef.current = null;
       refreshPaint?.();
       pagePaint?.();
+      const active=itemsRef.current[feedActiveIndex];
+      if(canAutoValidate()&&automaticAnchorRetry.take(active,canActOnRunwayRow(active),!!firstPageFlight.current||isFeedMotionActive()))void loadFirstPageRef.current('dirty');
       // Four pages of runway, not two. `loadMore` resolves into `setItems`,
       // which rebuilds `fallbackMediaByCollection`, `feedItems` and therefore
       // every mounted row. At a two-page lead that landed while the next swipe
@@ -2710,15 +2913,15 @@ function RunwayFeedSession() {
       // active-row paint commits before pagination mutates the list.
       if (measuredRealIndex >= items.length - FEED_PREFETCH_LEAD_PAGES && hasNextPage) {
         requestAnimationFrame(() => {
-          if (!settleFence.currentList(listReceipt, requestScope.live,
+          if (!settleFence.currentList(listReceipt, isRequestScopeCurrent(),
             paintedFeedKey.current === feedKey && feedPositionKey === feedKey, itemsRef.current) ||
-            feedActiveIndex !== measuredRealIndex || feedGestureActiveRef.current) return;
+            feedActiveIndex !== measuredRealIndex || isFeedMotionActive()) return;
           void loadMore();
         });
       }
       return true;
     },
-    [activePageIndex, feedItems, feedLoopEnabled, feedLoopHeadOffset, hasNextPage, items.length, pageHeight, cacheIdentity, feedKey, nextCursor, requestScope, settleFence, listReceipt],
+    [activePageIndex, feedItems, feedLoopEnabled, feedLoopHeadOffset, hasNextPage, items.length, pageHeight, cacheIdentity, feedKey, nextCursor, requestScope, settleFence, listReceipt, isFeedMotionActive, liveEligibility,canActOnRunwayRow,automaticAnchorRetry,canAutoValidate],
   );
 
   // Android drops onMomentumScrollEnd when the finger releases exactly on a
@@ -2770,74 +2973,77 @@ function RunwayFeedSession() {
   const feedKeyExtractor = useCallback((entry: FeedListEntry) => entry.listKey, []);
 
   const handleScrollToIndexFailed = useCallback(({ index }: { index: number }) => {
-    if (!settleFence.currentList(listReceipt, requestScope.live,
+    if (!settleFence.currentList(listReceipt, isRequestScopeCurrent(),
       paintedFeedKey.current === feedKey && feedPositionKey === feedKey, itemsRef.current) ||
-      index !== feedActiveIndex || feedGestureActiveRef.current) return;
+      index !== feedActiveIndex || isFeedMotionActive()) return;
     const ticket = settleFence.correction(requestScope, itemsRef.current, index);
     if (!ticket) return;
-    correctionCountRef.current += 1;
-    scrollDevLog('vertical-correction', {
-      reason: 'initial-index-recovery',
-      correctionCount: correctionCountRef.current,
-      currentIndex: feedActiveIndex,
-      targetIndex: index,
-      pageHeight,
-    });
     requestAnimationFrame(() => {
-      if (!settleFence.canCorrect(ticket, listReceipt, requestScope.live,
+      if (!settleFence.canCorrect(ticket, listReceipt, isRequestScopeCurrent(),
         paintedFeedKey.current === feedKey && feedPositionKey === feedKey,
-        itemsRef.current, feedActiveIndex, feedGestureActiveRef.current)) return;
+        itemsRef.current, feedActiveIndex, isFeedMotionActive()) ||
+        !feedListRef.current || (appliedCorrectionRef.current?.receipt===listReceipt && appliedCorrectionRef.current.index===index)) return;
+      appliedCorrectionRef.current={receipt:listReceipt,index};
+      correctionCountRef.current += 1;
+      scrollDevLog('vertical-correction',{reason:'initial-index-recovery',receipt:listReceipt.serial,correctionCount:correctionCountRef.current,currentIndex:feedActiveIndex,targetIndex:index,pageHeight});
       feedScrollOffset = index * pageHeight;
-      feedListRef.current?.scrollToOffset({ offset: feedScrollOffset, animated: false });
+      feedListRef.current.scrollToOffset({ offset: feedScrollOffset, animated: false });
     });
-  }, [pageHeight, settleFence, listReceipt, requestScope, feedKey]);
+  }, [pageHeight, settleFence, listReceipt, requestScope, feedKey, isFeedMotionActive]);
 
   const loadMore = useCallback(async () => {
     if (!hasNextPage || !nextCursor || loading || refreshing || loadingMoreInFlightRef.current || deferredPaginationRef.current) return;
-    if (!requestScope.live || paintedFeedKey.current !== feedKey) return;
+    if (!isRequestScopeCurrent()||!canUseRunwayPagination(feedKey,networkReceiptKeyRef.current,paintedFeedKey.current,nextCursor,hasNextPage)) return;
     const generation = cursorGeneration.current;
     loadingMoreInFlightRef.current = true;
 
     try {
       const res = await fetchMarketFeedPage({ cursor: nextCursor, tag: activeTag, counts: 'combined' });
-      if (!requestScope.live || generation !== cursorGeneration.current) return;
+      if (!isRequestScopeCurrent() || networkReceiptKeyRef.current!==feedKey || generation !== cursorGeneration.current) return;
       const paint = () => {
-        if (!requestScope.live || generation !== cursorGeneration.current) return;
-        setItems((prev) => {
-          const seenCollectionIds = new Set(prev.map((item) => item.collectionId));
-          const nextItems = res.items.filter((item) => !seenCollectionIds.has(item.collectionId));
-          return [...prev, ...nextItems];
-        });
+        if (!isRequestScopeCurrent() || networkReceiptKeyRef.current!==feedKey || generation !== cursorGeneration.current) return;
+        const freshById=new Map(res.items.map(row=>[row.collectionId,row]));
+        const previous=itemsRef.current;
+        const existingIds=new Set(previous.map(row=>row.collectionId));
+        const next=[...previous.map(row=>freshById.get(row.collectionId)??row),...res.items.filter(row=>!existingIds.has(row.collectionId))];
+        const media={...collectionMediaMapRef.current};
+        for(const row of res.items){delete media[row.collectionId];hydratedCollectionIdsRef.current.delete(row.collectionId);}
+        setCommentsTarget(current=>current&&freshById.has(current.collectionId)?null:current);
+        setVisibleMetaCollectionId(current=>current&&freshById.has(current)?null:current);
+        collectionMediaMapRef.current=media;setCollectionMediaMap(media);
+        rememberRunwayEligibility(liveEligibility,res.items);itemsRef.current=next;setItems(next);
+        setEligibilityRevision(revision=>revision+1);
         setNextCursor(res.nextCursor ?? null);
         setHasNextPage(res.hasNextPage);
       };
-      if (feedGestureActiveRef.current) deferredPaginationRef.current = paint;
+      if (isFeedMotionActive()) deferredPaginationRef.current = paint;
       else paint();
     } catch {
       // Best-effort pagination; keep current items.
     } finally {
       loadingMoreInFlightRef.current = false;
     }
-  }, [activeTag, feedKey, hasNextPage, loading, nextCursor, refreshing, requestScope]);
+  }, [activeTag, feedKey, hasNextPage, loading, nextCursor, refreshing, requestScope, isFeedMotionActive, liveEligibility]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active' || !requestScope.live || paintedFeedKey.current !== feedKey || feedGestureActiveRef.current) return;
-      const anchor = itemsRef.current[feedActiveIndex]?.collectionId;
-      if (anchor) void persistRunwayPosition(cacheIdentity, { items: itemsRef.current, nextCursor, hasNextPage }, anchor);
+      if (state === 'active' || !isRequestScopeCurrent() || paintedFeedKey.current !== feedKey || isFeedMotionActive()) return;
+      // A previously accepted genuine settle has already written the durable
+      // checkpoint; never promote retained mixed DTOs on backgrounding.
     });
     return () => subscription.remove();
-  }, [cacheIdentity, feedKey, nextCursor, hasNextPage, requestScope]);
+  }, [cacheIdentity, feedKey, nextCursor, hasNextPage, requestScope, isFeedMotionActive, liveEligibility]);
 
   const onRefresh = useCallback(() => loadFirstPage('pull'), [loadFirstPage]);
   const feedGestureScope = `${status}:${user?.id ?? 'guest'}:${feedListKey}`;
-  const feedGestureIdentity = `${feedGestureScope}:${listReceipt.serial}:${pageHeight}`;
+  const feedGestureIdentity = runwayMotionIdentity(feedGestureScope,pageHeight,positionEpochRef.current);
   const previousGestureScope = useRef(feedGestureScope);
   useEffect(() => {
     const sameScope = previousGestureScope.current === feedGestureScope;
     previousGestureScope.current = feedGestureScope;
     if (!feedGestureActiveRef.current) return;
     feedGestureActiveRef.current = false;
+    if(pendingCorrectionRef.current)setCorrectionRevision(revision=>revision+1);
     const refreshPaint = deferredFeedRefreshRef.current;
     const pagePaint = deferredPaginationRef.current;
     deferredFeedRefreshRef.current = null;
@@ -2851,6 +3057,7 @@ function RunwayFeedSession() {
   const feedPagerGesture = useRunwayPagerGesture({ axis: 'vertical', scrollRef: feedListRef, pageSize: pageHeight,
     count: feedItems.length, identity: feedGestureIdentity, enabled: !nativePagingFallback && feedViewportReady && !commentsTarget && feedItems.length > 0,
     reduceMotion, refreshEnabled: !refreshing && activePageIndex === 0,
+    activityRef:feedPagerMotionRef,
     onStart: handleFeedScrollBeginDrag, onSettled: result => {
       if (commitFeedSettledOffset(result.offset, result) && result.refresh) void onRefresh();
     },
@@ -2876,21 +3083,23 @@ function RunwayFeedSession() {
     [nativePagingFallback, activePageIndex, onRefresh, refreshing, theme.colors.primary],
   );
 
-  useEffect(() => {
-    // `loadFirstPage` is keyed on the auth identity (it rides in the feed cache
-    // key). Auth boots as 'loading', so running here would fetch an anonymous
-    // feed, then refetch the moment the stored session resolves — a guaranteed
-    // extra cold load on every launch. Wait for auth to settle; the memory
-    // snapshot already gives us something to paint in the meantime.
-    void loadFirstPage('initial');
-  }, [loadFirstPage, status]);
+  // Only one actual bootstrap per captured screen/feed scope. Losing focus
+  // or changing a callback cannot issue another initial/anchor request.
+  // Explicit retries, pull, and focused dirty revalidation remain deliberate.
+  useRunwayBootstrap({
+    scope:requestScope,
+    ready:checkpointReady&&status!=='loading'&&(status!=='authenticated'||!!user?.id),
+    foreground:autoNavFocused&&autoAppActive&&guide.focused,
+    current:()=>isRequestScopeCurrent()&&canAutoValidate(),
+    start:()=>void loadFirstPageRef.current('initial'),
+  });
 
   useFocusEffect(
     useCallback(() => {
       // A realtime content event (e.g. a design approval/publish) flagged the
       // feed as stale while we were away. Silently revalidate so the newly
       // surfaced content shows on return without a manual pull-to-refresh.
-      if (requestScope.live && status !== 'loading' && consumeMarketFeedDirty()) {
+      if (canAutoValidate()&&isRequestScopeCurrent()&&networkReceiptKeyRef.current===feedKey && status !== 'loading' && consumeMarketFeedDirty()) {
         void loadFirstPage('dirty');
       }
       // The store refetches at most once a minute, so every visit can ask.
@@ -2915,7 +3124,7 @@ function RunwayFeedSession() {
           });
         }
       }
-    }, [feedItems.length, loadFirstPage, loadPatchedBrands, pageHeight, requestScope, status]),
+    }, [feedItems.length, loadFirstPage, loadPatchedBrands, pageHeight, requestScope, status,canAutoValidate,feedKey,guide.focused,autoAppActive]),
   );
 
   const guideTarget = useCallback((step:number):View|null=>{
@@ -2987,7 +3196,7 @@ function RunwayFeedSession() {
                         key={chip.id}
                         label={chip.label}
                         selected={chip.id === selectedFilterId}
-                        onPress={() => setSelectedFilterId(chip.id)}
+                        onPress={() => selectFilter(chip.id)}
                       />
                     ))}
                   </ScrollView>
@@ -3040,17 +3249,17 @@ function RunwayFeedSession() {
           now, so they resolve ambient tokens like every other screen's do. */}
       {!scopeHasPainted && safeResumePlaceholder ? (
         <View style={styles.loadingWrap} testID="runway-resume-placeholder">
-          <AppText variant="bodyBold">{safeResumePlaceholder.rows.find(row => row.collectionId === safeResumePlaceholder.anchorCollectionId)?.title || 'Runway'}</AppText>
+          <AppText variant="bodyBold">Runway</AppText>
           <AppText variant="captionRegular">{error ? 'Reconnect to restore this design.' : 'Restoring your place on Runway…'}</AppText>
           {error ? <NetworkErrorState onRetry={() => void loadFirstPage('initial')} /> : null}
         </View>
       ) : !scopeHasPainted && !error && items.length > 0 ? (
         <FeedSkeleton pageHeight={pageHeight} topOffset={insets.top} bottomClearance={bottomClearance} />
-      ) : error && isNetworkError && !showBlockingLoader ? (
+      ) : shouldShowRunwayGlobalError(error,scopeHasPainted,items.length) && isNetworkError && !showBlockingLoader ? (
         <View style={styles.loadingWrap}>
           <NetworkErrorState onRetry={() => void loadFirstPage('dirty')} />
         </View>
-      ) : error && !showBlockingLoader ? (
+      ) : shouldShowRunwayGlobalError(error,scopeHasPainted,items.length) && !showBlockingLoader ? (
         <View style={styles.loadingWrap}>
           <ScreenState
             kind="server"
@@ -3065,7 +3274,7 @@ function RunwayFeedSession() {
           contentContainerStyle={{ flexGrow: 1, paddingBottom: overlayScrollPadding }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.primary} />}
           showsVerticalScrollIndicator={false}>
-          <FeedEmptyState onStartExploring={() => setSelectedFilterId(visibleFilterChips[0]?.id ?? DEFAULT_MARKET_FILTER_CHIPS[0].id)} />
+          <FeedEmptyState onStartExploring={() => selectFilter(visibleFilterChips[0]?.id ?? DEFAULT_MARKET_FILTER_CHIPS[0].id)} />
         </ScrollView>
       ) : (
         <Animated.View
@@ -3143,9 +3352,9 @@ function RunwayFeedSession() {
         progress={commentsProgress}
         onSheetHeight={setCommentsSheetHeight}
         contentScaled
-        visible={Boolean(commentsTarget)}
-        collectionId={commentsTarget?.collectionId ?? null}
-        collectionTitle={commentsTarget?.title ?? null}
+        visible={Boolean(commentsTarget&&canActOnRunwayRow(commentsTarget.item))}
+        collectionId={commentsTarget&&canActOnRunwayRow(commentsTarget.item)?commentsTarget.collectionId:null}
+        collectionTitle={commentsTarget&&canActOnRunwayRow(commentsTarget.item)?commentsTarget.title:null}
         onClose={closeCommentsSheet}
       />
     </SafeAreaView>

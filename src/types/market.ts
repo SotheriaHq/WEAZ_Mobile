@@ -94,6 +94,7 @@ export type MarketFeedResponse = {
   items: MarketItem[];
   hasNextPage: boolean;
   nextCursor?: string | null;
+  resumeStatus?: 'RESTORED' | 'UNAVAILABLE';
 };
 
 export type RunwayPinnedExhaustedReason =

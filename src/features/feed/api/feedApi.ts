@@ -1,4 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getApiEnvironmentKey, getApiSecurityIdentity } from '@/src/api/httpClient';
+import { createRunwayCheckpointStore, type RunwayCheckpointViewer, type RunwayCheckpoint } from '@/src/features/feed/utils/runwayCheckpoint';
 
 import { getMarketFeed, type GetMarketFeedParams } from '@/src/api/MarketApi';
 import type { FeedCacheIdentity, FeedPageResult, PersistedFeedSnapshot } from '@/src/features/feed/api/feed.dto';
@@ -7,7 +9,6 @@ import { parseRunwayResume, projectRunwayResume } from '@/src/features/feed/util
 import { sanitizeFeedItems } from '@/src/features/feed/api/feed.schema';
 import {
   getFeedCacheMemoryKey,
-  getPersistedFeedCacheKey,
   PERSISTED_FEED_CACHE_PREFIX,
 } from '@/src/features/feed/utils/feedKeys';
 import { feedDevLog, feedDevWarn } from '@/src/features/feed/utils/feedDiagnostics';
@@ -17,6 +18,13 @@ const PERSISTED_CACHE_VERSION = 3;
 
 const memoryCache = new Map<string, PersistedFeedSnapshot>();
 const feedDisk = createBoundedStartupCache(AsyncStorage, 'wiez.public.feed.v4', {maxEntries: 8, maxBytes: 1024 * 1024, maxEntryBytes: 256 * 1024});
+const runwayCheckpoint = createRunwayCheckpointStore({
+  getItem:key=>AsyncStorage.getItem(key),setItem:(key,value)=>AsyncStorage.setItem(key,value),
+  getAllKeys:()=>AsyncStorage.getAllKeys(),multiRemove:keys=>AsyncStorage.multiRemove([...keys]),
+},()=>({environment:getApiEnvironmentKey(),securityIdentity:getApiSecurityIdentity()}));
+export const readRunwayCheckpoint = (viewer:RunwayCheckpointViewer)=>runwayCheckpoint.read(viewer);
+export const persistRunwayCheckpoint = (identity:FeedCacheIdentity,anchorCollectionId:string)=>runwayCheckpoint.persist(identity,anchorCollectionId);
+export const consumeRunwayCheckpoint = (viewer:RunwayCheckpointViewer,expected:RunwayCheckpoint)=>runwayCheckpoint.consume(viewer,expected);
 let feedGeneration = 0;
 let migration: Promise<void> | null = null;
 const migrateLegacyFeed = () => migration ??= AsyncStorage.getAllKeys().then(keys => {
@@ -46,9 +54,6 @@ export const consumeMarketFeedDirty = () => {
   return true;
 };
 
-const getStorageErrorReason = (error: unknown) =>
-  error instanceof Error ? error.message : typeof error === 'string' ? error : 'unknown-storage-error';
-
 const isMatchingSnapshot = (
   snapshot: PersistedFeedSnapshot | null,
   identity: FeedCacheIdentity,
@@ -57,6 +62,7 @@ const isMatchingSnapshot = (
   snapshot.identity?.feedType === identity.feedType &&
   snapshot.identity?.apiEnvironmentKey === identity.apiEnvironmentKey &&
   snapshot.identity?.userId === identity.userId &&
+  (snapshot.identity?.securityIdentity ?? null) === (identity.securityIdentity ?? null) &&
   snapshot.identity?.tag === identity.tag &&
   Array.isArray(snapshot.items) &&
   typeof snapshot.cachedAt === 'number' && isStartupCacheFresh(snapshot.cachedAt);
@@ -93,7 +99,6 @@ export const readCachedMarketFeed = async (identity: FeedCacheIdentity) => {
     if (!isMatchingSnapshot(parsed, identity)) {
       feedDevLog('cache-discarded', {
         reason: 'version-or-identity-mismatch',
-        cacheKey: getPersistedFeedCacheKey(identity),
         expectedVersion: PERSISTED_CACHE_VERSION,
         actualVersion: parsed?.version ?? null,
       });
@@ -106,7 +111,6 @@ export const readCachedMarketFeed = async (identity: FeedCacheIdentity) => {
     remember(memoryKey, snapshot);
     feedDevLog('stale-cache-used', {
       source: 'persisted',
-      cacheKey: getPersistedFeedCacheKey(identity),
       version: snapshot.version,
       itemCount: snapshot.items.length,
       isFresh: Date.now() - snapshot.cachedAt < FEED_CACHE_TTL_MS,
@@ -120,7 +124,7 @@ export const readCachedMarketFeed = async (identity: FeedCacheIdentity) => {
     if (__DEV__) {
       console.warn('[feed-cache]', {
         event: 'persisted-cache-read-failed',
-        reason: getStorageErrorReason(error),
+        reason: 'storage-read-failed',
       });
     }
     return null;
@@ -152,7 +156,6 @@ export const writeCachedMarketFeed = async (
 
   try {
     feedDevLog('cache-write', {
-      cacheKey: getPersistedFeedCacheKey(identity),
       version: snapshot.version,
       itemCount: items.length,
     });
@@ -211,7 +214,7 @@ export const clearCachedMarketFeed = async () => {
   feedGeneration += 1;
   memoryCache.clear();
   marketFeedDirty = false;
-  await feedDisk.clear();
+  await Promise.all([feedDisk.clear(),runwayCheckpoint.clear()]);
 
   try {
     const keys = await AsyncStorage.getAllKeys();
@@ -228,12 +231,19 @@ export const fetchMarketFeedPage = async (
   params: GetMarketFeedParams,
 ): Promise<FeedPageResult> => {
   feedDevLog('fetch-page', {
-    cursor: params.cursor ?? null,
+    hasCursor: Boolean(params.cursor),
     tag: params.tag ?? null,
   });
   const page = await getMarketFeed(params);
-  return {
-    ...page,
-    items: sanitizeFeedItems(page.items),
-  };
+  const items = sanitizeFeedItems(page.items);
+  const {resumeStatus,...rest}=page;
+  if(params.resumeAnchorId){
+    if((resumeStatus==='RESTORED' && items[0]?.collectionId===params.resumeAnchorId) ||
+      (resumeStatus==='UNAVAILABLE' && !items.some(item=>item.collectionId===params.resumeAnchorId))) {
+      if(items.length!==page.items.length)throw Error('Runway resume response is unavailable');
+      return {...rest,items,resumeStatus};
+    }
+    throw Error('Runway resume response is unavailable');
+  }
+  return {...rest,items};
 };

@@ -285,6 +285,9 @@ jobs:
           node --test scripts/test-market-v2-full-pagination.cjs
           npm run test:market-overnight-restore
 
+      - name: Runway exact checkpoint, resume transport and warm receipt lifecycle
+        run: npm run test:runway-resume-closeout
+
       - name: Market presentation contract
         run: npm run test:market-presentation-contract
 
