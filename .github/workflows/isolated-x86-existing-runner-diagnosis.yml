@@ -1,0 +1,17 @@
+name: Existing runner Android SDK diagnosis (read-only)
+on:
+  pull_request:
+    types: [synchronize]
+permissions:
+  contents: read
+jobs:
+  existing-runner-diagnosis:
+    if: github.event.action == 'synchronize' && github.event.before == '3b7d54d6f786e72c3cb08060745e107f11f88302' && github.event.pull_request.number == 298 && github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/sit-x86-native-visual-proof-20270101'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Enumerate existing capabilities only
+        run: bash scripts/test-x86-existing-runner-diagnosis.sh
