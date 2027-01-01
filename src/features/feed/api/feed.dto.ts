@@ -7,6 +7,7 @@ export type FeedFilterKey = string | null;
 export type FeedCacheIdentity = {
   tag: FeedFilterKey;
   userId: string | null;
+  securityIdentity: string | null;
   feedType: 'market';
   apiEnvironmentKey: string;
 };

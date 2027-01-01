@@ -16,7 +16,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { StartupWordmark } from '@/src/brand/StartupWordmark';
+import { ColdStartupGate } from '@/src/brand/ColdStartupGate';
 import 'react-native-reanimated';
 import { useReducedMotion } from 'react-native-reanimated';
 
@@ -95,18 +95,12 @@ export const unstable_settings = {
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 void SplashScreen.preventAutoHideAsync();
 
-// The JS rendition starts from the exact native splash mark, then draws the
-// existing vector wordmark only while actual boot prerequisites are pending.
-function StartupFallback() {
-  return <StartupWordmark onVisible={() => hideNativeSplashOnce('startup-fallback-layout')} />;
-}
-
 void applyAndroidSystemBarsPolicy('light', 'module-load');
 
 let rootLayoutMountCount = 0;
 let rootBootstrapMountCount = 0;
 let splashHideCallCount = 0;
-let splashHidden = false;
+let splashHidePromise: Promise<void> | null = null;
 // Captured at module load (before React boots) so splash-visible time spans the
 // whole native-splash → first-shell window, not just the React lifetime.
 const bootStartedAt = Date.now();
@@ -116,20 +110,17 @@ function devBootLog(event: string, details?: Record<string, unknown>) {
   console.log('[boot]', details ? { event, ...details } : { event });
 }
 
-function hideNativeSplashOnce(reason: string) {
-  if (splashHidden) return;
-  splashHidden = true;
+function hideNativeSplashOnce(): Promise<void> {
+  if (splashHidePromise) return splashHidePromise;
   splashHideCallCount += 1;
   devBootLog('hide-native-splash', {
-    reason,
+    reason: 'startup-overlay-layout',
     splashHideCallCount,
     splashVisibleMs: Date.now() - bootStartedAt,
   });
-  void SplashScreen.hideAsync().catch((error) => {
-    if (__DEV__) {
-      console.warn('[boot] hide-native-splash failed', error);
-    }
-  });
+  // The overlay owns the handoff, even if the route shell is already ready.
+  splashHidePromise = SplashScreen.hideAsync();
+  return splashHidePromise;
 }
 
 function NotificationSetup() {
@@ -478,8 +469,10 @@ function AndroidSystemBarsRouteSync({
 
 function RootBootstrap({
   fontsReady,
+  onShellReady,
 }: {
   fontsReady: boolean;
+  onShellReady: () => void;
 }) {
   /*
     The gap in the attribution.
@@ -548,7 +541,7 @@ function RootBootstrap({
     return (
       <>
         <AndroidSystemBarsRouteSync scheme="light" bootReady={false} />
-        <StartupFallback />
+        <View style={styles.appRoot} />
       </>
     );
   }
@@ -561,7 +554,7 @@ function RootBootstrap({
           authStatus: status,
           fallbackVisibleMs: Date.now() - bootStartedAt,
         });
-        hideNativeSplashOnce('root-bootstrap-layout');
+        onShellReady();
       }}
     >
       <AndroidSystemBarsRouteSync scheme={scheme} bootReady />
@@ -593,6 +586,8 @@ export default function RootLayout() {
     //  per Rule 5, so there are no glyphs left for it to serve.)
   });
   const [fontsTimeout, setFontsTimeout] = useState(false);
+  const [shellReady, setShellReady] = useState(false);
+  const onShellReady = useCallback(() => setShellReady(true), []);
 
   useEffect(() => {
     let isMounted = true;
@@ -678,17 +673,19 @@ export default function RootLayout() {
     }
   }, [error, fontsReady, fontsTimeout, loaded, usingFontFallback]);
 
-  if (!fontsReady) {
-    return <StartupFallback />;
-  }
-
-  return <RootLayoutNav fontsReady={fontsReady} />;
+  return (
+    <ColdStartupGate shellReady={shellReady} hideNative={hideNativeSplashOnce} recoverNativeHide={SplashScreen.hide}>
+      {fontsReady ? <RootLayoutNav fontsReady={fontsReady} onShellReady={onShellReady} /> : null}
+    </ColdStartupGate>
+  );
 }
 
 function RootLayoutNav({
   fontsReady,
+  onShellReady,
 }: {
   fontsReady: boolean;
+  onShellReady: () => void;
 }) {
   // Native gestures need this root: the island's chips recognise touch-down
   // on the UI thread (see `FixedDockButton`), not through the JS responder.
@@ -708,7 +705,7 @@ function RootLayoutNav({
               <BagCountProvider>
                 <BagFlowProvider>
                   <ScreenChromeProvider>
-                    <RootBootstrap fontsReady={fontsReady} />
+                    <RootBootstrap fontsReady={fontsReady} onShellReady={onShellReady} />
                   </ScreenChromeProvider>
                 </BagFlowProvider>
               </BagCountProvider>

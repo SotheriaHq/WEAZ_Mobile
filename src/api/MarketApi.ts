@@ -2,7 +2,7 @@ import { RUNWAY_CATEGORIES } from '@/src/constants/runwayCategories';
 import type { AxiosRequestConfig } from 'axios';
 import { Platform } from 'react-native';
 
-import { apiClient } from '@/src/api/httpClient';
+import { apiClient, getApiSecurityIdentity } from '@/src/api/httpClient';
 import { feedContractDevLog } from '@/src/features/feed/utils/feedDiagnostics';
 import { resolveCatalogEntityType } from '@/src/features/catalog/catalogEntity';
 import type { MarketFeedResponse, RunwayPinnedFeedResponse } from '@/src/types/market';
@@ -13,6 +13,9 @@ export type GetMarketFeedParams = {
   limit?: number;
   tag?: string | null;
   counts?: 'combined' | undefined;
+  resumeAnchorId?: string;
+  resumeViewer?: 'authenticated' | 'guest';
+  resumeSecurityIdentity?: string | null;
 };
 
 export type MarketSectionSourceType =
@@ -513,6 +516,7 @@ const asBoolean = (value: unknown, fallback = false): boolean =>
   typeof value === 'boolean' ? value : fallback;
 
 let currentDropReasons: Partial<Record<DropReason, number>> | null = null;
+let suppressResumeIdentityDiagnostics = false;
 
 const isStrictDtoShape = (raw: RawMarketItem) =>
   raw.primaryMedia !== undefined || raw.mediaItems !== undefined || raw.sourceType === 'DESIGN';
@@ -554,7 +558,7 @@ const isUsableFeedDisplayUrl = (value: string, item: RawMarketItem, mediaId: str
   }
 
   if (summary.isLoopback) {
-    feedContractDevLog('loopback-display-url-rejected', {
+    if(!suppressResumeIdentityDiagnostics)feedContractDevLog('loopback-display-url-rejected', {
       id: asString(item.id),
       collectionId: asString(item.collectionId),
       mediaId,
@@ -565,7 +569,7 @@ const isUsableFeedDisplayUrl = (value: string, item: RawMarketItem, mediaId: str
   }
 
   if (summary.isPrivateLan) {
-    feedContractDevLog('private-lan-display-url', {
+    if(!suppressResumeIdentityDiagnostics)feedContractDevLog('private-lan-display-url', {
       id: asString(item.id),
       collectionId: asString(item.collectionId),
       mediaId,
@@ -581,7 +585,7 @@ const warnDroppedFeedItem = (reason: DropReason, item: RawMarketItem) => {
   if (currentDropReasons) {
     currentDropReasons[reason] = (currentDropReasons[reason] ?? 0) + 1;
   }
-  feedContractDevLog('dropped-item', {
+  if(!suppressResumeIdentityDiagnostics)feedContractDevLog('dropped-item', {
     reason,
     id: asString(item.id),
     collectionId: asString(item.collectionId),
@@ -1010,13 +1014,36 @@ export async function getRunwayFeed(params?: GetMarketFeedParams, config?: Axios
 
 /** @deprecated Prefer getRunwayFeed — this is the design/Runway feed, not commerce Market. */
 export async function getMarketFeed(params?: GetMarketFeedParams, config?: AxiosRequestConfig): Promise<MarketFeedResponse> {
+  const expectedHeader='x-runway-resume-proof';
+  const resumeRequested=params?.resumeAnchorId!==undefined || params?.resumeViewer!==undefined || params?.resumeSecurityIdentity!==undefined;
+  const badResume=()=>new Error('Runway resume request is unavailable');
+  if (Object.keys(config?.headers ?? {}).some(key=>key.toLowerCase()===expectedHeader) ||
+      Object.keys(config?.params ?? {}).some(key=>['resumeanchorid','resumeviewer','resumesecurityidentity'].includes(key.toLowerCase()))) throw badResume();
+  let expectedActor: string | null = null;
+  const expectedIdentity=params?.resumeSecurityIdentity;
+  if(resumeRequested){
+    if(typeof params?.resumeAnchorId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(params.resumeAnchorId)||
+      (params.resumeViewer!=='authenticated'&&params.resumeViewer!=='guest')||params.cursor||
+      config?.params!=null||expectedIdentity!==getApiSecurityIdentity())throw badResume();
+    if(params.resumeViewer==='guest'){
+      if(expectedIdentity!==null)throw badResume();
+      expectedActor='guest';
+    }else{
+      if(typeof expectedIdentity!=='string')throw badResume();
+      const [actor,sid,version,role,extra]=expectedIdentity.split(':');
+      const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+      if(!uuid.test(actor??'')||!uuid.test(sid??'')||!/^\d{1,15}$/.test(version??'')||!/^[A-Za-z]{1,32}$/.test(role??'')||extra!==undefined)throw badResume();
+      expectedActor=actor;
+    }
+  }
   feedContractDevLog('fetch-started', {
-    cursor: params?.cursor ?? null,
+    hasCursor: Boolean(params?.cursor),
     tag: params?.tag ?? null,
     limit: params?.limit ?? 20,
   });
   const response = await apiClient.get('/collections/market', {
     ...config,
+    ...(expectedActor!==null ? {headers:{...config?.headers,[expectedHeader]:expectedActor}} : {}),
     params: {
       cursor: params?.cursor ?? undefined,
       limit: params?.limit ?? 20,
@@ -1024,18 +1051,27 @@ export async function getMarketFeed(params?: GetMarketFeedParams, config?: Axios
       feedKey: params?.tag && ['discover', 'explore', 'for-you', 'african-casual', 'casual-style'].includes(params.tag) ? params.tag : undefined,
       counts: params?.counts ?? 'combined',
       ...(config?.params ?? {}),
+      ...(params?.resumeAnchorId ? {resumeAnchorId:params.resumeAnchorId,resumeViewer:params.resumeViewer} : {}),
     },
   });
 
+  if(resumeRequested && expectedIdentity!==getApiSecurityIdentity())throw badResume();
   const unwrapped = unwrapPayload<unknown>(response.data);
   const data = (unwrapped ?? response.data) as MarketFeedResponse & { items?: RawMarketItem[] };
+  if(resumeRequested && (!data || typeof data!=='object'||!Array.isArray(data.items)||data.items.length>40||typeof data.hasNextPage!=='boolean'||
+      (data.resumeStatus!=='RESTORED'&&data.resumeStatus!=='UNAVAILABLE')||
+      (data.hasNextPage ? typeof data.nextCursor!=='string'||!/^rw_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}_\d{1,12}$/i.test(data.nextCursor) : data.nextCursor!==null))) throw badResume();
   const rawItems = data && Array.isArray((data as any).items) ? ((data as any).items as RawMarketItem[]) : [];
   const previousDropReasons = currentDropReasons;
+  const previousIdentityDiagnostics = suppressResumeIdentityDiagnostics;
   currentDropReasons = {};
-  const items = rawItems
+  suppressResumeIdentityDiagnostics = resumeRequested;
+  let items:MarketItem[];
+  let dropReasons:typeof currentDropReasons;
+  try {items = rawItems
     .map((item) => {
       const strictItem = parseStrictMarketFeedItem(item);
-      const mapped = strictItem ?? (isStrictDtoShape(item) ? null : normalizeLegacyMarketFeedItem(item));
+      const mapped = strictItem ?? (resumeRequested || isStrictDtoShape(item) ? null : normalizeLegacyMarketFeedItem(item));
       if (!mapped) return null;
       if (typeof (item as any).combinedCommentsCount === 'number') {
         mapped.commentsCount = (item as any).combinedCommentsCount as number;
@@ -1043,8 +1079,8 @@ export async function getMarketFeed(params?: GetMarketFeedParams, config?: Axios
       return mapped;
     })
     .filter((item): item is MarketItem => Boolean(item));
-  const dropReasons = currentDropReasons;
-  currentDropReasons = previousDropReasons;
+  dropReasons = currentDropReasons;
+  }finally{currentDropReasons=previousDropReasons;suppressResumeIdentityDiagnostics=previousIdentityDiagnostics;}
 
   feedContractDevLog('fetch-completed', {
     pageCount: rawItems.length,
@@ -1054,6 +1090,11 @@ export async function getMarketFeed(params?: GetMarketFeedParams, config?: Axios
     hasNextPage: Boolean((data as any).hasNextPage ?? items.length > 0),
   });
 
+  if(resumeRequested){
+    if(items.length!==rawItems.length||items.some(item=>!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(item.collectionId))||new Set(items.map(item=>item.collectionId)).size!==items.length||
+      (data.resumeStatus==='RESTORED' ? items[0]?.collectionId!==params?.resumeAnchorId : items.some(item=>item.collectionId===params?.resumeAnchorId))) throw badResume();
+    return {items,hasNextPage:data.hasNextPage,nextCursor:data.nextCursor??null,resumeStatus:data.resumeStatus};
+  }
   return {
     items,
     hasNextPage: Boolean((data as any).hasNextPage ?? items.length > 0),

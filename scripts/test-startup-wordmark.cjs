@@ -7,29 +7,35 @@ const root=path.resolve(__dirname,'..');
 let reduced=false,theme='light',timings=[];
 // The module VM does not inherit Node timers. Inject a deterministic native
 // timer boundary so a stalled trace must still reveal static branding.
-let nextTimer=0;
-const fallbackTimers=new Map();
+let nextTimer=0,nextFrame=0;
+const fallbackTimers=new Map(),frames=new Map();
 const fallbackClock={
  setTimeout(callback,delay){const id=++nextTimer;fallbackTimers.set(id,{callback,delay});return id;},
  clearTimeout(id){fallbackTimers.delete(id);},
+ requestAnimationFrame(callback){const id=++nextFrame;frames.set(id,callback);return id;},
+ cancelAnimationFrame(id){frames.delete(id);},
 };
+async function frame(){const callbacks=[...frames.values()];frames.clear();await act(async()=>callbacks.forEach(cb=>cb()));}
+async function fireTimer(delay){const entry=[...fallbackTimers].find(([,v])=>v.delay===delay);assert.ok(entry,'expected timer '+delay);fallbackTimers.delete(entry[0]);await act(async()=>entry[1].callback());}
 const host=x=>x;
-const native={View:host('View'),Text:host('Text'),Image:host('Image'),StyleSheet:{create:x=>x},useColorScheme:()=>theme,useWindowDimensions:()=>({width:390,height:800})};
+const native={View:host('View'),Text:host('Text'),Image:host('Image'),StyleSheet:{create:x=>x,absoluteFillObject:{position:'absolute',top:0,right:0,bottom:0,left:0}},useColorScheme:()=>theme,useWindowDimensions:()=>({width:390,height:800})};
 const animated={
  createAnimatedComponent:component=>component,View:host('AnimatedView'),
  useReducedMotion:()=>reduced,useSharedValue:value=>React.useRef({value}).current,
  useAnimatedProps:fn=>fn(),useAnimatedStyle:fn=>fn(),
- withTiming:(value,options,callback)=>{timings.push({value,options,callback});return value},
+ withTiming:(value,options,callback)=>{timings.push({value,options,callback});return 0},
+ cancelAnimation:()=>{},runOnJS:fn=>fn,
  Easing:{bezier:()=>x=>x},Extrapolation:{CLAMP:'clamp'},
  interpolate:(value,input,output)=>value<=input[0]?output[0]:value>=input.at(-1)?output.at(-1):output[0],
 };
 const svg={__esModule:true,default:host('Svg'),Circle:host('Circle'),ClipPath:host('ClipPath'),Defs:host('Defs'),FeGaussianBlur:host('FeGaussianBlur'),Filter:host('Filter'),G:host('G'),LinearGradient:host('Gradient'),Mask:host('Mask'),Path:host('Path'),Rect:host('Rect'),Stop:host('Stop')};
-const fixture=createScriptRequire({repoRoot:root,globals:fallbackClock,mocks:{
+const newFixture=()=>createScriptRequire({repoRoot:root,globals:fallbackClock,mocks:{
  react:React,'react-native':native,'react-native-reanimated':{__esModule:true,default:animated,...animated},
  'react-native-svg':svg,'expo-status-bar':{StatusBar:host('StatusBar')},'expo-image':{Image:host('Image')},
  '../../assets/images/aru-wordmark-light.png':'full-wordmark-asset',
 }});
-const {StartupWordmark}=fixture('@/src/brand/StartupWordmark');
+const fixture=newFixture();
+const {StartupWordmark,STARTUP_NATIVE_HIDE_TIMEOUT_MS,STARTUP_TRACE_WATCHDOG_MS}=fixture('@/src/brand/StartupWordmark');
 const model=fixture('@/src/brand/startupWordmarkGeometry');
 async function main(){
  const configured=JSON.parse(fs.readFileSync(path.join(root,'app.json'),'utf8')).expo.plugins.find(p=>Array.isArray(p)&&p[0]==='expo-splash-screen')[1];
@@ -46,13 +52,25 @@ async function main(){
  assert.equal(model.ARU_STARTUP_STROKES.length,5);assert.ok(model.ARU_STARTUP_STROKES[0].d.startsWith('M94 176'),'bottom endpoint leads to apex, not two limbs');assert.equal(model.ARU_STARTUP_STROKES[0].start,0);assert.equal(model.ARU_STARTUP_STROKES.at(-1).end,1);
  assert.ok((model.ARU_STARTUP_WORDMARK_PATH.match(/C/g)||[]).length>100,'smooth traced curves, not typed or rectangular text');
  const duration=model.STARTUP_TRACE_DURATION_MS;
- let visible=0,screen;
- await act(async()=>{screen=create(React.createElement(StartupWordmark,{onVisible:()=>visible++}))});
- assert.equal(visible,0);assert.equal(fallbackTimers.size,1,'one bounded static fallback timer');assert.equal(screen.root.findByProps({testID:'startup-attribution'}).props.style.opacity,undefined,'attribution visible from first frame');assert.equal(screen.root.findAllByType('Image').length,1,'complete independent raster behind the optional trace');assert.ok(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity>0);
+ let visible=0,screen,hideCalls=0,recoverCalls=0,resolveHide;
+ const hideNative=()=>{hideCalls++;return new Promise(resolve=>{resolveHide=resolve;});};
+ const props={hideNative,recoverNativeHide:()=>recoverCalls++,onTraceComplete:()=>visible++,loading:true};
+ await act(async()=>{screen=create(React.createElement(StartupWordmark,props))});
+ assert.equal(visible,0);assert.equal(fallbackTimers.size,0,'no clock before actual JS layout');
+ assert.equal(screen.root.findByProps({testID:'startup-attribution'}).props.style.opacity,undefined,'attribution visible from first JS frame');
+ assert.equal(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1,'full mark while handoff waits');
+ assert.equal(screen.root.findByProps({testID:'startup-loading'}).props.children,'Loading…');
+ await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
+ await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
+ assert.equal(hideCalls,1);assert.equal(timings.length,0,'no trace behind native splash');assert.equal(fallbackTimers.size,1);
+ await act(async()=>resolveHide());
+ assert.equal(fallbackTimers.size,0);await frame();assert.equal(timings.length,0,'first native frame can paint before trace');
+ await frame();assert.equal(timings.length,1);assert.equal(timings[0].options.duration,duration);
  assert.equal(screen.root.findAllByType('Svg').length,1);
+ assert.equal(screen.root.findAllByType('Image').length,0,'complete raster cannot obscure trace');
  assert.equal(model.ARU_STARTUP_STROKES[0].start,0);assert.ok(model.ARU_STARTUP_STROKES[0].end>0);
  for(let index=1;index<model.ARU_STARTUP_STROKES.length;index++) assert.equal(model.ARU_STARTUP_STROKES[index].start,model.ARU_STARTUP_STROKES[index-1].end,'one sequential front');
- assert.equal(duration,1000,'bounded trace cannot delay boot');
+ assert.equal(duration,1000,'bounded cold introduction');
  assert.equal(model.startupTraceProgress(0),0);assert.equal(model.startupTraceProgress(1),1);
  assert.ok(model.startupTraceProgress(.2)<.2 && model.startupTraceProgress(.8)>.8);
  assert.ok(Math.abs(model.startupTraceProgress(.5)-.5)<1e-5);
@@ -67,37 +85,81 @@ async function main(){
  assert.equal(silhouettes[1].props.filter,undefined,'upright logo has no shadow/filter');
  assert.equal(screen.root.findAllByType('G')[1].props.transform,model.STARTUP_FLOOR_PROJECTION.transform);
  assert.equal(model.STARTUP_FLOOR_PROJECTION.transform,'matrix(.36 0 -.70 -.28 521.59 326.16)','A/R joint aligned broader floor projection casts rightward toward U, not three separated shapes');
- assert.deepEqual(screen.root.findAllByType('Text').map(x=>x.props.children),['Powered by','Soteria','Genesis']);
- assert.equal(screen.root.findAllByType('Text')[1].props.style[1].color,'#104537');
- assert.equal(screen.root.findAllByType('Text')[2].props.style[1].color,'#766044');
- assert.equal(screen.root.findAllByType('Text')[1].props.style[0].fontWeight,'500');
+ assert.deepEqual(screen.root.findAllByType('Text').map(x=>x.props.children),['Loading…','Powered by','Soteria','Genesis']);
+ assert.equal(screen.root.findAllByType('Text')[2].props.style[1].color,'#104537');
+ assert.equal(screen.root.findAllByType('Text')[3].props.style[1].color,'#766044');
  assert.equal(screen.root.findAllByType('Text')[2].props.style[0].fontWeight,'500');
+ assert.equal(screen.root.findAllByType('Text')[3].props.style[0].fontWeight,'500');
+ // Controlled native completion: callback, not JS wall clock, closes the trace.
+ await act(async()=>timings[0].callback(true));
+ assert.equal(visible,1);assert.equal(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1);
+ assert.equal(screen.root.findAllByType('Svg').length,0);assert.equal(fallbackTimers.size,0);
+ await act(async()=>timings[0].callback(true));assert.equal(visible,1,'duplicate native completion ignored');
+ await act(async()=>screen.unmount());assert.equal(frames.size,0);
+ // Native hide watchdog and animation watchdog recover a stalled bridge/UI callback.
+ timings=[];await act(async()=>{screen=create(React.createElement(StartupWordmark,props))});
  await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
- await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
- assert.equal(visible,1);assert.equal(timings.length,1);assert.ok(timings[0].options.duration<=duration);
- const [fallbackId,fallback]=[...fallbackTimers.entries()][0];assert.equal(fallback.delay,duration);
- await act(async()=>{fallbackTimers.delete(fallbackId);fallback.callback();});assert.equal(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1,'static fallback completes even without an animation callback');assert.equal(screen.root.findAllByType('Svg').length,0);assert.equal(timings.length,1);
+ await fireTimer(STARTUP_NATIVE_HIDE_TIMEOUT_MS);assert.equal(recoverCalls,1);await frame();await frame();
+ await fireTimer(STARTUP_TRACE_WATCHDOG_MS);assert.equal(visible,2);
+ assert.equal(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1);
+ await act(async()=>resolveHide());assert.equal(frames.size,0,'late native hide cannot restart trace');
  await act(async()=>screen.unmount());assert.equal(fallbackTimers.size,0);
- // Fast boot may unmount before the animation or timer. Cleanup is mandatory;
- // no artificial minimum splash dwell and no late state write.
- await act(async()=>{screen=create(React.createElement(StartupWordmark,{onVisible:()=>visible++}))});
- assert.equal(fallbackTimers.size,1);await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
- await act(async()=>screen.unmount());assert.equal(fallbackTimers.size,0,'fast boot cancels fallback timer');
- reduced=true;theme='dark';timings=[];
- await act(async()=>{screen=create(React.createElement(StartupWordmark,{onVisible:()=>visible++}))});
- assert.equal(fallbackTimers.size,0,'reduced motion needs no fallback timer');assert.equal(screen.root.findAllByType('Image').length,1,'reduced motion paints complete raster directly');assert.equal(screen.root.findAllByType('Svg').length,0);assert.equal(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1);
- assert.equal(screen.root.findByProps({testID:'startup-attribution'}).props.style.opacity,undefined,'reduced motion shows full mark and attribution immediately');
- assert.equal(screen.root.findAllByType('Text')[1].props.style[1].color,'#104537');
- assert.equal(screen.root.findAllByType('Text')[2].props.style[1].color,'#766044');
- assert.equal(screen.root.findByProps({testID:'startup-wordmark'}).props.style[1].backgroundColor,'#FFFFFF','startup stays light even if device is dark');
+ // Unmount before hide/paint cancels clocks; rejection invokes only supported fallback.
+ await act(async()=>{screen=create(React.createElement(StartupWordmark,props))});
  await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
+ await act(async()=>screen.unmount());await act(async()=>resolveHide());
+ assert.equal(fallbackTimers.size,0);assert.equal(frames.size,0);assert.equal(visible,2);
+ await act(async()=>{screen=create(React.createElement(StartupWordmark,{...props,hideNative:()=>Promise.reject(new Error('mock bridge failure')),recoverNativeHide:()=>{throw new Error('mock native fallback failure')}}))});
+ await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
+ assert.equal(visible,3,'failed native bridge does not hold route indefinitely');assert.equal(frames.size,0);assert.equal(fallbackTimers.size,0);
+ await act(async()=>screen.unmount());
+ // Reduced motion never starts native vector trace, even if boot is fast.
+ reduced=true;theme='dark';timings=[];
+ await act(async()=>{screen=create(React.createElement(StartupWordmark,props))});
+ await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
+ await act(async()=>resolveHide());await frame();await frame();assert.equal(visible,4);
+ assert.equal(screen.root.findAllByType('Svg').length,0);
+ assert.equal(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1);
+ assert.ok(screen.root.findByProps({testID:'startup-wordmark'}).props.accessibilityLabel.includes('Powered by Soteria Genesis'));
+ assert.equal(screen.root.findByProps({testID:'startup-wordmark'}).props.style[1].backgroundColor,'#FFFFFF');
  assert.equal(timings.length,0);await act(async()=>screen.unmount());
+ // Real mounted persistent gate: fast shell stays mounted underneath the same
+ // introduction; slow readiness remains visibly loading after the UI callback.
+ reduced=false;
+ const gateFixture=newFixture(),{ColdStartupGate}=gateFixture('@/src/brand/ColdStartupGate');
+ const gateProps={hideNative,recoverNativeHide:()=>recoverCalls++};
+ const node=ready=>React.createElement(ColdStartupGate,{...gateProps,shellReady:ready},ready?React.createElement('View',{testID:'ready-shell'}):null);
+ timings=[];await act(async()=>{screen=create(node(false))});
+ const startup=screen.root.findByProps({testID:'startup-wordmark'});
+ await act(async()=>startup.props.onLayout());
+ await act(async()=>screen.update(node(true)));
+ assert.equal(screen.root.findByProps({testID:'startup-wordmark'}),startup,'font and shell transition preserves same mounted wordmark');
+ assert.ok(screen.root.findByProps({testID:'ready-shell'}));
+ assert.equal(screen.root.findAllByProps({testID:'startup-loading'}).length,0);
+ await act(async()=>resolveHide());await frame();await frame();
+ assert.equal(screen.root.findAllByProps({testID:'cold-startup-overlay'}).length,1);
+ await act(async()=>timings[0].callback(true));assert.equal(screen.root.findAllByProps({testID:'cold-startup-overlay'}).length,0);
+ await act(async()=>screen.unmount());
+ await act(async()=>{screen=create(node(true))});
+ assert.equal(screen.root.findAllByProps({testID:'cold-startup-overlay'}).length,0,'same process remount does not replay');
+ await act(async()=>screen.unmount());
+ const {ColdStartupGate:FreshGate}=newFixture()('@/src/brand/ColdStartupGate');
+ const slow=ready=>React.createElement(FreshGate,{...gateProps,shellReady:ready},React.createElement('View',{testID:'slow-shell'}));
+ timings=[];await act(async()=>{screen=create(slow(false))});
+ await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
+ await act(async()=>resolveHide());await frame();await frame();
+ await act(async()=>timings[0].callback(true));
+ assert.ok(screen.root.findByProps({testID:'startup-loading'}));
+ assert.ok(screen.root.findByProps({testID:'startup-static-wordmark'}));
+ await act(async()=>screen.update(slow(true)));
+ assert.equal(screen.root.findAllByProps({testID:'cold-startup-overlay'}).length,0);
+ await act(async()=>screen.unmount());assert.equal(fallbackTimers.size,0);assert.equal(frames.size,0);
  const rootLayout=fs.readFileSync(path.join(root,'app/_layout.tsx'),'utf8');
- assert.match(rootLayout,/hideNativeSplashOnce\('startup-fallback-layout'\)/);
+ assert.match(rootLayout,/<ColdStartupGate shellReady=\{shellReady\} hideNative=\{hideNativeSplashOnce\}/);
+ assert.match(rootLayout,/onShellReady\(\);/);
  assert.match(rootLayout,/AndroidSystemBarsRouteSync scheme="light" bootReady=\{false\}/);
  assert.match(rootLayout,/AndroidSystemBarsRouteSync scheme=\{scheme\} bootReady/,'actual app theme resumes after handoff');
- assert.match(rootLayout,/if \(!fontsReady\)\s*\{\s*return <StartupFallback/);
- assert.ok(!/STARTUP_TRACE_DURATION_MS/.test(rootLayout),'startup drawing never delays root readiness');
- console.log('PASS startup-only exact branded vector, native splash geometry, system light/dark, reduced motion, no readiness wait');
+ assert.ok(!/return <StartupFallback/.test(rootLayout),'no readiness branch remounts intro');
+ console.log('PASS startup geometry, full brand, actual mounted cold gate handoff/one-shot/watchdogs/reduced motion; physical UI-thread drawing remains a device gate');
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
