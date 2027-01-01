@@ -47,6 +47,52 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Reserved one-device proof tag. The full commit SHA in the tag must
+      # equal the actual checked-out commit, not a moving branch or short SHA.
+      - name: Verify dedicated private device test tag
+        if: github.ref_type == 'tag' && startsWith(github.ref_name, 'apk-private-device-')
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = SotheriaHq/WEAZ_Mobile
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$GITHUB_REF_NAME" = "apk-private-device-20270101-$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          # Public delivery certificate only. The private key stays with the owner-delivery process.
+          umask 077
+          cert="$RUNNER_TEMP/aru-private-device-recipient.pem"
+          cat >"$cert" <<'PEM'
+          -----BEGIN CERTIFICATE-----
+          MIIEPDCCAqSgAwIBAgIUeI/GPZ4XcCEcrssLtNj7N520ZzIwDQYJKoZIhvcNAQEL
+          BQAwJzElMCMGA1UEAwwcQVJVIFNJVCBkZXZpY2UtdGVzdCBkZWxpdmVyeTAeFw0y
+          NzAxMDExMzMwNThaFw0yNzAxMzExMzMwNThaMCcxJTAjBgNVBAMMHEFSVSBTSVQg
+          ZGV2aWNlLXRlc3QgZGVsaXZlcnkwggGiMA0GCSqGSIb3DQEBAQUAA4IBjwAwggGK
+          AoIBgQDmO/7CdReZmeKcw9q9m07NtaTrDF6kWbV5bBypAzOMyhxfEjGBQdQMwvRI
+          prc6aupTIYavhSxJFvg241jvEXSdBmOT4a9qVSK7dSdXdHU0nvFvKh6Uy8XSpHEp
+          qDRi4s6WVqFyMN8NwI+VhYvhhvvsIciLZ35YLSikQcGHNS7XsFoy8/RndMk42V0G
+          H7b2XaSHfHCJACFAyNI/DtoejL03yMTknYJHA5s/HGFd9r6dzIxI0wmmDp4hmygN
+          OTREmb89iNpQgRPAXyfeju8gImpnjnIqg4XIVtiokDPCGmv4gZXcNHNscUUYOHWi
+          n6wHYd68CqiQS0wUNa1XjZP//HhF14oJxQ6FgdvE+7bSSkuOK4XGO/YA/tg51BOy
+          ylNiLxIqUe084UjdduQZNF/OKsllwp7yN0zs6F4a5CvE8xUCCK4bTPYWine7J+KY
+          XLvt52IHqPacmXAczD3Nnf0CRpKZ7Qt8qiICvs8+yhbsOqX0gMO6ugFNrDNEOgjd
+          bOM0Q0UCAwEAAaNgMF4wHQYDVR0OBBYEFNlWWTl/kPnwO6Zh2HFP/ogBMWTmMB8G
+          A1UdIwQYMBaAFNlWWTl/kPnwO6Zh2HFP/ogBMWTmMA8GA1UdEwEB/wQFMAMBAf8w
+          CwYDVR0PBAQDAgUgMA0GCSqGSIb3DQEBCwUAA4IBgQAFC4edfqzX4TICg73ZftXb
+          ijsrvYuuD1nzY+oT6d0vjhKUK57FL/eDxUf4JvppnCuNfaQCIodtT4ag2c7pql7m
+          2MSpcXeW4DQsMLH4wsafZH7AiEpGF4IgW2sVocI63xc6y9egWq9ydD1awIZRe6HD
+          8snrkyC3S1ETIvNf4bI14VU97Rtwuy046KQNIbTd4hxDaC2yjrvgxPMjswaH8WUT
+          b4x6DROYbRcIkmP5j3oNU7NlUwvWtLv+AxwRVkDOE/BwdXagxji9aArn9bLPtzCS
+          1HH/Ohfm+lLcmbqZyjToVKt5GO5sniCmRmcH3r1/IsuTZdQijKkjAemFAOBXMPJW
+          oPxUhSN7O7Yy53/3QXcrbDT6HktFRHmzgJIev3nm/afEQ0oH5mrNKehwkyKh9xO2
+          TTsoD2y+QzsTGl0C5JYvUunmiyJizFNriAaY/hoDrWoyHcsokUd0Z+HQhPo3cCbs
+          KLdkcKVM0jj0OVZPnTvSaWK8xnjYFk0DRdsd3fgzGvE=
+          -----END CERTIFICATE-----
+          PEM
+          test "$(openssl x509 -in "$cert" -outform DER | sha256sum | awk '{print $1}')" = e9390371653211fe881ea5114af252f2f503eaca6915d2e37e646b76e5bea07a
+          openssl x509 -in "$cert" -noout -checkend 0
+          openssl version
+
       - name: Scan Android source before building
         run: |
           git archive --format=tar --output="$RUNNER_TEMP/aru-source.tar" HEAD
@@ -231,7 +277,41 @@ jobs:
       - name: Scan signed APK for malware
         run: bash scripts/scan-android-malware.sh "dist/wiez-preview-${GITHUB_SHA::7}.apk"
 
+      - name: Encrypt signed device-test APK for owner delivery
+        if: github.ref_type == 'tag' && startsWith(github.ref_name, 'apk-private-device-')
+        run: |
+          set -euo pipefail
+          umask 077
+          cert="$RUNNER_TEMP/aru-private-device-recipient.pem"
+          test "$(openssl x509 -in "$cert" -outform DER | sha256sum | awk '{print $1}')" = e9390371653211fe881ea5114af252f2f503eaca6915d2e37e646b76e5bea07a
+          apk="dist/wiez-preview-${GITHUB_SHA::7}.apk"
+          test -f "$apk" && test ! -L "$apk" && test -s "$apk"
+          mkdir -m 700 dist-private
+          sealed="dist-private/wiez-preview-$GITHUB_SHA.apk.cms"
+          openssl cms -encrypt -binary -aes-256-gcm -outform DER \
+            -recip "$cert" -keyopt rsa_padding_mode:oaep \
+            -keyopt rsa_oaep_md:sha256 -keyopt rsa_mgf1_md:sha256 \
+            -in "$apk" -out "$sealed"
+          test -f "$sealed" && test ! -L "$sealed" && test -s "$sealed"
+          openssl cms -cmsout -inform DER -in "$sealed" -noout
+          echo "OWNER_DELIVERY_APK_SHA256=$(sha256sum "$apk" | awk '{print $1}')"
+          echo "OWNER_DELIVERY_APK_BYTES=$(stat -c '%s' "$apk")"
+          echo "OWNER_DELIVERY_CMS_SHA256=$(sha256sum "$sealed" | awk '{print $1}')"
+          echo "OWNER_DELIVERY_CMS_BYTES=$(stat -c '%s' "$sealed")"
+          rm -- "$apk"
+          test ! -e "$apk"
+
+      - name: Upload encrypted device-test artifact only
+        if: github.ref_type == 'tag' && startsWith(github.ref_name, 'apk-private-device-')
+        uses: actions/upload-artifact@v4
+        with:
+          name: wiez-preview-apk-encrypted-${{ github.sha }}
+          path: dist-private/wiez-preview-${{ github.sha }}.apk.cms
+          retention-days: 14
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v4
+        if: github.ref_type != 'tag' || !startsWith(github.ref_name, 'apk-private-device-')
         with:
           name: wiez-preview-apk-${{ github.sha }}
           path: dist/*.apk
@@ -247,7 +327,10 @@ jobs:
       #   /releases/latest/download/wiez-preview.apk
       # URL never changes and always serves the newest build — one bookmark or
       # QR code for every future install.
+      # Dedicated private device proof tags retain only the encrypted
+      # Actions artifact above, never a public Release or latest link update.
       - name: Publish GitHub Release
+        if: github.ref_type != 'tag' || !startsWith(github.ref_name, 'apk-private-device-')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
