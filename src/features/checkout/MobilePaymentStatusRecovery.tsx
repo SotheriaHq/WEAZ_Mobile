@@ -8,11 +8,12 @@ import { AppBackButton } from '@/components/ui/AppBackButton';
 import { Button } from '@/components/ui/Button';
 import { paymentApi, type BuyerPaymentHistoryItem } from '@/src/api/PaymentApi';
 import { useAuth } from '@/src/auth/AuthContext';
+import { dismissToSource } from '@/src/utils/mobileNavigation';
 import { getApiSessionScope } from '@/src/api/httpClient';
 import { clearPendingMobileCheckout } from './mobileCheckoutPending';
 import { PAYMENT_REVIEW_GUIDANCE } from './paymentReviewPresentation';
 
-function Recovery({ reference, actorId, apiScope }: {reference:string;actorId:string;apiScope:number}) {
+function Recovery({ reference, actorId, apiScope, onBackToHistory, onOpenOrders }: {reference:string;actorId:string;apiScope:number;onBackToHistory:()=>void;onOpenOrders:()=>void}) {
   const [item, setItem] = useState<BuyerPaymentHistoryItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -80,16 +81,27 @@ function Recovery({ reference, actorId, apiScope }: {reference:string;actorId:st
       {lastCheckedAt !== null && <AppText variant="captionRegular" tone="muted">Last checked: {new Date(lastCheckedAt).toLocaleString()}</AppText>}
     </>}
     {refreshFeedback && !loading && <AppText accessibilityLiveRegion="polite" variant="bodyBold">{refreshFeedback}</AppText>}
-    <Button title="Back to payment history" onPress={() => router.replace('/payment-history' as never)} />
+    <Button title="Back to payment history" onPress={onBackToHistory} />
     <Button title="Refresh status" variant="secondary" disabled={loading} onPress={() => void read(true)} />
     {item && !['REVIEW','REFUNDED','ORDER_READY'].includes(item.state) && <Button title="Verify again" disabled={loading} onPress={() => void verify()} />}
-    {item && item.orderCount > 0 && <Button title="Open my orders" variant="secondary" onPress={() => router.replace('/orders' as never)} />}
+    {item && item.orderCount > 0 && <Button title="Open my orders" variant="secondary" onPress={onOpenOrders} />}
   </ScrollView>;
 }
 export default function MobilePaymentStatusRecovery() {
   const { status, user } = useAuth();
   const apiScope=getApiSessionScope();
-  const params = useLocalSearchParams<{ reference?: string }>();
+  const params = useLocalSearchParams<{ reference?: string; historyOrigin?: string }>();
+  // The only alternate return destination is the known Orders payment tab,
+  // never an arbitrary URL. Its existing stack entry keeps order filters warm.
+  const fromOrders=params.historyOrigin==='orders';
+  const onBackToHistory=useCallback(()=>{
+    if(fromOrders) dismissToSource({pathname:'/orders',params:{section:'payments'}} as never);
+    else router.replace('/payment-history' as never);
+  },[fromOrders]);
+  const onOpenOrders=useCallback(()=>{
+    if(fromOrders) dismissToSource({pathname:'/orders',params:{section:'orders'}} as never);
+    else router.replace('/orders' as never);
+  },[fromOrders]);
   const routeReference = typeof params.reference === 'string' ? params.reference : '';
   const actorId=status==='authenticated'?user?.id??null:null;
   const routeScope=useRef({actorId,apiScope,reference:routeReference,blockedReference:''});
@@ -101,10 +113,10 @@ export default function MobilePaymentStatusRecovery() {
   }
   const reference=routeScope.current.blockedReference===routeReference?'':routeReference;
   return <SafeAreaView style={{ flex:1 }}>
-    <View style={{ padding:8 }}><AppBackButton fallbackHref="/payment-history" /></View>
-    {status === 'authenticated' && user?.id && reference ? <Recovery key={user.id+':'+apiScope+':'+reference} reference={reference} actorId={user.id} apiScope={apiScope} /> : <View style={{ padding:16, gap:12 }}>
+    <View style={{ padding:8 }}><AppBackButton fallbackHref="/payment-history" onPress={fromOrders?onBackToHistory:undefined} /></View>
+    {status === 'authenticated' && user?.id && reference ? <Recovery key={user.id+':'+apiScope+':'+reference} reference={reference} actorId={user.id} apiScope={apiScope} onBackToHistory={onBackToHistory} onOpenOrders={onOpenOrders} /> : <View style={{ padding:16, gap:12 }}>
       <AppText variant="body">{status === 'loading' ? 'Checking sign-in…' : status === 'authenticated' ? 'Payment reference unavailable' : 'Sign in to check your payment'}</AppText>
-      {status === 'authenticated' ? <Button title="Payment history" onPress={() => router.replace('/payment-history' as never)} /> : status !== 'loading' && <Button title="Sign in" onPress={() => router.push({ pathname:'/(auth)/login', params:{ next:'/payment?' + new URLSearchParams({ reference, statusOnly:'1' }).toString() } } as never)} />}
+      {status === 'authenticated' ? <Button title="Payment history" onPress={onBackToHistory} /> : status !== 'loading' && <Button title="Sign in" onPress={() => router.push({ pathname:'/(auth)/login', params:{ next:'/payment?' + new URLSearchParams({ reference, statusOnly:'1', ...(fromOrders?{historyOrigin:'orders'}:{}) }).toString() } } as never)} />}
     </View>}
   </SafeAreaView>;
 }

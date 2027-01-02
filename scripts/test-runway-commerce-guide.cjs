@@ -7,6 +7,7 @@ global.requestAnimationFrame=callback=>setTimeout(callback,0);
 global.cancelAnimationFrame=clearTimeout;
 let hardwareBack;
 let inputFocus=0,inputBlur=0,accessibilityFocus=0,keyboardDismiss=0;
+let activeColors={runwayStage:'#fff',primary:'#8000ff'};
 const root=path.resolve(__dirname,'..');
 let environment='sit',values=new Map(),pending=[],defer=false;
 const accountClaims = new Set();
@@ -16,14 +17,16 @@ const storage={getItem:key=>defer?new Promise(resolve=>pending.push({key,resolve
 const fixture=createScriptRequire({repoRoot:root,globals:{requestAnimationFrame:global.requestAnimationFrame,cancelAnimationFrame:global.cancelAnimationFrame},mocks:{
  react:React,'expo-router':{useFocusEffect:effect=>React.useEffect(effect,[effect])},
  '@react-native-async-storage/async-storage':{__esModule:true,default:storage},
- 'react-native':{View:'View',TextInput:'TextInput',Pressable:'Pressable',findNodeHandle:node=>node?17:null,AccessibilityInfo:{setAccessibilityFocus:handle=>{assert.equal(handle,17);accessibilityFocus++}},Keyboard:{dismiss:()=>keyboardDismiss++},StyleSheet:{create:x=>x,absoluteFillObject:{position:'absolute',top:0,left:0,right:0,bottom:0},absoluteFill:{position:'absolute'}},useWindowDimensions:()=>({width:360,height:700}),BackHandler:{addEventListener:(_event,callback)=>{hardwareBack=callback;return {remove:()=>{hardwareBack=null;}}}}},
+ 'react-native':{View:'View',TextInput:'TextInput',Pressable:'Pressable',findNodeHandle:node=>node?17:null,AccessibilityInfo:{setAccessibilityFocus:handle=>{assert.equal(handle,17);accessibilityFocus++}},Keyboard:{dismiss:()=>keyboardDismiss++},Animated:{View:'AnimatedView',Value:class{interpolate(){return 0;}},timing:()=>({start(){},stop(){}})},StyleSheet:{create:x=>x,absoluteFillObject:{position:'absolute',top:0,left:0,right:0,bottom:0},absoluteFill:{position:'absolute'}},useWindowDimensions:()=>({width:360,height:700}),BackHandler:{addEventListener:(_event,callback)=>{hardwareBack=callback;return {remove:()=>{hardwareBack=null;}}}}},
  '@/src/api/httpClient':{getApiEnvironmentKey:()=>environment},
  '@/src/api/RunwayGuideApi':{claimRunwayGuide},
- '@/src/theme/ThemeProvider':{useTheme:()=>({theme:{colors:{runwayStage:'#fff',primary:'#8000ff'}}})},
- '@/components/ui/AppText':{AppText:'Text'},'@/components/ui/KeyboardStickyFooter':{KeyboardStickyFooter:'KeyboardStickyFooter'},'@/components/ui/QuickPressable':{QuickPressable:'Pressable'},
+ '@/src/theme/ThemeProvider':{useTheme:()=>({theme:{colors:activeColors}})},
+ '@/components/ui/AppText':{AppText:'Text'},'@/components/ui/KeyboardAwareFormScroll':{useKeyboardFormField:()=>null},'@/components/ui/QuickPressable':{QuickPressable:'Pressable'},
 }});
 const {buildRunwayMessageTarget,runwayPairedAction}=fixture('@/src/features/feed/utils/runwayCommerceActions');
 const {FocusedRunwayComposer}=fixture('@/src/features/messaging/FocusedRunwayComposer');
+const {tokens}=fixture('@/src/styles/tokens');
+activeColors=tokens.themes.light.colors;
 const {useRunwayGuide,runwayGuideKey,guideTargetRect,RunwayGuide}=fixture('@/src/features/feed/components/RunwayGuide');
 const buyer={id:'buyer',type:'REGULAR',role:'User',username:'buyer'};
 const item={collectionId:'design-1',collectionTitle:'Silk dress',brandId:'brand-id',username:'seller',viewerState:{canBag:true}};
@@ -80,38 +83,61 @@ let state;function Host({actor}){ state=useRunwayGuide(actor);return null; }
  await act(async()=>overlay.unmount());
  assert.equal(hardwareBack,null);
 
+ for(const scheme of ['light','dark']){
  let composer, sent=0, written='';
+ activeColors=tokens.themes[scheme].colors;
+ inputFocus=0;inputBlur=0;accessibilityFocus=0;keyboardDismiss=0;
  const props={value:'',referenceLabel:'Silk dress',canSend:false,sendDisabled:true,bottomInset:16,onChangeText:value=>{written=value},onSend:()=>{sent++}};
  const renderComposer=overrides=>React.createElement(FocusedRunwayComposer,{...props,...overrides});
  const flush=()=>new Promise(resolve=>setTimeout(resolve,15));
  await act(async()=>{composer=create(renderComposer({}),{createNodeMock:node=>node.type==='TextInput'?{focus:()=>inputFocus++,blur:()=>inputBlur++}:null});await flush();});
- const input=()=>composer.root.findByProps({testID:'runway-focused-message-input'});
+ const input=()=>composer.root.findAllByType('TextInput').find(node=>node.props.testID==='runway-focused-message-input');
  const send=()=>composer.root.findByProps({testID:'runway-focused-message-send'});
+ const pill=()=>composer.root.findByProps({testID:'runway-focused-message-pill'});
+ const flatten=style=>Object.assign({},...(Array.isArray(style)?style.flat(Infinity).filter(Boolean):[style||{}]));
+ const luminance=hex=>{assert.match(hex,/^#[0-9a-f]{6}$/i);const rgb=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);return 0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2];};
+ const contrast=(a,b)=>{const pair=[luminance(a),luminance(b)].sort((x,y)=>y-x);return (pair[0]+0.05)/(pair[1]+0.05);};
  assert.equal(inputFocus,0,'unresolved or denied composer does not autofocus');
  assert.equal(input().props.editable,false);
+ await act(async()=>input().props.onChangeText('denied'));assert.equal(written,'','denied editable field does not forward text');
  await act(async()=>send().props.onPress());assert.equal(sent,0,'disabled action does not send');
  await act(async()=>{composer.update(renderComposer({canSend:true}));});
  await act(async()=>flush());
- assert.equal(inputFocus,1);assert.equal(accessibilityFocus,1);
+ assert.equal(inputFocus,1);assert.equal(accessibilityFocus,0,'native text focus is not displaced by a second accessibility command');
+ assert.equal(input().props.accessibilityLabel,'Message Brand');
  assert.equal(input().props.multiline,true);assert.equal(input().props.scrollEnabled,true);assert.equal(input().props.blurOnSubmit,false);
  assert.equal(input().props.onSubmitEditing,undefined,'keyboard enter is not send');
- assert.equal(input().props.style[0].height,64,'fixed height prevents caret relayout');
+ assert.equal(input().props.placeholderTextColor,activeColors.textMuted);
+ assert.equal(flatten(input().props.style).minHeight,40);assert.equal(flatten(input().props.style).maxHeight,112);
+ assert.equal(flatten(pill().props.style).borderColor,activeColors.textSecondary);
+ assert.equal(flatten(pill().props.style).backgroundColor,activeColors.surfaceRecessed);
+ assert.equal(flatten(pill().props.style).borderWidth,2);
+ assert.ok(contrast(activeColors.textMuted,activeColors.surfaceRecessed)>=4.5,'visible placeholder contrast');
+ assert.ok(contrast(activeColors.textSecondary,activeColors.surfaceRecessed)>=3,'visible field outline contrast');
+ assert.ok(contrast(activeColors.textPrimary??activeColors.text,activeColors.surfaceRecessed)>=4.5,'typed text contrast');
+ assert.equal(flatten(send().props.style).width,44);
+ assert.equal(flatten(send().props.style).height,44);
+ const nativeField=input();
+ await act(async()=>input().props.onFocus({}));
+ assert.ok(composer.root.findAllByType('View').every(node=>!flatten(node.props.style||[]).transform),'no focus transform in either theme');
  await act(async()=>input().props.onChangeText('Synthetic local test'));assert.equal(written,'Synthetic local test');assert.equal(sent,0);
  await act(async()=>composer.update(renderComposer({canSend:true,sendDisabled:false,value:written})));
+ assert.equal(input(),nativeField,'same native text field while typing');
  await act(async()=>send().props.onPress());assert.equal(sent,1,'only explicit enabled Send dispatches');
  await act(async()=>composer.update(renderComposer({canSend:true,value:'',referenceLabel:null})));
  assert.equal(inputFocus,1,'typing/send result does not refocus repeatedly');
- assert.equal(input().props.style[0].height,64);
  await act(async()=>composer.update(renderComposer({canSend:false})));assert.equal(inputBlur,1);assert.equal(keyboardDismiss,1);
  await act(async()=>composer.unmount());assert.equal(inputBlur,1);assert.equal(keyboardDismiss,1);
+ }
+ activeColors=tokens.themes.light.colors;
  const screenSource=fs.readFileSync(path.join(root,'src/features/feed/components/RunwayFeedScreen.tsx'),'utf8');
  assert.match(screenSource,/canBag && !pairedBag/);assert.match(screenSource,/active && !ordersOff/);assert.match(screenSource,/!reduceMotion && active/);assert.match(screenSource,/pairedBagButton: \{ flex:3/);assert.match(screenSource,/pairedMessageButton: \{ flex:2/);
  assert.match(screenSource,/onOpenComments=\{openCommentsSheet\}/);
  assert.match(screenSource,/targetForStep=\{guideTarget\}/);
  assert.doesNotMatch(screenSource,/guide\.replay|accessibilityLabel="Runway guide"/);
  assert.match(screenSource,/guideCommentRef=\{guide.visible&&isCommercePageActive/);
- assert.match(screenSource,/scrollEnabled=\{!commentsTarget && !metadataOpen && nativePagingFallback\}/);
- assert.match(screenSource,/enabled: !nativePagingFallback && feedViewportReady && !commentsTarget && !metadataOpen/);
+ assert.match(screenSource,/scrollEnabled=\{!commentsTarget && !metadataOpen && nativeVerticalPaging\}/);
+ assert.match(screenSource,/enabled: !nativeVerticalPaging && feedViewportReady && !commentsTarget && !metadataOpen/);
  assert.match(screenSource,/if\(visibleMetaRef.current\)return/);
  assert.doesNotMatch(screenSource,/META_OVERLAY_AUTO_HIDE_MS|metaOverlayHideTimerRef/);
  assert.match(screenSource,/onClose=\{hideMetaOverlay\}/);assert.match(screenSource,/messageOpenerViews.current.get\(origin.collectionId\)/);

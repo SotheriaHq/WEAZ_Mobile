@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, FeGaussianBlur, Filter, G, LinearGradient, Mask, Path, Rect, Stop } from 'react-native-svg';
 import { StatusBar } from 'expo-status-bar';
-import Animated, { cancelAnimation, Extrapolation, interpolate, runOnJS, useAnimatedProps, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Extrapolation, interpolate, runOnJS, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { ARU_STARTUP_STROKES, ARU_STARTUP_WORDMARK_PATH, STARTUP_FLOOR_PROJECTION, STARTUP_SPLASH_SIZE, STARTUP_MARK_WIDTH, STARTUP_INK_POINT, STARTUP_TRACE_DURATION_MS, startupBackground, startupTraceProgress } from './startupWordmarkGeometry';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -35,6 +35,7 @@ export function StartupWordmark({ hideNative, recoverNativeHide, onDrawingComple
   const width = Math.min(STARTUP_MARK_WIDTH, Math.max(1, screenWidth - 48));
   const height = width * 272 / 720;
   const progress = useSharedValue(0);
+  const loadingScale = useSharedValue(1);
   const [phase, setPhase] = useState<'handoff' | 'trace' | 'attribution' | 'complete'>('handoff');
   const laidOut = useRef(false);
   const alive = useRef(true);
@@ -42,7 +43,7 @@ export function StartupWordmark({ hideNative, recoverNativeHide, onDrawingComple
   const finished = useRef(false);
   const traceFinished = useRef(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const frames = useRef<number[]>([]);
+
   const completeDrawing = useCallback(() => {
     if (traceFinished.current) return;
     traceFinished.current = true;
@@ -83,7 +84,6 @@ export function StartupWordmark({ hideNative, recoverNativeHide, onDrawingComple
     return () => {
       alive.current = false;
       if (hideTimer.current !== null) clearTimeout(hideTimer.current);
-      frames.current.forEach(cancelAnimationFrame);
       cancelAnimation(progress);
     };
   }, [progress]);
@@ -95,13 +95,10 @@ export function StartupWordmark({ hideNative, recoverNativeHide, onDrawingComple
       // Do not spend a hidden animation clock behind the native splash.
       try { recoverNativeHide(); } catch { finish(); return; /* route readiness remains independent */ }
     }
-    // Native hide acknowledged; on the first new JS frame commit the
-    // already-mounted SVG and start its nonzero-velocity trace.
-    frames.current.push(requestAnimationFrame(() => {
-      if (!alive.current) return;
-      if (reduced) completeTrace();
-      else setPhase('trace');
-    }));
+    // Native hide acknowledged: do not queue an extra seed-only frame.
+    // The layout effect of this next commit starts the already-mounted SVG.
+    if (reduced) completeTrace();
+    else setPhase('trace');
   }, [completeTrace, finish, recoverNativeHide, reduced]);
   const layout = useCallback(() => {
     if (laidOut.current) return;
@@ -114,8 +111,8 @@ export function StartupWordmark({ hideNative, recoverNativeHide, onDrawingComple
     if (phase !== 'trace') return;
     if (reduced) { completeTrace(); return; }
     progress.value = 0;
-    // This effect runs after the seed-only trace frame is committed. The UI
-    // thread owns the actual original 2.6-second one-pen reveal; the watchdog is only a fallback.
+    // No extra rAF after the native handoff. The UI thread owns the original
+    // 2.6-second one-pen reveal; the watchdog is only a fallback.
     const watchdog = setTimeout(completeTrace, STARTUP_TRACE_WATCHDOG_MS);
     progress.value = withTiming(1, {
       duration: STARTUP_TRACE_DURATION_MS,
@@ -126,6 +123,15 @@ export function StartupWordmark({ hideNative, recoverNativeHide, onDrawingComple
     });
     return () => {clearTimeout(watchdog);cancelAnimation(progress);};
   }, [completeTrace, phase, progress, reduced]);
+  // Additional shell wait only, after the attribution has been displayed
+  // for its full dwell. Do not overlay text or animate the attribution itself.
+  const pulseActive = loading && phase === 'complete' && !reduced;
+  useEffect(() => {
+    cancelAnimation(loadingScale); loadingScale.value = 1;
+    if (pulseActive) loadingScale.value = withRepeat(withTiming(1.025, { duration: 1100 }), -1, true);
+    return () => { cancelAnimation(loadingScale); loadingScale.value = 1; };
+  }, [pulseActive, loadingScale]);
+  const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: loadingScale.value }] }));
   const finalMaskProps = useAnimatedProps(() => ({ opacity: progress.value === 1 ? 1 : 0 }));
   const floor=STARTUP_FLOOR_PROJECTION;
   const shadow=floor.light;
@@ -135,9 +141,9 @@ export function StartupWordmark({ hideNative, recoverNativeHide, onDrawingComple
   const seedRadius=point.radius*width/720;
   const mask='url(#startupStrokeMask)';
   const attributionVisible = reduced || phase === 'attribution' || phase === 'complete';
-  return <View style={[styles.root,{backgroundColor:startupBackground()}]} onLayout={layout} testID="startup-wordmark" accessible accessibilityLabel={attributionVisible ? (loading ? 'ARU, Powered by Soteria Genesis, Loading' : 'ARU, Powered by Soteria Genesis') : 'ARU, Starting'}>
+  return <View style={[styles.root,{backgroundColor:startupBackground()}]} onLayout={layout} testID="startup-wordmark" accessible accessibilityLiveRegion={loading && attributionVisible ? 'polite' : 'none'} accessibilityLabel={attributionVisible ? (loading ? 'ARU, Powered by Soteria Genesis, Loading' : 'ARU, Powered by Soteria Genesis') : 'ARU, Starting'}>
     <StatusBar style="dark" />
-    <View style={[styles.logoStage,{width,height:STARTUP_SPLASH_SIZE}]} pointerEvents="none">
+    <Animated.View testID={pulseActive ? "startup-wait-pulse" : "startup-logo-stage"} style={[styles.logoStage,{width,height:STARTUP_SPLASH_SIZE},pulseActive ? pulseStyle : null]} pointerEvents="none">
       {reduced ? <Image source={require('../../assets/images/aru-wordmark-light.png')} resizeMode="contain"
         testID="startup-static-wordmark" style={{position:'absolute',width,height,top:(STARTUP_SPLASH_SIZE-height)/2, opacity:1}} /> : <>
       <View testID="startup-ink-seed" style={{position:'absolute',left:point.x*width/720-seedRadius,top:(STARTUP_SPLASH_SIZE-height)/2+point.y*width/720-seedRadius,width:2*seedRadius,height:2*seedRadius,borderRadius:seedRadius,backgroundColor:point.color}} />
@@ -170,8 +176,7 @@ export function StartupWordmark({ hideNative, recoverNativeHide, onDrawingComple
       </Svg>
       </>}
 
-    </View>
-    {loading && attributionVisible ? <Text testID="startup-loading" accessibilityLiveRegion="polite" style={styles.loading}>Loading…</Text> : null}
+    </Animated.View>
     {attributionVisible ? <View style={styles.attribution} testID="startup-attribution" accessible={false}>
       <Text style={[styles.powered,{color:'#6B6275'}]}>Powered by</Text>
       <View style={styles.soteriaName}>
@@ -186,7 +191,6 @@ const styles=StyleSheet.create({
   logoStage:{alignItems:'center',justifyContent:'center'},
   // Official Soteria Genesis site forest and warm-gold palette, not ARU purple.
   attribution:{position:'absolute',bottom:42,alignItems:'center',gap:3},
-  loading:{color:'#6B6275',fontSize:13,position:'absolute',bottom:98},
   powered:{fontSize:11,fontWeight:'500',letterSpacing:.2},
   soteriaName:{flexDirection:'row',alignItems:'center',gap:4},
   soteria:{fontSize:16,fontWeight:'500',letterSpacing:.15},

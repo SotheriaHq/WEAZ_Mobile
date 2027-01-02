@@ -126,6 +126,9 @@ export function OrderAttentionPanel({ items }: { items: AttentionItem[] }) {
         title="Needs your attention"
         subtitle={`${ordered.length} update${ordered.length === 1 ? '' : 's'} on this order`}
         showCloseButton
+        // Use the existing native header pan on Android; body scrolling and
+        // action buttons remain independent from a UI-only dismissal.
+        swipeDownFromHeader
       >
         <View style={styles.sheetBody}>
           {ordered.map((item, index) => (

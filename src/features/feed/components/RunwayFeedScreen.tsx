@@ -26,6 +26,7 @@ import {
 import { useAruMicroBounce } from '@/src/icons/useAruMicroBounce';
 import Reanimated, { useAnimatedRef } from 'react-native-reanimated';
 import { GestureDetector } from 'react-native-gesture-handler';
+import { useAndroidRunwayNativeDrag } from '../hooks/useAndroidRunwayNativeDrag';
 import { useRunwayNativePagingFallback, useRunwayPagerGesture, type RunwayPagerSettle } from '@/src/features/feed/hooks/useRunwayPagerGesture';
 import { useToast } from '@/src/toast/ToastContext';
 import { useShopperOnlyAction } from '@/src/features/bagging/useShopperOnlyAction';
@@ -1003,9 +1004,12 @@ function RunwayFeedSession() {
   const [resumePlaceholder, setResumePlaceholder] = useState<{ key: string; resume: RunwayResume } | null>(null);
   const [carouselRevision, setCarouselRevision] = useState(0);
   const nativePagingFallback = useRunwayNativePagingFallback();
+  // Android vertical motion belongs to the platform ScrollView. Horizontal
+  // angle paging retains its independent gesture and dot navigation owner.
+  const nativeVerticalPaging = Platform.OS === 'android' || nativePagingFallback;
   const feedGestureActiveRef = useRef(false);
   const feedPagerMotionRef = useRef<(() => boolean) | null>(null);
-  const isFeedMotionActive = useCallback(() => feedGestureActiveRef.current || (!nativePagingFallback && !!feedPagerMotionRef.current?.()), [nativePagingFallback]);
+  const isFeedMotionActive = useCallback(() => feedGestureActiveRef.current || (!nativeVerticalPaging && !!feedPagerMotionRef.current?.()), [nativeVerticalPaging]);
   const pendingAnchorValidationRef = useRef<string | null>(null);
   const pendingAnchorAttemptRef=useRef<string|null>(null);
   const networkReceiptKeyRef=useRef<string|null>(null);
@@ -2847,12 +2851,13 @@ function RunwayFeedSession() {
   );
 
   const handleFeedScrollBeginDrag = useCallback(() => {
-    if(visibleMetaRef.current)return;
+    if(visibleMetaRef.current)return false;
     if (!settleFence.begin(listReceipt, isRequestScopeCurrent(),
-      paintedFeedKey.current === feedKey && feedPositionKey === feedKey, itemsRef.current)) return;
+      paintedFeedKey.current === feedKey && feedPositionKey === feedKey, itemsRef.current)) return false;
     feedGestureActiveRef.current = true;
     scrollStartedAtRef.current = Date.now();
     settledWorkRef.current?.cancel();
+    return true;
   }, [settleFence, listReceipt, requestScope, feedKey,isRequestScopeCurrent]);
 
   const commitFeedSettledOffset = useCallback(
@@ -2991,20 +2996,36 @@ function RunwayFeedSession() {
   // then froze detail upgrades, prefetch, and settled work until the next full
   // fling. Drag end with ~zero vertical velocity is the missing settle signal;
   // the index math is idempotent with the momentum handler.
+  const abandonNativeDrag = useCallback(() => {
+    feedGestureActiveRef.current = false;
+    // The native page did not settle on a valid boundary. Never claim or
+    // persist its nearest row; release only existing deferred scoped work.
+    const refreshPaint = deferredFeedRefreshRef.current;
+    const pagePaint = deferredPaginationRef.current;
+    deferredFeedRefreshRef.current = null;
+    deferredPaginationRef.current = null;
+    refreshPaint?.(); pagePaint?.(); flushDeferredMedia();
+  }, [flushDeferredMedia]);
+  const nativeDrag = useAndroidRunwayNativeDrag({
+    enabled: Platform.OS === 'android' && !nativePagingFallback && !metadataOpen && !commentsTarget && feedViewportReady,
+    receipt: listReceipt, pageHeight, begin: handleFeedScrollBeginDrag, settle: commitFeedSettledOffset, abandon: abandonNativeDrag,
+  });
   const handleFeedMomentumEnd = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      if (nativePagingFallback) commitFeedSettledOffset(e.nativeEvent.contentOffset.y);
-    }, [nativePagingFallback, commitFeedSettledOffset],
+      if (nativeDrag.enabled) nativeDrag.momentumEnd(e);
+      else if (nativePagingFallback) commitFeedSettledOffset(e.nativeEvent.contentOffset.y);
+    }, [nativeDrag, nativePagingFallback, commitFeedSettledOffset],
   );
   const handleFeedScrollEndDrag = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if(nativeDrag.enabled) { nativeDrag.endDrag(e); return; }
       const offset = e.nativeEvent.contentOffset.y;
       const velocityY = e.nativeEvent.velocity?.y;
       if (!nativePagingFallback || (typeof velocityY === 'number' && Math.abs(velocityY) > 0.05)) return;
       if (Math.abs(offset - Math.round(offset / pageHeight) * pageHeight) > 1) return;
       commitFeedSettledOffset(offset);
     },
-    [nativePagingFallback, pageHeight, commitFeedSettledOffset],
+    [nativeDrag, nativePagingFallback, pageHeight, commitFeedSettledOffset],
   );
 
   const getFeedItemLayout = useCallback(
@@ -3121,12 +3142,12 @@ function RunwayFeedSession() {
       pagePaint?.();
       flushDeferredMedia();
     } else deferredMediaRef.current.clear();
-  }, [feedGestureIdentity, feedGestureScope, nativePagingFallback,flushDeferredMedia]);
+  }, [feedGestureIdentity, feedGestureScope, nativeVerticalPaging,flushDeferredMedia]);
 
   const feedPagerGesture = useRunwayPagerGesture({ axis: 'vertical', scrollRef: feedListRef, pageSize: pageHeight,
-    count: feedItems.length, identity: feedGestureIdentity, enabled: !nativePagingFallback && feedViewportReady && !commentsTarget && !metadataOpen && feedItems.length > 0,
+    count: feedItems.length, identity: feedGestureIdentity, enabled: !nativeVerticalPaging && feedViewportReady && !commentsTarget && !metadataOpen && feedItems.length > 0,
     reduceMotion, refreshEnabled: !metadataOpen && !refreshing && activePageIndex === 0,
-    activityRef:feedPagerMotionRef,
+    activityRef:feedPagerMotionRef, observeOffset: !nativeVerticalPaging,
     onStart: handleFeedScrollBeginDrag, onSettled: result => {
       if (commitFeedSettledOffset(result.offset, result) && result.refresh) void onRefresh();
     },
@@ -3141,7 +3162,7 @@ function RunwayFeedSession() {
     as though it was fixed. See the note on the memo itself.
   */
   const feedRefreshControl = useMemo(
-    () => nativePagingFallback ? (
+    () => nativeVerticalPaging ? (
       <RefreshControl
         refreshing={refreshing}
         onRefresh={onRefresh}
@@ -3149,7 +3170,7 @@ function RunwayFeedSession() {
         enabled={!metadataOpen && activePageIndex === 0}
       />
     ) : undefined,
-    [nativePagingFallback, activePageIndex, onRefresh, refreshing, theme.colors.primary,metadataOpen],
+    [nativeVerticalPaging, activePageIndex, onRefresh, refreshing, theme.colors.primary,metadataOpen],
   );
 
   // Only one actual bootstrap per captured screen/feed scope. Losing focus
@@ -3363,7 +3384,7 @@ function RunwayFeedSession() {
             key={feedListKey}
             data={feedItems}
             keyExtractor={feedKeyExtractor}
-            pagingEnabled={nativePagingFallback}
+            pagingEnabled={nativeVerticalPaging}
             getItemLayout={getFeedItemLayout}
             directionalLockEnabled
             nestedScrollEnabled={false}
@@ -3385,10 +3406,10 @@ function RunwayFeedSession() {
             updateCellsBatchingPeriod={16}
             windowSize={5}
             resumeIndex={activePageIndex}
-            scrollEnabled={!commentsTarget && !metadataOpen && nativePagingFallback}
+            scrollEnabled={!commentsTarget && !metadataOpen && nativeVerticalPaging}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            onScrollBeginDrag={handleFeedScrollBeginDrag}
+            onScrollBeginDrag={nativeDrag.enabled ? nativeDrag.beginDrag : handleFeedScrollBeginDrag}
             /* Native-driven offset for the per-page transit scrim. This is the
                ONLY onScroll on the list and it carries no JS listener, so the
                per-frame work stays entirely on the native thread. */
@@ -3409,7 +3430,7 @@ function RunwayFeedSession() {
           />
           </GestureDetector>
           )}
-          {!nativePagingFallback && refreshing && activePageIndex === 0 ? (
+          {!nativeVerticalPaging && refreshing && activePageIndex === 0 ? (
             <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 8, alignSelf: 'center', zIndex: 120 }}>
               <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Refreshing Runway" />
             </View>

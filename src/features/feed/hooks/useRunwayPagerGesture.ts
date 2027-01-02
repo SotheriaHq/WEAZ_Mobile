@@ -21,7 +21,7 @@ export function useRunwayNativePagingFallback() {
 }
 
 export function useRunwayPagerGesture({
-  axis, scrollRef, pageSize, count, identity, enabled, reduceMotion, refreshEnabled = false, onStart, onSettled, navigatorRef, activityRef,
+  axis, scrollRef, pageSize, count, identity, enabled, reduceMotion, refreshEnabled = false, onStart, onSettled, navigatorRef, activityRef, observeOffset = true,
 }: {
   axis: RunwayAxis; scrollRef: AnimatedRef<any>; pageSize: number; count: number; identity: string;
   enabled: boolean; reduceMotion: boolean; refreshEnabled?: boolean;
@@ -31,8 +31,10 @@ export function useRunwayPagerGesture({
   /** Discrete JS admission probe: do not paint structural changes in the UI drag/snap.
    * Not a frame listener; used only at async result/correction boundaries. */
   activityRef?: MutableRefObject<(() => boolean) | null>;
+  /** The inactive Android vertical pager does not subscribe to native scroll offsets. */
+  observeOffset?: boolean;
 }) {
-  const currentOffset = useScrollOffset(scrollRef);
+  const currentOffset = useScrollOffset(observeOffset ? scrollRef : null);
   const size = useSharedValue(pageSize);
   const length = useSharedValue(count);
   const identityOnUI = useSharedValue(identity);

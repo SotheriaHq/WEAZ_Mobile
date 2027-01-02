@@ -10,7 +10,7 @@ export function NotificationCount({ count = 0, inverse = false }: { count?: numb
   return (
     <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.slot}>
       {count > 0 ? (
-        <AppText variant="badgeLabel" tone={inverse ? "inverse" : "default"} style={styles.count}>
+        <AppText variant="badgeLabel" tone={inverse ? "inverse" : "primary"} style={styles.count}>
           {count > 99 ? '99+' : count}
         </AppText>
       ) : null}
