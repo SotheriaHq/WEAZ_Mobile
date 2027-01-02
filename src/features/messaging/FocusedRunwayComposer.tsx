@@ -74,8 +74,8 @@ export function FocusedRunwayComposer({value,referenceLabel,disabledReason,canSe
 }
 
 const styles=StyleSheet.create({
-  shell:{paddingHorizontal:12,paddingTop:8,borderTopWidth:1,gap:6},
+  shell:{paddingHorizontal:12,paddingTop:8,borderTopWidth:2,gap:6},
   row:{flexDirection:'row',alignItems:'center',gap:8},
-  input:{flex:1,minWidth:0,height:64,borderWidth:1,borderRadius:14,paddingHorizontal:12,paddingVertical:8,textAlignVertical:'top',fontSize:16},
+  input:{flex:1,minWidth:0,height:64,borderWidth:2,borderRadius:14,paddingHorizontal:12,paddingVertical:8,textAlignVertical:'top',fontSize:16},
   send:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},
 });

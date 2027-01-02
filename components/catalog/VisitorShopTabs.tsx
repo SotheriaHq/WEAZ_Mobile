@@ -83,7 +83,7 @@ export function VisitorShopTabs(props:Props){
 }
 const styles=StyleSheet.create({
   hidden:{display:'none'},
-  tabs:{flexDirection:'row',borderBottomWidth:1,marginHorizontal:16},
+  tabs:{flexDirection:'row',borderBottomWidth:2,marginHorizontal:16},
   tab:{flex:1,minHeight:48,borderBottomWidth:3,justifyContent:'center',alignItems:'center',paddingHorizontal:6,paddingVertical:8},
   empty:{padding:16,gap:12},
 });

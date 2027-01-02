@@ -761,7 +761,7 @@ const styles = StyleSheet.create({
   summaryGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 2,
     paddingTop: tokens.spacing.sm,
     gap: tokens.spacing.sm,
   },
@@ -771,7 +771,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   menuOverlay: { flex: 1, alignItems: 'flex-end', paddingHorizontal: tokens.spacing.lg, backgroundColor: 'rgba(0,0,0,0.18)' },
-  menu: { minWidth: 152, maxWidth: '100%', borderWidth: StyleSheet.hairlineWidth, borderRadius: tokens.radius.md, paddingHorizontal: tokens.spacing.sm },
+  menu: { minWidth: 152, maxWidth: '100%', borderWidth: 2, borderRadius: tokens.radius.md, paddingHorizontal: tokens.spacing.sm },
   menuAction: { minHeight: 48, paddingVertical: tokens.spacing.sm, paddingHorizontal: tokens.spacing.md, justifyContent: 'center' },
   headerActions: {
     flexDirection: 'row',
