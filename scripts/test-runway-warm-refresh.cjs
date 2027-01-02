@@ -93,6 +93,7 @@ async function mounted(){
   assert.equal(await prefetchFeedImage(media(3)),false,'busy speculative budget does not enqueue');
   assert.equal(await prefetchFeedImage(media(1)),false,'same tier and scope deduplicated');
   assert.equal(calls[0].args.cacheKey,JSON.stringify([JSON.stringify([epoch,env]),'tier-1']));
+  assert.equal(calls.every(({args})=>args.allowSignedFallback===false),true,'the shared prefetch never authorizes private URL signing');
   calls[0].resolve(true);calls[1].resolve(true);await Promise.all([a,b]);
   assert.equal(await prefetchFeedImage(media(1)),false,'fresh completed key is reused');
   epoch=2;
