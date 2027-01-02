@@ -106,7 +106,7 @@ const snapshotForm = (
   });
 
 export default function FittingsScreen() {
-  const { theme } = useTheme();
+  const { theme, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const { status, isAuthenticated } = useAuth();
@@ -486,6 +486,7 @@ export default function FittingsScreen() {
                   }))
                 }
                 keyboardType="decimal-pad"
+                quietMeasurementSurface={scheme === 'dark'}
                 placeholder="e.g. 38"
                 trailing={
                   <AppText variant="captionRegular" tone="muted">
@@ -533,6 +534,7 @@ export default function FittingsScreen() {
                       setExtraValues((current) => ({ ...current, [key]: sanitizeNumeric(value) }))
                     }
                     keyboardType="decimal-pad"
+                    quietMeasurementSurface={scheme === 'dark'}
                     placeholder="0"
                     trailing={
                       <AppText variant="captionRegular" tone="muted">

@@ -1972,7 +1972,10 @@ export default function ChatThreadScreen() {
         <Header
           title={title}
           subtitle={subtitle}
-          left={<AppBackButton fallbackHref={runwayComposerRequested?'/':'/(tabs)/inbox'}
+          singleRow={runwayComposerFocused}
+          wrapText={!runwayComposerFocused}
+          style={runwayComposerFocused ? styles.focusedHeader : undefined}
+          left={<AppBackButton variant={runwayComposerFocused ? 'solid' : 'ghost'} fallbackHref={runwayComposerRequested?'/':'/(tabs)/inbox'}
             onPress={runwayComposerRequested?()=>{Keyboard.dismiss();backOrNavigate('/' as any);}:undefined}/>}
           right={runwayComposerFocused?undefined:
             <ThreadAvatar
@@ -2027,6 +2030,7 @@ export default function ChatThreadScreen() {
 
             <FlatList
               data={threadRows}
+              style={runwayComposerFocused ? styles.focusedTranscript : undefined}
               keyExtractor={keyExtractor}
               renderItem={renderMessage}
               inverted
@@ -2225,7 +2229,9 @@ export default function ChatThreadScreen() {
                     hideLabel
                     variant="bare"
                     density="compact"
+                    stableFocusGeometry
                     multiline
+                    blurOnSubmit={false}
                     value={composerText}
                     onChangeText={setComposerText}
                     placeholder="Write a message"
@@ -2286,7 +2292,10 @@ export default function ChatThreadScreen() {
         initialIndex={status === 'authenticated' ? imageViewer?.index ?? null : null}
         onClose={handleCloseImageViewer}
       />
-      {runwayComposerFocused ? <View style={styles.keyboardRoot}>{content}</View> :
+      {/* Android Expo adjustResize owns the IME inset. Both composers stay
+          in ordinary layout with the Back header separate; iOS uses one
+          screen-level avoider, never an independently translated footer. */}
+      {Platform.OS === 'android' ? <View style={styles.keyboardRoot}>{content}</View> :
         <KeyboardAvoider style={styles.keyboardRoot} offset={Platform.OS === 'ios' ? insets.top : 0}>{content}</KeyboardAvoider>}
     </SafeAreaView>
   );
@@ -2299,6 +2308,8 @@ const styles = StyleSheet.create({
   keyboardRoot: {
     flex: 1,
   },
+  focusedHeader: { flexShrink: 0 },
+  focusedTranscript: { flex: 1, minHeight: 0 },
   centerText: {
     textAlign: 'center',
   },

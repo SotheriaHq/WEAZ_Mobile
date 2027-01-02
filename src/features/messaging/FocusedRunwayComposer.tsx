@@ -1,14 +1,15 @@
 import React, { useCallback, useRef } from 'react';
-import { AccessibilityInfo, findNodeHandle, Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { AppText } from '@/components/ui/AppText';
-import { KeyboardStickyFooter } from '@/components/ui/KeyboardStickyFooter';
+import { Input } from '@/components/ui/Input';
+import { tokens } from '@/src/styles/tokens';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
 type Props = {
   value: string;
   referenceLabel: string | null;
-  disabledReason?:string|null;
+  disabledReason?: string | null;
   canSend: boolean;
   sendDisabled: boolean;
   bottomInset: number;
@@ -17,65 +18,83 @@ type Props = {
 };
 
 /** Presentation only. The owning chat screen still resolves and sends messages. */
-export function FocusedRunwayComposer({value,referenceLabel,disabledReason,canSend,sendDisabled,bottomInset,onChangeText,onSend}:Props) {
+export function FocusedRunwayComposer({ value, referenceLabel, disabledReason, canSend, sendDisabled, bottomInset, onChangeText, onSend }: Props) {
   const { theme } = useTheme();
   const input = useRef<TextInput>(null);
   useFocusEffect(useCallback(() => {
     if (!canSend) return;
-    const frame=requestAnimationFrame(()=>{
-      const field=input.current;
-      if (!field) return;
-      field.focus();
-      const handle=findNodeHandle(field);
-      if (handle!=null) AccessibilityInfo.setAccessibilityFocus(handle);
-    });
-    return ()=>{
+    // Focus the actual editable native input once when this authorized route is
+    // ready. An additional accessibility-focus command can displace the IME
+    // focus; the labelled TextInput itself is the accessible focus target.
+    const frame = requestAnimationFrame(() => input.current?.focus());
+    return () => {
       cancelAnimationFrame(frame);
       input.current?.blur();
       Keyboard.dismiss();
     };
-  },[canSend]));
+  }, [canSend]));
+  const disabled = sendDisabled || !canSend;
   return (
-    <KeyboardStickyFooter style={[styles.shell,{backgroundColor:theme.colors.surface,borderTopColor:theme.colors.border,paddingBottom:Math.max(bottomInset,8)}]}>
+    <View
+      testID="runway-focused-composer"
+      style={[styles.shell, {
+        backgroundColor: theme.colors.surface,
+        borderTopColor: theme.colors.border,
+        paddingBottom: Math.max(bottomInset, tokens.spacing.sm),
+      }]}
+    >
       <AppText variant="captionRegular" tone="muted" numberOfLines={1}>
         {disabledReason || (referenceLabel ? `About: ${referenceLabel}` : 'Next message has no design reference')}
       </AppText>
       <View style={styles.row}>
-        <TextInput
-          ref={input}
-          testID="runway-focused-message-input"
-          accessibilityLabel="Message Brand"
-          accessibilityHint="Type your message, then press Send message."
-          editable={canSend}
-          value={value}
-          onChangeText={canSend?onChangeText:undefined}
-          multiline
-          scrollEnabled
-          blurOnSubmit={false}
-          autoCorrect
-          placeholder="Write a message"
-          placeholderTextColor={theme.colors.textPlaceholder ?? theme.colors.textSecondary}
-          style={[styles.input,{backgroundColor:theme.colors.surfaceAlt,borderColor:theme.colors.border,color:theme.colors.textPrimary ?? theme.colors.text}]}
-        />
+        {/* Same compact bare input inside a pill as ordinary Messages.
+            The recessed fill and stronger neutral outline stay visible in
+            light/dark; no layout transform or separate sticky keyboard layer. */}
+        <View testID="runway-focused-message-pill" style={[styles.pill, {
+          backgroundColor: theme.colors.surfaceRecessed,
+          borderColor: theme.colors.textSecondary,
+        }]}>
+          <Input
+            ref={input}
+            testID="runway-focused-message-input"
+            label="Message Brand"
+            hideLabel
+            accessibilityHint="Type your message, then press Send message."
+            variant="bare"
+            density="compact"
+            stableFocusGeometry
+            editable={canSend}
+            value={value}
+            onChangeText={canSend ? onChangeText : undefined}
+            multiline
+            scrollEnabled
+            blurOnSubmit={false}
+            autoCorrect
+            placeholder="Write a message"
+            placeholderTextColor={theme.colors.textMuted}
+            containerStyle={styles.input}
+          />
+        </View>
         <Pressable
           testID="runway-focused-message-send"
           accessibilityRole="button"
           accessibilityLabel="Send message"
-          accessibilityState={{disabled:sendDisabled||!canSend}}
-          disabled={sendDisabled||!canSend}
-          onPress={()=>{if(canSend&&!sendDisabled)onSend();}}
-          style={[styles.send,{backgroundColor:sendDisabled||!canSend?theme.colors.disabledSurface:theme.colors.primary}]}
+          accessibilityState={{ disabled }}
+          disabled={disabled}
+          onPress={() => { if (!disabled) onSend(); }}
+          style={[styles.send, { backgroundColor: disabled ? theme.colors.disabledSurface : theme.colors.primary }]}
         >
-          <AppText variant="subtitle" tone={sendDisabled||!canSend?'disabled':'inverse'}>➤</AppText>
+          <AppText variant="subtitle" tone={disabled ? 'disabled' : 'inverse'}>➤</AppText>
         </Pressable>
       </View>
-    </KeyboardStickyFooter>
+    </View>
   );
 }
 
-const styles=StyleSheet.create({
-  shell:{paddingHorizontal:12,paddingTop:8,borderTopWidth:2,gap:6},
-  row:{flexDirection:'row',alignItems:'center',gap:8},
-  input:{flex:1,minWidth:0,height:64,borderWidth:2,borderRadius:14,paddingHorizontal:12,paddingVertical:8,textAlignVertical:'top',fontSize:16},
-  send:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},
+const styles = StyleSheet.create({
+  shell: { flexShrink: 0, paddingHorizontal: tokens.spacing.md, paddingTop: tokens.spacing.sm, borderTopWidth: 2, gap: tokens.spacing.sm },
+  row: { flexDirection: 'row', alignItems: 'flex-end', gap: tokens.spacing.sm },
+  pill: { flex: 1, minWidth: 0, minHeight: 44, borderWidth: 2, borderRadius: tokens.radius.xl, paddingHorizontal: tokens.spacing.md },
+  input: { flex: 1, minWidth: 0, justifyContent: 'center' },
+  send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 });

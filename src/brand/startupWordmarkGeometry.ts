@@ -11,34 +11,34 @@ export const ARU_STARTUP_STROKES = [
     "d": "M94 176 L182 28 Q195 8 210 28 L333 239 Q345 251 352 232",
     "width": 62,
     "start": 0,
-    "end": 0.24,
+    "end": 0.216815576192,
     "length": 478.73
   },
   {
     "d": "M320 247 C250 238 153 185 100 185 C56 183 13 195 12 231 C8 259 37 268 72 251 C128 227 164 172 212 121 L232 116",
     "width": 39,
-    "start": 0.24,
-    "end": 0.51,
+    "start": 0.216815576192,
+    "end": 0.503398384471,
     "length": 633.42
   },
   {
     "d": "M321 44 L413 44 C465 44 495 55 495 96 C495 132 468 148 416 149 L357 149 L357 229",
     "width": 67,
-    "start": 0.51,
-    "end": 0.71,
+    "start": 0.503398384471,
+    "end": 0.707233800733,
     "length": 449.95
   },
   {
     "d": "M409 149 C449 190 479 225 526 246",
     "width": 54,
-    "start": 0.71,
-    "end": 0.78,
+    "start": 0.707233800733,
+    "end": 0.777158887441,
     "length": 153.04
   },
   {
     "d": "M545 44 L545 155 C545 214 569 243 622 243 C675 243 701 213 701 155 L701 44",
     "width": 56,
-    "start": 0.78,
+    "start": 0.777158887441,
     "end": 1,
     "length": 492.09
   }
@@ -53,12 +53,11 @@ export const STARTUP_TRACE_DURATION_MS = 2600;
 // Startup only: fixed light, independent of any account/app theme preference.
 export const startupBackground = (_scheme?: 'light' | 'dark') => '#FFFFFF';
 
-// Start writing immediately (nonzero initial velocity), then gently
-// decelerate. Avoid the previous zero-velocity ease-in which held the seed.
+// Constant trace velocity: each stroke receives its share of total dashed
+// path length, so there is no artificial acceleration between letters.
 export function startupTraceProgress(elapsed: number): number {
   'worklet';
-  const t=Math.max(0,Math.min(1,elapsed));
-  return t*(1.22-.22*t);
+  return Math.max(0,Math.min(1,elapsed));
 }
 
 // Oblique light from A's left projects the trace rightward toward/beyond U.

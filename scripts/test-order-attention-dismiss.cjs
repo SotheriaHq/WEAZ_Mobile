@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const React=require('react'),{create,act}=require('react-test-renderer');
+const {createScriptRequire}=require('./helpers/mobile-script-require');
+global.IS_REACT_ACT_ENVIRONMENT=true;
+const host=name=>props=>React.createElement(name,props,props.children);
+const fixture=createScriptRequire({repoRoot:path.resolve(__dirname,'..'),mocks:{react:React,'react-native':{View:'View',Pressable:'Pressable',StyleSheet:{create:x=>x}},'@/components/ui/AppBottomSheet':{AppBottomSheet:host('AppBottomSheet')},'@/components/ui/AppText':{AppText:'AppText'},'@/components/ui/Button':{Button:'Button'},'@/src/styles/tokens':{tokens:{spacing:{xs:4,sm:8,md:12},radius:{lg:8},elevation:{sm:{}}}},'@/src/theme/ThemeProvider':{useTheme:()=>({theme:{colors:{surface:'#fff',border:'#aaa',warning:'#f90'}}})}}});
+const {OrderAttentionPanel}=fixture('@/components/orders/OrderAttentionPanel');
+(async()=>{let tree,actions=0;const item={id:'delay:fixture-delay',tone:'warning',marker:'🛟',title:'Delay reported',body:'Your order is still live.',action:{label:'It arrived — close this',onPress:()=>actions++}};
+ await act(async()=>{tree=create(React.createElement(OrderAttentionPanel,{items:[item]}))});
+ const sheet=()=>tree.root.findByType('AppBottomSheet');
+ assert.equal(sheet().props.visible,false);await act(async()=>tree.root.findByType('Pressable').props.onPress());
+ assert.equal(sheet().props.visible,true);assert.equal(sheet().props.swipeDownFromHeader,true);assert.equal(sheet().props.showCloseButton,true);assert.equal(sheet().props.scrollable,undefined,'existing default scroll remains');
+ assert.equal(actions,0);await act(async()=>sheet().props.onClose());assert.equal(sheet().props.visible,false);assert.equal(actions,0,'swipe/close only dismisses UI, does NOT close delay dispute');
+ await act(async()=>tree.root.findByType('Pressable').props.onPress());assert.equal(sheet().props.visible,true);await act(async()=>sheet().props.onClose());assert.equal(actions,0);
+ await act(async()=>tree.unmount());console.log('Order attention mounted UI: native header swipe opt-in, existing accessible close and body scroll, repeated UI-only dismissal with zero order action.');
+})().catch(e=>{console.error(e);process.exitCode=1});

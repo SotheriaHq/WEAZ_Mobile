@@ -1,8 +1,8 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Header } from '@/components/ui/Header';
 import { useOrderQueueRefresh } from '@/src/features/orders/useOrderQueueRefresh';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, FlatList, Keyboard, Platform, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { drillDownPush, topLevelNavigate } from '@/src/utils/mobileNavigation';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,13 +15,15 @@ import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { ErrorScreenState, ScreenState } from '@/components/ui/ScreenState';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
+import { OrdersUnderlineTabs } from '@/components/orders/OrdersUnderlineTabs';
+import { BuyerPaymentHistoryPanel } from '@/components/orders/BuyerPaymentHistoryPanel';
 import { OrderListRow } from '@/components/orders/OrderListRow';
 import ReviewFormSheet from '@/components/reviews/ReviewFormSheet';
 import ReviewPromptCard from '@/components/reviews/ReviewPromptCard';
 import { BuyerOrdersApi, type BuyerOrderSummary } from '@/src/api/BuyerOrdersApi';
 import reviewApi, { type ReviewPromptDto, type SubmitReviewPayload } from '@/src/api/ReviewApi';
 import { useAuth } from '@/src/auth/AuthContext';
+import { getApiSessionScope } from '@/src/api/httpClient';
 import { useCachedQuery, cachePolicies } from '@/src/cache';
 import { queryClient } from '@/src/query/queryClient';
 import { queryKeys } from '@/src/query/queryKeys';
@@ -47,7 +49,8 @@ import { MuseLoader } from '@/components/ui/MuseLoader';
  */
 type StatusFilter = 'all' | 'pending' | 'held' | 'active' | 'completed' | 'cancelled';
 type KindFilter = 'all' | 'STANDARD' | 'CUSTOM';
-type OrdersSection = 'orders' | 'reviews';
+type OrdersSection = 'orders' | 'reviews' | 'payments';
+const readSection=(value:unknown):OrdersSection=>value==='reviews'||value==='payments'?value:'orders';
 
 const KIND_FILTERS: Array<{ key: KindFilter; label: string }> = [
   { key: 'all', label: 'All orders' },
@@ -161,43 +164,103 @@ function OrdersLoadingState() {
 }
 
 export default function OrdersScreen() {
+  const {status,user}=useAuth();
+  const apiScope=getApiSessionScope();
+  const actorId=status==='authenticated'?user?.id??null:null;
+  const actorKey=actorId?JSON.stringify([actorId,apiScope]):null;
+  const previous=useRef<{key:string|null;clearRoute:boolean}>({key:actorKey,clearRoute:false});
+  if(previous.current.key!==actorKey){
+    previous.current={key:actorKey,clearRoute:Boolean(previous.current.key||previous.current.clearRoute)};
+  }
+  // The query hook keeps its previous key's state until effects run; putting
+  // all private rows, pagination, search, filters and sheets inside this keyed
+  // boundary prevents even one frame of another actor's cached order history.
+  return <OrdersScreenForActor key={actorKey??'signed-out'} actorId={actorId}
+    apiScope={apiScope} clearPreviousRoute={previous.current.clearRoute} />;
+}
+
+function OrdersScreenForActor({actorId,apiScope,clearPreviousRoute}:{
+  actorId:string|null;apiScope:number;clearPreviousRoute:boolean;
+}) {
   const { theme } = useTheme();
   const toast = useToast();
   const { status, user } = useAuth();
+  const active=useRef(true);
+  const sameActor=useCallback(()=>Boolean(actorId)&&active.current&&getApiSessionScope()===apiScope,[actorId,apiScope]);
+  useLayoutEffect(()=>{active.current=true;return ()=>{active.current=false;};},[]);
   const insets = useSafeAreaInsets();
-  const { kind, status: statusParam } = useLocalSearchParams<{ kind?: string; status?: string }>();
-  const completedKind: KindFilter | null = statusParam === 'completed'
+  const { kind, status: statusParam, section: sectionParam } = useLocalSearchParams<{ kind?: string; status?: string; section?: string }>();
+  const [resetRoute,setResetRoute]=useState(clearPreviousRoute);
+  const completedKind: KindFilter | null = !resetRoute && statusParam === 'completed'
     ? kind === 'custom' ? 'CUSTOM' : kind === 'standard' ? 'STANDARD' : null
     : null;
-  const [section, setSection] = useState<OrdersSection>('orders');
+  const requestedSection=resetRoute?'orders':readSection(sectionParam);
+  useEffect(()=>{if(resetRoute&&sectionParam==='orders'&&!kind&&!statusParam)setResetRoute(false)},[resetRoute,sectionParam,kind,statusParam]);
+  const [section, setSection] = useState<OrdersSection>(requestedSection);
+  useEffect(()=>setSection(requestedSection),[requestedSection]);
+  const chooseSection=useCallback((next:OrdersSection)=>{
+    if(!sameActor())return;
+    Keyboard.dismiss();
+    setSection(next);
+    if(resetRoute){setResetRoute(false);router.setParams({section:next,kind:undefined,status:undefined} as never);}
+    else router.setParams({section:next} as never);
+  },[resetRoute,sameActor]);
+  const returnToOrders = useCallback(() => chooseSection('orders'), [chooseSection]);
   const [search, setSearch] = useState('');
+  const [searchOpen,setSearchOpen]=useState(false);
+  const toggleSearch=()=> {
+    if(searchOpen){Keyboard.dismiss();setSearch('');setSearchOpen(false);}
+    else setSearchOpen(true);
+  };
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(completedKind ? 'completed' : 'all');
   const [kindFilter, setKindFilter] = useState<KindFilter>(completedKind ?? 'all');
   useEffect(() => {
     if (!completedKind) return;
-    setSection('orders');
     setKindFilter(completedKind);
     setStatusFilter('completed');
-    setSearch('');
+    setSearch('');setSearchOpen(false);
   }, [completedKind]);
   const [reviewPrompts, setReviewPrompts] = useState<ReviewPromptDto[]>([]);
   const [reviewOwner, setReviewOwner] = useState<string | null>(null);
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState(false);
   const reviewRequest = useRef(0);
-  const sessionOwner = status === 'authenticated' ? user?.id ?? null : null;
+  const sessionOwner = actorId;
   const sessionOwnerRef = useRef(sessionOwner);
   sessionOwnerRef.current = sessionOwner;
+  useLayoutEffect(()=>{sessionOwnerRef.current=sessionOwner;return ()=>{sessionOwnerRef.current=null;};},[sessionOwner]);
   const visibleReviewPrompts = reviewOwner === sessionOwner && sessionOwner !== null ? reviewPrompts : [];
   const reviewCount = reviewOwner === sessionOwner && sessionOwner !== null && !reviewError ? reviewPrompts.length : null;
   const [activeReviewPrompt, setActiveReviewPrompt] = useState<ReviewPromptDto | null>(null);
+  // Both secondary views are contained by this order history. Back first
+  // returns to Orders; the modal owns its own Back while it is open.
+  useFocusEffect(useCallback(() => {
+    // An actor change while this screen was not focused must not update
+    // another route's params. Clear stale Orders params only on its focus.
+    if(resetRoute) router.setParams({section:'orders',kind:undefined,status:undefined} as never);
+  },[resetRoute]));
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android' || section === 'orders' || activeReviewPrompt) return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      returnToOrders();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [section, activeReviewPrompt, returnToOrders, sessionOwner]));
+
   const [skippingPromptId, setSkippingPromptId] = useState<string | null>(null);
 
   // Cache-first: render the last known orders immediately, revalidate in the
   // background. Skeleton only shows on a true cold load (no cached data).
+  const readOrdersPage=useCallback(async(page:number)=>{
+    if(!sameActor()) throw new Error('Order history session changed');
+    const rows=await BuyerOrdersApi.list({page});
+    if(!sameActor()) throw new Error('Order history session changed');
+    return rows;
+  },[sameActor]);
   const ordersQuery = useCachedQuery<BuyerOrderSummary[]>({
-    key: queryKeys.orders.list(user?.id),
-    fetcher: () => BuyerOrdersApi.list({ page: 1 }),
+    key: queryKeys.orders.list(actorId),
+    fetcher: () => readOrdersPage(1),
     policy: cachePolicies.defaultQuery,
     enabled: status === 'authenticated',
   });
@@ -222,17 +285,17 @@ export default function OrdersScreen() {
     return [...byId.values()].sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
   }, [ordersQuery.data, additionalItems]);
   const loadMore = async () => {
-    if (pagingBusy.current || !moreAvailable || ordersQuery.isRefreshing) return;
+    if (!sameActor() || pagingBusy.current || !moreAvailable || ordersQuery.isRefreshing) return;
     pagingBusy.current = true; setLoadingMore(true); setPageError(null);
     const generation = pageGeneration.current;
     try {
-      const next = await BuyerOrdersApi.list({ page: pageRef.current + 1 });
-      if (generation !== pageGeneration.current) return;
+      const next = await readOrdersPage(pageRef.current + 1);
+      if (!sameActor() || generation !== pageGeneration.current) return;
       pageRef.current += 1;
       setAdditionalItems((current) => [...current, ...next]);
       setMoreAvailable(next.length >= 50);
-    } catch { if (generation === pageGeneration.current) setPageError('Unable to load older orders. Try again.'); }
-    finally { if (generation === pageGeneration.current) { pagingBusy.current = false; setLoadingMore(false); } }
+    } catch { if (sameActor() && generation === pageGeneration.current) setPageError('Unable to load older orders. Try again.'); }
+    finally { if (sameActor() && generation === pageGeneration.current) { pagingBusy.current = false; setLoadingMore(false); } }
   };
   const loading = ordersQuery.isLoading;
   const refreshing = ordersQuery.isRefreshing;
@@ -241,8 +304,8 @@ export default function OrdersScreen() {
     : null;
   const refetchOrders = ordersQuery.refetch;
   const load = useCallback(() => {
-    void refetchOrders({ forceRefresh: true });
-  }, [refetchOrders]);
+    if(sameActor()) void refetchOrders({ forceRefresh: true }).catch(()=>undefined);
+  }, [refetchOrders,sameActor]);
   useOrderQueueRefresh(load, status === 'authenticated', user?.id);
 
   // A mutation returns the newly resolved schedule. Patch the mounted history
@@ -252,24 +315,31 @@ export default function OrdersScreen() {
     if (status !== 'authenticated' || !user?.id) return undefined;
 
     return subscribeOrderChanges((change) => {
+      if(!sameActor())return;
       const summary = change.summary;
-      if (!summary) { void refetchOrders({ forceRefresh: true }); return; }
+      if (!summary) { load(); return; }
       setAdditionalItems((current) => applyOrderSummaryUpdate(current, summary));
       queryClient.setQueryData<BuyerOrderSummary[]>(
         queryKeys.orders.list(user.id),
         (current) => (current ? applyOrderSummaryUpdate(current, summary) : current),
       );
     });
-  }, [status, user?.id, refetchOrders]);
+  }, [status, user?.id, load, sameActor]);
 
   // Phase 5 scroll-proximity: warm the detail query for on-screen orders so a
   // tap opens instantly. Bounded by the prefetch budget (query lane) + dedupe.
   const handleViewableOrders = useRef(
     ({ viewableItems }: { viewableItems: Array<{ item: BuyerOrderSummary }> }) => {
+      if(!sameActor()) return;
       viewableItems.forEach(({ item }) => {
         prefetchQuery({
           key: queryKeys.orders.detail(item.id),
-          fetcher: () => BuyerOrdersApi.getById(item.id),
+          fetcher: async () => {
+            if(!sameActor()) throw new Error('Order history session changed');
+            const detail=await BuyerOrdersApi.getById(item.id);
+            if(!sameActor()) throw new Error('Order history session changed');
+            return detail;
+          },
           policy: cachePolicies.defaultQuery,
           priority: 'near',
         });
@@ -279,29 +349,28 @@ export default function OrdersScreen() {
   const orderViewabilityConfig = useRef({ itemVisiblePercentThreshold: 60 }).current;
 
   const loadReviewPrompts = useCallback(async () => {
-    if (!sessionOwner) return;
+    if (!sessionOwner || !sameActor()) return;
     const generation = ++reviewRequest.current;
     setReviewLoading(true);
     setReviewError(false);
     try {
       const prompts = await reviewApi.listReviewPrompts();
-      if (generation !== reviewRequest.current || sessionOwnerRef.current !== sessionOwner) return;
+      if (!sameActor() || generation !== reviewRequest.current || sessionOwnerRef.current !== sessionOwner) return;
       setReviewPrompts(prompts);
       setReviewOwner(sessionOwner);
     } catch (nextError) {
-      if (generation !== reviewRequest.current || sessionOwnerRef.current !== sessionOwner) return;
+      if (!sameActor() || generation !== reviewRequest.current || sessionOwnerRef.current !== sessionOwner) return;
       setReviewError(true);
       const responseStatus = (nextError as { status?: number })?.status;
       if (responseStatus !== 401 && responseStatus !== 403) {
         toast.error('Could not load review prompts.');
       }
     } finally {
-      if (generation === reviewRequest.current && sessionOwnerRef.current === sessionOwner) setReviewLoading(false);
+      if (sameActor() && generation === reviewRequest.current && sessionOwnerRef.current === sessionOwner) setReviewLoading(false);
     }
-  }, [sessionOwner, toast]);
+  }, [sessionOwner, toast, sameActor]);
 
   useEffect(() => {
-    setSection('orders');
     setReviewOwner(null);
     setReviewPrompts([]);
     setActiveReviewPrompt(null);
@@ -316,32 +385,34 @@ export default function OrdersScreen() {
   }, [loadReviewPrompts]);
 
   const submitPromptReview = useCallback(async (payload: SubmitReviewPayload) => {
+    if(!sameActor()) throw new Error('Review session changed');
     const saved = await reviewApi.submitReview(payload);
-    if (sessionOwnerRef.current !== sessionOwner) return;
+    if (!sameActor() || sessionOwnerRef.current !== sessionOwner) return;
     reviewRequest.current += 1;
     setReviewLoading(false);
     setReviewPrompts((current) => current.filter((prompt) => prompt.id !== payload.promptId));
     setActiveReviewPrompt(null);
     toast.success(saved.status === 'PENDING_MODERATION' ? 'Review submitted for moderation.' : 'Review submitted.');
     void loadReviewPrompts();
-  }, [sessionOwner, toast, loadReviewPrompts]);
+  }, [sessionOwner, toast, loadReviewPrompts, sameActor]);
 
   const skipPrompt = useCallback(async (prompt: ReviewPromptDto) => {
+    if(!sameActor())return;
     setSkippingPromptId(prompt.id);
     try {
       await reviewApi.skipReviewPrompt(prompt.id);
-      if (sessionOwnerRef.current !== sessionOwner) return;
+      if (!sameActor() || sessionOwnerRef.current !== sessionOwner) return;
       reviewRequest.current += 1;
       setReviewLoading(false);
       setReviewPrompts((current) => current.filter((item) => item.id !== prompt.id));
       toast.success('Review prompt skipped.');
       void loadReviewPrompts();
     } catch (nextError) {
-      if (sessionOwnerRef.current === sessionOwner) toast.error('Could not skip review prompt. Please try again.');
+      if (sameActor() && sessionOwnerRef.current === sessionOwner) toast.error('Could not skip review prompt. Please try again.');
     } finally {
-      if (sessionOwnerRef.current === sessionOwner) setSkippingPromptId(null);
+      if (sameActor() && sessionOwnerRef.current === sessionOwner) setSkippingPromptId(null);
     }
-  }, [sessionOwner, toast, loadReviewPrompts]);
+  }, [sessionOwner, toast, loadReviewPrompts, sameActor]);
 
   const filteredItems = useMemo(
     () =>
@@ -422,15 +493,17 @@ export default function OrdersScreen() {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]} edges={['top']}>
-      <Header wrapText title="My Orders" subtitle="Standard and custom order history" left={<AppBackButton fallbackHref="/(tabs)/me" />} />
+      <Header wrapText title="My Orders" left={<AppBackButton fallbackHref="/(tabs)/me" onPress={section !== 'orders' ? returnToOrders : undefined} />} />
 
-      <SegmentedTabs<OrdersSection>
-        items={[{ key: 'orders', label: 'Orders' }, { key: 'reviews', label: 'Reviews', count: reviewCount }]}
+      <OrdersUnderlineTabs<OrdersSection> testID="buyer-order-section-tabs"
+        items={[{ key: 'orders', label: 'Orders' }, { key: 'reviews', label: 'Reviews', count: reviewCount }, {key:'payments',label:'Payment history'}]}
         value={section}
-        onChange={setSection}
+        onChange={chooseSection}
         style={styles.sectionTabs}
       />
-      {section === 'reviews' ? (
+      {section === 'payments' && sessionOwner ? (
+        <BuyerPaymentHistoryPanel key={sessionOwner} origin="orders" />
+      ) : section === 'reviews' ? (
         <FlatList
           key="reviews"
           style={styles.list}
@@ -453,10 +526,7 @@ export default function OrdersScreen() {
           }
           ListHeaderComponent={
             <View style={styles.headerStack}>
-              <AppText variant="bodyBold">Reviews waiting for you</AppText>
-              <AppText variant="captionRegular" tone="muted">
-                These prompts are optional and only appear after completed purchases.
-              </AppText>
+              <AppText variant="captionRegular" tone="muted">Optional reviews for completed purchases.</AppText>
               {reviewError && visibleReviewPrompts.length > 0 ? (
                 <AppText variant="captionRegular" tone="muted">Could not refresh reviews. Pull down to try again.</AppText>
               ) : null}
@@ -473,7 +543,6 @@ export default function OrdersScreen() {
       ) : (
       <>
         <View testID="buyer-order-filter-rail" style={styles.filterRail}>
-            <Button title="Payment history and status" variant="secondary" onPress={() => drillDownPush({ pathname: '/payment-history' } as never)} />
             {/* Counts ARE the status filter. A number reads faster than a word,
                 and a second control saying the same thing is a second control to
                 keep in sync. Square, divided by hairlines, one band. */}
@@ -518,14 +587,17 @@ export default function OrdersScreen() {
               })}
             </View>
 
-            <SegmentedTabs
-              items={kindTabs}
-              value={kindFilter}
-              onChange={setKindFilter}
-              style={styles.kindTabs}
-            />
-
-            <Input label="Search orders" hideLabel placeholder="Search orders, brands, or IDs" value={search} onChangeText={setSearch} />
+            <View testID="buyer-order-kind-search-rail" style={styles.kindSearchRail}>
+              <OrdersUnderlineTabs testID="buyer-order-kind-tabs" items={kindTabs}
+                value={kindFilter} onChange={setKindFilter} style={styles.kindTabs} />
+              <Pressable testID="buyer-order-search-toggle" accessibilityRole="button"
+                accessibilityLabel={searchOpen?'Close search':'Search orders'} accessibilityState={{expanded:searchOpen}}
+                onPress={toggleSearch} style={styles.searchToggle}>
+                <AppText variant="subtitle">{searchOpen?'×':'🔍'}</AppText>
+              </Pressable>
+            </View>
+            {searchOpen ? <Input label="Search orders" hideLabel placeholder="Search orders, brands, or IDs"
+              value={search} onChangeText={setSearch} /> : null}
         </View>
       <FlatList
         key="orders"
@@ -539,13 +611,13 @@ export default function OrdersScreen() {
             order={item}
             last={index === filteredItems.length - 1}
             onPressIn={() =>
-              prefetchDetailOnPress({
+              sameActor() && prefetchDetailOnPress({
                 href: { pathname: '/orders/[orderId]', params: { orderId: item.id } },
                 hero: { src: item.thumbnail },
               })
             }
             onPress={() =>
-              drillDownPush({ pathname: '/orders/[orderId]', params: { orderId: item.id } } as any)
+              sameActor() && drillDownPush({ pathname: '/orders/[orderId]', params: { orderId: item.id } } as any)
             }
           />
         )}
@@ -581,7 +653,7 @@ export default function OrdersScreen() {
               onClear={() => {
                 setStatusFilter('all');
                 setKindFilter('all');
-                setSearch('');
+                setSearch('');setSearchOpen(false);
               }}
             />
           )
@@ -669,10 +741,10 @@ const styles = StyleSheet.create({
     right: 0,
     height: 2,
   },
-  kindTabs: {
-    marginHorizontal: -tokens.spacing.md,
-    paddingHorizontal: tokens.spacing.md,
-  },
+  kindSearchRail: {flexDirection:'row',alignItems:'center'},
+  kindTabs: {flex:1,minWidth:0},
+  searchToggle: {width:44,minHeight:44,justifyContent:'center',alignItems:'center'},
+
   skeletonRow: {
     flexDirection: 'row',
     alignItems: 'center',

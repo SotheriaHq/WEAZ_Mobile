@@ -510,6 +510,7 @@ function MeEditScreen() {
       </View>
 
       <KeyboardAwareFormScroll
+        stableFocusGeometry
         style={styles.flex}
         contentContainerStyle={[
           styles.content,

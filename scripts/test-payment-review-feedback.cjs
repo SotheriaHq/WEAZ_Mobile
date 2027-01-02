@@ -12,7 +12,7 @@ const reference='TH-UC-review-fixture';
 const review={reference,gateway:'PAYSTACK',subjectType:'UNIFIED_CHECKOUT',state:'REVIEW',status:'PROCESSING',amount:97500,currency:'NGN',orderCount:0,createdAt:'2026-01-01',updatedAt:'2026-01-01'};
 const reviewDebit={...review,paymentBreakdown:{scope:'PAYMENT',currency:'NGN',transactionNetMinor:9750000,processingFeeMinor:null,totalDebitedMinor:10000000,differenceMinor:250000,evidence:'REVIEW'}};
 let apiScope=1,actorId='buyer-fixture',readGate=null,clears=[],reads=0,verifies=0,rows=[review,reviewDebit,{...review,state:'ORDER_READY',status:'PAID',orderCount:1,updatedAt:'2026-01-02',paymentBreakdown:{scope:'PAYMENT',currency:'NGN',transactionNetMinor:9750000,processingFeeMinor:158630,totalDebitedMinor:9908630,differenceMinor:null,evidence:'VERIFIED'}}];
-const routerCalls=[];
+const routerCalls=[];let routeParams={reference};
 const paymentApi={
   getBuyerPaymentStatus:async(ref,signal,config)=>{assert.equal(ref,reference);assert.equal(config._authScope,apiScope);assert(signal instanceof AbortSignal);reads++;if(readGate){const gate=readGate;readGate=null;gate.enter();await gate.wait;return gate.result;}return rows.shift()||review;},
   listBuyerPaymentHistory:async()=>({items:[review],nextCursor:null}),
@@ -28,10 +28,11 @@ const mocks={
   '@/src/api/BuyerOrdersApi':{BuyerOrdersApi:{listCustomPaymentAttempts:async(orderId,signal)=>{assert(signal instanceof AbortSignal);attemptReads.push(orderId);const next=attemptRows.shift();if(next instanceof Error)throw next;return next;}}},
   '@/src/styles/tokens':{tokens:{spacing:{xs:4,sm:8}}},
   react:React,'react-native':{ScrollView:'ScrollView',View:'View'},
-  'expo-router':{router:mockRouter,useFocusEffect,useLocalSearchParams:()=>({reference})},
+  'expo-router':{router:mockRouter,useFocusEffect,useLocalSearchParams:()=>routeParams},
   'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
   '@/components/ui/AppText':{AppText:'AppText'},'@/components/ui/Button':{Button:'Button'},
   '@/components/ui/AppBackButton':{AppBackButton:'AppBackButton'},'@/components/ui/Card':{Card:'Card'},
+  '@/src/utils/mobileNavigation':{dismissToSource:route=>routerCalls.push({dismiss:route})},
   '@/src/api/httpClient':{getApiSessionScope:()=>apiScope},'./mobileCheckoutPending':{clearPendingMobileCheckout:async(actor,expected)=>{clears.push({actor,reference:expected.reference});return true;}},
   '@/src/api/PaymentApi':{paymentApi},'@/src/auth/AuthContext':{useAuth:()=>({status:'authenticated',user:{id:actorId}})},
 };
@@ -43,6 +44,7 @@ function load(relative){
   const code=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
   vm.runInNewContext(code,{module,exports:module.exports,AbortController,AbortSignal,Date,Intl,URLSearchParams,require(name){
     if(name in mocks)return mocks[name];
+    if(name==='@/components/orders/BuyerPaymentHistoryPanel')return load('components/orders/BuyerPaymentHistoryPanel.tsx');
     if(name==='@/components/orders/BuyerPaymentFigures')return load('components/orders/BuyerPaymentFigures.tsx');
     if(name==='@/src/features/checkout/actualPaymentBreakdown')return load('src/features/checkout/actualPaymentBreakdown.ts');
     if(name==='@/src/utils/money')return load('src/utils/money.ts');
@@ -53,6 +55,7 @@ function load(relative){
 }
 const Screen=load('src/features/checkout/MobilePaymentStatusRecovery.tsx').default;
 const History=load('app/payment-history.tsx').default;
+const InlineHistory=load('components/orders/BuyerPaymentHistoryPanel.tsx').BuyerPaymentHistoryPanel;
 const CustomHistory=load('components/orders/CustomOrderPaymentHistory.tsx').CustomOrderPaymentHistory;
 const text=renderer=>JSON.stringify(renderer.toJSON());
 const buttons=renderer=>renderer.root.findAllByType('Button');
@@ -84,7 +87,27 @@ const click=async(renderer,title)=>{const b=buttons(renderer).find(n=>n.props.ti
   await act(async()=>renderer.unmount());actorId='buyer-fixture';
   await act(async()=>{renderer=Renderer.create(React.createElement(History));await Promise.resolve();});
   assert.match(text(renderer),/We’re confirming your payment/);assert(!text(renderer).includes('discrepancy'));
+  await click(renderer,'View payment status');
+  assert.deepEqual(JSON.parse(JSON.stringify(routerCalls.at(-1))),{pathname:'/payment',params:{reference,gateway:'PAYSTACK',statusOnly:'1'}});
   await act(async()=>renderer.unmount());
+  await act(async()=>{renderer=Renderer.create(React.createElement(InlineHistory,{origin:'orders'}));await Promise.resolve();});
+  assert.match(text(renderer),/We’re confirming your payment/);
+  await click(renderer,'View payment status');
+  assert.deepEqual(JSON.parse(JSON.stringify(routerCalls.at(-1))),{pathname:'/payment',params:{reference,gateway:'PAYSTACK',statusOnly:'1',historyOrigin:'orders'}});
+  await act(async()=>renderer.unmount());
+  routeParams={reference,historyOrigin:'orders'};rows=[review];
+  await act(async()=>{renderer=Renderer.create(React.createElement(Screen));await Promise.resolve();});
+  await click(renderer,'Back to payment history');
+  assert.deepEqual(JSON.parse(JSON.stringify(routerCalls.at(-1))),{dismiss:{pathname:'/orders',params:{section:'payments'}}});
+  await act(async()=>renderer.root.findByType('AppBackButton').props.onPress());
+  assert.deepEqual(JSON.parse(JSON.stringify(routerCalls.at(-1))),{dismiss:{pathname:'/orders',params:{section:'payments'}}});
+  assert.equal(verifies,0);
+  await act(async()=>renderer.unmount());
+  // Unknown origin is not an arbitrary route and preserves the existing history fallback.
+  routeParams={reference,historyOrigin:'https://other.invalid'};rows=[review];
+  await act(async()=>{renderer=Renderer.create(React.createElement(Screen));await Promise.resolve();});
+  await click(renderer,'Back to payment history');assert.equal(routerCalls.at(-1),'/payment-history');
+  await act(async()=>renderer.unmount());routeParams={reference};
   await act(async()=>{renderer=Renderer.create(React.createElement(CustomHistory,{orderId:'first'}));await Promise.resolve();});
   assert.match(text(renderer),/TH-UC-paid-fixture/);
   assert.match(text(renderer),/97,500.00/);assert.match(text(renderer),/1,586.30/);assert.match(text(renderer),/99,086.30/);

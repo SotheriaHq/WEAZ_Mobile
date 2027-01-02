@@ -29,6 +29,8 @@ import { tokens } from '@/src/styles/tokens';
 
 type KeyboardFormApi = {
   onFieldFocus: () => void;
+  /** Profile editor opts out of transform-based focus cosmetics. */
+  stableFocusGeometry?: boolean;
 };
 
 const KeyboardFormContext = createContext<KeyboardFormApi | null>(null);
@@ -41,6 +43,8 @@ export function useKeyboardFormField() {
 export type KeyboardAwareFormScrollProps = Omit<ScrollViewProps, 'children'> & {
   bottomOffset?: number;
   extraKeyboardSpace?: number;
+  /** Opt-in for forms where a native caret must never be moved by focus décor. */
+  stableFocusGeometry?: boolean;
   contentContainerStyle?: StyleProp<ViewStyle>;
   style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
@@ -86,6 +90,7 @@ export const KeyboardAwareFormScroll = forwardRef<
   {
     bottomOffset = tokens.spacing['2xl'],
     extraKeyboardSpace = 0,
+    stableFocusGeometry = false,
     keyboardShouldPersistTaps = 'handled',
     keyboardDismissMode = 'interactive',
     showsVerticalScrollIndicator = false,
@@ -103,11 +108,17 @@ export const KeyboardAwareFormScroll = forwardRef<
   // right on frame one, rather than waiting for a show event that already fired.
   const baseWindowHeightRef = useRef(Dimensions.get('window').height);
   const keyboardHeightRef = useRef(currentKeyboardHeight());
+  const stableWindowWidth = useRef(Dimensions.get('window').width);
+  const stableKeyboardTop = useRef(Keyboard.metrics?.()?.screenY ?? null);
+  const stableFrame = useRef<number|null>(null);
+  const stableGeneration = useRef(0);
   const initialWinHeight = Dimensions.get('window').height;
   const initialResizedBySystem =
     Platform.OS === 'android' &&
     keyboardHeightRef.current > 0 &&
-    baseWindowHeightRef.current - initialWinHeight > keyboardHeightRef.current * 0.5;
+    (stableFocusGeometry && stableKeyboardTop.current != null && stableKeyboardTop.current > 0
+      ? initialWinHeight <= stableKeyboardTop.current + 2
+      : baseWindowHeightRef.current - initialWinHeight > keyboardHeightRef.current * 0.5);
 
   const bottomSpacer = useSharedValue(
     keyboardHeightRef.current > 0
@@ -120,6 +131,7 @@ export const KeyboardAwareFormScroll = forwardRef<
   const scrollToFocused = useCallback(() => {
     const kb = keyboardHeightRef.current;
     if (kb <= 0) return;
+    const generation = stableGeneration.current;
 
     const focused =
       typeof TextInput.State?.currentlyFocusedInput === 'function'
@@ -142,13 +154,21 @@ export const KeyboardAwareFormScroll = forwardRef<
 
     // When the Android window is resized by the system (adjustResize), windowHeight is ALREADY
     // bounded by the keyboard top. Subtracting kb again would double-count the keyboard.
-    const keyboardTop = resizedBySystem ? windowHeight : windowHeight - kb;
+    const reportedTop = stableKeyboardTop.current;
+    // Android's event reports the keyboard top in screen coordinates. The
+    // visible window is already shorter when adjustResize is active; take
+    // the nearer boundary instead of subtracting the IME height twice.
+    const keyboardTop = stableFocusGeometry && reportedTop != null && Number.isFinite(reportedTop) && reportedTop > 0
+      ? Math.min(windowHeight, reportedTop)
+      : resizedBySystem ? windowHeight : windowHeight - kb;
 
     (focused as {
       measureInWindow: (
         cb: (x: number, y: number, width: number, height: number) => void,
       ) => void;
     }).measureInWindow((_x, y, _w, height) => {
+      if (stableFocusGeometry && (generation !== stableGeneration.current || keyboardHeightRef.current <= 0 ||
+        TextInput.State?.currentlyFocusedInput?.() !== focused)) return;
       const fieldBottom = y + height;
       const targetBottom = keyboardTop - (bottomOffset + tokens.spacing.md);
       if (fieldBottom <= targetBottom + 2) return;
@@ -157,24 +177,48 @@ export const KeyboardAwareFormScroll = forwardRef<
       const nextY = Math.max(0, scrollOffsetY.current + delta);
       scrollRef.current?.scrollTo({ y: nextY, animated: true });
     });
-  }, [bottomOffset]);
+  }, [bottomOffset, stableFocusGeometry]);
+
+  const cancelStableFocus = useCallback(() => {
+    stableGeneration.current += 1;
+    if (stableFrame.current != null) cancelAnimationFrame(stableFrame.current);
+    stableFrame.current = null;
+  }, []);
+  const scheduleStableFocus = useCallback(() => {
+    cancelStableFocus();
+    if (keyboardHeightRef.current <= 0) return;
+    stableFrame.current = requestAnimationFrame(() => {
+      stableFrame.current = null;
+      scrollToFocused();
+    });
+  }, [cancelStableFocus, scrollToFocused]);
 
   const onFieldFocus = useCallback(() => {
+    if (stableFocusGeometry) { scheduleStableFocus(); return; }
     // Keyboard already open: the layout is settled, so scroll straight away.
     if (keyboardHeightRef.current > 0) {
       scrollToFocused();
       setTimeout(scrollToFocused, 80);
     }
-  }, [scrollToFocused]);
+  }, [scrollToFocused, stableFocusGeometry, scheduleStableFocus]);
 
   useEffect(() => {
     const sub = Dimensions.addEventListener('change', ({ window }) => {
-      if (keyboardHeightRef.current <= 0) {
+      if (stableFocusGeometry) {
+        // adjustResize can shrink window before keyboardDidShow fires. Never
+        // overwrite the pre-IME baseline with that transient smaller height.
+        if (stableWindowWidth.current !== window.width) {
+          stableWindowWidth.current = window.width;
+          baseWindowHeightRef.current = window.height;
+        } else if (keyboardHeightRef.current <= 0 && window.height > baseWindowHeightRef.current) {
+          baseWindowHeightRef.current = window.height;
+        }
+      } else if (keyboardHeightRef.current <= 0) {
         baseWindowHeightRef.current = window.height;
       }
     });
     return () => sub?.remove();
-  }, []);
+  }, [stableFocusGeometry]);
 
   useEffect(() => {
     // Keep the spacer floor in sync when sticky-footer clearance changes.
@@ -193,7 +237,9 @@ export const KeyboardAwareFormScroll = forwardRef<
       const resizedBySystem =
         isAndroid &&
         height > 0 &&
-        baseWindowHeightRef.current - currentWinHeight > height * 0.5;
+        (stableFocusGeometry && stableKeyboardTop.current != null && stableKeyboardTop.current > 0
+          ? currentWinHeight <= stableKeyboardTop.current + 2
+          : baseWindowHeightRef.current - currentWinHeight > height * 0.5);
 
       // When the Android window is already resized by the system, we do not add a duplicate height spacer
       bottomSpacer.value =
@@ -203,7 +249,9 @@ export const KeyboardAwareFormScroll = forwardRef<
     };
 
     const onShow = (event: KeyboardEvent) => {
+      if (stableFocusGeometry) stableKeyboardTop.current = event.endCoordinates?.screenY ?? null;
       applyKeyboardHeight(Math.max(0, event.endCoordinates?.height ?? 0));
+      if (stableFocusGeometry) { scheduleStableFocus(); return; }
       // Same tick as the keyboard, so the caret travels WITH it. On iOS this
       // rides `keyboardWillShow`, which fires before the IME moves at all.
       scrollToFocused();
@@ -212,6 +260,7 @@ export const KeyboardAwareFormScroll = forwardRef<
     };
 
     const onHide = () => {
+      if (stableFocusGeometry) { cancelStableFocus(); stableKeyboardTop.current = null; }
       keyboardHeightRef.current = 0;
       bottomSpacer.value = extraKeyboardSpace;
       const currentWinHeight = Dimensions.get('window').height;
@@ -231,8 +280,9 @@ export const KeyboardAwareFormScroll = forwardRef<
 
     return () => {
       subs.forEach((sub) => sub.remove());
+      if (stableFocusGeometry) cancelStableFocus();
     };
-  }, [bottomOffset, bottomSpacer, extraKeyboardSpace, scrollToFocused]);
+  }, [bottomOffset, bottomSpacer, extraKeyboardSpace, scrollToFocused, stableFocusGeometry, scheduleStableFocus, cancelStableFocus]);
 
   useImperativeHandle(
     ref,
@@ -246,8 +296,8 @@ export const KeyboardAwareFormScroll = forwardRef<
   );
 
   const formApi = useMemo<KeyboardFormApi>(
-    () => ({ onFieldFocus }),
-    [onFieldFocus],
+    () => ({ onFieldFocus, stableFocusGeometry }),
+    [onFieldFocus, stableFocusGeometry],
   );
 
   const spacerStyle = useAnimatedStyle(() => ({

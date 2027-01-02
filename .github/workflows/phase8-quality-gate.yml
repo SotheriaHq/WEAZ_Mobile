@@ -60,6 +60,8 @@ jobs:
       # hid SIGN IN, Google and Create account behind an invisible tap target.
       - name: Sign-in actions stay visible
         run: npm run test:auth-actions-visible
+      - name: Profile keyboard focus geometry and notification count
+        run: node scripts/test-profile-focus-stability.cjs
       - name: Password recovery compact layout and explicit neutral email-code entry
         run: |
           node scripts/test-password-recovery-layout.cjs
@@ -172,7 +174,7 @@ jobs:
       # describe the old progressive card->detail path), which would otherwise
       # mask these entirely.
       - name: Runway responsiveness contract
-        run: npm run test:runway-responsiveness-contract && node scripts/test-runway-pager-physics.cjs
+        run: npm run test:runway-responsiveness-contract && node scripts/test-runway-pager-physics.cjs && node scripts/test-android-runway-native-drag.cjs
 
       - name: Runway transit curves
         run: npm run test:runway-transit-curves
@@ -256,7 +258,7 @@ jobs:
       # when it was written, so both were enforceable only by remembering to run
       # them locally.
       - name: Runway responsiveness contract
-        run: npm run test:runway-responsiveness-contract && node scripts/test-runway-pager-physics.cjs
+        run: npm run test:runway-responsiveness-contract && node scripts/test-runway-pager-physics.cjs && node scripts/test-android-runway-native-drag.cjs
 
       - name: Runway transit curves
         run: npm run test:runway-transit-curves
@@ -271,6 +273,12 @@ jobs:
 
       - name: Theme session precedence
         run: node --test scripts/test-theme-session.cjs
+
+      - name: Order attention UI-only swipe dismissal
+        run: node scripts/test-order-attention-dismiss.cjs
+
+      - name: My Fits access presentation and dark measurement wells
+        run: node scripts/test-fittings-access-presentation.cjs
 
       - name: Performance regression guard
         run: npm run check:perf-regressions && npm run test:perf-instrumentation-contract
@@ -343,6 +351,9 @@ jobs:
 
       - name: Native composer focus and action hierarchy
         run: node --test scripts/test-native-composer-focus.cjs
+
+      - name: Native ordinary chat IME and order return
+        run: node --test scripts/test-native-chat-ime.cjs
 
       - name: Studio shared avatar
         run: node scripts/test-studio-avatar-contract.cjs

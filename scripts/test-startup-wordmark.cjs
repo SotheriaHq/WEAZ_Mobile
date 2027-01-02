@@ -24,7 +24,7 @@ const animated={
  useReducedMotion:()=>reduced,useSharedValue:value=>React.useRef({value}).current,
  useAnimatedProps:fn=>fn(),useAnimatedStyle:fn=>fn(),
  withTiming:(value,options,callback)=>{timings.push({value,options,callback});return 0},
- cancelAnimation:()=>{},runOnJS:fn=>fn,
+ cancelAnimation:()=>{},runOnJS:fn=>fn,withRepeat:(value,count,reverse)=>{assert.equal(count,-1);assert.equal(reverse,true);return value},
  Easing:{bezier:()=>x=>x},Extrapolation:{CLAMP:'clamp'},
  interpolate:(value,input,output)=>value<=input[0]?output[0]:value>=input.at(-1)?output.at(-1):output[0],
 };
@@ -68,7 +68,7 @@ async function main(){
  await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
  assert.equal(hideCalls,1);assert.equal(timings.length,0,'no trace behind native splash');assert.equal(fallbackTimers.size,1);
  await act(async()=>resolveHide());
- assert.equal(fallbackTimers.size,0);await frame();assert.equal(timings.length,1,'trace starts on first frame after hide acknowledgment');assert.equal(timings[0].options.duration,duration);
+ assert.equal(timings.length,1,'trace starts in the first commit after hide acknowledgment, without waiting an extra frame');assert.equal(frames.size,0);assert.equal(fallbackTimers.size,1);assert.equal(timings[0].options.duration,duration);
  assert.equal(screen.root.findAllByType('Svg').length,1);
  assert.equal(screen.root.findByType('Svg'),mountedSvg,'same SVG before and during trace');
  assert.equal(screen.root.findAllByType('Image').length,0,'complete raster cannot obscure trace');
@@ -76,8 +76,9 @@ async function main(){
  for(let index=1;index<model.ARU_STARTUP_STROKES.length;index++) assert.equal(model.ARU_STARTUP_STROKES[index].start,model.ARU_STARTUP_STROKES[index-1].end,'one sequential front');
  assert.equal(duration,2600,'restore the pre-regression approved drawing timing');
  assert.equal(model.startupTraceProgress(0),0);assert.equal(model.startupTraceProgress(1),1);
- assert.ok(model.startupTraceProgress(.01)>=.01 && model.startupTraceProgress(.2)>.2 && model.startupTraceProgress(.8)>.8);
- assert.ok(model.startupTraceProgress(.5)>.5);
+ const totalLength=model.ARU_STARTUP_STROKES.reduce((sum,stroke)=>sum+stroke.length+2,0);
+ for(const stroke of model.ARU_STARTUP_STROKES)assert.ok(Math.abs((stroke.end-stroke.start)-(stroke.length+2)/totalLength)<1e-10);
+ for(const point of [.01,.2,.5,.8])assert.equal(model.startupTraceProgress(point),point,'steady nonzero trace velocity');
  for(let i=1;i<=100;i++) assert.ok(model.startupTraceProgress(i/100)>=model.startupTraceProgress((i-1)/100));
  assert.equal(screen.root.findByProps({testID:'startup-wordmark'}).props.style[1].backgroundColor,'#FFFFFF');
  const ink=screen.root.findByProps({testID:'startup-ink-seed'}).props.style;
@@ -94,11 +95,11 @@ async function main(){
  await act(async()=>timings[0].callback(true));
  assert.equal(visible,0,'attribution has a visible dwell before opening shell');
  assert.equal(screen.root.findByType('Svg'),mountedSvg,'no raster swap after drawing');
- assert.deepEqual(screen.root.findAllByType('Text').map(x=>x.props.children),['Loading…','Powered by','Soteria','Genesis']);
- assert.equal(screen.root.findAllByType('Text')[2].props.style[1].color,'#104537');
- assert.equal(screen.root.findAllByType('Text')[3].props.style[1].color,'#766044');
+ assert.deepEqual(screen.root.findAllByType('Text').map(x=>x.props.children),['Powered by','Soteria','Genesis']);
+ assert.equal(screen.root.findAllByType('Text')[1].props.style[1].color,'#104537');
+ assert.equal(screen.root.findAllByType('Text')[2].props.style[1].color,'#766044');
+ assert.equal(screen.root.findAllByType('Text')[1].props.style[0].fontWeight,'500');
  assert.equal(screen.root.findAllByType('Text')[2].props.style[0].fontWeight,'500');
- assert.equal(screen.root.findAllByType('Text')[3].props.style[0].fontWeight,'500');
  // Native callback then attribution dwell, no premature shell switch.
  await frame();await frame();await fireTimer(STARTUP_ATTRIBUTION_HOLD_MS);
  assert.equal(visible,1);assert.equal(screen.root.findAllByProps({testID:'startup-static-wordmark'}).length,0);
@@ -132,7 +133,7 @@ async function main(){
  assert.equal(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1);
  assert.ok(screen.root.findByProps({testID:'startup-wordmark'}).props.accessibilityLabel.includes('Powered by Soteria Genesis'));
  assert.equal(screen.root.findByProps({testID:'startup-wordmark'}).props.style[1].backgroundColor,'#FFFFFF');
- assert.equal(timings.length,0);await act(async()=>screen.unmount());
+ assert.equal(timings.length,0);assert.equal(screen.root.findAllByProps({testID:'startup-wait-pulse'}).length,0);assert.equal(screen.root.findAllByProps({testID:'startup-loading'}).length,0);await act(async()=>screen.unmount());
  // Real mounted persistent gate: fast shell stays mounted underneath the same
  // introduction; slow readiness remains visibly loading after the UI callback.
  reduced=false;
@@ -161,9 +162,15 @@ async function main(){
  await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
  await act(async()=>resolveHide());await frame();await frame();
  await act(async()=>timings[0].callback(true));
- assert.ok(screen.root.findByProps({testID:'startup-loading'}));
+ assert.equal(screen.root.findAllByProps({testID:'startup-loading'}).length,0,'no visible loading overlay during attribution');
+ assert.equal(screen.root.findAllByProps({testID:'startup-wait-pulse'}).length,0,'do not pulse during attribution dwell');
  assert.ok(screen.root.findByProps({testID:'startup-ink-seed'}));
  await frame();await frame();await fireTimer(STARTUP_ATTRIBUTION_HOLD_MS);
+ assert.equal(screen.root.findAllByProps({testID:'startup-wait-pulse'}).length,1);
+ assert.equal(timings.at(-1).value,1.025);
+ assert.ok(screen.root.findByProps({testID:'startup-attribution'}));
+ assert.equal(screen.root.findAllByProps({testID:'startup-loading'}).length,0);
+ assert.match(screen.root.findByProps({testID:'startup-wordmark'}).props.accessibilityLabel,/Loading/);
  await act(async()=>screen.update(slow(true)));
  assert.equal(screen.root.findAllByProps({testID:'cold-startup-overlay'}).length,0);
  await act(async()=>screen.unmount());assert.equal(fallbackTimers.size,0);assert.equal(frames.size,0);

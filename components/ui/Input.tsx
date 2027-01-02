@@ -38,6 +38,8 @@ export type InputProps = Omit<TextInputProps, 'style'> & {
   variant?: 'default' | 'bare' | 'underline';
   /** Compatibility option: show a neutral complete outline when resting. */
   restingUnderline?: boolean;
+  /** Only dark My Fittings numeric fields use a quieter neutral well. */
+  quietMeasurementSurface?: boolean;
   /**
    * `comfortable` — a form field: 52pt tall, or 104 when multiline.
    * `compact` — a field inside another control, where the control around it
@@ -47,6 +49,8 @@ export type InputProps = Omit<TextInputProps, 'style'> & {
    *   place to write one line. Compact starts at one line and grows.
    */
   density?: 'comfortable' | 'compact';
+  /** Opt-in for an IME-sensitive composer: do not transform its focused native input wrapper. */
+  stableFocusGeometry?: boolean;
 };
 
 /** Tallest a compact multiline field grows before it scrolls internally. */
@@ -66,7 +70,9 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
   containerStyle,
   variant = 'default',
   restingUnderline = false,
+  quietMeasurementSurface = false,
   density = 'comfortable',
+  stableFocusGeometry = false,
   multiline,
   onFocus,
   ...rest
@@ -127,17 +133,17 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
           {
             minHeight: fieldMinHeight,
             ...(isCompact && multiline ? { maxHeight: COMPACT_MULTILINE_MAX_HEIGHT } : null),
-            backgroundColor: isPlain ? 'transparent' : theme.colors.surfaceRecessed,
+            backgroundColor: isPlain ? 'transparent' : quietMeasurementSurface ? theme.colors.semantic.surface.stage : theme.colors.surfaceRecessed,
             borderColor: 'transparent',
             borderWidth: 0,
             ...(isUnderline ? { paddingBottom: 2 } : null),
           },
-          showsFocus ? { transform: [{ scale: 1.015 }] } : null,
+          showsFocus && !stableFocusGeometry && !keyboardForm?.stableFocusGeometry ? { transform: [{ scale: 1.015 }] } : null,
         ]}
       >
         {leading ? <View style={styles.leading}>{leading}</View> : null}
-        {showFieldRing ? (
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fieldRing, { borderColor: activeBorderColor, borderWidth: activeBorderWidth }]} />
+        {showFieldRing || (quietMeasurementSurface && !isPlain) ? (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fieldRing, { borderColor: showFieldRing ? activeBorderColor : theme.colors.semantic.border.input, borderWidth: activeBorderWidth }]} />
         ) : null}
         <TextInput
           ref={ref}
@@ -187,7 +193,7 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input({
             },
           ]}
           underlineColorAndroid="transparent"
-          placeholderTextColor={theme.colors.textPlaceholder ?? theme.colors.textSecondary}
+          placeholderTextColor={rest.placeholderTextColor ?? theme.colors.textPlaceholder ?? theme.colors.textSecondary}
         />
         {floats ? (
           <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.floatingLabel, {

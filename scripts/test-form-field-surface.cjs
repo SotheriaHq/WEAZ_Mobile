@@ -5,7 +5,13 @@ const input = read('components/ui/Input.tsx');
 const select = read('components/forms/SelectField.tsx');
 const proposal = read('src/features/design-editor/DesignTaxonomyProposalField.tsx');
 const tokens = read('src/styles/tokens.ts');
-assert.match(input, /isPlain \? 'transparent' : theme\.colors\.surfaceRecessed/);
+// Normal and plain field surfaces remain exactly the established defaults;
+// only the explicitly opted-in dark My Fits numeric wells may use stage.
+assert.match(input, /quietMeasurementSurface = false/);
+assert.match(input, /isPlain \? 'transparent' : quietMeasurementSurface \? theme\.colors\.semantic\.surface\.stage : theme\.colors\.surfaceRecessed/);
+const fittings = read('app/fittings.tsx');
+assert.equal((fittings.match(/quietMeasurementSurface=\{scheme === 'dark'\}/g) ?? []).length, 2);
+assert.match(input, /showFieldRing \|\| \(quietMeasurementSurface && !isPlain\)/);
 assert.match(select, /isPlain \? 'transparent' : theme\.colors\.surfaceRecessed/);
 assert.match(tokens, /surfaceRecessed: lightSemanticTokens\.surface\.recessed/);
 assert.match(tokens, /surfaceRecessed: darkSemanticTokens\.surface\.recessed/);

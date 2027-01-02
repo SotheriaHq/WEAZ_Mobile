@@ -192,10 +192,10 @@ async function splashChecks() {
   const tickFrame=async()=>{const pending=[...frames.values()];frames.clear();await Renderer.act(async()=>pending.forEach(callback=>callback()));};
   const names=['Circle','ClipPath','Defs','FeGaussianBlur','Filter','G','LinearGradient','Mask','Path','Rect','Stop'];
   const svg={__esModule:true,default:'Svg',...Object.fromEntries(names.map(x=>[x,x]))};
-  const reanimated={__esModule:true,default:{createAnimatedComponent:x=>x},Extrapolation:{CLAMP:'clamp'},
-    interpolate:()=>0,useAnimatedProps:fn=>fn(),useReducedMotion:()=>reduced,
+  const reanimated={__esModule:true,default:{createAnimatedComponent:x=>x,View:'AnimatedView'},Extrapolation:{CLAMP:'clamp'},
+    interpolate:()=>0,useAnimatedProps:fn=>fn(),useAnimatedStyle:fn=>fn(),useReducedMotion:()=>reduced,
     useSharedValue:value=>React.useRef({value}).current,cancelAnimation:()=>{},runOnJS:fn=>fn,
-    withTiming:()=>{timingCalls++;return 0;}}; // deliberately stalled native trace
+    withRepeat:value=>value,withTiming:value=>{if(value===1)timingCalls++;return 0;}}; // deliberately stalled native trace
   vm.runInNewContext(compile('src/brand/StartupWordmark.tsx'),{
     module,exports:module.exports,...clocks,
     require:request=>{
