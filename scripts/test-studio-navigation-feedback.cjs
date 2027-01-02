@@ -76,6 +76,9 @@ assert.equal(run('customers', '', {}, { getApiSecurityIdentity: () => 'next:sess
 
 const { getActiveBrandId } = compile(fs.readFileSync(path.join(root, 'src/auth/brandAccess.ts'), 'utf8'), {});
 const { queryKeys } = compile(fs.readFileSync(path.join(root, 'src/query/queryKeys.ts'), 'utf8'), {});
+const {createScriptRequire}=require('./helpers/mobile-script-require');
+const fixture=createScriptRequire({repoRoot:root,mocks:{'@/src/api/BrandApi':{brandApi:{}},'@/src/api/httpClient':{getApiSecurityIdentity:()=> 'actor:session:1:User',getApiSessionScope:()=>1,getApiEnvironmentKey:()=> 'sit'}}});
+const {captureStoreSetupScope,isCurrentStoreSetupScope,storeSetupStatusKey}=fixture('@/src/features/studio/storeSetupStatusQuery');
 const user = { id: 'actor', type: 'BRAND', activeBrandId: null,
   brandMemberships: [{ brandId: 'brand-a', role: 'OWNER', status: 'ACTIVE', isOwner: true }] };
 assert.ok(messageHandler, 'Exercise the actual scoped message handler.');
@@ -88,6 +91,7 @@ function publishMessage(overrides = {}, message = { type: 'ACTION_COMPLETE', act
     retryKey: 1, documentRetryKeyRef: { current: 1 }, loadStateRef: {current:'ready'}, isFocusedRef: {current:true}, deferredSetupCompleteRef:{current:null},
     getApiSecurityIdentity: () => 'actor:session:1:User', webBackPendingRef: { current: false }, webPositionRef: { current: null }, visitBaseRef: { current: 0 }, visitMovedRef: { current: false }, lastPageSignalRef: { current: 0 },
     trackStudioWebViewEvent() {}, sanitizePathForTelemetry() {}, queryKeys,
+    setupQueryScope:captureStoreSetupScope(user.id,getActiveBrandId(user)), isCurrentStoreSetupScope,storeSetupStatusKey,
     queryClient: { setQueryData(key, update) { writes.push({ key: Array.from(key), value: update({ isSetupComplete: false }) }); },
       invalidateQueries({ queryKey }) { invalidates.push(Array.from(queryKey)); return Promise.resolve(); } },
     router: { setParams: value => routes.push(value) }, ...overrides,
@@ -96,12 +100,13 @@ function publishMessage(overrides = {}, message = { type: 'ACTION_COMPLETE', act
   return { writes, invalidates, routes, handler };
 }
 const publication = publishMessage();
-assert.deepEqual(publication.writes[0].key, Array.from(queryKeys.store.status(user.id, getActiveBrandId(user))));
+assert.deepEqual(publication.writes[0].key, Array.from(storeSetupStatusKey(captureStoreSetupScope(user.id, getActiveBrandId(user)))));
 assert.deepEqual(publication.invalidates[0], publication.writes[0].key);
 assert.equal(publication.writes[0].value.isSetupComplete, true);
 assert.equal(publication.routes[0].routeKey, 'store');
 assert.equal(publishMessage({ currentStudioScopeRef: { current: 'actor:brand-b:new-session' } }).writes.length, 0,
   'A delayed old-workspace message cannot update the new workspace.');
+assert.equal(publishMessage({ setupQueryScope:{...captureStoreSetupScope(user.id,getActiveBrandId(user)),environment:'older'} }).writes.length,0, 'An old environment cannot update the current setup status.');
 assert.equal(publishMessage({ documentRetryKeyRef: { current: 2 } }).writes.length, 0, 'An old remounted renderer cannot update current document state.');
 const hiddenPublication=publishMessage({isFocusedRef:{current:false}});
 assert.equal(hiddenPublication.writes.length,1,'Hidden scoped publication may reconcile server-owned cache');

@@ -122,4 +122,19 @@ const brandSource=fs.readFileSync(path.join(root,'src/api/BrandApi.ts'),'utf8');
 auth={status:'authenticated',user:{...freshBrand,type:'REGULAR'}};setup=status(true);tree=Settings();for(const label of ['Store profile','Private design access','Verification','Payouts'])assert.equal(find(tree,n=>n.type==='Pressable'&&n.props.accessibilityLabel===label).length,0,'Unsupported browser link '+label);
 assert.equal(fs.readFileSync(path.join(root,'app/(tabs)/studio/_layout.tsx'),'utf8').includes('StudioSetupGate'),false,'Native Finance/Staff keep their existing capability boundaries');
 
-(async()=>{let query,raw={isSetupComplete:true,brandId:'expected-brand'};const mod={exports:{}};const js=ts.transpileModule(fs.readFileSync(path.join(root,'src/hooks/useStoreSetupStatus.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;vm.runInNewContext(js,{module:mod,exports:mod.exports,require:id=>{if(id==='@tanstack/react-query')return{useQuery:options=>{query=options;return{data:undefined,isPending:true,isError:false,refetch:()=>Promise.resolve()};}};if(id==='@/src/api/BrandApi')return{brandApi:{getStoreStatus:async()=>raw}};if(id==='@/src/auth/AuthContext')return{useAuth:()=>({status:'authenticated',user:{id:'owner',type:'BRAND',activeBrandId:'expected-brand'}})};if(id==='@/src/auth/brandAccess')return{isBrandAccount:()=>true,getActiveBrandId:()=> 'expected-brand'};if(id==='@/src/query/queryKeys')return{queryKeys:{store:{status:(actor,brand)=>['store','status',actor,brand]}}};throw Error('Unexpected hook dependency '+id);}});assert.equal(mod.exports.useStoreSetupStatus().isSetupComplete,null);assert.equal((await query.queryFn()).brandId,'expected-brand');raw={isSetupComplete:true,brandId:'foreign-brand'};await assert.rejects(query.queryFn(),/incomplete/);assert.equal(query.select(raw),undefined);assert.equal(query.select({isSetupComplete:true,brandId:'expected-brand'}).isSetupComplete,true);console.log('Actual native setup hook rejects foreign responses and cached brand status');})().catch(error=>{console.error(error);process.exitCode=1;});
+(async()=>{let query,raw={isSetupComplete:true,brandId:'expected-brand'};
+  const {createScriptRequire}=require('./helpers/mobile-script-require');
+  const fixture=createScriptRequire({repoRoot:root,mocks:{
+    '@tanstack/react-query':{useQuery:options=>{query=options;return{data:undefined,isPending:true,isError:false,refetch:()=>Promise.resolve()}}},
+    '@/src/api/BrandApi':{brandApi:{getStoreStatus:async()=>raw}},
+    '@/src/api/httpClient':{getApiSecurityIdentity:()=> 'owner:session:1:User',getApiSessionScope:()=>1,getApiEnvironmentKey:()=> 'sit'},
+    '@/src/auth/AuthContext':{useAuth:()=>({status:'authenticated',sessionSettled:true,user:{id:'owner',type:'BRAND',activeBrandId:'expected-brand'}})},
+  }});
+  assert.equal(fixture('@/src/hooks/useStoreSetupStatus').useStoreSetupStatus().isSetupComplete,null);
+  assert.equal((await query.queryFn({signal:new AbortController().signal})).brandId,'expected-brand');
+  raw={isSetupComplete:true,brandId:'foreign-brand'};
+  await assert.rejects(query.queryFn({signal:new AbortController().signal}),/incomplete/);
+  assert.equal(query.select(raw),undefined);
+  assert.equal(query.select({isSetupComplete:true,brandId:'expected-brand'}).isSetupComplete,true);
+  console.log('Actual native setup hook rejects foreign responses and cached brand status');
+})().catch(error=>{console.error(error);process.exitCode=1;});

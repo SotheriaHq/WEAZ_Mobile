@@ -31,6 +31,7 @@ import { googleAuth, type GoogleAuthParams } from '@/src/api/AuthApi';
 import type { LegalAcceptancePayload } from '@/src/api/LegalApi';
 import { queryClient, WIEZ_QUERY_STALE_TIME_MS } from '@/src/query/queryClient';
 import { queryKeys } from '@/src/query/queryKeys';
+import { prefetchVerifiedStudioStatus } from '@/src/features/studio/storeSetupStatusQuery';
 import { normalizeThemePreference, type ThemePreference } from '@/src/types/theme';
 import { resolveProfileImageSource } from '@/src/utils/profileImage';
 import { isWiezDebugEnabled } from '@/src/features/feed/utils/feedDiagnostics';
@@ -700,11 +701,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
+      // fetchQuery may resolve the locally restored profile without a request.
+      // Only a real completed server profile call may trigger new private warming.
+      let profileFetchedFromServer = false;
       const profile = await queryClient.fetchQuery({
         queryKey: queryKeys.auth.profile(),
         queryFn: async () => {
           const response = await apiClient.get('/auth/profile');
-          return unwrapData<any>(response.data);
+          const data = unwrapData<any>(response.data);
+          profileFetchedFromServer = true;
+          return data;
         },
         staleTime: forceRefresh ? 0 : WIEZ_QUERY_STALE_TIME_MS,
       });
@@ -724,6 +730,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSessionRecoveryPending(false);
       setSessionSettled(true);
       cacheAuthenticatedUser(latestToken, selectedUser);
+      if (profileFetchedFromServer) prefetchVerifiedStudioStatus(queryClient, selectedUser);
       devAuthLog('validation-end', { outcome: 'authenticated', durationMs: Date.now() - startedAt });
       return true;
     } catch (error) {
@@ -854,6 +861,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // This user came back IN the sign-in response — already server-proven.
       setSessionSettled(true);
       cacheAuthenticatedUser(accessToken, selectedUser);
+      prefetchVerifiedStudioStatus(queryClient, selectedUser);
     } else {
       setStatus('loading');
       const validated = await validateToken();

@@ -73,7 +73,7 @@ import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
 import { useQueryClient } from '@tanstack/react-query';
 import { resolveStudioSetupAccess } from '@/src/features/studio/studioAccessPolicy';
 import { useStoreSetupStatus } from '@/src/hooks/useStoreSetupStatus';
-import { queryKeys } from '@/src/query/queryKeys';
+import { captureStoreSetupScope, isCurrentStoreSetupScope, storeSetupStatusKey } from '@/src/features/studio/storeSetupStatusQuery';
 import { tokens } from '@/src/styles/tokens';
 import { useScreenChrome } from '@/src/system/ScreenChrome';
 import { setStudioPageRefractsIsland } from '@/src/features/studio/studioIslandGlass';
@@ -88,7 +88,7 @@ import { getAvatarFallback, resolveProfileImageSource } from '@/src/utils/profil
 import { useAndroidOverlaySystemBars } from '@/src/system/AndroidSystemBars';
 import { perfMark } from '@/src/utils/perf';
 import { verifyStudioParentSession } from '@/src/features/studio/verifyParentSession';
-import { getApiSecurityIdentity } from '@/src/api/httpClient';
+import { getApiSecurityIdentity, getApiSessionScope, getApiEnvironmentKey } from '@/src/api/httpClient';
 import { securityIdentityFromToken } from '@/src/auth/securityChallenge';
 
 type LoadState = 'booting' | 'loading' | 'ready' | 'error';
@@ -406,7 +406,11 @@ function StudioWebViewContent() {
   const actorId = user?.id;
   const activeBrandId = getActiveBrandId(user);
   const nativeIdentity = securityIdentityFromToken(token, value => String.fromCharCode(...toByteArray(value)));
-  const studioScope = `${actorId ?? ''}:${activeBrandId ?? ''}:${nativeIdentity ?? ''}`;
+  const apiSessionScope = getApiSessionScope();
+  const apiEnvironment = getApiEnvironmentKey();
+  const studioScope = JSON.stringify([actorId ?? null, activeBrandId, nativeIdentity, apiSessionScope, apiEnvironment]);
+  const setupQueryScope = useMemo(() => captureStoreSetupScope(actorId, activeBrandId),
+    [actorId, activeBrandId, nativeIdentity, apiSessionScope, apiEnvironment]);
   const currentStudioScopeRef = useRef(studioScope);
   currentStudioScopeRef.current = studioScope;
   const documentStudioScopeRef = useRef<string | null>(null);
@@ -1527,13 +1531,15 @@ function StudioWebViewContent() {
            * mounted observer at this instant.
            */
           if (message.action === 'STORE_SETUP_COMPLETE') {
-            queryClient.setQueryData(queryKeys.store.status(actorId, activeBrandId), (previous: any) =>
+            if (!isCurrentStoreSetupScope(setupQueryScope)) break;
+            const setupKey = storeSetupStatusKey(setupQueryScope);
+            queryClient.setQueryData(setupKey, (previous: any) =>
               previous
                 ? { ...previous, isSetupComplete: true, isPublished: true, isStoreOpen: true }
                 : previous,
             );
             void queryClient.invalidateQueries({
-              queryKey: queryKeys.store.status(actorId, activeBrandId),
+              queryKey: setupKey,
               refetchType: 'all',
             });
 
@@ -1560,7 +1566,7 @@ function StudioWebViewContent() {
       }
     },
     [closeStudio, flushPendingRoute, openNavigationTarget, queryClient, resolvedRouteKey, retry, toast, trustedOrigins,
-      actorId, activeBrandId, studioScope, nativeIdentity, retryKey],
+      actorId, activeBrandId, studioScope, nativeIdentity, retryKey, setupQueryScope],
   );
 
   useEffect(() => {
@@ -1774,7 +1780,9 @@ function StudioWebViewContent() {
                   originalPushState.call(this, state, title, url);
                   window.ReactNativeWebView.postMessage(JSON.stringify({
                     type: 'ROUTE_CHANGED',
-                    path: url || window.location.pathname + window.location.search + window.location.hash,
+                    // Report the browser's actual same-document relative location,
+                    // not the caller's absolute or query-only pushState argument.
+                    path: window.location.pathname + window.location.search + window.location.hash,
                     idx: history.state && history.state.idx,
                     overlay: Boolean(history.state && history.state.__wiezOverlay)
                   }));
@@ -1783,7 +1791,9 @@ function StudioWebViewContent() {
                   originalReplaceState.call(this, state, title, url);
                   window.ReactNativeWebView.postMessage(JSON.stringify({
                     type: 'ROUTE_CHANGED',
-                    path: url || window.location.pathname + window.location.search + window.location.hash,
+                    // Report the browser's actual same-document relative location,
+                    // not the caller's absolute or query-only pushState argument.
+                    path: window.location.pathname + window.location.search + window.location.hash,
                     idx: history.state && history.state.idx,
                     overlay: Boolean(history.state && history.state.__wiezOverlay)
                   }));

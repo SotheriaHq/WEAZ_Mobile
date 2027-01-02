@@ -310,7 +310,9 @@ jobs:
         run: node --test scripts/test-market-v2-sponsorship.cjs
 
       - name: Studio access and Settings destination state matrix
-        run: npm run test:studio-access
+        run: |
+          npm run test:studio-access
+          node scripts/test-studio-status-prefetch.cjs
 
       - name: Notification age and calendar-day groups
         run: |
