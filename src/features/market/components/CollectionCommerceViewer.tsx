@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
+  Modal,
   Pressable,
   ScrollView,
   Share,
@@ -30,7 +31,7 @@ import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
 import { BAG_ALL_LABEL, BAG_IT_LABEL } from '@/src/constants/bagging';
 import { AruIcon } from '@/components/icons/AruIcon';
 import { tokens } from '@/src/styles/tokens';
-import { CLIP_REMOVED_TOAST, clipActionLabel } from '@/src/constants/clipping';
+import { CLIP_EMOJI, CLIP_REMOVED_TOAST, clipActionLabel, clipActionHint } from '@/src/constants/clipping';
 import { useScreenChrome } from '@/src/system/ScreenChrome';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useToast } from '@/src/toast/ToastContext';
@@ -157,9 +158,11 @@ export function CollectionCommerceViewer({
   const [staleAccepted, setStaleAccepted] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const normalizedCollectionId = String(collectionId ?? '').trim();
   const routePath = `/collection-viewer?collectionId=${normalizedCollectionId}`;
+  useEffect(() => { setMenuOpen(false); }, [normalizedCollectionId, authStatus, user?.id]);
 
   const load = useCallback(async () => {
     if (!normalizedCollectionId) {
@@ -565,48 +568,46 @@ export function CollectionCommerceViewer({
             <View style={styles.topBar}>
               <Pressable
                 onPress={goBack}
-                style={({ pressed }) => [styles.iconButton, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, pressed && styles.pressed]}
-                accessibilityRole="button"
-                accessibilityLabel="Back to Market"
+                style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+                accessibilityRole="link"
+                accessibilityLabel="Back"
               >
-                <AppText variant="subtitle">{String.fromCodePoint(0x2039)}</AppText>
+                <AppText variant="subtitle">{String.fromCodePoint(0x1f448)}</AppText>
               </Pressable>
-              <View style={styles.topActions}>
-                <Button title="Share" size="sm" variant="outline" onPress={handleShare} loading={busy === 'share'} />
-                <Button title={clipActionLabel(saved)} size="sm" variant="outline" onPress={handleSave} loading={busy === 'save'} />
-              </View>
+              <Pressable
+                testID="collection-more-actions"
+                onPress={() => setMenuOpen(true)}
+                style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Collection actions"
+                accessibilityState={{ expanded: menuOpen }}
+              >
+                <AppText variant="h2">⋯</AppText>
+              </Pressable>
             </View>
 
             <CollectionCover status={status} />
             <View style={styles.titleStack}>
-              <AppText variant="captionBold" tone="primary" numberOfLines={1}>{status.collection.brandName ?? 'ARU brand'}</AppText>
               <AppText variant="h2" numberOfLines={2}>{status.collection.title}</AppText>
-              <AppText variant="body" tone="secondary">{status.collection.description ?? 'Curated products from this brand.'}</AppText>
+              {status.collection.description ? <AppText variant="body" tone="secondary">{status.collection.description}</AppText> : null}
               <View style={styles.metaRow}>
                 <AppText variant="captionBold" tone="muted">{status.collection.productCount} products</AppText>
                 <AppText variant="moneySmall" tone="itemPrice">{formatPriceRange(status)}</AppText>
-                <AppText variant="captionBold" tone="muted">{status.summary.blockedCount} need attention</AppText>
               </View>
-            </View>
-
-            <View style={[styles.summaryPanel, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
-              <View style={styles.summaryGrid}>
+              <View style={[styles.summaryGrid, { borderTopColor: theme.colors.border }]}>
                 <View style={styles.summaryCell}>
-                  <AppText variant="captionBold" tone="muted">Ready</AppText>
-                  <AppText variant="h3">{status.summary.eligibleCount}</AppText>
+                  <AppText variant="bodyBold">{status.summary.eligibleCount}</AppText>
+                  <AppText variant="caption" tone="muted">Ready</AppText>
                 </View>
                 <View style={styles.summaryCell}>
-                  <AppText variant="captionBold" tone="muted">Blocked</AppText>
-                  <AppText variant="h3">{status.summary.blockedCount}</AppText>
+                  <AppText variant="bodyBold">{status.summary.blockedCount}</AppText>
+                  <AppText variant="caption" tone="muted">Blocked</AppText>
                 </View>
                 <View style={styles.summaryCell}>
-                  <AppText variant="captionBold" tone="muted">In bag</AppText>
-                  <AppText variant="h3">{status.summary.alreadyInBagCount}</AppText>
+                  <AppText variant="bodyBold">{status.summary.alreadyInBagCount}</AppText>
+                  <AppText variant="caption" tone="muted">In bag</AppText>
                 </View>
               </View>
-              {status.featureFlags.collectionReviewsEnabled ? (
-                <AppText variant="caption" tone="muted">Collection reviews are enabled by backend feature flag.</AppText>
-              ) : null}
             </View>
 
             <View style={styles.headerActions}>
@@ -671,6 +672,24 @@ export function CollectionCommerceViewer({
         </View>
       </View>
 
+      <Modal visible={menuOpen} transparent animationType="none" onRequestClose={() => setMenuOpen(false)}>
+        <View style={[styles.menuOverlay, { paddingTop: chrome.insets.top + tokens.spacing.md + 48 }]}>
+          <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close collection actions" onPress={() => setMenuOpen(false)} />
+          <View accessibilityViewIsModal style={[styles.menu, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Share" disabled={Boolean(busy)}
+              style={({ pressed }) => [styles.menuAction, pressed && styles.pressed]}
+              onPress={() => { setMenuOpen(false); void handleShare(); }}>
+              <AppText variant="bodyBold">Share</AppText>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={clipActionHint(saved)} disabled={Boolean(busy)}
+              style={({ pressed }) => [styles.menuAction, pressed && styles.pressed]}
+              onPress={() => { setMenuOpen(false); void handleSave(); }}>
+              <AppText variant="bodyBold">{CLIP_EMOJI} {clipActionLabel(saved)}</AppText>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
       {/* Comment notifications targeting a store collection used to open the
           retired `CollectionDetailViewer`, which is where the comments lived.
           Consolidating onto this viewer means the comments come with it —
@@ -704,21 +723,15 @@ const styles = StyleSheet.create({
     paddingTop: tokens.spacing.md,
   },
   topBar: {
-    minHeight: 46,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: tokens.spacing.md,
   },
-  topActions: {
-    flexDirection: 'row',
-    gap: tokens.spacing.sm,
-  },
   iconButton: {
-    width: 44,
-    height: 44,
-    borderRadius: tokens.radius.md,
-    borderWidth: 2,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -745,20 +758,21 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: tokens.spacing.sm,
   },
-  summaryPanel: {
-    borderRadius: tokens.radius.lg,
-    borderWidth: 2,
-    padding: tokens.spacing.md,
-    gap: tokens.spacing.sm,
-  },
   summaryGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: tokens.spacing.sm,
     gap: tokens.spacing.sm,
   },
   summaryCell: {
-    flex: 1,
-    gap: tokens.spacing.xs,
+    flexGrow: 1,
+    minWidth: 62,
+    gap: 2,
   },
+  menuOverlay: { flex: 1, alignItems: 'flex-end', paddingHorizontal: tokens.spacing.lg, backgroundColor: 'rgba(0,0,0,0.18)' },
+  menu: { minWidth: 152, maxWidth: '100%', borderWidth: StyleSheet.hairlineWidth, borderRadius: tokens.radius.md, paddingHorizontal: tokens.spacing.sm },
+  menuAction: { minHeight: 48, paddingVertical: tokens.spacing.sm, paddingHorizontal: tokens.spacing.md, justifyContent: 'center' },
   headerActions: {
     flexDirection: 'row',
     gap: tokens.spacing.sm,

@@ -5,13 +5,15 @@ const { createScriptRequire } = require('./helpers/mobile-script-require');
 const root = path.resolve(__dirname, '..');
 const parent = path.join(root, 'scripts/test-native-catalog-public-projection.cjs');
 const calls = [], cache = new Map();
+let visitorPageProof=false;
 const key = value => JSON.stringify(value);
 const fixture = (id, domain, status = 'PUBLISHED') => ({id, domain, title:id, ownerId:'fixture-brand', status, publicationStatus:status, visibility:'PUBLIC'});
 const apiClient = { get: async (route, config) => {
   const url = new URL(route,'https://fixture.invalid');
   const store = url.pathname.startsWith('/store-collections');
   const publicView = url.searchParams.get('view') === 'public' || config?.params?.view === 'public';
-  calls.push({pathname:url.pathname, publicView, config});
+  calls.push({pathname:url.pathname, publicView, config,cursor:url.searchParams.get('cursor'),visibility:url.searchParams.get('visibility')});
+  if(visitorPageProof){assert.equal(store,true);assert.equal(publicView,true);assert.equal(url.pathname,'/store-collections/user/fixture-brand');const cursor=url.searchParams.get('cursor');const items=cursor?[{...fixture('second','STORE'),type:'MALE'},{...fixture('third','STORE'),type:'FEMALE'},fixture('store-public','STORE')]:[{...fixture('store-public','STORE'),type:'EVERYBODY'},fixture('draft','STORE','DRAFT'),{...fixture('foreign','STORE'),ownerId:'other'},{...fixture('private','STORE'),visibility:'PRIVATE'},{...fixture('deleted','STORE'),deletedAt:'2026-01-01'},{...fixture('missing','STORE'),visibility:undefined},{...fixture('editorial','DESIGN'),entityType:'COLLECTION',isAvailableInStore:true},{...fixture('false','STORE'),isAvailableInStore:false},{...fixture('truthy-malformed','STORE'),isAvailableInStore:'false'},{...fixture('conflicting-owner','STORE'),owner:{id:'foreign'}},{...fixture('conflicting-entity','STORE'),entityType:'DESIGN'}];return {data:{data:{items,hasNextPage:!cursor,endCursor:cursor?null:'next'}}};}
   if(url.pathname.includes('/user/')){
     const items = store
       ? [fixture('store-public','STORE'), ...(!publicView ? [fixture('store-owner-only','STORE','DRAFT')] : [])]
@@ -37,7 +39,7 @@ const mocks = {
 };
 const load = createScriptRequire({repoRoot:root,mocks,globals:{URLSearchParams}});
 const { brandApi } = load('@/src/api/BrandApi',parent);
-const { queryKeys } = load('@/src/query/queryKeys',parent);
+const { queryKeys, isPersistableWiezQueryKey } = load('@/src/query/queryKeys',parent);
 const queries = load('@/src/query/catalogQueries',parent);
 const ids = items => Array.from(items,item=>item.id);
 function verifyPair(expectedPublic){
@@ -88,6 +90,14 @@ function verifyPair(expectedPublic){
   calls.length=0;
   await queries.useCollectionDetailQuery('fixture','design',{publicView:true}).queryFn();
   assert.equal(calls[0].publicView,false);
+  calls.length=0;visitorPageProof=true;
+  const controller=new AbortController();
+  const storeShop=await brandApi.getVisitorShopCollections('fixture-brand',controller.signal);
+  assert.deepEqual(ids(storeShop),['store-public','second','third']);
+  assert.deepEqual(calls.map(x=>x.cursor),[null,'next']);
+  assert(calls.every(x=>x.publicView&&x.visibility==='public'&&x.config.signal===controller.signal));
+  assert.equal(isPersistableWiezQueryKey(['brand','visitorShopStoreCollections','fixture-brand','scope']),false);
+  visitorPageProof=false;
   // Actual catalog entry and pull-to-refresh keep visitor projection aligned;
   // owner full catalogue path and collection commerce actor eligibility stay separate.
   const catalog=fs.readFileSync(path.join(root,'app/(tabs)/catalog/index.tsx'),'utf8');

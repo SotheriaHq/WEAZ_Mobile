@@ -14,6 +14,7 @@ type FeedMediaSlideProps = {
   viewportHeight?: number | null;
   allowDetailUpgrade?: boolean;
   onPress?: () => void;
+  controlRef?: React.Ref<View>;
 };
 
 const getMediaAspectRatio = (media: FeedViewerMedia | null) => {
@@ -49,6 +50,7 @@ export const FeedMediaSlide = React.memo(function FeedMediaSlide({
   viewportHeight,
   allowDetailUpgrade = true,
   onPress,
+  controlRef,
 }: FeedMediaSlideProps) {
   const { theme } = useTheme();
   // Must be the same token the screen root and the inter-page scrim use, or a
@@ -85,6 +87,7 @@ export const FeedMediaSlide = React.memo(function FeedMediaSlide({
 
   return (
     <Pressable
+      ref={controlRef}
       onPress={onPress}
       disabled={!onPress}
       style={[StyleSheet.absoluteFill, styles.mediaFrame, { backgroundColor: placeholderSurface }]}

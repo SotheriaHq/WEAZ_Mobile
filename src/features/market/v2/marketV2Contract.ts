@@ -1040,6 +1040,45 @@ export class MarketV2ContractError extends Error {
 
 // ─── Merging pages ────────────────────────────────────────────────────────
 
+// These values are parsed server DTOs. Compare every field (including price,
+// availability, media URL, target and order), not just a card's identifier.
+// Never retain an object merely because its identity matches.
+function marketV2DtoEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length &&
+      a.every((value, index) => marketV2DtoEqual(value, b[index]));
+  }
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every(key =>
+    Object.prototype.hasOwnProperty.call(right, key) && marketV2DtoEqual(left[key], right[key]));
+}
+
+export function retainMarketV2Items(current: ReadonlyArray<MarketV2Item>, incoming: MarketV2Item[]): MarketV2Item[] {
+  const held = new Map(current.map(item => [marketV2ItemKey(item), item]));
+  const next = incoming.map(item => {
+    const previous = held.get(marketV2ItemKey(item));
+    return previous && marketV2DtoEqual(previous, item) ? previous : item;
+  });
+  return current.length === next.length && current.every((item, index) => item === next[index])
+    ? current as MarketV2Item[] : next;
+}
+
+export function retainMarketV2PublicSections(current: MarketV2Section[], incoming: MarketV2Section[]): MarketV2Section[] {
+  const held = new Map(current.filter(section => !section.personal).map(section => [section.key, section]));
+  const next = incoming.map(section => {
+    const previous = !section.personal ? held.get(section.key) : undefined;
+    if (!previous) return section;
+    if (marketV2DtoEqual(previous, section)) return previous;
+    return { ...section, items: retainMarketV2Items(previous.items, section.items) };
+  });
+  return current.length === next.length && current.every((section, index) => section === next[index]) ? current : next;
+}
+
+
 export type MarketV2MergeMode = 'reset' | 'append';
 
 export type MarketV2MergeResult = {
@@ -1069,7 +1108,7 @@ export function mergeMarketV2Page(
     incoming.push(item);
   }
   return {
-    items: replace ? incoming : [...current, ...incoming],
+    items: replace ? retainMarketV2Items(current, incoming) : [...current, ...incoming],
     reanchored: mode === 'append' && page.reanchored,
     added: incoming.length,
   };
@@ -1145,6 +1184,13 @@ export function marketV2NeedsRefresh(savedAt: number | null, now: number): boole
   if (savedAt === null) return true;
   const age = now - savedAt;
   return age < 0 || age >= MARKET_V2_FRESH_MS || marketV2EpochWindow(savedAt) !== marketV2EpochWindow(now);
+}
+
+/** A restored snapshot is display-only; live warm data is refreshed only when stale or failed. */
+export function marketV2HomeShouldRefresh(
+  savedAt: number | null, now: number, restored: boolean, failed: boolean,
+): boolean {
+  return restored || failed || marketV2NeedsRefresh(savedAt, now);
 }
 
 /**

@@ -26,6 +26,14 @@ export function boundedRunwayDragOffset(anchor: number, proposed: number, pageSi
   return Math.max(first, Math.min(last, proposed));
 }
 
+// A decisive release can arrive before the last native onUpdate. Use the
+// actual complete vertical touch path (including activation threshold) for
+// target selection; the display still animates from its current offset.
+export function runwayVerticalReleaseDelta(anchor: number, startOffset: number, finalTranslation: number, pageSize: number): number {
+  'worklet';
+  return startOffset - anchor * pageSize - finalTranslation;
+}
+
 export function runwaySnapTarget(anchor: number, delta: number, velocity: number, pageSize: number, count: number, multiPage = false): number {
   'worklet';
   if (!(pageSize > 0) || count < 1 || !Number.isFinite(delta)) return anchor;

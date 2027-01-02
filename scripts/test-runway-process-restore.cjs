@@ -234,6 +234,7 @@ async function splashChecks() {
       timers.delete(watchdog[0]);await Renderer.act(async()=>watchdog[1].callback());
     }
     assert.equal(visible,mode?1:0);
+    for(let pass=0;pass<2;pass++){const queued=[...frames.values()];frames.clear();await Renderer.act(async()=>queued.forEach(cb=>cb()));}
     const hold=[...timers].find(([,timer])=>timer.delay===module.exports.STARTUP_ATTRIBUTION_HOLD_MS);
     assert.ok(hold);timers.delete(hold[0]);await Renderer.act(async()=>hold[1].callback());
     assert.equal(visible,mode?2:1);

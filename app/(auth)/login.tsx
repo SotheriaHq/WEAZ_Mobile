@@ -111,7 +111,8 @@ export default function LoginScreen() {
   const { theme } = useTheme();
   const { signIn, signInWithGoogle, status, sessionSettled, user } = useAuth();
   const toast = useToast();
-  const params = useLocalSearchParams<{ reason?: string; next?: string }>();
+  const params = useLocalSearchParams<{ reason?: string; next?: string; recovery?: string; email?: string }>();
+  const recoveryEntry = params.recovery === 'email-code';
   const insets = useSafeAreaInsets();
 
   /**
@@ -122,13 +123,12 @@ export default function LoginScreen() {
    */
   const authFlow = useAuthFlowLock();
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => recoveryEntry && typeof params.email === 'string' ? stripInvisibleAuthSpacing(params.email) : '');
   const [password, setPassword] = useState('');
   const [emailError, setEmailError] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [loginStep, setLoginStep] = useState<LoginStep>('email');
-  const [signInHelpExpanded, setSignInHelpExpanded] = useState(false);
   const [loginOptions, setLoginOptions] = useState<LoginOptionsResponse | null>(null);
   const [optionsLoading, setOptionsLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -236,7 +236,6 @@ export default function LoginScreen() {
   };
 
   const resetProgressiveFlow = () => {
-    setSignInHelpExpanded(false);
     setLoginStep('email');
     setLoginOptions(null);
     setPassword('');
@@ -311,14 +310,29 @@ export default function LoginScreen() {
     }
   };
 
-  // Every address now lands on the password step, so the code sign-in that
-  // Google accounts were routed to automatically is offered from there.
-  const startCodeLogin = async () => {
+  // This recovery entry is reached from Forgot password. A route parameter
+  // selects presentation only: it never requests a code without an explicit
+  // press. Keep neutral options, request binding, and the same revision fence.
+  const sendRecoveryCode = async () => {
+    if (!isValidEmail(normalizedEmail)) {
+      setEmailError('Please enter a valid email address (e.g. name@example.com).');
+      return;
+    }
+    setEmailError('');
     setFlowError('');
-    setPasswordError('');
-    if (await sendDirectLoginCode(normalizedEmail, loginOptions?.requestId)) {
-      setSignInHelpExpanded(false);
-      setLoginStep('code-login');
+    setOptionsLoading(true);
+    const revision = emailRevision.current;
+    try {
+      const options = await getLoginOptions(normalizedEmail);
+      if (!isCurrentEmailRequest(revision)) return;
+      setLoginOptions(options);
+      if (await sendDirectLoginCode(normalizedEmail, options.requestId)) {
+        if (isCurrentEmailRequest(revision)) setLoginStep('code-login');
+      }
+    } catch (error) {
+      if (isCurrentEmailRequest(revision)) setFlowError(getErrorMessage(error, 'Unable to check sign-in options. Try again.'));
+    } finally {
+      setOptionsLoading(false);
     }
   };
 
@@ -579,6 +593,7 @@ export default function LoginScreen() {
                 label="Email"
                 placeholder="Email"
                 hideLabel
+                visibleBoundary
                 icon="@"
                 value={email}
                 editable={!authFlow.busy}
@@ -602,6 +617,7 @@ export default function LoginScreen() {
                   label="Password"
                   placeholder="Password"
                   hideLabel
+                  visibleBoundary
                   icon="*"
                   value={password}
                   onChangeText={(value) => {
@@ -774,7 +790,8 @@ export default function LoginScreen() {
             ) : null}
 
               <InlineNavLink
-                label="Forgot password?"
+                label="Forgot password"
+                readable
                 wrap
                 onPress={authFlow.guard(() =>
                   drillDownPush({
@@ -783,14 +800,14 @@ export default function LoginScreen() {
                   }),
                 )}
                 disabled={authFlow.busy}
-                style={styles.forgotBtn}
+                style={[styles.forgotBtn, styles.forgotPasswordLink]}
               />
 
             {loginStep === 'email' ? (
               <View style={styles.primaryAction}>
                 <PrimaryAuthButton
-                  title="CONTINUE"
-                  onPress={() => authFlow.run('email-continue', continueWithEmail)}
+                  title={recoveryEntry ? 'SEND SIGN-IN CODE' : 'CONTINUE'}
+                  onPress={() => authFlow.run('email-continue', recoveryEntry ? sendRecoveryCode : continueWithEmail)}
                   loading={optionsLoading}
                   disabled={authFlow.busy || optionsLoading}
                 />
@@ -805,28 +822,6 @@ export default function LoginScreen() {
                   loading={submitting}
                   disabled={authFlow.busy || submitting}
                 />
-              </View>
-            ) : null}
-
-            {loginStep === 'password' ? (
-              <View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: signInHelpExpanded }}
-                  onPress={() => setSignInHelpExpanded((expanded) => !expanded)}
-                  style={styles.forgotBtn}
-                >
-                  <AppText variant="captionBold" tone="primary">Trouble signing in?</AppText>
-                </Pressable>
-                {signInHelpExpanded ? (
-                  <InlineNavLink
-                    label="Email me a code"
-                    wrap
-                    onPress={() => authFlow.run('login-code-send', startCodeLogin)}
-                    disabled={authFlow.busy || directLoginSendLoading}
-                    style={styles.forgotBtn}
-                  />
-                ) : null}
               </View>
             ) : null}
 
@@ -1034,6 +1029,10 @@ const styles = StyleSheet.create({
     marginTop: tokens.spacing.xs,
     paddingVertical: tokens.spacing.xs,
     paddingHorizontal: tokens.spacing.xs,
+  },
+  forgotPasswordLink: {
+    alignSelf: 'stretch',
+    alignItems: 'flex-end',
   },
   primaryAction: {
     marginTop: tokens.spacing.sm,

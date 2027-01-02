@@ -70,6 +70,8 @@ type Options<P extends MarketV2ListPage> = {
   guestSession: () => string | null;
   /** Bumped by sign-in and sign-out; a response from another session is dropped. */
   sessionEpoch: () => number;
+  /** Optional deployment boundary for a warm home controller. */
+  environment?: () => string;
   includeFacets: boolean;
   /** Called with each accepted page (section titles, telemetry context). */
   onPage?: (page: P, reset: boolean) => void;
@@ -141,11 +143,12 @@ export class MarketV2ListController<P extends MarketV2ListPage = MarketV2ListPag
     const controller = new AbortController();
     this.controller = controller;
     this.generation += 1;
-    return { controller, generation: this.generation, epoch: this.options.sessionEpoch() };
+    return { controller, generation: this.generation, epoch: this.options.sessionEpoch(), environment: this.options.environment?.() };
   }
 
-  private current(token: { generation: number; epoch: number }) {
-    return !this.disposed && token.generation === this.generation && token.epoch === this.options.sessionEpoch();
+  private current(token: { generation: number; epoch: number; environment?: string }) {
+    return !this.disposed && token.generation === this.generation && token.epoch === this.options.sessionEpoch()
+      && token.environment === this.options.environment?.();
   }
 
   /** Content from a saved copy: visible at once, never paged until refreshed. */

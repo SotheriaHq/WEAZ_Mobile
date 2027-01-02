@@ -39,6 +39,7 @@ import { useScreenChrome } from '@/src/system/ScreenChrome';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { drillDownPush, topLevelNavigate } from '@/src/utils/mobileNavigation';
 import { isUsableMediaUrl } from '@/src/utils/mediaUrlPolicy';
+import { subscribeMediaSession } from '@/src/utils/mediaUrlSession';
 import { navPerf } from '@/src/utils/navPerf';
 
 import {
@@ -52,11 +53,12 @@ import {
   hasMarketV2Filters,
   marketV2FilterSignature,
   marketV2ItemKey,
-  marketV2NeedsRefresh,
+  marketV2HomeShouldRefresh,
   marketV2SignalEpoch,
   marketV2SnapshotKey,
   normalizeMarketV2Filters,
   restoreMarketV2Home,
+  retainMarketV2PublicSections,
   toggleMarketV2ListValue,
   withStableMarketV2CategoryFacets,
   type MarketV2Audience,
@@ -136,6 +138,7 @@ function MarketV2Router() {
  */
 function MarketV2Home() {
   const viewer = useMarketV2Viewer();
+  const sessionEpoch = useSyncExternalStore(subscribeMediaSession, marketV2SessionEpoch, marketV2SessionEpoch);
   const isFocused = useIsFocused();
   const [shownViewer, setShownViewer] = useState(viewer.viewerKey);
   if (isFocused && shownViewer !== viewer.viewerKey) setShownViewer(viewer.viewerKey);
@@ -152,7 +155,7 @@ function MarketV2Home() {
   if (!viewerKey || restoredViewer !== displayScope) return <MarketV2Loading />;
   return (
     <MarketV2HomeBody
-      key={displayScope}
+      key={JSON.stringify([displayScope, sessionEpoch, viewer.activeBrandId])}
       viewerKey={viewerKey}
       signedIn={viewer.signedIn}
       canBag={!viewer.isBrandAccount}
@@ -228,6 +231,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
       now: () => Date.now(),
       guestSession: () => marketV2GuestSessionFor(viewerKey),
       sessionEpoch: marketV2SessionEpoch,
+      environment: getApiEnvironmentKey,
       includeFacets: true,
       limit: MARKET_V2_HOME_PREVIEW_LIMIT,
       onAccessDenied: error => {
@@ -289,6 +293,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
       const task=async()=>{
       const seq = ++loadSeq.current;
       const epoch = marketV2SessionEpoch();
+      const environment = getApiEnvironmentKey();
       sectionsAbort.current?.abort();
       const controller = new AbortController();
       sectionsAbort.current = controller;
@@ -299,10 +304,11 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
         (error: unknown) => ({ ok: false as const, error }),
       ) : Promise.resolve({ok:true as const,page:{sections:sectionsRef.current.sections,epoch:sectionsRef.current.epoch}});
       const [sections, catalogue] = await Promise.all([sectionsRead, parts.catalogue?list.load(filters,sort):Promise.resolve({kind:'ok' as const})]);
-      if (seq !== loadSeq.current || epoch !== marketV2SessionEpoch()) return;
+      if (seq !== loadSeq.current || epoch !== marketV2SessionEpoch() || environment !== getApiEnvironmentKey()) return;
       loadingRef.current = false;
       setFirstSettled(true);
-      const sectionCode = sections.ok ? null : ((sections.error as { response?: { status?: number } })?.response?.status ?? null);
+      const sectionError = sections.ok ? null : sections.error as { status?: number; response?: { status?: number } };
+      const sectionCode = sectionError?.response?.status ?? sectionError?.status ?? null;
       const listCode = catalogue.kind === 'error' ? catalogue.status : null;
       if (sectionCode === 401 || sectionCode === 403 || listCode === 401 || listCode === 403) {
         const error = sectionCode === 401 || sectionCode === 403
@@ -315,7 +321,7 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
       }
       let sectionsStatus: number | null | 'ok' = 'ok';
       if (sections.ok) {
-        if(parts.sections)setSectionsState({ phase: 'ready', sections: sections.page.sections, epoch: sections.page.epoch, error: null, restored: false });
+        if(parts.sections)setSectionsState(current => ({ phase: 'ready', sections: retainMarketV2PublicSections(current.sections, sections.page.sections), epoch: sections.page.epoch, error: null, restored: false }));
       } else {
         const info = classifyMarketV2Error(sections.error);
         if (info.kind === 'aborted') return;
@@ -368,10 +374,9 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
   const filtersRef = useLatest(listState.filters);
   const sortRef = useLatest(listState.sort);
 
-  useEffect(() => {
-    void load(filtersRef.current, sortRef.current);
-    return () => {cancelBackgroundRetry();sectionsAbort.current?.abort();loadSeq.current++;activeRequest.current=null;loadingRef.current=false;};
-  }, [cancelBackgroundRetry,filtersRef, load, sortRef]);
+  useEffect(() => () => {
+    cancelBackgroundRetry();sectionsAbort.current?.abort();loadSeq.current++;activeRequest.current=null;loadingRef.current=false;
+  }, [cancelBackgroundRetry]);
 
   // Coming back to Market, or to the app on Market, refreshes stale content
   // behind what is on screen. Nothing runs while the tab is hidden.
@@ -379,7 +384,11 @@ const MarketV2HomeBody = memo(function MarketV2HomeBody({
     useCallback(() => {
       focusedRef.current=true;
       const refreshIfStale = () => {
-        if (!loadingRef.current && (marketV2NeedsRefresh(fullSuccessAt.current,Date.now()) || sectionsRef.current.error || list.getState().error)) {
+        // Persisted public data is display-only until server validation. A live
+        // warm return within its freshness window does not start another read.
+        const listCurrent = list.getState();
+        if (!loadingRef.current && marketV2HomeShouldRefresh(fullSuccessAt.current, Date.now(),
+          sectionsRef.current.restored || listCurrent.restored, Boolean(sectionsRef.current.error || listCurrent.error))) {
           void load(filtersRef.current, sortRef.current);
         }
       };

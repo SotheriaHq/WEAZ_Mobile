@@ -19,6 +19,10 @@ assert.equal(p.runwaySnapTarget(3,20000,7000,800,10),4);
 assert.equal(p.runwaySnapTarget(3,-20000,-7000,800,10),2);
 assert.equal(p.runwaySnapTarget(3,250,-900,800,10),3);
 assert.equal(p.runwaySnapTarget(3,10,100,800,10),3);
+// A very fast release can skip the last onUpdate and include preactivation travel.
+assert.equal(p.runwayVerticalReleaseDelta(3,2400,-250,800),250);
+assert.equal(p.runwaySnapTarget(3,p.runwayVerticalReleaseDelta(3,2400,-250,800),2500,800,10,true),5);
+assert.equal(p.runwaySnapTarget(3,p.runwayVerticalReleaseDelta(3,2400,250,800),-2500,800,10,true),1);
 // Only intentional vertical fast flings travel two already loaded pages.
 assert.equal(p.runwaySnapTarget(3,250,2500,800,10,true),5);
 assert.equal(p.runwaySnapTarget(3,-250,-2500,800,10,true),1);

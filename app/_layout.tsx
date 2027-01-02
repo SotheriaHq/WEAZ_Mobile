@@ -753,6 +753,7 @@ function RootStack() {
       <Stack.Screen name="collection-gallery" options={{ headerShown: false }} />
       <Stack.Screen name="search" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_bottom', animationDuration: 220 }} />
       <Stack.Screen name="products/[productId]" options={{ headerShown: false }} />
+      <Stack.Screen name="brand-catalog/[brandId]" options={{ headerShown: false }} />
     </Stack>
   );
 }

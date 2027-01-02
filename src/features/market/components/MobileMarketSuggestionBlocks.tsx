@@ -98,11 +98,12 @@ const CONTENT_TARGET_TYPES = new Set(['PRODUCT', 'COLLECTION', 'DESIGN']);
 const isContentSuggestion = (item: MarketSectionItem) =>
   CONTENT_TARGET_TYPES.has(String(item.target?.type ?? item.entityType));
 
-const navigateToBrand = (brandId: string) => {
-  drillDownPush({ pathname: '/catalog/[brandId]', params: { brandId } } as any);
+const navigateToBrand = (brandId: string, surface: MarketSignalSurface) => {
+  const pathname = surface === 'PRODUCT_DETAIL' ? '/brand-catalog/[brandId]' : '/catalog/[brandId]';
+  drillDownPush({ pathname, params: { brandId } } as any);
 };
 
-const navigateToSuggestion = (item: MarketSectionItem) => {
+const navigateToSuggestion = (item: MarketSectionItem, surface: MarketSignalSurface) => {
   const targetId = getItemTargetId(item);
   const targetType = item.target?.type ?? item.entityType;
   if (!targetId) return;
@@ -122,7 +123,7 @@ const navigateToSuggestion = (item: MarketSectionItem) => {
     return;
   }
   if (targetType === 'BRAND') {
-    drillDownPush({ pathname: '/catalog/[brandId]', params: { brandId: targetId } } as any);
+    navigateToBrand(targetId, surface);
     return;
   }
   if (targetType === 'CATEGORY') {
@@ -180,12 +181,12 @@ function SuggestionCard({
       position,
     });
     void flushMarketSignals();
-    navigateToSuggestion(item);
+    navigateToSuggestion(item, surface);
   }, [blockKey, item, position, screenContext, surface]);
 
   const handleBrandPress = useCallback(() => {
-    if (brandId) navigateToBrand(brandId);
-  }, [brandId]);
+    if (brandId) navigateToBrand(brandId, surface);
+  }, [brandId, surface]);
 
   return (
     <View

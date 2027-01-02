@@ -177,6 +177,17 @@ export default function ForgotPasswordScreen() {
               </View>
             )}
             <InlineNavLink
+              label="Sign in with an email code"
+              readable
+              wrap
+              style={styles.secondaryLink}
+              disabled={submitting}
+              onPress={() => router.replace({
+                pathname: '/login',
+                params: { recovery: 'email-code', email: stripInvisibleAuthSpacing(email).trim() },
+              })}
+            />
+            <InlineNavLink
               label="Need help with account access? Opens website"
               wrap
               style={styles.secondaryLink}
