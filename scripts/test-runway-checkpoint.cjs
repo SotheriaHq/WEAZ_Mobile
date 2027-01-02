@@ -106,6 +106,19 @@ async function main(){
   assert.equal((await first.read(viewer)).revision,active.revision);
   assert.equal(await first.consume(viewer,active),true);
   assert.equal(await newProcess().read(viewer),null);
+  // Guest cold bootstrap clears private and other-environment records, but
+  // must not erase the exact same environment's public location checkpoint.
+  securityIdentity=identity.securityIdentity;
+  assert.equal(await first.persist(identity,id(103)),true);
+  securityIdentity=null;
+  assert.equal(await first.persist(guest,id(12)),true);
+  environment='other';assert.equal(await first.persist({...guest,apiEnvironmentKey:'other'},id(13)),true);
+  environment='sit';const boot=newProcess();
+  await boot.clear(true);
+  assert.equal((await newProcess().read(guest)).anchorCollectionId,id(12));
+  securityIdentity=identity.securityIdentity;assert.equal(await boot.read(viewer),null);
+  securityIdentity=null;environment='other';assert.equal(await boot.read({...guest,apiEnvironmentKey:'other'}),null);
+  environment='sit';await boot.clear();assert.equal(await boot.read(guest),null,'actual logout purges guest too');
   console.log('Runway durable checkpoint modeled native acknowledgement, interrupted-write prior record, filter/actor/session/environment and expiry/logout fencing passed.');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

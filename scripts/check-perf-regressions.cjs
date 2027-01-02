@@ -106,7 +106,10 @@ assertIncludes('src/hooks/useResolvedImageUri.ts', 'allowSignedFallback', 'media
 assertIncludes('src/features/feed/components/FeedImage.tsx', 'allowSignedFallback: false', 'public feed images must not fall back to signed URLs');
 assertIncludes('src/features/feed/media/mediaUrlResolver.ts', 'allowSignedFallback: false', 'feed media resolver must keep public-first/no-signed policy');
 assertIncludes('src/features/feed/media/mediaCache.ts', 'isUsableImageHttpUrl', 'feed prefetch must require stable direct public URLs');
-assertIncludes('src/features/feed/components/FeedMediaCarousel.tsx', 'allowSignedFallback: false', 'feed carousel prefetch must not sign public media');
+// Both pager lanes now share one bounded, scope-keyed prefetch entry point.
+assertIncludes('src/features/feed/components/FeedMediaCarousel.tsx', 'await prefetchFeedImage(', 'feed carousel must use the shared public-only prefetch');
+assertNotMatches('src/features/feed/components/FeedMediaCarousel.tsx', /\b(?:prefetchResolvedImageAsset|resolveImageUri|getPrivateSignedFileUrl|getSignedMediaSourceUrl)\s*\(/, 'feed carousel must not bypass shared public-only prefetch');
+assertIncludes('src/features/feed/media/mediaCache.ts', 'allowSignedFallback: false', 'shared feed prefetch must not sign public media');
 // Repointed from the deprecated `MarketFeedScreen.tsx` re-export shim, which
 // contains no implementation — the same stale-target bug the Runway
 // responsiveness contract hit, where assertions ran against the shim and could

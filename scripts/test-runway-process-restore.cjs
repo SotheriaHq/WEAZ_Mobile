@@ -39,7 +39,7 @@ function processInstance(environment = 'sit') {
       module, exports: module.exports, URL, Date, console, __DEV__: false,
       require: request => {
         if (request === '@react-native-async-storage/async-storage') return {__esModule:true,default:storage};
-        if (request === '@/src/api/httpClient') return {getApiEnvironmentKey:()=>environment};
+        if (request === '@/src/api/httpClient') return {getApiEnvironmentKey:()=>environment,getApiSecurityIdentity:()=>null};
         if (request === '@/src/api/MarketApi') return {getMarketFeed: async()=>{throw Error('No live API in unit test');}};
         if (request === '@/src/features/feed/utils/feedDiagnostics') return {feedDevLog:()=>{},feedDevWarn:()=>{}};
         if (request.startsWith('@/src/')) return load(request.slice(2)+'.ts');
@@ -215,9 +215,9 @@ async function splashChecks() {
     const props={hideNative:()=>{hideCalls++;return new Promise(resolve=>{resolveHide=resolve;});},
       recoverNativeHide:()=>recoverCalls++,onTraceComplete:()=>visible++,loading:true};
     await Renderer.act(async()=>{tree=Renderer.create(React.createElement(module.exports.StartupWordmark,props));});
-    assert.equal(tree.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1,'static brand during native handoff');
-    assert.equal(tree.root.findByProps({testID:'startup-attribution'}).props.style.opacity,undefined);
-    assert.equal(tree.root.findByProps({testID:'startup-loading'}).props.children,'Loading…');
+    assert.equal(tree.root.findAllByProps({testID:'startup-static-wordmark'}).length,mode?1:0);
+    assert.equal(tree.root.findAllByProps({testID:'startup-attribution'}).length,mode?1:0);
+    assert.equal(tree.root.findAllByProps({testID:'startup-ink-seed'}).length,mode?0:1);
     const layout=tree.root.findByProps({testID:'startup-wordmark'}).props.onLayout;
     await Renderer.act(async()=>layout());
     assert.equal(hideCalls,mode?2:1);assert.equal(timingCalls,mode?1:0);
@@ -233,8 +233,11 @@ async function splashChecks() {
       assert.ok(watchdog,'bounded watchdog for stalled animation callback');
       timers.delete(watchdog[0]);await Renderer.act(async()=>watchdog[1].callback());
     }
+    assert.equal(visible,mode?1:0);
+    const hold=[...timers].find(([,timer])=>timer.delay===module.exports.STARTUP_ATTRIBUTION_HOLD_MS);
+    assert.ok(hold);timers.delete(hold[0]);await Renderer.act(async()=>hold[1].callback());
     assert.equal(visible,mode?2:1);
-    assert.equal(tree.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1,'stalled/reduced trace recovers complete raster');
+    assert.equal(tree.root.findAllByProps({testID:'startup-static-wordmark'}).length,mode?1:0,'normal trace never swaps to complete raster');
     assert.ok(tree.root.findByProps({testID:'startup-wordmark'}).props.accessibilityLabel.includes('Powered by Soteria Genesis'));
     await Renderer.act(async()=>tree.unmount());
     assert.equal(timers.size,0);assert.equal(frames.size,0);assert.equal(recoverCalls,0);
@@ -266,7 +269,7 @@ async function main(){
   assert(screen.includes('positionInitializedRef.current = true'));
   assert(screen.includes('!isRequestScopeCurrent() || paintedFeedKey.current !== feedKey'));
   assert(screen.includes('if (!items.length || !scopeHasPainted) return'));
-  assert(!read('app.json').includes('aru-startup-ink-point.png'));
+  assert(read('app.json').includes('aru-startup-ink-point.png'));
   console.log('Runway process restore, scope/expiry/zero-capability, mounted static startup fallback passed');
 }
 main().catch(error=>{console.error(error);process.exit(1);});

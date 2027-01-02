@@ -6,7 +6,8 @@ import { useAnimatedRef } from 'react-native-reanimated';
 import { useRunwayPagerGesture, type RunwayPagerSettle } from '@/src/features/feed/hooks/useRunwayPagerGesture';
 import { shouldMountRunwayAngle } from '@/src/features/feed/utils/runwayPagerPhysics';
 import { useTheme } from '@/src/theme/ThemeProvider';
-import { isUsableImageHttpUrl, prefetchResolvedImageAsset } from '@/src/hooks/useResolvedImageUri';
+import { isUsableImageHttpUrl } from '@/src/hooks/useResolvedImageUri';
+import { prefetchFeedImage } from '@/src/features/feed/media/mediaCache';
 import { resolveFeedImagePrefetchTarget } from '@/src/features/feed/media/feedImageSourcePolicy';
 import { trackMobileEvent } from '@/src/analytics/mobileAnalytics';
 import { feedMediaDevLog, scrollDevLog } from '@/src/features/feed/utils/feedDiagnostics';
@@ -169,11 +170,10 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
         thumbnailUrl: candidate.thumbnailUrl, fileId: candidate.fileId,
       });
       if (!target.src || !isUsableImageHttpUrl(target.src)) return;
-      await prefetchResolvedImageAsset({ src: target.src, cacheKey: target.cacheKey,
-        fileId: null, allowSignedFallback: false, debugContext: {
-          designId: candidate.id, mediaIndex: candidateIndex, sourceField: 'feed.media.adjacent-preview',
-        },
-      });
+      // Same scoped cache key and shared low-RAM prefetch budget as the
+      // vertical Runway, rather than a competing unscoped Glide model.
+      await prefetchFeedImage({src:target.src,cacheKey:target.cacheKey,fileId:candidate.fileId,
+        collectionId:candidate.collectionId,mediaIndex:candidateIndex});
     };
     void Promise.allSettled([warm(safeActiveIndex + 1), warm(safeActiveIndex - 1)]).then(() => {
       if (!canceled) void Promise.allSettled([warm(safeActiveIndex + 2), warm(safeActiveIndex - 2)]);
@@ -209,6 +209,11 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
     const selectedIndex = collectionChanged ? -1 : stableMediaItems.findIndex(item => item.id === selectedMediaIdRef.current);
     const targetIndex = selectedIndex >= 0 ? selectedIndex : Math.max(0, Math.min(stableMediaItems.length - 1, initialActiveIndexRef.current));
     selectedMediaIdRef.current = stableMediaItems[targetIndex]?.id ?? null;
+    // Mount/DTO revision at the same numeric angle needs no correction. The
+    // dedicated mount path below alone owns non-zero initial placement.
+    // Otherwise each newly windowed vertical row enqueues an extra scrollTo
+    // and parent callback while the user is moving between designs.
+    if (!collectionChanged && !widthChanged && targetIndex===previousIndexRef.current) return;
     previousIndexRef.current = targetIndex;
     setActiveIndex(targetIndex);
     onActiveIndexChange(targetIndex);

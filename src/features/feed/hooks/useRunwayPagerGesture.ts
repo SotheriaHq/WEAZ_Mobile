@@ -77,12 +77,14 @@ export function useRunwayPagerGesture({
     commanded.value = -1;
   }, [identity, identityOnUI, serial, dragging, commanded]);
 
-  const begin = useCallback((key: string) => {
-    if (mounted.current && callbacks.current.identity === key) callbacks.current.onStart?.();
-  }, []);
-  const settled = useCallback((key: string, payload: RunwayPagerSettle) => {
-    if (mounted.current && callbacks.current.identity === key) callbacks.current.onSettled(payload);
-  }, []);
+  const begin = useCallback((key: string, ticket: number) => {
+    if (mounted.current && callbacks.current.identity === key && serial.value === ticket) callbacks.current.onStart?.();
+  }, [serial]);
+  const settled = useCallback((key: string, ticket: number, payload: RunwayPagerSettle) => {
+    // A completed UI snap may have queued this JS callback before a newer
+    // gesture started. Only the still-current serial may commit position.
+    if (mounted.current && callbacks.current.identity === key && serial.value === ticket) callbacks.current.onSettled(payload);
+  }, [serial]);
 
   useAnimatedReaction(() => commanded.value, (offset) => {
     if (offset >= 0) scrollTo(scrollRef, axis === 'horizontal' ? offset : 0, axis === 'vertical' ? offset : 0, false);
@@ -97,13 +99,13 @@ export function useRunwayPagerGesture({
       const page = size.value;
       const to = target * page;
       const from = commanded.value >= 0 ? commanded.value : currentOffset.value;
-      const duration = runwaySnapDuration(Math.abs(to - from), velocity, page, reduced.value);
+      const duration = runwaySnapDuration(Math.abs(to - from), velocity, page, reduced.value, axis === 'vertical');
       const finish = (finished?: boolean) => {
         'worklet';
         if (!finished || serial.value !== ticket || identityOnUI.value !== key) return;
         scrollTo(scrollRef, axis === 'horizontal' ? to : 0, axis === 'vertical' ? to : 0, false);
         commanded.value = -1;
-        runOnJS(settled)(key, { index: target, anchor: original, offset: to, durationMs: Date.now() - born.value,
+        runOnJS(settled)(key, ticket, { index: target, anchor: original, offset: to, durationMs: Date.now() - born.value,
           velocity, canceled, refresh, ...(via ? { via } : {}) });
       };
       if (duration === 0) { finish(true); return; }
@@ -123,7 +125,7 @@ export function useRunwayPagerGesture({
       anchor.value = runwayPagerAnchor(offset, size.value, length.value);
       born.value = Date.now();
       gestureIdentity.value = expectedIdentity;
-      runOnJS(begin)(expectedIdentity);
+      runOnJS(begin)(expectedIdentity, serial.value);
       complete(target, 0, false, false, 'navigator');
     };
 
@@ -156,7 +158,7 @@ export function useRunwayPagerGesture({
         born.value = Date.now();
         gestureIdentity.value = identityOnUI.value;
         dragging.value = true;
-        runOnJS(begin)(gestureIdentity.value);
+        runOnJS(begin)(gestureIdentity.value, serial.value);
       })
       .onUpdate(event => {
         if (!dragging.value) return;
@@ -172,7 +174,7 @@ export function useRunwayPagerGesture({
         const offset = commanded.value >= 0 ? commanded.value : startOffset.value;
         const refresh = axis === 'vertical' && canRefresh.value && shouldRefreshRunway(anchor.value, translation, -velocity, size.value);
         const target = refresh ? anchor.value : runwaySnapTarget(anchor.value,
-          offset - anchor.value * size.value, velocity, size.value, length.value);
+          offset - anchor.value * size.value, velocity, size.value, length.value, axis === 'vertical' && !reduced.value);
         complete(target, velocity, false, refresh);
       })
       .onFinalize(() => {

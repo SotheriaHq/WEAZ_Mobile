@@ -12,6 +12,7 @@ const [mainOutline,uOutline] = ARU_STARTUP_WORDMARK_PATH.split(' M').map((part,i
 // bridge one chance to hide synchronously without holding routed work forever.
 export const STARTUP_NATIVE_HIDE_TIMEOUT_MS = 350;
 export const STARTUP_TRACE_WATCHDOG_MS = STARTUP_TRACE_DURATION_MS + 200;
+export const STARTUP_ATTRIBUTION_HOLD_MS = 450;
 
 function Stroke({ stroke, progress, clipPath }: { stroke: typeof ARU_STARTUP_STROKES[number]; progress: SharedValue<number>; clipPath?: string }) {
   const animatedProps = useAnimatedProps(() => ({
@@ -22,9 +23,10 @@ function Stroke({ stroke, progress, clipPath }: { stroke: typeof ARU_STARTUP_STR
     clipPath={clipPath} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={[stroke.length+2, stroke.length+2]} animatedProps={animatedProps} />;
 }
 
-export function StartupWordmark({ hideNative, recoverNativeHide, onTraceComplete, loading }: {
+export function StartupWordmark({ hideNative, recoverNativeHide, onDrawingComplete, onTraceComplete, loading }: {
   hideNative: () => Promise<void>;
   recoverNativeHide: () => void;
+  onDrawingComplete?: () => void;
   onTraceComplete: () => void;
   loading: boolean;
 }) {
@@ -33,19 +35,39 @@ export function StartupWordmark({ hideNative, recoverNativeHide, onTraceComplete
   const width = Math.min(STARTUP_MARK_WIDTH, Math.max(1, screenWidth - 48));
   const height = width * 272 / 720;
   const progress = useSharedValue(0);
-  const [phase, setPhase] = useState<'handoff' | 'trace' | 'complete'>('handoff');
+  const [phase, setPhase] = useState<'handoff' | 'trace' | 'attribution' | 'complete'>('handoff');
   const laidOut = useRef(false);
   const alive = useRef(true);
   const handedOff = useRef(false);
   const finished = useRef(false);
+  const traceFinished = useRef(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const frames = useRef<number[]>([]);
+  const completeDrawing = useCallback(() => {
+    if (traceFinished.current) return;
+    traceFinished.current = true;
+    progress.value = 1;
+    onDrawingComplete?.();
+  }, [progress,onDrawingComplete]);
   const finish = useCallback(() => {
     if (!alive.current || finished.current) return;
     finished.current = true;
+    completeDrawing(); // failed native bridge also releases the shell
     setPhase('complete');
     onTraceComplete();
-  }, [onTraceComplete]);
+  }, [completeDrawing,onTraceComplete]);
+  const completeTrace = useCallback(() => {
+    if (!alive.current || traceFinished.current || finished.current) return;
+    completeDrawing();
+    setPhase('attribution');
+  }, [completeDrawing]);
+  useEffect(() => {
+    if (phase !== 'attribution') return;
+    // The completed mark and attribution must get a visible dwell even when
+    // the shell was already ready before the drawing finished.
+    const hold = setTimeout(finish, STARTUP_ATTRIBUTION_HOLD_MS);
+    return () => clearTimeout(hold);
+  }, [phase, finish]);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -66,11 +88,11 @@ export function StartupWordmark({ hideNative, recoverNativeHide, onTraceComplete
     frames.current.push(requestAnimationFrame(() => {
       frames.current.push(requestAnimationFrame(() => {
         if (!alive.current) return;
-        if (reduced) finish();
+        if (reduced) completeTrace();
         else setPhase('trace');
       }));
     }));
-  }, [finish, recoverNativeHide, reduced]);
+  }, [completeTrace, finish, recoverNativeHide, reduced]);
   const layout = useCallback(() => {
     if (laidOut.current) return;
     laidOut.current = true;
@@ -80,36 +102,37 @@ export function StartupWordmark({ hideNative, recoverNativeHide, onTraceComplete
   }, [handoff, hideNative]);
   useEffect(() => {
     if (phase !== 'trace') return;
-    if (reduced) { finish(); return; }
+    if (reduced) { completeTrace(); return; }
     progress.value = 0;
     // This effect runs after the seed-only trace frame is committed. The UI
-    // thread owns the actual one-second reveal; the watchdog is only a fallback.
-    const watchdog = setTimeout(finish, STARTUP_TRACE_WATCHDOG_MS);
+    // thread owns the actual original 2.6-second one-pen reveal; the watchdog is only a fallback.
+    const watchdog = setTimeout(completeTrace, STARTUP_TRACE_WATCHDOG_MS);
     progress.value = withTiming(1, {
       duration: STARTUP_TRACE_DURATION_MS,
       easing: startupTraceProgress,
     }, (completed) => {
       'worklet';
-      if (completed) runOnJS(finish)();
+      if (completed) runOnJS(completeTrace)();
     });
     return () => {clearTimeout(watchdog);cancelAnimation(progress);};
-  }, [finish, phase, progress, reduced]);
+  }, [completeTrace, phase, progress, reduced]);
   const finalMaskProps = useAnimatedProps(() => ({ opacity: progress.value === 1 ? 1 : 0 }));
   const floor=STARTUP_FLOOR_PROJECTION;
   const shadow=floor.light;
   const point=STARTUP_INK_POINT;
-  // The native full mark is replaced by the seed only during the actual trace.
+  // Native splash and the FIRST React frame share the same seed. Keep the
+  // SVG mounted through handoff, drawing and attribution; no full-logo flash.
   const seedRadius=point.radius*width/720;
   const mask='url(#startupStrokeMask)';
-  const tracing = phase === 'trace' && !reduced;
-  return <View style={[styles.root,{backgroundColor:startupBackground()}]} onLayout={layout} testID="startup-wordmark" accessible accessibilityLabel={loading ? 'ARU, Powered by Soteria Genesis, Loading' : 'ARU, Powered by Soteria Genesis'}>
+  const attributionVisible = reduced || phase === 'attribution' || phase === 'complete';
+  return <View style={[styles.root,{backgroundColor:startupBackground()}]} onLayout={layout} testID="startup-wordmark" accessible accessibilityLabel={attributionVisible ? (loading ? 'ARU, Powered by Soteria Genesis, Loading' : 'ARU, Powered by Soteria Genesis') : 'ARU, Starting'}>
     <StatusBar style="dark" />
     <View style={[styles.logoStage,{width,height:STARTUP_SPLASH_SIZE}]} pointerEvents="none">
-      {!tracing ? <Image source={require('../../assets/images/aru-wordmark-light.png')} resizeMode="contain"
+      {reduced ? <Image source={require('../../assets/images/aru-wordmark-light.png')} resizeMode="contain"
         testID="startup-static-wordmark" style={{position:'absolute',width,height,top:(STARTUP_SPLASH_SIZE-height)/2, opacity:1}} /> : <>
       <View testID="startup-ink-seed" style={{position:'absolute',left:point.x*width/720-seedRadius,top:(STARTUP_SPLASH_SIZE-height)/2+point.y*width/720-seedRadius,width:2*seedRadius,height:2*seedRadius,borderRadius:seedRadius,backgroundColor:point.color}} />
       <Svg width={width*floor.width/720} height={width*floor.height/720} viewBox={floor.viewBox}
-        style={{position:'absolute',left:-width*floor.leftPad/720,top:(STARTUP_SPLASH_SIZE-height)/2}}>
+        style={{position:'absolute',left:-width*floor.leftPad/720,top:(STARTUP_SPLASH_SIZE-height)/2,opacity:phase==='handoff'?0:1}}>
         <Defs>
           <Filter id="startupFloorBlur" x={-floor.leftPad} y={0} width={floor.width} height={floor.height} filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse">
             <FeGaussianBlur stdDeviation={floor.blur} />
@@ -138,14 +161,14 @@ export function StartupWordmark({ hideNative, recoverNativeHide, onTraceComplete
       </>}
 
     </View>
-    {loading ? <Text testID="startup-loading" accessibilityLiveRegion="polite" style={styles.loading}>Loading…</Text> : null}
-    <View style={styles.attribution} testID="startup-attribution" accessible={false}>
+    {loading && attributionVisible ? <Text testID="startup-loading" accessibilityLiveRegion="polite" style={styles.loading}>Loading…</Text> : null}
+    {attributionVisible ? <View style={styles.attribution} testID="startup-attribution" accessible={false}>
       <Text style={[styles.powered,{color:'#6B6275'}]}>Powered by</Text>
       <View style={styles.soteriaName}>
         <Text style={[styles.soteria,{color:'#104537'}]}>Soteria</Text>
         <Text style={[styles.soteria,{color:'#766044'}]}>Genesis</Text>
       </View>
-    </View>
+    </View> : null}
   </View>
 }
 const styles=StyleSheet.create({

@@ -44,6 +44,7 @@ const fixture = createScriptRequire({repoRoot:root, globals:{__DEV__:false,reque
   '@/src/theme/ThemeProvider':{useTheme:()=>({theme:{colors:{runwayStage:'#222',textInverse:'#fff'}}})},
   '@/src/hooks/useResolvedImageUri':{isUsableImageHttpUrl:()=>false,prefetchResolvedImageAsset:async()=>{}},
   '@/src/features/feed/media/feedImageSourcePolicy':{resolveFeedImagePrefetchTarget:()=>({src:null})},
+  '@/src/features/feed/media/mediaCache':{prefetchFeedImage:async()=>false},
   '@/src/analytics/mobileAnalytics':{trackMobileEvent:(event,payload)=>analytics.push({event,payload})},
   '@/src/features/feed/utils/feedDiagnostics':{feedMediaDevLog:()=>{},scrollDevLog:()=>{}},
   '@/src/features/feed/components/FeedMediaSlide':{FeedMediaSlide:'FeedMediaSlide'},
@@ -66,6 +67,7 @@ const last = () => finalOffsets.at(-1);
   await act(async()=>{mounted=create(React.createElement(FeedMediaCarousel,props));});
   await flushFrames();
   assert.deepEqual(selected(),[0]);
+  assert.equal(finalOffsets.length,0,'newly windowed default angle never performs a redundant mount scroll');
   const beforeCurrentTap=finalOffsets.length;await tap(0);await finishTimings();assert.equal(finalOffsets.length,beforeCurrentTap);
   let targets=buttons();assert.equal(targets.length,6);
   assert.equal(targets.every(x=>x.props.accessibilityRole==='button'&&x.props.accessible===true),true);

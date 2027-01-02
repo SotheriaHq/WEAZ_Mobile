@@ -6,6 +6,10 @@ import { prefetchDevLog } from '@/src/features/feed/utils/feedDiagnostics';
 const inFlightPrefetches = new Set<string>();
 const completedPrefetches = new Map<string, number>();
 const PREFETCH_DEDUPE_TTL_MS = 5 * 60 * 1000;
+// One process-wide budget for vertical AND horizontal speculation. Visible
+// image loads never go through this admission gate. No backlog of stale
+// requests can accumulate as a low-RAM phone swipes through the feed.
+const MAX_IN_FLIGHT_PREFETCHES = 2;
 
 const normalizeStableUri = (value?: string | null) => {
   const normalized = typeof value === 'string' ? value.trim() : '';
@@ -41,7 +45,7 @@ export const prefetchFeedImage = async ({
   // precisely those next pages cold until the user swiped onto them.
   const epoch = getMediaSessionEpoch();
   const environment=getApiEnvironmentKey();
-  const key = `${environment}:${epoch}:${normalizedFileId ? `file:${normalizedFileId}` : directSrc!}`;
+  const key = JSON.stringify([environment,epoch,cacheKey ?? (normalizedFileId ? `file:${normalizedFileId}` : directSrc!)]);
   if (inFlightPrefetches.has(key)) {
     prefetchDevLog('prefetch-skipped', { reason: 'duplicate', collectionId, mediaIndex });
     return false;
@@ -53,6 +57,10 @@ export const prefetchFeedImage = async ({
   }
   if (prefetchedUntil) {
     completedPrefetches.delete(key);
+  }
+  if(inFlightPrefetches.size>=MAX_IN_FLIGHT_PREFETCHES){
+    prefetchDevLog('prefetch-skipped',{reason:'runway-window-busy',collectionId,mediaIndex});
+    return false;
   }
 
   inFlightPrefetches.add(key);

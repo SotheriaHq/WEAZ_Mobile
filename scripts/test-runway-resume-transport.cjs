@@ -68,6 +68,12 @@ async function main(){
   const ordinary=await getMarketFeed({tag:'explore'});
   assert.equal(ordinary.resumeStatus,undefined);assert(!requests.at(-1).config.headers);
   assert(!Object.prototype.hasOwnProperty.call(requests.at(-1).config.params,'resumeAnchorId'));
+  await getMarketFeed({tag:'explore',cursor:null,fresh:true});
+  const pull=requests.at(-1).config;
+  assert.equal(pull.headers['x-no-dedupe'],'1');
+  assert(!Object.hasOwn(pull.params,'fresh'),'client freshness is not a server ranking field');
+  await getMarketFeed({tag:'explore',cursor:'next',fresh:true});
+  assert(!requests.at(-1).config.headers,'pagination never opts out with pull flag');
   const log=JSON.stringify(logs);assert(!log.includes(session));assert(!log.includes(actor));assert(!log.includes(anchor));
   console.log('Runway actual transport actor precondition, session fence, strict paired request/response and untouched ordinary route passed.');
 }
