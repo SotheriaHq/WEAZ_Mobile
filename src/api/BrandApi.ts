@@ -6,6 +6,7 @@ import { getMediaSessionEpoch, advanceMediaSessionEpoch } from '@/src/utils/medi
  */
 
 import { apiClient, getApiEnvironmentKey } from './httpClient';
+import { readVisitorShopCollections } from '@/src/features/market/visitorShopCollections';
 import { invalidateCoalesced } from '@/src/api/coalesceRequest';
 import { resolveBrandLocationTuple } from '@/src/utils/brandLocationPatch';
 import type { CatalogEntityType } from '@/src/features/catalog/catalogDomain';
@@ -1069,6 +1070,21 @@ export const brandApi = {
   /**
    * Get brand's collections
    */
+  /** Exact public store catalogue for the visitor Shop, never editorial designs or owner drafts. */
+  async getVisitorShopCollections(ownerId:string,signal?:AbortSignal):Promise<CollectionDto[]> {
+    const epoch=getMediaSessionEpoch(),environment=getApiEnvironmentKey();
+    return readVisitorShopCollections({
+      ownerId,signal,normalize:normalizeCollectionItem,
+      current:()=>epoch===getMediaSessionEpoch()&&environment===getApiEnvironmentKey(),
+      read:async(cursor)=>{
+        const params=new URLSearchParams({visibility:'public',view:'public',limit:String(OWNER_CATALOGUE_PAGE_SIZE)});
+        if(cursor)params.set('cursor',cursor);
+        const response=await apiClient.get('/store-collections/user/'+encodeURIComponent(ownerId)+'?'+params.toString(),{signal});
+        return response.data;
+      },
+    });
+  },
+
   async getCollections(args?: {
     brandId?: string;
     visibility?: 'PUBLIC' | 'PRIVATE';

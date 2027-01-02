@@ -6,6 +6,7 @@ global.IS_REACT_ACT_ENVIRONMENT=true;
 global.requestAnimationFrame=callback=>setTimeout(callback,0);
 global.cancelAnimationFrame=clearTimeout;
 let hardwareBack;
+let inputFocus=0,inputBlur=0,accessibilityFocus=0,keyboardDismiss=0;
 const root=path.resolve(__dirname,'..');
 let environment='sit',values=new Map(),pending=[],defer=false;
 const accountClaims = new Set();
@@ -15,13 +16,14 @@ const storage={getItem:key=>defer?new Promise(resolve=>pending.push({key,resolve
 const fixture=createScriptRequire({repoRoot:root,globals:{requestAnimationFrame:global.requestAnimationFrame,cancelAnimationFrame:global.cancelAnimationFrame},mocks:{
  react:React,'expo-router':{useFocusEffect:effect=>React.useEffect(effect,[effect])},
  '@react-native-async-storage/async-storage':{__esModule:true,default:storage},
- 'react-native':{View:'View',StyleSheet:{create:x=>x,absoluteFillObject:{position:'absolute',top:0,left:0,right:0,bottom:0},absoluteFill:{position:'absolute'}},useWindowDimensions:()=>({width:360,height:700}),BackHandler:{addEventListener:(_event,callback)=>{hardwareBack=callback;return {remove:()=>{hardwareBack=null;}}}}},
+ 'react-native':{View:'View',TextInput:'TextInput',Pressable:'Pressable',findNodeHandle:node=>node?17:null,AccessibilityInfo:{setAccessibilityFocus:handle=>{assert.equal(handle,17);accessibilityFocus++}},Keyboard:{dismiss:()=>keyboardDismiss++},StyleSheet:{create:x=>x,absoluteFillObject:{position:'absolute',top:0,left:0,right:0,bottom:0},absoluteFill:{position:'absolute'}},useWindowDimensions:()=>({width:360,height:700}),BackHandler:{addEventListener:(_event,callback)=>{hardwareBack=callback;return {remove:()=>{hardwareBack=null;}}}}},
  '@/src/api/httpClient':{getApiEnvironmentKey:()=>environment},
  '@/src/api/RunwayGuideApi':{claimRunwayGuide},
  '@/src/theme/ThemeProvider':{useTheme:()=>({theme:{colors:{runwayStage:'#fff',primary:'#8000ff'}}})},
- '@/components/ui/AppText':{AppText:'Text'},'@/components/ui/QuickPressable':{QuickPressable:'Pressable'},
+ '@/components/ui/AppText':{AppText:'Text'},'@/components/ui/KeyboardStickyFooter':{KeyboardStickyFooter:'KeyboardStickyFooter'},'@/components/ui/QuickPressable':{QuickPressable:'Pressable'},
 }});
 const {buildRunwayMessageTarget,runwayPairedAction}=fixture('@/src/features/feed/utils/runwayCommerceActions');
+const {FocusedRunwayComposer}=fixture('@/src/features/messaging/FocusedRunwayComposer');
 const {useRunwayGuide,runwayGuideKey,guideTargetRect,RunwayGuide}=fixture('@/src/features/feed/components/RunwayGuide');
 const buyer={id:'buyer',type:'REGULAR',role:'User',username:'buyer'};
 const item={collectionId:'design-1',collectionTitle:'Silk dress',brandId:'brand-id',username:'seller',viewerState:{canBag:true}};
@@ -33,7 +35,7 @@ assert.deepEqual(asPlain(runwayPairedAction({...buyer,role:'Admin'},'authenticat
 assert.deepEqual(asPlain(runwayPairedAction({...buyer,username:'seller'},'authenticated',item,true)),{bag:false,message:false});
 assert.deepEqual(asPlain(runwayPairedAction({...buyer,type:'BRAND',activeBrandId:'brand-id'},'authenticated',item,true)),{bag:false,message:false});
 assert.equal(buildRunwayMessageTarget(buyer,'authenticated',{...item,brandId:''}),null);
-assert.deepEqual(asPlain(buildRunwayMessageTarget(buyer,'authenticated',item)),{pathname:'/messages/[threadId]',params:{threadId:'resolve',brandId:'brand-id',refKind:'DESIGN',refId:'design-1',refTitle:'Silk dress'}});
+assert.deepEqual(asPlain(buildRunwayMessageTarget(buyer,'authenticated',item)),{pathname:'/messages/[threadId]',params:{threadId:'resolve',brandId:'brand-id',runwayComposer:'focused',refKind:'DESIGN',refId:'design-1',refTitle:'Silk dress'}});
 const rootRect={x:10,y:20,width:360,height:700};
 assert.deepEqual(asPlain(guideTargetRect(0,rootRect,rootRect)),{x:54,y:140,width:252,height:420});
 assert.deepEqual(asPlain(guideTargetRect(1,{x:330,y:650,width:40,height:50},rootRect)),{x:316,y:626,width:44,height:58});
@@ -78,12 +80,50 @@ let state;function Host({actor}){ state=useRunwayGuide(actor);return null; }
  await act(async()=>overlay.unmount());
  assert.equal(hardwareBack,null);
 
+ let composer, sent=0, written='';
+ const props={value:'',referenceLabel:'Silk dress',canSend:false,sendDisabled:true,bottomInset:16,onChangeText:value=>{written=value},onSend:()=>{sent++}};
+ const renderComposer=overrides=>React.createElement(FocusedRunwayComposer,{...props,...overrides});
+ const flush=()=>new Promise(resolve=>setTimeout(resolve,15));
+ await act(async()=>{composer=create(renderComposer({}),{createNodeMock:node=>node.type==='TextInput'?{focus:()=>inputFocus++,blur:()=>inputBlur++}:null});await flush();});
+ const input=()=>composer.root.findByProps({testID:'runway-focused-message-input'});
+ const send=()=>composer.root.findByProps({testID:'runway-focused-message-send'});
+ assert.equal(inputFocus,0,'unresolved or denied composer does not autofocus');
+ assert.equal(input().props.editable,false);
+ await act(async()=>send().props.onPress());assert.equal(sent,0,'disabled action does not send');
+ await act(async()=>{composer.update(renderComposer({canSend:true}));});
+ await act(async()=>flush());
+ assert.equal(inputFocus,1);assert.equal(accessibilityFocus,1);
+ assert.equal(input().props.multiline,true);assert.equal(input().props.scrollEnabled,true);assert.equal(input().props.blurOnSubmit,false);
+ assert.equal(input().props.onSubmitEditing,undefined,'keyboard enter is not send');
+ assert.equal(input().props.style[0].height,64,'fixed height prevents caret relayout');
+ await act(async()=>input().props.onChangeText('Synthetic local test'));assert.equal(written,'Synthetic local test');assert.equal(sent,0);
+ await act(async()=>composer.update(renderComposer({canSend:true,sendDisabled:false,value:written})));
+ await act(async()=>send().props.onPress());assert.equal(sent,1,'only explicit enabled Send dispatches');
+ await act(async()=>composer.update(renderComposer({canSend:true,value:'',referenceLabel:null})));
+ assert.equal(inputFocus,1,'typing/send result does not refocus repeatedly');
+ assert.equal(input().props.style[0].height,64);
+ await act(async()=>composer.update(renderComposer({canSend:false})));assert.equal(inputBlur,1);assert.equal(keyboardDismiss,1);
+ await act(async()=>composer.unmount());assert.equal(inputBlur,1);assert.equal(keyboardDismiss,1);
  const screenSource=fs.readFileSync(path.join(root,'src/features/feed/components/RunwayFeedScreen.tsx'),'utf8');
  assert.match(screenSource,/canBag && !pairedBag/);assert.match(screenSource,/active && !ordersOff/);assert.match(screenSource,/!reduceMotion && active/);assert.match(screenSource,/pairedBagButton: \{ flex:3/);assert.match(screenSource,/pairedMessageButton: \{ flex:2/);
  assert.match(screenSource,/onOpenComments=\{openCommentsSheet\}/);
  assert.match(screenSource,/targetForStep=\{guideTarget\}/);
  assert.doesNotMatch(screenSource,/guide\.replay|accessibilityLabel="Runway guide"/);
  assert.match(screenSource,/guideCommentRef=\{guide.visible&&isCommercePageActive/);
+ assert.match(screenSource,/scrollEnabled=\{!commentsTarget && !metadataOpen && nativePagingFallback\}/);
+ assert.match(screenSource,/enabled: !nativePagingFallback && feedViewportReady && !commentsTarget && !metadataOpen/);
+ assert.match(screenSource,/if\(visibleMetaRef.current\)return/);
+ assert.doesNotMatch(screenSource,/META_OVERLAY_AUTO_HIDE_MS|metaOverlayHideTimerRef/);
+ assert.match(screenSource,/onClose=\{hideMetaOverlay\}/);assert.match(screenSource,/messageOpenerViews.current.get\(origin.collectionId\)/);
+ assert.match(screenSource,/Keyboard.isVisible\(\)\|\|nextHeight <= 0/);
+ const chat=fs.readFileSync(path.join(root,'app/messages/[threadId].tsx'),'utf8');
+ assert.match(chat,/runwayComposerRequested = firstParam\(params.runwayComposer\)==='focused'/);
+ assert.match(chat,/scrollEnabled=\{!runwayComposerFocused\}/);assert.match(chat,/importantForAccessibility=\{runwayComposerFocused\?'no-hide-descendants'/);
+ assert.match(chat,/onSend=\{\(\)=>\{if\(canSend&&status==='authenticated'&&!sendDisabled\)void handleSend\(\)/);
+ assert.match(chat,/Keyboard.dismiss\(\);backOrNavigate\('\/' as any\)/);
+ assert.match(chat,/MessagingApi.resolveConversationFromContext/);assert.match(chat,/MessagingApi.sendMessage/);assert.match(chat,/MessagingApi.startConversation/);
+ const carousel=fs.readFileSync(path.join(root,'src/features/feed/components/FeedMediaCarousel.tsx'),'utf8');
+ assert.match(carousel,/detailsOpener.current\?findNodeHandle/);assert.match(carousel,/controlRef=\{isActive&&index===safeActiveIndex\?detailsOpener/);
  const guideSource=fs.readFileSync(path.join(root,'src/features/feed/components/RunwayGuide.tsx'),'utf8');
  assert.match(guideSource,/overlay:\{position:"absolute",top:0,left:0,right:0,bottom:0/);
  assert.match(guideSource,/measureInWindow/);

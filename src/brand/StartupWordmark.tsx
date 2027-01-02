@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, FeGaussianBlur, Filter, G, LinearGradient, Mask, Path, Rect, Stop } from 'react-native-svg';
 import { StatusBar } from 'expo-status-bar';
@@ -12,7 +12,7 @@ const [mainOutline,uOutline] = ARU_STARTUP_WORDMARK_PATH.split(' M').map((part,i
 // bridge one chance to hide synchronously without holding routed work forever.
 export const STARTUP_NATIVE_HIDE_TIMEOUT_MS = 350;
 export const STARTUP_TRACE_WATCHDOG_MS = STARTUP_TRACE_DURATION_MS + 200;
-export const STARTUP_ATTRIBUTION_HOLD_MS = 450;
+export const STARTUP_ATTRIBUTION_HOLD_MS = 900;
 
 function Stroke({ stroke, progress, clipPath }: { stroke: typeof ARU_STARTUP_STROKES[number]; progress: SharedValue<number>; clipPath?: string }) {
   const animatedProps = useAnimatedProps(() => ({
@@ -65,8 +65,18 @@ export function StartupWordmark({ hideNative, recoverNativeHide, onDrawingComple
     if (phase !== 'attribution') return;
     // The completed mark and attribution must get a visible dwell even when
     // the shell was already ready before the drawing finished.
-    const hold = setTimeout(finish, STARTUP_ATTRIBUTION_HOLD_MS);
-    return () => clearTimeout(hold);
+    let second: number | undefined;
+    let hold: ReturnType<typeof setTimeout> | undefined;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        if (alive.current) hold = setTimeout(finish, STARTUP_ATTRIBUTION_HOLD_MS);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      if (second !== undefined) cancelAnimationFrame(second);
+      if (hold !== undefined) clearTimeout(hold);
+    };
   }, [phase, finish]);
   useEffect(() => {
     alive.current = true;
@@ -85,12 +95,12 @@ export function StartupWordmark({ hideNative, recoverNativeHide, onDrawingComple
       // Do not spend a hidden animation clock behind the native splash.
       try { recoverNativeHide(); } catch { finish(); return; /* route readiness remains independent */ }
     }
+    // Native hide acknowledged; on the first new JS frame commit the
+    // already-mounted SVG and start its nonzero-velocity trace.
     frames.current.push(requestAnimationFrame(() => {
-      frames.current.push(requestAnimationFrame(() => {
-        if (!alive.current) return;
-        if (reduced) completeTrace();
-        else setPhase('trace');
-      }));
+      if (!alive.current) return;
+      if (reduced) completeTrace();
+      else setPhase('trace');
     }));
   }, [completeTrace, finish, recoverNativeHide, reduced]);
   const layout = useCallback(() => {
@@ -100,7 +110,7 @@ export function StartupWordmark({ hideNative, recoverNativeHide, onDrawingComple
     try { void hideNative().then(() => handoff(true), () => handoff(false)); }
     catch { handoff(false); }
   }, [handoff, hideNative]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (phase !== 'trace') return;
     if (reduced) { completeTrace(); return; }
     progress.value = 0;

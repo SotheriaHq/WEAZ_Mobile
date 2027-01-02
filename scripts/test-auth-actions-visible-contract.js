@@ -14,7 +14,7 @@
  *     gets a one-line, non-shrinking label;
  *   - a button given a width (flex: 1, fullWidth, plain stretch) still wraps,
  *     which is what the long side-by-side consent buttons need;
- *   - the sign-in "Forgot password?" is a link (InlineNavLink), not a Button.
+ *   - the sign-in "Forgot password" is a readable wrapping link (InlineNavLink), not a Button.
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -30,6 +30,7 @@ const flatten = (value) =>
   Array.isArray(value) ? Object.assign({}, ...value.filter(Boolean).map(flatten)) : value || {};
 const native = {
   View: 'View',
+  TextInput: 'TextInput',
   Pressable: 'Pressable',
   StyleSheet: {
     create: (value) => value,
@@ -48,6 +49,7 @@ const native = {
     parallel: () => ({ start() {} }),
   },
 };
+let activeTheme='dark';
 const modules = new Map();
 function load(file) {
   file = path.resolve(file);
@@ -76,7 +78,9 @@ function load(file) {
     if (name === '@/components/ui/MuseLoader') return { MuseLoader: () => React.createElement('View') };
     // Glass is decoration here; this contract is about labels staying visible.
     if (name === '@/components/ui/LiquidGlassFill') return { LiquidGlassFill: () => null };
-    if (name === '@/src/theme/ThemeProvider') return { useTheme: () => ({ theme: tokens.themes.dark }) };
+    if (name === '@/src/theme/ThemeProvider') return { useTheme: () => ({ theme: tokens.themes[activeTheme] }) };
+    if(name === '@/components/ui/KeyboardAwareFormScroll') return {useKeyboardFormField:()=>null};
+    if(name === '@/components/ui/QuickPressable') return {QuickPressable:'Pressable'};
     const base = name.startsWith('@/') ? path.join(root, name.slice(2)) : path.resolve(path.dirname(file), name);
     for (const suffix of ['.ts', '.tsx', '/index.ts']) {
       if (fs.existsSync(base + suffix)) return load(base + suffix);
@@ -144,10 +148,42 @@ for (const [label, props] of [
   });
 }
 
-check('sign-in "Forgot password?" is a link, not a Button', () => {
+check('sign-in "Forgot password" is a readable wrapping link, not a Button', () => {
   const login = fs.readFileSync(path.join(root, 'app/(auth)/login.tsx'), 'utf8');
-  assert.match(login, /<InlineNavLink\s+label="Forgot password\?"/);
-  assert.doesNotMatch(login, /<Button\s+title="Forgot password\?"/);
+  assert.match(login, /<InlineNavLink\s+label="Forgot password"\s+readable\s+wrap/);
+  assert.doesNotMatch(login, /<Button\s+title="Forgot password\??"/);
+});
+
+
+const { FloatingLabelInput }=load(path.join(root,'components/auth/FloatingLabelInput.tsx'));
+const { InlineNavLink }=load(path.join(root,'components/ui/InlineNavLink.tsx'));
+for(const mode of ['light','dark']) check('actual login field visible and stable in '+mode,()=>{
+  activeTheme=mode; let tree;
+  const props={label:'Password',isPassword:true,visibleBoundary:true,hideLabel:true,value:'synthetic-placeholder'};
+  renderer.act(()=>{tree=renderer.create(React.createElement(FloatingLabelInput,props))});
+  const input=()=>tree.root.findByType('TextInput');
+  const field=()=>flatten(input().parent.props.style);
+  const base=field();
+  assert.equal(base.borderWidth,2);
+  assert.equal(base.borderColor,tokens.themes[mode].colors.textPlaceholder);
+  assert.notEqual(base.borderColor,base.backgroundColor);
+  assert.equal(input().props.secureTextEntry,true);
+  assert.equal(input().props.accessibilityLabel,'Password');
+  renderer.act(()=>input().props.onFocus({}));
+  assert.equal(field().borderColor,tokens.themes[mode].colors.text);
+  assert.equal(field().minHeight,base.minHeight);
+  renderer.act(()=>input().props.onBlur({}));
+  assert.equal(field().borderColor,base.borderColor);
+  renderer.act(()=>tree.update(React.createElement(FloatingLabelInput,{...props,error:'synthetic error'})));
+  assert.equal(field().borderColor,tokens.themes[mode].colors.danger);
+  renderer.act(()=>tree.unmount());
+  renderer.act(()=>{tree=renderer.create(React.createElement(InlineNavLink,{label:'Forgot password',readable:true,wrap:true,onPress:()=>{}}))});
+  const text=tree.root.findByType('Text');
+  assert.equal(text.props.children,'Forgot password');
+  assert.equal(text.props.variant,'body');
+  assert.equal(text.props.numberOfLines,undefined);
+  assert.equal(text.props.style.fontStyle,'normal');
+  renderer.act(()=>tree.unmount());
 });
 
 if (failures > 0) {

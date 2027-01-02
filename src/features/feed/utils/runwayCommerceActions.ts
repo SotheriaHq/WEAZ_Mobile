@@ -8,7 +8,7 @@ export function buildRunwayMessageTarget(user: AuthUser | null | undefined, stat
   if (status === 'authenticated' && (!user || /^(admin|superadmin)$/i.test(user.role ?? '') || isOwnCatalogueTarget(user,item.brandId,item.username))) return null;
   if (status === 'unauthenticated' && user) return null;
   return { pathname:'/messages/[threadId]' as const, params: {
-    threadId:'resolve', brandId:item.brandId,
+    threadId:'resolve', brandId:item.brandId, runwayComposer:'focused',
     ...contentReferenceToParams({kind:'DESIGN', id:item.collectionId, title:item.collectionTitle}),
   }};
 }

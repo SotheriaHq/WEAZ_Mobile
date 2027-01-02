@@ -99,6 +99,7 @@ const DRILL_DOWN_SETTLE_FLOWS = new Set([
  */
 const DRILL_DOWN_SETTLE_PREFIXES = [
   '/catalog/',
+  '/brand-catalog/',
   '/products/',
   '/collection-viewer',
   '/market-viewer',

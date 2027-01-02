@@ -1186,13 +1186,13 @@ export function MarketCommerceViewer({
   /**
    * Open this brand's catalogue, keeping the piece behind us.
    *
-   * `drillDownPush` is `router.push`, so the catalogue stacks ON TOP of the
-   * viewer and Back returns to exactly this piece at exactly this scroll — the
-   * same contract as opening a similar piece from the rail below.
+   * Use a root-stack catalogue detail, not the persistent catalogue tab.
+   * Pushing a nested tab from this root-stack viewer can pop the viewer.
+   * A real stack pop preserves the same piece and its scroll without a return URL.
    */
   const handleOpenBrandCatalog = useCallback(() => {
     if (!brandId) return;
-    drillDownPush({ pathname: '/catalog/[brandId]', params: { brandId } } as any);
+    drillDownPush({ pathname: '/brand-catalog/[brandId]', params: { brandId } } as any);
   }, [brandId]);
 
   const handleMessagePress = useCallback(() => {

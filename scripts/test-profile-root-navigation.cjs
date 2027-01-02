@@ -89,3 +89,34 @@ assert.equal(dispatched, 1, 'Actual visitor state may override a stale URL witho
 navModule.exports.releaseNavigationLock('test-complete');
 timerIds.forEach(clearTimeout);
 console.log('Me stale-URL override preserves central duplicate-tap protection.');
+
+// Exercise the installed Expo StackRouter with the actual declared root paths.
+// Back must pop the brand detail, preserving the original product/tab keys.
+{
+  const fs=require('node:fs');
+  const read=p=>fs.readFileSync(path.join(repoRoot,p),'utf8');
+  const layout=read('app/_layout.tsx');
+  assert.match(layout, /<Stack.Screen name="products\/\[productId\]"/);
+  assert.match(layout, /<Stack.Screen name="brand-catalog\/\[brandId\]"/);
+  assert.match(read('app/brand-catalog/[brandId].tsx'), /<CatalogScreen standaloneVisitor \/>/);
+  assert.match(read('app/(tabs)/catalog/index.tsx'), /!standaloneVisitor && routeName !== '\[brandId\]'/);
+  const suggestion=read('src/features/market/components/MobileMarketSuggestionBlocks.tsx');
+  assert.match(suggestion,/surface === 'PRODUCT_DETAIL' \? '\/brand-catalog\/\[brandId\]' : '\/catalog\/\[brandId\]'/);
+  assert.match(suggestion,/navigateToBrand\(targetId, surface\)/);
+  assert.match(suggestion,/navigateToBrand\(brandId, surface\)/);
+  assert.match(read('src/features/market/components/MarketCommerceViewer.tsx'),/pathname: '\/brand-catalog\/\[brandId\]', params: \{ brandId \}/);
+  const root=StackRouter({initialRouteName:'(tabs)'});
+  const options={routeNames:['(tabs)','products/[productId]','brand-catalog/[brandId]'],routeParamList:{},routeGetIdList:{}};
+  let state=root.getInitialState(options);
+  const market=state.routes[0];
+  state=root.getStateForAction(state,{type:'PUSH',payload:{name:'products/[productId]',params:{productId:'original-product'}}},options);
+  const product=state.routes[1];
+  state=root.getStateForAction(state,{type:'PUSH',payload:{name:'brand-catalog/[brandId]',params:{brandId:'recommended-brand'}}},options);
+  assert.equal(state.routes[2].name,'brand-catalog/[brandId]');
+  state=root.getStateForAction(state,{type:'GO_BACK'},options);
+  assert.equal(state.routes[state.index],product);
+  assert.equal(state.routes[state.index].params.productId,'original-product');
+  state=root.getStateForAction(state,{type:'GO_BACK'},options);
+  assert.equal(state.routes[state.index],market);
+  console.log('Market product to suggested brand root-stack and Back preserves original route keys.');
+}

@@ -16,6 +16,7 @@ import {
   useWindowDimensions,
   type ListRenderItemInfo,
 } from 'react-native';
+import { FocusedRunwayComposer } from '@/src/features/messaging/FocusedRunwayComposer';
 import { KeyboardAvoider } from '@/components/ui/KeyboardAvoider';
 import { useFocusEffect } from 'expo-router';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -965,6 +966,9 @@ export default function ChatThreadScreen() {
   const paramCustomerId = firstParam(params.customerId);
   const paramDesignId = firstParam(params.designId);
   const paramProductId = firstParam(params.productId);
+  const runwayComposerRequested = firstParam(params.runwayComposer)==='focused' &&
+    firstParam(params.threadId)==='resolve' && !!validId(paramBrandId) &&
+    firstParam(params.refKind)==='DESIGN' && !!validId(firstParam(params.refId));
   const paramParticipantName = firstParam(params.participantName);
   const paramParticipantUsername = firstParam(params.participantUsername);
   const paramParticipantAvatarUrl = firstParam(params.participantAvatarUrl);
@@ -1030,6 +1034,11 @@ export default function ChatThreadScreen() {
   const [hasNextPage, setHasNextPage] = useState(false);
   const [composerText, setComposerText] = useState('');
   const [sendError, setSendError] = useState<string | null>(null);
+  const [focusEndedAfterError,setFocusEndedAfterError]=useState(false);
+  // A genuine failed send leaves the ordinary chat available for its existing
+  // explicit retry/discard controls. Do not auto-retry from focused mode.
+  useEffect(()=>{if(runwayComposerRequested&&sendError)setFocusEndedAfterError(true);},[runwayComposerRequested,sendError]);
+  const runwayComposerFocused=runwayComposerRequested&&!focusEndedAfterError&&!sendError;
   const [readWarning, setReadWarning] = useState<string | null>(null);
   const [replyToMessage, setReplyToMessage] = useState<QuotedMessage | null>(null);
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
@@ -1958,22 +1967,14 @@ export default function ChatThreadScreen() {
         ? 'This thread is blocked.'
         : null;
 
-  return (
-    <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]} edges={['top']}>
-      <MessageImageViewer
-        images={imageViewer?.images ?? []}
-        initialIndex={status === 'authenticated' ? imageViewer?.index ?? null : null}
-        onClose={handleCloseImageViewer}
-      />
-      <KeyboardAvoider
-        style={styles.keyboardRoot}
-        offset={Platform.OS === 'ios' ? insets.top : 0}
-      >
+  const content = (
+    <>
         <Header
           title={title}
           subtitle={subtitle}
-          left={<AppBackButton fallbackHref="/(tabs)/inbox" />}
-          right={
+          left={<AppBackButton fallbackHref={runwayComposerRequested?'/':'/(tabs)/inbox'}
+            onPress={runwayComposerRequested?()=>{Keyboard.dismiss();backOrNavigate('/' as any);}:undefined}/>}
+          right={runwayComposerFocused?undefined:
             <ThreadAvatar
               participant={participant}
               onViewProfile={(participantId) =>
@@ -2009,10 +2010,10 @@ export default function ChatThreadScreen() {
           <StateBlock
             title={stateTitle}
             body={stateBody}
-            actionTitle={phase === 'error' && activeContext ? 'Retry' : 'Back to Messages'}
+            actionTitle={phase === 'error' && activeContext ? 'Retry' : runwayComposerRequested?'Back to Runway':'Back to Messages'}
             onAction={phase === 'error' && activeContext
               ? () => void loadThread(activeContext, 'reset')
-              : () => backOrNavigate('/(tabs)/inbox' as any)}
+              : () => backOrNavigate((runwayComposerRequested?'/':'/(tabs)/inbox') as any)}
           />
         ) : (
           <>
@@ -2034,10 +2035,14 @@ export default function ChatThreadScreen() {
                 messages.length === 0 ? styles.emptyListContent : null,
               ]}
               showsVerticalScrollIndicator={false}
-              refreshControl={
+              scrollEnabled={!runwayComposerFocused}
+              pointerEvents={runwayComposerFocused?'none':'auto'}
+              accessibilityElementsHidden={runwayComposerFocused}
+              importantForAccessibility={runwayComposerFocused?'no-hide-descendants':'auto'}
+              refreshControl={runwayComposerFocused?undefined:
                 <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.colors.primary} />
               }
-              onEndReached={handleEndReached}
+              onEndReached={runwayComposerFocused?undefined:handleEndReached}
               onEndReachedThreshold={0.35}
               ListFooterComponent={listFooter}
               ListEmptyComponent={
@@ -2055,6 +2060,14 @@ export default function ChatThreadScreen() {
               keyboardShouldPersistTaps="handled"
             />
 
+            {runwayComposerFocused ? (
+              <FocusedRunwayComposer value={composerText}
+                referenceLabel={pendingContentReference?contentReferenceLabel(pendingContentReference):null}
+                disabledReason={composerHelper}
+                canSend={canSend&&status==='authenticated'} sendDisabled={sendDisabled}
+                bottomInset={insets.bottom} onChangeText={setComposerText}
+                onSend={()=>{if(canSend&&status==='authenticated'&&!sendDisabled)void handleSend();}}/>
+            ) : (
             <View
               style={[
                 styles.composerShell,
@@ -2261,9 +2274,20 @@ export default function ChatThreadScreen() {
                 </IconButton>
               </View>
             </View>
+            )}
           </>
         )}
-      </KeyboardAvoider>
+    </>
+  );
+  return (
+    <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.bg }]} edges={['top']}>
+      <MessageImageViewer
+        images={imageViewer?.images ?? []}
+        initialIndex={status === 'authenticated' ? imageViewer?.index ?? null : null}
+        onClose={handleCloseImageViewer}
+      />
+      {runwayComposerFocused ? <View style={styles.keyboardRoot}>{content}</View> :
+        <KeyboardAvoider style={styles.keyboardRoot} offset={Platform.OS === 'ios' ? insets.top : 0}>{content}</KeyboardAvoider>}
     </SafeAreaView>
   );
 }

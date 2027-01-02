@@ -12,9 +12,7 @@ export function ColdStartupGate({ children, shellReady, hideNative, recoverNativ
   hideNative: () => Promise<void>;
   recoverNativeHide: () => void;
 }) {
-  const [drawingComplete, setDrawingComplete] = useState(coldStartupFinished);
   const [traceComplete, setTraceComplete] = useState(coldStartupFinished);
-  const completeDrawing=useCallback(()=>setDrawingComplete(true),[]);
   const completeTrace = useCallback(() => setTraceComplete(true), []);
   const showIntro = !coldStartupFinished && !(shellReady && traceComplete);
   useEffect(() => {
@@ -25,13 +23,13 @@ export function ColdStartupGate({ children, shellReady, hideNative, recoverNativ
       <View style={styles.root} pointerEvents={showIntro ? 'none' : 'auto'}
         accessibilityElementsHidden={showIntro} importantForAccessibility={showIntro ? 'no-hide-descendants' : 'auto'}>
         {/* Font/cache preparation remains in RootLayout, but do not mount the
-            heavy Auth/Router/Runway tree during the actual first drawing.
-            It starts behind the completed mark during the attribution dwell. */}
-        {drawingComplete ? children : null}
+            heavy Auth/Router/Runway tree during drawing OR attribution dwell.
+            Its first commit must not steal the visible attribution frames. */}
+        {traceComplete ? children : null}
       </View>
       {showIntro ? <View style={styles.overlay} accessibilityViewIsModal testID="cold-startup-overlay">
         <StartupWordmark hideNative={hideNative} recoverNativeHide={recoverNativeHide}
-          onDrawingComplete={completeDrawing} onTraceComplete={completeTrace} loading={!shellReady} />
+          onTraceComplete={completeTrace} loading={!shellReady} />
       </View> : null}
     </View>
   );

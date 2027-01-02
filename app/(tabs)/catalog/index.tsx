@@ -59,6 +59,7 @@ import { useUnreadNotificationCount } from '@/src/realtime/notifications';
 import { useResolvedImageUri } from '@/src/hooks/useResolvedImageUri';
 import { resolveBannerImageSource, resolveProfileImageSource } from '@/src/utils/profileImage';
 import { BrandShopTab } from '@/components/catalog/BrandShopTab';
+import { VisitorShopTabs } from '@/components/catalog/VisitorShopTabs';
 import { BrandReviewsTab } from '@/components/catalog/BrandReviewsTab';
 import EmailVerificationNotice from '@/components/auth/EmailVerificationNotice';
 import { getBrandBadges, resolveStoreTabAvailability } from '@/components/catalog/ProfileBadge';
@@ -423,8 +424,9 @@ const CreateMenuWrapper = forwardRef<{ open: (e?: any) => void }, { options: Flo
   );
 });
 
-export default function CatalogScreen() {
-  const ownerCatalogRoot = useRoute().name !== '[brandId]';
+export default function CatalogScreen({ standaloneVisitor = false }: { standaloneVisitor?: boolean } = {}) {
+  const routeName = useRoute().name;
+  const ownerCatalogRoot = !standaloneVisitor && routeName !== '[brandId]';
   const { status, sessionSettled, userId } = useAuthSession();
   if (ownerCatalogRoot) {
     return (
@@ -1254,6 +1256,7 @@ function CatalogScreenContent() {
         refreshCatalogQueries(queryClient, collectionOwnerId, targetBrandId),
         refreshPatchStatus({ force: true, silent: true }),
         queryClient.invalidateQueries({ queryKey: ['store', 'brandProducts', canonicalStoreBrandId] }),
+        queryClient.invalidateQueries({ queryKey: ['brand', 'visitorShopStoreCollections', canonicalStoreBrandId] }),
         queryClient.invalidateQueries({ queryKey: ['reviews', 'brand', canonicalStoreBrandId] }),
       ]);
     } finally {
@@ -2839,13 +2842,20 @@ function CatalogScreenContent() {
                 }
               />
             ) : shouldMountShopTab && containerWidth > 0 && canonicalStoreBrandId ? (
-              <BrandShopTab
+              isOwner ? <BrandShopTab
                 key={`${canonicalStoreBrandId}:${profileViewerScope}`}
                 brandId={canonicalStoreBrandId}
                 isOwner={isOwner}
                 containerWidth={containerWidth}
                 initialProductId={routeProductId ?? null}
                 enabled={dataActiveTab === 'Shop' || Boolean(routeProductId)}
+              /> : <VisitorShopTabs
+                brandId={canonicalStoreBrandId}
+                viewerScope={profileViewerScope}
+                containerWidth={containerWidth}
+                initialProductId={routeProductId ?? null}
+                enabled={dataActiveTab === 'Shop' || Boolean(routeProductId)}
+                islandEndInset={catalogEndInset}
               />
             ) : null}
             </View>

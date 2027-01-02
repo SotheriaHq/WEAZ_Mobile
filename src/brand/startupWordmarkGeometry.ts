@@ -53,19 +53,12 @@ export const STARTUP_TRACE_DURATION_MS = 2600;
 // Startup only: fixed light, independent of any account/app theme preference.
 export const startupBackground = (_scheme?: 'light' | 'dark') => '#FFFFFF';
 
-// Exact cubic-bezier(.42,0,.58,1), evaluated from the single visible UI-thread trace.
+// Start writing immediately (nonzero initial velocity), then gently
+// decelerate. Avoid the previous zero-velocity ease-in which held the seed.
 export function startupTraceProgress(elapsed: number): number {
   'worklet';
-  if (elapsed <= 0) return 0;
-  if (elapsed >= 1) return 1;
-  let lo=0, hi=1;
-  for (let i=0;i<20;i++) {
-    const t=(lo+hi)/2, u=1-t;
-    const x=3*u*u*t*.42 + 3*u*t*t*.58 + t*t*t;
-    if (x<elapsed) lo=t; else hi=t;
-  }
-  const t=(lo+hi)/2;
-  return 3*(1-t)*t*t + t*t*t;
+  const t=Math.max(0,Math.min(1,elapsed));
+  return t*(1.22-.22*t);
 }
 
 // Oblique light from A's left projects the trace rightward toward/beyond U.

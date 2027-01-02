@@ -27,6 +27,7 @@ interface FloatingLabelInputProps {
   editable?: TextInputProps['editable'];
   placeholder?: string;
   hideLabel?: boolean;
+  visibleBoundary?: boolean;
   testID?: string;
   returnKeyType?: 'done' | 'go' | 'next' | 'search' | 'send';
 }
@@ -40,11 +41,13 @@ export function FloatingLabelInput({
   onChangeText,
   onFocus,
   hideLabel = false,
+  visibleBoundary = false,
   compactFeedback = false,
   placeholder,
   ...rest
 }: FloatingLabelInputProps) {
   const [passwordVisible, setPasswordVisible] = useState(false);
+  const [focused, setFocused] = useState(false);
   const { theme } = useTheme();
   const keyboardForm = useKeyboardFormField();
   const hasError = Boolean(error);
@@ -61,7 +64,7 @@ export function FloatingLabelInput({
           styles.field,
           {
             backgroundColor: theme.colors.surfaceAlt,
-            borderColor: hasError ? theme.colors.danger : 'transparent',
+            borderColor: hasError ? theme.colors.danger : visibleBoundary ? (focused ? theme.colors.text : theme.colors.textPlaceholder) : 'transparent',
           },
         ]}
       >
@@ -76,9 +79,11 @@ export function FloatingLabelInput({
           value={value}
           onChangeText={onChangeText}
           onFocus={(event) => {
+            if (visibleBoundary) setFocused(true);
             onFocus?.(event);
             keyboardForm?.onFieldFocus();
           }}
+          onBlur={() => { if (visibleBoundary) setFocused(false); }}
           accessibilityLabel={label}
           placeholder={placeholder ?? (hideLabel ? label : undefined)}
           secureTextEntry={isPassword && !passwordVisible}

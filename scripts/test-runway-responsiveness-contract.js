@@ -29,7 +29,7 @@ const feedScreen = 'src/features/feed/components/RunwayFeedScreen.tsx';
 // fling velocity, and that term is a whole page of travel; iOS retargets off the
 // raw finger-lift offset). Do not "restore" them — see the comment on the list.
 expectIncludes(feedScreen, 'pagingEnabled={nativePagingFallback}', 'native paging is the accessibility fallback only');
-expectIncludes(feedScreen, 'scrollEnabled={!commentsTarget && nativePagingFallback}', 'touch pager and native paging are mutually exclusive');
+expectIncludes(feedScreen, 'scrollEnabled={!commentsTarget && !metadataOpen && nativePagingFallback}', 'touch pager and native paging are mutually exclusive');
 expectNotMatches(feedScreen, /snapToInterval=\{/, 'vertical feed must not combine interval snapping with native paging');
 expectNotMatches(feedScreen, bareProp('disableIntervalMomentum'), 'vertical feed must not re-add the boosted/retargeted interval settle');
 expectNotMatches(feedScreen, /shouldCorrectJump/, 'momentum end must not teleport multi-page flings');

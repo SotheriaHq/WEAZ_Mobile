@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Animated, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { GestureDetector } from 'react-native-gesture-handler';
 import { useAnimatedRef } from 'react-native-reanimated';
@@ -31,6 +31,8 @@ type FeedMediaCarouselProps = {
   mediaItems: FeedViewerMedia[];
   pageHeight: number;
   isActive: boolean;
+  metadataOpen?: boolean;
+  metadataFocusAllowed?:boolean;
   nativePagingFallback: boolean;
   reduceMotion: boolean;
   initialActiveIndex?: number;
@@ -66,6 +68,8 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
   mediaItems,
   pageHeight,
   isActive,
+  metadataOpen=false,
+  metadataFocusAllowed=false,
   nativePagingFallback,
   reduceMotion,
   initialActiveIndex = 0,
@@ -74,6 +78,18 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
   onContentPress,
 }: FeedMediaCarouselProps) {
   const { theme } = useTheme();
+  const detailsOpener=useRef<View>(null);
+  const previousMetadataOpen=useRef(false);
+  useEffect(()=>{
+    const wasOpen=previousMetadataOpen.current;
+    previousMetadataOpen.current=metadataOpen;
+    if(!wasOpen||metadataOpen||!isActive||!metadataFocusAllowed)return;
+    const frame=requestAnimationFrame(()=>{
+      const handle=detailsOpener.current?findNodeHandle(detailsOpener.current):null;
+      if(handle!=null)AccessibilityInfo.setAccessibilityFocus(handle);
+    });
+    return()=>cancelAnimationFrame(frame);
+  },[metadataOpen,isActive,metadataFocusAllowed]);
   const { width } = useWindowDimensions();
   const carouselRef = useAnimatedRef<ScrollView>();
   const navigatorRef = useRef<((index: number, expectedIdentity: string) => void) | null>(null);
@@ -363,6 +379,7 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
           viewportHeight={pageHeight}
           allowDetailUpgrade={isActive}
           onPress={onContentPress}
+          controlRef={isActive?detailsOpener:undefined}
         />
       </View>
     );
@@ -400,6 +417,7 @@ export const FeedMediaCarousel = React.memo(function FeedMediaCarousel({
                 viewportHeight={pageHeight}
                 allowDetailUpgrade={isActive && index === safeActiveIndex}
                 onPress={onContentPress}
+                controlRef={isActive&&index===safeActiveIndex?detailsOpener:undefined}
               />
             ) : null}
           </View>

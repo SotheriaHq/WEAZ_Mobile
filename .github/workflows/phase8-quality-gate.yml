@@ -60,8 +60,10 @@ jobs:
       # hid SIGN IN, Google and Create account behind an invisible tap target.
       - name: Sign-in actions stay visible
         run: npm run test:auth-actions-visible
-      - name: Password recovery compact layout
-        run: node scripts/test-password-recovery-layout.cjs
+      - name: Password recovery compact layout and explicit neutral email-code entry
+        run: |
+          node scripts/test-password-recovery-layout.cjs
+          node scripts/test-login-enumeration-contract.js
 
       - name: Scoped image picking and media completion
         run: |
@@ -225,7 +227,7 @@ jobs:
           npm run test:catalog-bounded-height
 
       - name: Mounted native Brand Shop search sort and filter
-        run: node scripts/test-brand-shop-filter-sheet.cjs
+        run: node scripts/test-brand-shop-filter-sheet.cjs && node scripts/test-visitor-shop-tabs.cjs
 
       - name: Catalog upload status contract
         run: npm run test:catalog-task-status
@@ -281,6 +283,7 @@ jobs:
         run: |
           node scripts/test-market-v2-native-contract.js
           node scripts/test-market-home-compact.cjs
+          node scripts/test-collection-editorial-viewer.cjs
           node scripts/test-market-card-media.cjs
           node --test scripts/test-market-v2-full-pagination.cjs
           npm run test:market-overnight-restore

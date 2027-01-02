@@ -4,7 +4,7 @@ import { Gesture } from 'react-native-gesture-handler';
 import { cancelAnimation, Easing, runOnJS, runOnUI, scrollTo, useAnimatedReaction, useScrollOffset, useSharedValue, withTiming,
   type AnimatedRef } from 'react-native-reanimated';
 import { boundedRunwayDragOffset, classifyRunwayAxis, runwayPagerAnchor, runwaySnapDuration, runwaySnapTarget,
-  shouldRefreshRunway, type RunwayAxis } from '@/src/features/feed/utils/runwayPagerPhysics';
+  shouldRefreshRunway, runwayVerticalReleaseDelta, type RunwayAxis } from '@/src/features/feed/utils/runwayPagerPhysics';
 
 export type RunwayPagerSettle = { index: number; anchor: number; offset: number; durationMs: number; velocity: number;
   canceled: boolean; refresh: boolean; via?: 'navigator' };
@@ -173,8 +173,11 @@ export function useRunwayPagerGesture({
         const velocity = -(axis === 'horizontal' ? event.velocityX : event.velocityY);
         const offset = commanded.value >= 0 ? commanded.value : startOffset.value;
         const refresh = axis === 'vertical' && canRefresh.value && shouldRefreshRunway(anchor.value, translation, -velocity, size.value);
+        const delta=axis==='vertical' && !reduced.value
+          ? runwayVerticalReleaseDelta(anchor.value,startOffset.value,event.translationY,size.value)
+          : offset-anchor.value*size.value;
         const target = refresh ? anchor.value : runwaySnapTarget(anchor.value,
-          offset - anchor.value * size.value, velocity, size.value, length.value, axis === 'vertical' && !reduced.value);
+          delta, velocity, size.value, length.value, axis === 'vertical' && !reduced.value);
         complete(target, velocity, false, refresh);
       })
       .onFinalize(() => {

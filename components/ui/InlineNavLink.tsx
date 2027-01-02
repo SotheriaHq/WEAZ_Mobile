@@ -31,6 +31,7 @@ interface InlineNavLinkProps {
   style?: StyleProp<ViewStyle>;
   disabled?: boolean;
   wrap?: boolean;
+  readable?: boolean;
 }
 
 export function InlineNavLink({
@@ -41,6 +42,7 @@ export function InlineNavLink({
   style,
   disabled = false,
   wrap = false,
+  readable = false,
 }: InlineNavLinkProps) {
   const glyph = direction === 'back' ? POINTER_BACK : direction === 'forward' ? POINTER_FORWARD : null;
   const text = direction === 'back' && glyph ? `${glyph} ${label}` : glyph ? `${label} ${glyph}` : label;
@@ -56,10 +58,10 @@ export function InlineNavLink({
       style={({ pressed }) => [styles.link, pressed && styles.pressed, style]}
     >
       <AppText
-        variant="captionBold"
+        variant={readable ? "body" : "captionBold"}
         tone={disabled ? 'disabled' : 'primary'}
         numberOfLines={wrap ? undefined : 1}
-        style={styles.label}
+        style={readable ? styles.readableLabel : styles.label}
       >
         {text}
       </AppText>
@@ -113,6 +115,7 @@ const styles = StyleSheet.create({
   label: {
     fontStyle: 'italic',
   },
+  readableLabel: { fontStyle: 'normal', flexShrink: 1 },
   pressed: {
     opacity: 0.6,
   },

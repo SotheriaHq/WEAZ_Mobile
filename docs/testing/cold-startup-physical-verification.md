@@ -4,7 +4,7 @@ The mounted test `scripts/test-startup-wordmark.cjs` exercises the actual React 
 
 Use one signed SIT build of the reviewed final combined candidate; record exact APK hash, Android version/model, build identifier, animation accessibility setting and process ID. No production or payment action. Screen-record at 30 fps or higher with visible timestamps; do not capture authentication or personal data. Instrument fixed phase names only (native splash visible, JS layout, hide completed, first trace frame, trace complete/watchdog, first shell layout, overlay removed), monotonic elapsed times, and process ID from a permitted device/debug tooling session. Do not add telemetry, sensitive logging or mandatory permissions to the release.
 
-1. Cold start after process stop, animation enabled, already cached route: native splash displays only the small original purple ink seed, aligned with the first React seed. No fully spelled ARU or attribution before the drawing. The retained SVG starts at one A tip; verify at least two intermediate letter silhouettes, completes the full mark over the original 2.6-second writing sequence and only then reveals **Powered by Soteria Genesis**, with a visible 450 ms minimum attribution dwell. No transient full raster or restart. Record actual on-device duration and supported projection. Font/cache preparation can run concurrently. Heavy routed shell mounts after drawing, during attribution dwell; overlay leaves only after both dwell completion and first shell layout.
+1. Cold start after process stop, animation enabled, already cached route: native splash displays only the small original purple ink seed, aligned with the first React seed. No fully spelled ARU or attribution before the drawing. The retained SVG starts at one A tip; verify at least two intermediate letter silhouettes, completes the full mark over the original 2.6-second writing sequence and only then reveals **Powered by Soteria Genesis**, with a 900 ms attribution dwell beginning after two committed animation frames. No transient full raster or restart. Record actual on-device duration and supported projection. Font/cache preparation can run concurrently. Heavy routed shell mounts only after attribution dwell; overlay leaves only after both dwell completion and first shell layout.
 2. Repeat true cold on normal network and with network unavailable/slow (safe read-only fixture): the trace completes once, the completed vector and attribution remain if local prerequisites are pending, and Loading… distinguishes wait from frozen static screen. Existing readiness/error/recovery behavior is preserved, no repeated trace.
 3. With Android animator duration disabled/reduced motion, cold native seed hands off to static full branding and attribution; no forced one-second motion. Verify readable loading and reduced-motion behavior.
 4. Warm Home/background/app-switch and Runway→other tab→Runway, same PID: no cold introduction replay and no unwanted scroll/route reset. Test both short and longer background visits.
@@ -52,3 +52,21 @@ receipt; no stored media, token or action capability is restored. Repeat in
 guest and existing authorized synthetic signed-in session when feasible.
 No clearing app data, changing login, unauthorized captures or force-stopping
 unrelated apps. A genuinely unavailable anchor is reported, not fabricated.
+
+
+### Follow-up after c6359d5 physical test
+The previously observed cold process recovery passed on the owner phone; keep
+that proof separate and repeat it on the next build. A slow-writing onset can
+be distinguished from the Android system splash waiting for the JS VM: record
+launch request, first visible seed, JS layout/hide acknowledgement (existing
+safe performance trace), first non-seed stroke, full mark, full attribution
+and first Runway frame. The JS path starts the drawing on the first frame
+after native hide; it cannot remove OS/VM startup time before React mounts.
+The cold shell is not mounted until the full attribution was committed and
+held; verify this on-device rather than inferring presentation from JS timers.
+For the fast-release case also test an event where the finger release arrives
+before the final onUpdate event and record forward/reverse collection IDs.
+A physical frame-level flicker diagnosis remains open: capture same-device
+app-only gfxinfo and video across transition edge, correlate existing
+scroll settle/correction counter and actual row/media identity. No motion
+masking or acceptance from this source change alone.

@@ -130,6 +130,11 @@ async function main() {
       assert.ok(back, 'back link available');
       if (component === Forgot) {
         assert.ok(links.some(node => node.props.accessibilityLabel === 'Need help with account access? Opens website'));
+        const codeEntry=links.find(node=>node.props.accessibilityLabel==='Sign in with an email code');
+        assert.ok(codeEntry,'neutral code recovery remains on Forgot password');
+        await renderer.act(()=>codeEntry.props.onPress({nativeEvent:{}}));
+        assert.deepEqual(routes.pop(),{pathname:'/login',params:{recovery:'email-code',email:''}});
+        assert.equal(apiCalls,0,'entering recovery does not request a code or reset');
         assert.ok(!tree.root.findAll(node => node.type === 'Text' && node.props.children === 'ACCOUNT EMAIL').length);
       }
       measured.clear();
@@ -153,6 +158,14 @@ async function main() {
       }
     }
   }
-  console.log('Password recovery layout: '+cases+' mounted light/dark phone-width and font-scale cases, compact links and safe back route; no reset calls.');
+  params={email:'  Recovery@example.invalid  '};
+  let prefilled;
+  await renderer.act(()=>{prefilled=renderer.create(React.createElement(Forgot));});
+  const codeEntry=prefilled.root.findAll(node=>node.type==='Pressable'&&node.props.accessibilityLabel==='Sign in with an email code')[0];
+  await renderer.act(()=>codeEntry.props.onPress({nativeEvent:{}}));
+  assert.deepEqual(routes.pop(),{pathname:'/login',params:{recovery:'email-code',email:'Recovery@example.invalid'}});
+  assert.equal(apiCalls,0);
+  await renderer.act(()=>prefilled.unmount());
+  console.log('Password recovery layout: '+cases+' mounted light/dark phone-width and font-scale cases, compact links, neutral recovery and safe back route; no reset or code calls.');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

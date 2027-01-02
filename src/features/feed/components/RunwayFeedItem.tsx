@@ -27,6 +27,8 @@ type RunwayFeedItemProps = {
   mediaItems: FeedViewerMedia[];
   activeMediaIndex: number;
   isActive: boolean;
+  metadataOpen?: boolean;
+  metadataFocusAllowed?:boolean;
   renderVersion: string;
   actionRail: React.ReactNode;
   metaOverlay: React.ReactNode;
@@ -47,6 +49,8 @@ function RunwayFeedItemComponent({
   mediaItems,
   activeMediaIndex,
   isActive,
+  metadataOpen=false,
+  metadataFocusAllowed=false,
   renderVersion,
   actionRail,
   metaOverlay,
@@ -122,6 +126,8 @@ function RunwayFeedItemComponent({
         mediaItems={mediaItems}
         pageHeight={pageHeight}
         isActive={isActive}
+        metadataOpen={metadataOpen}
+        metadataFocusAllowed={metadataFocusAllowed}
         nativePagingFallback={nativePagingFallback}
         reduceMotion={reduceMotion}
         initialActiveIndex={activeMediaIndex}
@@ -167,7 +173,7 @@ export const RunwayFeedItem = React.memo(
     previous.nativePagingFallback === next.nativePagingFallback && previous.reduceMotion === next.reduceMotion &&
     previous.mediaItems === next.mediaItems &&
     previous.activeMediaIndex === next.activeMediaIndex &&
-    previous.isActive === next.isActive &&
+    previous.isActive === next.isActive && previous.metadataOpen===next.metadataOpen && previous.metadataFocusAllowed===next.metadataFocusAllowed &&
     previous.renderVersion === next.renderVersion &&
     previous.onCarouselIndexChange === next.onCarouselIndexChange &&
     previous.onContentPress === next.onContentPress,

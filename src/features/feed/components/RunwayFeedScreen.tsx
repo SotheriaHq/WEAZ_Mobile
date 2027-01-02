@@ -6,7 +6,7 @@ import { QueueBrandNotices } from '@/components/orders/QueueBrandNotices';
  * Backend domain: Design. Not the commerce Market tab (`MarketScreen` / discover).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Animated, Easing, FlatList, InteractionManager, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, BackHandler, Keyboard, ActivityIndicator, AppState, Animated, Easing, FlatList, InteractionManager, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
@@ -33,6 +33,7 @@ import { useAuthAction } from '@/src/hooks/useAuthAction';
 import { useAppStateListener } from '@/src/hooks/useAppStateListener';
 import { AruIcon } from '@/components/icons/AruIcon';
 import { Button } from '@/components/ui/Button';
+import { AppBackButton } from '@/components/ui/AppBackButton';
 import { NewDropBadge } from '@/components/ui/NewDropBadge';
 import { SocialProofPill } from '@/components/ui/SocialProofPill';
 import { Skeleton, SkeletonAvatar, SkeletonText } from '@/components/ui/Skeleton';
@@ -158,7 +159,6 @@ const toCompactCount = (value: number | null | undefined) => {
 };
 
 /** How long chrome stays up after a tap before it bows out on its own. */
-const META_OVERLAY_AUTO_HIDE_MS = 6000;
 
 const railTextHalo = (scheme: 'light' | 'dark') => scheme === 'dark' ? tokens.scrim(0.95) : tokens.themes.light.colors.textInverse;
 
@@ -674,6 +674,7 @@ type FeedMetaOverlayProps = {
   visible: boolean;
   commerceActions?: React.ReactNode;
   onBrandPress: () => void;
+  onClose: () => void;
 };
 
 /**
@@ -705,6 +706,7 @@ const FeedMetaOverlay = React.memo(function FeedMetaOverlay({
   visible,
   commerceActions,
   onBrandPress,
+  onClose,
 }: FeedMetaOverlayProps) {
   // The stage matte is themed; the meta's legibility depends on which one is
   // behind it whenever the media is letterboxed rather than full-bleed.
@@ -753,6 +755,7 @@ const FeedMetaOverlay = React.memo(function FeedMetaOverlay({
         locations={[0, 0.16, 0.3, 1]}
         style={StyleSheet.absoluteFill}
       />
+      {visible?<AppBackButton label="Close design details" onPress={onClose} style={styles.metaBack}/>:null}
       <View style={styles.metaContent} pointerEvents="box-none">
         <Pressable
           onPress={onBrandPress}
@@ -930,10 +933,17 @@ function RunwayFeedSession() {
   const guideStage = useRef<View>(null);
   const guideCommentViews = useRef(new Map<number,View>());
   const guideMessageViews = useRef(new Map<number,View>());
+  const messageOpenerViews=useRef(new Map<string,View>());
+  const messageOriginRef=useRef<{collectionId:string;covered:boolean}|null>(null);
+  const visibleMetaRef=useRef<string|null>(null);
   const handleMessageBrand = useCallback((item: MarketItem,canAct:()=>boolean) => {
     const target = buildRunwayMessageTarget(user, status, item);
     if (!target) return;
-    requireAuth(() => { if(canAct())drillDownPush(target as any); }, { message: 'Sign in to message this brand.', nextPath: '/' });
+    requireAuth(() => {
+      if(!canAct()||visibleMetaRef.current!==item.collectionId)return;
+      messageOriginRef.current={collectionId:item.collectionId,covered:false};
+      drillDownPush(target as any);
+    }, { message: 'Sign in to message this brand.', nextPath: '/' });
   }, [requireAuth, status, user]);
   // Single shared notification source — same store the catalog/profile bell and
   // the island "Me" badge read from, so every 🔔 count stays in sync with web.
@@ -1003,7 +1013,10 @@ function RunwayFeedSession() {
   const autoNavFocusRef=useRef(false);
   const [autoNavFocused,setAutoNavFocused]=useState(false);
   const [autoAppActive,setAutoAppActive]=useState(AppState.currentState==='active');
-  useFocusEffect(useCallback(()=>{autoNavFocusRef.current=true;setAutoNavFocused(true);return()=>{autoNavFocusRef.current=false;setAutoNavFocused(false);};},[]));
+  useFocusEffect(useCallback(()=>{autoNavFocusRef.current=true;setAutoNavFocused(true);return()=>{
+    autoNavFocusRef.current=false;setAutoNavFocused(false);
+    if(messageOriginRef.current)messageOriginRef.current.covered=true;
+  };},[]));
   useEffect(()=>{const sub=AppState.addEventListener('change',state=>setAutoAppActive(state==='active'));return()=>sub.remove();},[]);
   const guideFocusedRef=useRef(guide.focused);guideFocusedRef.current=guide.focused;
   const canAutoValidate=useCallback(()=>autoNavFocusRef.current&&guideFocusedRef.current&&AppState.currentState==='active',[]);
@@ -1061,8 +1074,22 @@ function RunwayFeedSession() {
   const latestViewableIndexRef = useRef(0);
   const settledFromIndexRef = useRef(0);
   const settledWorkRef = useRef<{ cancel: () => void } | null>(null);
-  const metaOverlayHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [visibleMetaCollectionId, setVisibleMetaCollectionId] = useState<string | null>(null);
+  visibleMetaRef.current=visibleMetaCollectionId;
+  const metadataOpen=visibleMetaCollectionId!==null;
+  useEffect(()=>{
+    if(!autoNavFocused||!guide.focused||!messageOriginRef.current?.covered)return;
+    const origin=messageOriginRef.current;
+    messageOriginRef.current=null;
+    if(visibleMetaCollectionId!==origin.collectionId)return;
+    const frame=requestAnimationFrame(()=>{
+      if(!autoNavFocusRef.current||visibleMetaRef.current!==origin.collectionId)return;
+      const opener=messageOpenerViews.current.get(origin.collectionId);
+      const handle=opener?findNodeHandle(opener):null;
+      if(handle!=null)AccessibilityInfo.setAccessibilityFocus(handle);
+    });
+    return()=>cancelAnimationFrame(frame);
+  },[autoNavFocused,guide.focused,visibleMetaCollectionId]);
 
   const [items, setItems] = useState<MarketItem[]>(() =>
     initialFeedSnapshot
@@ -1531,7 +1558,9 @@ function RunwayFeedSession() {
   const handleFeedViewportLayout = useCallback((event: LayoutChangeEvent) => {
     // Unrounded on purpose — see the pageHeight note above.
     const nextHeight = event.nativeEvent.layout.height;
-    if (nextHeight <= 0) return;
+    // The covered Runway is not the keyboard's viewport. Never adopt its
+    // temporarily shortened Android IME geometry as the pager's page height.
+    if ((messageOriginRef.current?.covered&&!autoNavFocusRef.current)||Keyboard.isVisible()||nextHeight <= 0) return;
 
     const previous = pageHeightMeasurementRef.current;
     if (!previous) {
@@ -2527,58 +2556,22 @@ function RunwayFeedSession() {
   }, []);
 
   const hideMetaOverlay = useCallback(() => {
-    if (metaOverlayHideTimerRef.current) {
-      clearTimeout(metaOverlayHideTimerRef.current);
-      metaOverlayHideTimerRef.current = null;
-    }
-    // Bail when already hidden so every drag does not re-render every row
-    // (rowRenderVersion includes isMetaVisible).
-    setVisibleMetaCollectionId((current) => (current == null ? current : null));
+    visibleMetaRef.current=null;
+    setVisibleMetaCollectionId(current=>current===null?current:null);
   }, []);
-
-  /**
-   * Tap toggles. It does not "show, then dissolve on a timer".
-   *
-   * A tap used to call this unconditionally, which set the overlay visible and
-   * armed a 4-second self-dismiss. So tapping again while it was up just reset
-   * that timer — the overlay stayed, then vanished on its own a moment later,
-   * and the user's second tap appeared to do nothing. What they were seeing
-   * dismiss it was the timeout, not their finger.
-   *
-   * Toggling makes the control honest: tap on, tap off, and the same tap
-   * target either way. The timer survives only as a courtesy for the show
-   * direction — chrome should not sit on a photograph forever if the viewer
-   * walks away — and is cancelled the moment a tap dismisses it, so the two
-   * can never race.
-   *
-   * This is a Pressable's `onPress`, so scroll and horizontal swipe are
-   * unaffected: a gesture that moves is a scroll and never becomes a press.
-   */
-  const toggleMetaOverlay = useCallback((collectionId: string) => {
-    if (metaOverlayHideTimerRef.current) {
-      clearTimeout(metaOverlayHideTimerRef.current);
-      metaOverlayHideTimerRef.current = null;
-    }
-
-    setVisibleMetaCollectionId((current) => {
-      if (current === collectionId) return null;
-
-      metaOverlayHideTimerRef.current = setTimeout(() => {
-        setVisibleMetaCollectionId((latest) => (latest === collectionId ? null : latest));
-        metaOverlayHideTimerRef.current = null;
-      }, META_OVERLAY_AUTO_HIDE_MS);
-
-      return collectionId;
-    });
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (metaOverlayHideTimerRef.current) {
-        clearTimeout(metaOverlayHideTimerRef.current);
-      }
-    };
-  }, []);
+  // Metadata is a deliberate interaction state: no auto-dismiss while reading.
+  // The original media tap and explicit Back both close it without moving.
+  const toggleMetaOverlay = useCallback((collectionId:string) => {
+    if(isFeedMotionActive())return;
+    const next=visibleMetaRef.current===collectionId?null:collectionId;
+    visibleMetaRef.current=next;
+    setVisibleMetaCollectionId(next);
+  },[isFeedMotionActive]);
+  useFocusEffect(useCallback(()=>{
+    if(!metadataOpen)return;
+    const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{hideMetaOverlay();return true;});
+    return()=>subscription.remove();
+  },[metadataOpen,hideMetaOverlay]));
 
   // Every input `renderFeedItem` reads. Whichever of these moves when a screen
   // is pushed over Runway is what re-renders all the rows behind it.
@@ -2621,7 +2614,7 @@ function RunwayFeedSession() {
         const canAct=()=>canActOnRunwayRow(item)&&(collectionMediaMapRef.current[item.collectionId]??null)===hydratedReceipt;
         handlers={receipt:hydratedReceipt,canAct,
           onCarouselIndexChange:(id,next)=>{if(canAct())handleCarouselIndexChange(id,next)},
-          onContentPress:id=>{if(canAct())toggleMetaOverlay(id)},
+          onContentPress:id=>{if(canAct()&&itemsRef.current[feedActiveIndex]===item)toggleMetaOverlay(id)},
         };
         rowHandlers.set(item,handlers);
       }
@@ -2735,6 +2728,8 @@ function RunwayFeedSession() {
           mediaItems={mediaItems}
           activeMediaIndex={activeMediaIndex}
           isActive={isActiveFeedItem}
+          metadataOpen={isMetaVisible}
+          metadataFocusAllowed={isCommercePageActive&&autoNavFocused}
           renderVersion={rowRenderVersion}
           onCarouselIndexChange={onCarouselIndexChange}
           onContentPress={onContentPress}
@@ -2793,13 +2788,17 @@ function RunwayFeedSession() {
                 <View style={styles.pairedCommerce}>
                   {pairedActions.bag ? <FeedBagAction item={item} active={isCommercePageActive} paired canAct={canAct} /> : null}
                   {pairedActions.message ? (
-                    <QuickPressable ref={guide.visible&&isCommercePageActive ? view=>{if(view)guideMessageViews.current.set(index,view);else guideMessageViews.current.delete(index);} : undefined} style={styles.pairedMessageButton} onPress={() => {if(canAct())handleMessageBrand(item,canAct)}}
+                    <QuickPressable ref={view=>{
+                      if(view)messageOpenerViews.current.set(item.collectionId,view);else messageOpenerViews.current.delete(item.collectionId);
+                      if(guide.visible&&isCommercePageActive){if(view)guideMessageViews.current.set(index,view);else guideMessageViews.current.delete(index);}
+                    }} style={styles.pairedMessageButton} onPress={() => {if(canAct())handleMessageBrand(item,canAct)}}
                       accessibilityRole="button" accessibilityLabel="Message Brand">
                       <AppText variant="captionBold" tone="inverse" style={styles.pairedActionText}>Message Brand</AppText>
                     </QuickPressable>
                   ) : null}
                 </View>
               ) : null}
+              onClose={hideMetaOverlay}
               onBrandPress={() => {if(canAct())handleOpenBrand(item.brandId,item.username)}}
             />
           }
@@ -2826,6 +2825,7 @@ function RunwayFeedSession() {
       handleOpenBrand,
       handleMessageBrand,
       guide.focused,
+      autoNavFocused,
       guide.visible,
       handlePatchBrand,
       handleSaveLook,
@@ -2838,6 +2838,7 @@ function RunwayFeedSession() {
       savingLookByCollectionId,
       scheme,
       toggleMetaOverlay,
+      hideMetaOverlay,
       status,
       threadStateByMedia,
       user,
@@ -2846,14 +2847,12 @@ function RunwayFeedSession() {
   );
 
   const handleFeedScrollBeginDrag = useCallback(() => {
+    if(visibleMetaRef.current)return;
     if (!settleFence.begin(listReceipt, isRequestScopeCurrent(),
       paintedFeedKey.current === feedKey && feedPositionKey === feedKey, itemsRef.current)) return;
     feedGestureActiveRef.current = true;
     scrollStartedAtRef.current = Date.now();
     settledWorkRef.current?.cancel();
-    if(metaOverlayHideTimerRef.current){
-      clearTimeout(metaOverlayHideTimerRef.current);metaOverlayHideTimerRef.current=null;
-    }
   }, [settleFence, listReceipt, requestScope, feedKey,isRequestScopeCurrent]);
 
   const commitFeedSettledOffset = useCallback(
@@ -2861,6 +2860,7 @@ function RunwayFeedSession() {
       // Reject a queued native/custom callback before it mutates any global,
       // gesture state, React state, persistence or analytics inputs.
       const realGesture=feedGestureActiveRef.current || (!!result && !result.canceled);
+      if(realGesture&&visibleMetaRef.current){feedGestureActiveRef.current=false;return false;}
       if (!Number.isFinite(offset) || pageHeight <= 0 || !feedItems.length ||
           (!realGesture && !settleFence.mayScheduleSettledWork()) ||
           !settleFence.settle(listReceipt, isRequestScopeCurrent(),
@@ -3124,8 +3124,8 @@ function RunwayFeedSession() {
   }, [feedGestureIdentity, feedGestureScope, nativePagingFallback,flushDeferredMedia]);
 
   const feedPagerGesture = useRunwayPagerGesture({ axis: 'vertical', scrollRef: feedListRef, pageSize: pageHeight,
-    count: feedItems.length, identity: feedGestureIdentity, enabled: !nativePagingFallback && feedViewportReady && !commentsTarget && feedItems.length > 0,
-    reduceMotion, refreshEnabled: !refreshing && activePageIndex === 0,
+    count: feedItems.length, identity: feedGestureIdentity, enabled: !nativePagingFallback && feedViewportReady && !commentsTarget && !metadataOpen && feedItems.length > 0,
+    reduceMotion, refreshEnabled: !metadataOpen && !refreshing && activePageIndex === 0,
     activityRef:feedPagerMotionRef,
     onStart: handleFeedScrollBeginDrag, onSettled: result => {
       if (commitFeedSettledOffset(result.offset, result) && result.refresh) void onRefresh();
@@ -3146,10 +3146,10 @@ function RunwayFeedSession() {
         refreshing={refreshing}
         onRefresh={onRefresh}
         tintColor={theme.colors.primary}
-        enabled={activePageIndex === 0}
+        enabled={!metadataOpen && activePageIndex === 0}
       />
     ) : undefined,
-    [nativePagingFallback, activePageIndex, onRefresh, refreshing, theme.colors.primary],
+    [nativePagingFallback, activePageIndex, onRefresh, refreshing, theme.colors.primary,metadataOpen],
   );
 
   // Only one actual bootstrap per captured screen/feed scope. Losing focus
@@ -3385,7 +3385,7 @@ function RunwayFeedSession() {
             updateCellsBatchingPeriod={16}
             windowSize={5}
             resumeIndex={activePageIndex}
-            scrollEnabled={!commentsTarget && nativePagingFallback}
+            scrollEnabled={!commentsTarget && !metadataOpen && nativePagingFallback}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             onScrollBeginDrag={handleFeedScrollBeginDrag}
@@ -3763,6 +3763,7 @@ const styles = StyleSheet.create({
     paddingTop: 64,
     justifyContent: 'flex-end',
   },
+  metaBack: {position:'absolute',top:12,left:12},
   metaContent: {
     paddingLeft: 16,
     // Clear of the action rail: rail inset (8) + column width (56), rounded up
