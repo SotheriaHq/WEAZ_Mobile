@@ -1,11 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 
-import { brandApi } from '@/src/api/BrandApi';
 import { useAuth } from '@/src/auth/AuthContext';
 import { getActiveBrandId, isBrandAccount } from '@/src/auth/brandAccess';
-import { queryKeys } from '@/src/query/queryKeys';
-
-const STORE_STATUS_STALE_TIME_MS = 60_000;
+import { captureStoreSetupScope, isCurrentStoreSetupScope, storeSetupStatusOptions } from '@/src/features/studio/storeSetupStatusQuery';
+import { isSessionReadDenied } from '@/src/query/warmReadPolicy';
 
 export type StoreSetupStatus = {
   /**
@@ -31,33 +29,23 @@ export type StoreSetupStatus = {
  * may open a trading route at all.
  */
 export function useStoreSetupStatus(): StoreSetupStatus {
-  const { user, status } = useAuth();
+  const { user, status, sessionSettled } = useAuth();
   const isBrand = isBrandAccount(user);
-  const enabled = status === 'authenticated' && isBrand;
-
-  const brandId = getActiveBrandId(user);
-  const query = useQuery({
-    queryKey: queryKeys.store.status(user?.id, brandId),
-    queryFn: async () => {
-      const data = await brandApi.getStoreStatus();
-      if (!data || (brandId && data.brandId !== brandId) || typeof data.isSetupComplete !== 'boolean') throw new Error('Store setup status is incomplete. Please retry.');
-      return data;
-    },
-    select: data => brandId && data.brandId !== brandId ? undefined : data,
-    enabled,
-    staleTime: STORE_STATUS_STALE_TIME_MS,
+  const scope = captureStoreSetupScope(user?.id, getActiveBrandId(user));
+  const enabled = status === 'authenticated' && sessionSettled && isBrand && isCurrentStoreSetupScope(scope);
+  const query = useQuery({ ...storeSetupStatusOptions(scope), enabled,
+    select: data => isCurrentStoreSetupScope(scope) && (!scope.brandId || data.brandId===scope.brandId) ? data : undefined,
   });
-
   if (!enabled) {
     return { isSetupComplete: isBrand ? null : true, isLoading: false, isError: false,
-      retry: () => { void query.refetch(); } };
+      retry: () => undefined };
   }
-
+  const denied = isSessionReadDenied(query.error);
   return {
-    isSetupComplete: query.data ? query.data.isSetupComplete : null,
-    isLoading: query.isPending,
+    isSetupComplete: query.data && !denied ? query.data.isSetupComplete : null,
+    isLoading: query.isPending && !denied,
     isError: query.isError || (!query.isPending && !query.data),
-    retry: () => { void query.refetch(); },
+    retry: () => { if(isCurrentStoreSetupScope(scope))void query.refetch(); },
   };
 }
 

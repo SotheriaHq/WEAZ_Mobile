@@ -5,7 +5,7 @@ import { getMediaSessionEpoch, advanceMediaSessionEpoch } from '@/src/utils/medi
  * Handles all brand-related API calls for catalog, collections, profile management
  */
 
-import { apiClient, getApiEnvironmentKey } from './httpClient';
+import { apiClient, getApiEnvironmentKey, type SessionRequestConfig } from './httpClient';
 import { readVisitorShopCollections } from '@/src/features/market/visitorShopCollections';
 import { invalidateCoalesced } from '@/src/api/coalesceRequest';
 import { resolveBrandLocationTuple } from '@/src/utils/brandLocationPatch';
@@ -1701,8 +1701,8 @@ export const brandApi = {
    * reads as "not set up" would lock a live brand out of its own store. The
    * caller decides what an unknown status means; it must not be told a lie.
    */
-  async getStoreStatus(): Promise<{ hasStore: boolean; storeId: string | null; brandId: string | null; isSetupComplete: boolean }> {
-    const response = await apiClient.get('/store/status');
+  async getStoreStatus(config?:SessionRequestConfig): Promise<{ hasStore: boolean; storeId: string | null; brandId: string | null; isSetupComplete: boolean }> {
+    const response = await apiClient.get('/store/status',config);
     const data = unwrapData<any>(response.data);
     if (typeof data?.isSetupComplete !== 'boolean') throw new Error('Store setup status is incomplete. Please retry.');
     return {

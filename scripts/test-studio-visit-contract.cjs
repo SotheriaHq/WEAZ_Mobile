@@ -102,6 +102,41 @@ function loadVisit() {
   context.lastWebPathRef.current='/studio?tab=store';context.back();assert.match(calls.pop(),/__WIEZ_STUDIO_NAV_GO__.*"\/studio".*replace:true/);
   now=1300;context.back();assert.equal(calls.pop(),'exit','dead document bounded fallback still exits on explicit Back');
   context.backIntentRef.current=null;context.webPositionRef.current={index:5,overlay:true};context.back();assert.match(calls.pop(),/window.history.back/);
+  // Exact W756 editor uses /new?collectionId&mode=edit, not an /:id/edit route.
+  // Details is a same-URL history overlay; first native Back closes the step,
+  // preserving the editor and prior Collection management list/filters.
+  const store='/studio/store?view=collections';
+  const editor='/studio/store/collections/new?collectionId=test-collection&mode=edit';
+  const {createScriptRequire}=require('./helpers/mobile-script-require');
+  const fixture=createScriptRequire({repoRoot:root,mocks:{'@/src/config/env':{env:{webAppUrl:'https://fixture.example',trustedWebOrigins:[]}}}});
+  const routes=fixture('@/src/features/studio/studioRoutes');
+  assert.equal(routes.getStudioRouteReport(store).routeKey,'store');
+  assert.equal(routes.getStudioRouteReport(editor).routeKey,'createCollection');
+  let wizardTrail=visit.observeStudioRoute([],store,at(5),false,false);
+  wizardTrail=visit.observeStudioRoute(wizardTrail,editor,at(6),false,false);
+  wizardTrail=visit.observeStudioRoute(wizardTrail,editor,{index:6,overlay:true},false,false);
+  assert.equal(visit.studioObservedBackPath(wizardTrail),store);
+  context.visitTrailRef.current=wizardTrail;context.lastWebPathRef.current=editor;
+  context.backIntentRef.current=null;context.webPositionRef.current={index:6,overlay:true};context.back();assert.match(calls.pop(),/window.history.back/);
+  const wizardIntent=context.backIntentRef.current;
+  assert.equal(visit.studioBackAnswered(wizardIntent,editor,{index:6,overlay:false}),true,'same editor step closure acknowledges only overlay change');
+  context.backIntentRef.current=null;context.webPositionRef.current=at(6);
+  context.visitTrailRef.current=visit.observeStudioRoute(wizardTrail,editor,at(6),false,true);
+  context.back();assert.match(calls.pop(),/window.history.back/,'second Back follows actual same-visit browser history');
+  context.backIntentRef.current=null;context.webPositionRef.current=at(5);
+  context.visitTrailRef.current=visit.observeStudioRoute(visit.observeStudioRoute([],store,at(5),false,false),editor,at(5),true,false);
+  context.back();assert.match(calls.pop(),/__WIEZ_STUDIO_NAV_GO__.*"\/studio\/store\?view=collections".*replace:true/,'fallback restores exact prior list when browser replaced instead of pushing');
+  // Run the injected history shim itself, proving absolute and query-only
+  // arguments are normalized to the actual current relative browser location.
+  const shim=shell.slice(shell.indexOf('var originalPushState = history.pushState;'),shell.indexOf('// Store setup / Studio web forms'));
+  const events=[];let current=new URL('https://fixture.example'+store), historyState={idx:5};
+  const window={get location(){return current},ReactNativeWebView:{postMessage:x=>events.push(JSON.parse(x))},addEventListener(){}};
+  const history={get state(){return historyState},pushState(state,title,url){historyState=state;current=new URL(url,current)},replaceState(state,title,url){historyState=state;current=new URL(url,current)}};
+  vm.runInNewContext(shim,{window,history});
+  history.pushState({idx:6},'',editor);assert.equal(events.at(-1).path,editor);
+  history.pushState({idx:6,__wiezOverlay:true},'','https://fixture.example'+editor);assert.equal(events.at(-1).path,editor);assert.equal(events.at(-1).overlay,true);
+  history.replaceState({idx:6},'','?collectionId=test-collection&mode=edit');assert.equal(events.at(-1).path,editor);assert.equal(events.at(-1).overlay,false);
+
   const stateChange=shell.slice(shell.indexOf('const handleNavigationStateChange'),shell.indexOf('const openNavigationTarget'));
   assert.doesNotMatch(stateChange,/injectJavaScript\(buildStudioThemeBootScript/,'same-document overlay transitions must not repaint global theme');
   assert.match(shell,/onPress=\{handleStudioBack\}/);
