@@ -13,6 +13,8 @@ export type GetMarketFeedParams = {
   limit?: number;
   tag?: string | null;
   counts?: 'combined' | undefined;
+  /** Client-only explicit first-page pull, never an API ranking parameter. */
+  fresh?: boolean;
   resumeAnchorId?: string;
   resumeViewer?: 'authenticated' | 'guest';
   resumeSecurityIdentity?: string | null;
@@ -1041,9 +1043,13 @@ export async function getMarketFeed(params?: GetMarketFeedParams, config?: Axios
     tag: params?.tag ?? null,
     limit: params?.limit ?? 20,
   });
+  const explicitPull = params?.fresh === true && !params.cursor && !resumeRequested;
   const response = await apiClient.get('/collections/market', {
     ...config,
-    ...(expectedActor!==null ? {headers:{...config?.headers,[expectedHeader]:expectedActor}} : {}),
+    ...(expectedActor!==null || explicitPull ? {headers:{...config?.headers,
+      ...(expectedActor!==null ? {[expectedHeader]:expectedActor} : {}),
+      ...(explicitPull ? {'x-no-dedupe':'1'} : {}),
+    }} : {}),
     params: {
       cursor: params?.cursor ?? undefined,
       limit: params?.limit ?? 20,

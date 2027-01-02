@@ -78,6 +78,27 @@ assert.notEqual(warm.runwayMotionIdentity('viewer-scope',720,0),key);
 assert.notEqual(warm.runwayMotionIdentity('viewer-scope',700,1),key,'explicit replacement fences old callbacks');
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 async function mounted(){
+  // Actual vertical/horizontal shared prefetch admission uses the same scoped
+  // cache key as display, at most two speculative loads, and no stale queue.
+  let epoch=1,env='sit',calls=[];
+  const {prefetchFeedImage}=load('src/features/feed/media/mediaCache.ts',{
+    '@/src/api/httpClient':{getApiEnvironmentKey:()=>env},
+    '@/src/utils/mediaUrlSession':{getMediaSessionEpoch:()=>epoch},
+    '@/src/hooks/useResolvedImageUri':{isUsableImageHttpUrl:()=>true,prefetchResolvedImageAsset:args=>new Promise(resolve=>calls.push({args,resolve}))},
+    '@/src/features/feed/utils/feedDiagnostics':{prefetchDevLog:()=>{}},
+  });
+  const media=n=>({src:'https://example.invalid/'+n,cacheKey:'tier-'+n,fileId:'file-'+n});
+  const a=prefetchFeedImage(media(1)),b=prefetchFeedImage(media(2));
+  assert.equal(calls.length,2);
+  assert.equal(await prefetchFeedImage(media(3)),false,'busy speculative budget does not enqueue');
+  assert.equal(await prefetchFeedImage(media(1)),false,'same tier and scope deduplicated');
+  assert.equal(calls[0].args.cacheKey,JSON.stringify([JSON.stringify([epoch,env]),'tier-1']));
+  calls[0].resolve(true);calls[1].resolve(true);await Promise.all([a,b]);
+  assert.equal(await prefetchFeedImage(media(1)),false,'fresh completed key is reused');
+  epoch=2;
+  const c=prefetchFeedImage(media(1));assert.equal(calls.length,3,'new actor epoch has a distinct prefetch');
+  calls[2].resolve(true);await c;
+
   // The production RunwayFeedScreen uses this actual mounted authority hook.
   // No source-text-only pass: observe rendered placeholder and real captured
   // onPress closures across a same-ID replacement, expiry, and scope change.
@@ -203,7 +224,8 @@ async function mounted(){
   await Renderer.act(async()=>tree.unmount());
   // Actual hook mounted with discrete UI-thread stand-ins. This tests
   // cancellation/identity/settlement, not frame performance on Android.
-  let canceled=0,scrolls=0,finish=null,gesture=null,started=0,settled=0;
+  let canceled=0,scrolls=0,finish=null,gesture=null,started=0,settled=0,lastSettle=null,deferJs=false;
+  const jsQueue=[];
   const scrollRef={current:{}},activityRef={current:null};
   const shared=value=>React.useRef({value}).current;
   const gestureFactory=()=>{const g={};for(const name of ['enabled','maxPointers','manualActivation'])g[name]=()=>g;
@@ -211,11 +233,11 @@ async function mounted(){
   const {useRunwayPagerGesture}=load('src/features/feed/hooks/useRunwayPagerGesture.ts',{
     react:React,'react-native':{AccessibilityInfo:{},Platform:{OS:'android'}},
     'react-native-gesture-handler':{Gesture:{Pan:gestureFactory}},
-    'react-native-reanimated':{cancelAnimation:()=>canceled++,Easing:{out:x=>x,cubic:'cubic'},runOnJS:fn=>fn,runOnUI:fn=>fn,scrollTo:()=>scrolls++,useAnimatedReaction:()=>{},useScrollOffset:()=>shared(0),useSharedValue:shared,withTiming:(target,options,cb)=>{finish=cb;return target;}},
+    'react-native-reanimated':{cancelAnimation:()=>canceled++,Easing:{out:x=>x,cubic:'cubic'},runOnJS:fn=>(...args)=>{if(deferJs)jsQueue.push(()=>fn(...args));else fn(...args);},runOnUI:fn=>fn,scrollTo:()=>scrolls++,useAnimatedReaction:()=>{},useScrollOffset:()=>shared(0),useSharedValue:shared,withTiming:(target,options,cb)=>{finish=cb;return target;}},
     '@/src/features/feed/utils/runwayPagerPhysics':physics,
   });
   function Harness({scope='viewer-scope',height=700,count=117,epoch=0}){
-    gesture=useRunwayPagerGesture({axis:'vertical',scrollRef,pageSize:height,count,identity:warm.runwayMotionIdentity(scope,height,epoch),enabled:true,reduceMotion:false,activityRef,onStart:()=>started++,onSettled:()=>settled++});
+    gesture=useRunwayPagerGesture({axis:'vertical',scrollRef,pageSize:height,count,identity:warm.runwayMotionIdentity(scope,height,epoch),enabled:true,reduceMotion:false,activityRef,onStart:()=>started++,onSettled:result=>{settled++;lastSettle=result}});
     return null;
   }
   await Renderer.act(async()=>{tree=Renderer.create(React.createElement(Harness,{}));});
@@ -240,6 +262,20 @@ async function mounted(){
   const stale=finish;
   await Renderer.act(async()=>tree.update(React.createElement(Harness,{scope:'other-scope',height:720,count:119})));
   stale(true);assert.equal(settled,1);assert.equal(scrolls,1,'old viewer/scope callback cannot scroll');
+  // Native completion queued on JS before an immediately newer gesture: the
+  // old ticket must never persist a page or clear the new motion state.
+  deferJs=true;
+  gesture.onStartFn({translationY:0});gesture.onUpdateFn({translationY:-400});gesture.onEndFn({translationY:-400,velocityY:-200},true);
+  finish(true); // queues obsolete settle while JS is busy
+  gesture.onStartFn({translationY:0});gesture.onUpdateFn({translationY:-400});
+  for(const work of jsQueue.splice(0))work();
+  assert.equal(settled,1,'obsolete already-completed native ticket cannot settle into newer drag');
+  assert.equal(activityRef.current(),true);
+  gesture.onEndFn({translationY:-400,velocityY:-2500},true);finish(true);
+  for(const work of jsQueue.splice(0))work();
+  assert.equal(settled,2);assert.equal(lastSettle.index,2,'actual mounted vertical release targets two contiguous pages');
+  assert.equal(activityRef.current(),false);
+  deferJs=false;
   await Renderer.act(async()=>tree.unmount());assert.equal(activityRef.current,null);
   console.log('Runway warm refresh: stable deep anchor, bounded append, actual mounted list/gesture, scope invalidation and no stale eligibility');
 }

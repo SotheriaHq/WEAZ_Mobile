@@ -38,6 +38,7 @@ function loadSessionCleanup(options = {}) {
     removeCachedAuthUser: 0,
     purgePersistedQueryCache: 0,
     clearFeedCache: 0,
+    preserveGuest: [],
     clearBrandApi: 0,
     clearImageUri: 0,
     clearMessagingRealtime: 0,
@@ -113,7 +114,7 @@ function loadSessionCleanup(options = {}) {
         // Real prefix, not a placeholder: cleanup matches AsyncStorage keys by
         // it, so a rename on either side must fail here rather than quietly
         // leave the previous account's in-progress drafts on the device.
-        return { DESIGN_DRAFT_SESSION_STORAGE_PREFIX: DESIGN_DRAFT_SESSION_PREFIX };
+        return { DESIGN_DRAFT_SESSION_STORAGE_PREFIX: DESIGN_DRAFT_SESSION_PREFIX,clearDesignDraftSessionTokens:()=>{} };
       }
       if (request === '@/src/config/env') {
         return {
@@ -125,7 +126,7 @@ function loadSessionCleanup(options = {}) {
         };
       }
       if (request === '@/src/features/feed/api/feedApi') {
-        return { clearCachedMarketFeed: async () => calls.clearFeedCache++ };
+        return { clearCachedMarketFeed: async preserve => { calls.clearFeedCache++;calls.preserveGuest.push(preserve); } };
       }
       if (request === '@/src/features/design-editor/designEditorBackgroundTasks') {
         return {
@@ -137,7 +138,13 @@ function loadSessionCleanup(options = {}) {
         return { PERSISTED_FEED_CACHE_PREFIX: 'wiez.feed.' };
       }
       if (request === '@/src/features/checkout/mobileCheckoutPending') {
-        return { MOBILE_PENDING_CHECKOUT_STORAGE_KEY: 'wiez.mobileCheckout.pending.v1' };
+        return { clearAllPendingMobileCheckouts: async()=>calls.secureDelete.push('wiez.mobileCheckout.pending.v1') };
+      }
+      if (request === '@/src/features/patches/patchStore') {
+        return { PATCH_STORE_STORAGE_PREFIX:'wiez.patches.v1:',resetPatchStore:()=>{} };
+      }
+      if (request === '@/src/navigation/routeRestoration') {
+        return {clearRouteSnapshot:async()=>{}};
       }
       if (request === '@/src/hooks/useResolvedImageUri') {
         return { clearResolvedImageUriCache: () => calls.clearImageUri++ };
@@ -260,6 +267,7 @@ async function main() {
   assert.ok(!calls.secureDelete.includes('WIEZ_USER'), 'stored user cleanup should use the shared storage helper');
   assert.equal(calls.purgePersistedQueryCache, 1, 'logout should purge persisted React Query cache');
   assert.equal(calls.clearFeedCache, 1, 'logout should clear feed cache');
+  assert.deepEqual(calls.preserveGuest,[false]);
   assert.equal(calls.clearBrandApi, 1, 'logout should clear signed URL/brand API caches');
   assert.equal(calls.clearImageUri, 1, 'logout should clear resolved image URI cache');
   assert.equal(
@@ -297,15 +305,23 @@ async function main() {
   const skipPush = loadSessionCleanup();
   await skipPush.exports.clearMobilePrivateSessionState({ deactivatePushToken: false });
   assert.equal(skipPush.calls.deactivatePushToken, 0, 'no-session bootstrap should skip push deactivation');
+  assert.deepEqual(skipPush.calls.preserveGuest,[false],'skip-push alone is not credential-free cold startup');
+  const guestBootstrap=loadSessionCleanup();
+  await guestBootstrap.exports.clearMobilePrivateSessionState({deactivatePushToken:false,preserveGuestRunwayCheckpoint:true});
+  assert.deepEqual(guestBootstrap.calls.preserveGuest,[true]);
+  const signout=loadSessionCleanup();
+  await signout.exports.clearMobilePrivateSessionState({preserveGuestRunwayCheckpoint:true});
+  assert.deepEqual(signout.calls.preserveGuest,[false],'normal logout cannot request guest retention');
 
   const authContextSource = fs.readFileSync(authContextPath, 'utf8');
   // Sign-out hands over the outgoing account's token: push deactivation runs
   // after the session is cleared and must still be sent as that account.
   assert.match(
     authContextSource,
-    /clearMobilePrivateSessionState\(\{\s*client:\s*queryClient,\s*pushAccountToken:\s*token\s*\}\)/,
+    /clearMobilePrivateSessionState\(\{\s*client:\s*queryClient,\s*pushAccountToken:\s*outgoingToken\s*\}\)/,
   );
   assert.match(authContextSource, /deactivatePushToken:\s*false/);
+  assert.match(authContextSource, /if \(!stored && !storedRefresh\) \{[\s\S]*?preserveGuestRunwayCheckpoint:true/);
   assert.match(authContextSource, /getCachedAuthUser\(stored\)/);
   assert.match(authContextSource, /setLocalSessionReady\(true\)[\s\S]*await validateToken\(\)/);
   assert.doesNotMatch(authContextSource, /removeAccessToken\(\)/);

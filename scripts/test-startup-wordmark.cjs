@@ -35,20 +35,22 @@ const newFixture=()=>createScriptRequire({repoRoot:root,globals:fallbackClock,mo
  '../../assets/images/aru-wordmark-light.png':'full-wordmark-asset',
 }});
 const fixture=newFixture();
-const {StartupWordmark,STARTUP_NATIVE_HIDE_TIMEOUT_MS,STARTUP_TRACE_WATCHDOG_MS}=fixture('@/src/brand/StartupWordmark');
+const {StartupWordmark,STARTUP_NATIVE_HIDE_TIMEOUT_MS,STARTUP_TRACE_WATCHDOG_MS,STARTUP_ATTRIBUTION_HOLD_MS}=fixture('@/src/brand/StartupWordmark');
 const model=fixture('@/src/brand/startupWordmarkGeometry');
 async function main(){
  const configured=JSON.parse(fs.readFileSync(path.join(root,'app.json'),'utf8')).expo.plugins.find(p=>Array.isArray(p)&&p[0]==='expo-splash-screen')[1];
- assert.equal(configured.image,'./assets/images/aru-wordmark-light.png');assert.equal(configured.dark.image,configured.image);
- const seedAsset=fs.readFileSync(path.join(root,'assets/images/aru-wordmark-light.png'));
- assert.equal(seedAsset.readUInt32BE(16),720);assert.equal(seedAsset.readUInt32BE(20),272);
- assert.equal(seedAsset[24],8);assert.equal(seedAsset[25],6,'RGBA native complete mark');
+ assert.equal(configured.image,'./assets/images/aru-startup-ink-point.png');assert.equal(configured.dark.image,configured.image);
+ const seedAsset=fs.readFileSync(path.join(root,'assets/images/aru-startup-ink-point.png'));
+ assert.equal(seedAsset.readUInt32BE(16),720);assert.equal(seedAsset.readUInt32BE(20),720);
+ assert.equal(seedAsset[24],8);assert.equal(seedAsset[25],6,'RGBA native seed');
  const zlib=require('node:zlib');let chunks=[];for(let at=8;at<seedAsset.length;){const len=seedAsset.readUInt32BE(at);if(seedAsset.toString('ascii',at+4,at+8)==='IDAT')chunks.push(seedAsset.subarray(at+8,at+8+len));at+=12+len;}
- const raw=zlib.inflateSync(Buffer.concat(chunks)),stride=720*4;let prev=Buffer.alloc(stride),bounds=[720,272,-1,-1];
+ const raw=zlib.inflateSync(Buffer.concat(chunks)),stride=720*4;let prev=Buffer.alloc(stride),bounds=[720,720,-1,-1];
  const paeth=(a,b,c)=>{const p=a+b-c,pa=Math.abs(p-a),pb=Math.abs(p-b),pc=Math.abs(p-c);return pa<=pb&&pa<=pc?a:pb<=pc?b:c;};
- for(let y=0,at=0;y<272;y++){const filter=raw[at++],line=Buffer.alloc(stride);for(let x=0;x<stride;x++){const a=x>=4?line[x-4]:0,b=prev[x],c=x>=4?prev[x-4]:0;const pred=filter===1?a:filter===2?b:filter===3?Math.floor((a+b)/2):filter===4?paeth(a,b,c):0;line[x]=(raw[at++]+pred)&255;if(x%4===3&&line[x]>=128){const i=(x-3)/4;bounds=[Math.min(bounds[0],i),Math.min(bounds[1],y),Math.max(bounds[2],i),Math.max(bounds[3],y)];}}prev=line;}
- assert.ok(bounds[2]-bounds[0]>600&&bounds[3]-bounds[1]>200,'native PNG contains the complete ARU silhouette, not a dot');
- assert.ok(Math.hypot(720,272)*model.STARTUP_MARK_WIDTH/(2*720)<96,'complete logo fits Android center safe circle');assert.equal(configured.imageWidth,model.STARTUP_MARK_WIDTH);assert.equal(configured.backgroundColor,model.startupBackground('light'));assert.equal(configured.dark.backgroundColor,model.startupBackground('dark'));
+ for(let y=0,at=0;y<720;y++){const filter=raw[at++],line=Buffer.alloc(stride);for(let x=0;x<stride;x++){const a=x>=4?line[x-4]:0,b=prev[x],c=x>=4?prev[x-4]:0;const pred=filter===1?a:filter===2?b:filter===3?Math.floor((a+b)/2):filter===4?paeth(a,b,c):0;line[x]=(raw[at++]+pred)&255;if(x%4===3&&line[x]>=128){const i=(x-3)/4;bounds=[Math.min(bounds[0],i),Math.min(bounds[1],y),Math.max(bounds[2],i),Math.max(bounds[3],y)];}}prev=line;}
+ assert.ok(bounds[2]-bounds[0]<14&&bounds[3]-bounds[1]<14,'native splash is ONLY one dot, not a logo');
+ assert.ok(Math.abs((bounds[0]+bounds[2])/2-model.STARTUP_INK_POINT.x)<2);
+ assert.ok(Math.abs((bounds[1]+bounds[3])/2-(model.STARTUP_INK_POINT.y+(720-272)/2))<2,'native and JS seed center agree');
+ assert.ok((Math.hypot(model.STARTUP_INK_POINT.x-360,model.STARTUP_INK_POINT.y-136)+model.STARTUP_INK_POINT.radius)*model.STARTUP_MARK_WIDTH/720<96,'native seed fits Android center safe circle');assert.equal(configured.imageWidth,model.STARTUP_MARK_WIDTH);assert.equal(configured.backgroundColor,model.startupBackground('light'));assert.equal(configured.dark.backgroundColor,model.startupBackground('dark'));
  assert.equal(model.ARU_STARTUP_STROKES.length,5);assert.ok(model.ARU_STARTUP_STROKES[0].d.startsWith('M94 176'),'bottom endpoint leads to apex, not two limbs');assert.equal(model.ARU_STARTUP_STROKES[0].start,0);assert.equal(model.ARU_STARTUP_STROKES.at(-1).end,1);
  assert.ok((model.ARU_STARTUP_WORDMARK_PATH.match(/C/g)||[]).length>100,'smooth traced curves, not typed or rectangular text');
  const duration=model.STARTUP_TRACE_DURATION_MS;
@@ -57,9 +59,11 @@ async function main(){
  const props={hideNative,recoverNativeHide:()=>recoverCalls++,onTraceComplete:()=>visible++,loading:true};
  await act(async()=>{screen=create(React.createElement(StartupWordmark,props))});
  assert.equal(visible,0);assert.equal(fallbackTimers.size,0,'no clock before actual JS layout');
- assert.equal(screen.root.findByProps({testID:'startup-attribution'}).props.style.opacity,undefined,'attribution visible from first JS frame');
- assert.equal(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1,'full mark while handoff waits');
- assert.equal(screen.root.findByProps({testID:'startup-loading'}).props.children,'Loading…');
+ assert.equal(screen.root.findAllByProps({testID:'startup-attribution'}).length,0,'no attribution before the drawing');
+ assert.equal(screen.root.findAllByProps({testID:'startup-static-wordmark'}).length,0,'no full raster at handoff');
+ assert.equal(screen.root.findAllByProps({testID:'startup-ink-seed'}).length,1);
+ const mountedSvg=screen.root.findByType('Svg');
+ assert.equal(screen.root.findAllByProps({testID:'startup-loading'}).length,0);
  await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
  await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
  assert.equal(hideCalls,1);assert.equal(timings.length,0,'no trace behind native splash');assert.equal(fallbackTimers.size,1);
@@ -67,10 +71,11 @@ async function main(){
  assert.equal(fallbackTimers.size,0);await frame();assert.equal(timings.length,0,'first native frame can paint before trace');
  await frame();assert.equal(timings.length,1);assert.equal(timings[0].options.duration,duration);
  assert.equal(screen.root.findAllByType('Svg').length,1);
+ assert.equal(screen.root.findByType('Svg'),mountedSvg,'same SVG before and during trace');
  assert.equal(screen.root.findAllByType('Image').length,0,'complete raster cannot obscure trace');
  assert.equal(model.ARU_STARTUP_STROKES[0].start,0);assert.ok(model.ARU_STARTUP_STROKES[0].end>0);
  for(let index=1;index<model.ARU_STARTUP_STROKES.length;index++) assert.equal(model.ARU_STARTUP_STROKES[index].start,model.ARU_STARTUP_STROKES[index-1].end,'one sequential front');
- assert.equal(duration,1000,'bounded cold introduction');
+ assert.equal(duration,2600,'restore the pre-regression approved drawing timing');
  assert.equal(model.startupTraceProgress(0),0);assert.equal(model.startupTraceProgress(1),1);
  assert.ok(model.startupTraceProgress(.2)<.2 && model.startupTraceProgress(.8)>.8);
  assert.ok(Math.abs(model.startupTraceProgress(.5)-.5)<1e-5);
@@ -85,23 +90,29 @@ async function main(){
  assert.equal(silhouettes[1].props.filter,undefined,'upright logo has no shadow/filter');
  assert.equal(screen.root.findAllByType('G')[1].props.transform,model.STARTUP_FLOOR_PROJECTION.transform);
  assert.equal(model.STARTUP_FLOOR_PROJECTION.transform,'matrix(.36 0 -.70 -.28 521.59 326.16)','A/R joint aligned broader floor projection casts rightward toward U, not three separated shapes');
+ assert.equal(screen.root.findAllByType('Text').length,0,'no attribution during trace');
+ // Rendering the final mask does not remove the drawing surface or gate yet.
+ await act(async()=>timings[0].callback(true));
+ assert.equal(visible,0,'attribution has a visible dwell before opening shell');
+ assert.equal(screen.root.findByType('Svg'),mountedSvg,'no raster swap after drawing');
  assert.deepEqual(screen.root.findAllByType('Text').map(x=>x.props.children),['Loading…','Powered by','Soteria','Genesis']);
  assert.equal(screen.root.findAllByType('Text')[2].props.style[1].color,'#104537');
  assert.equal(screen.root.findAllByType('Text')[3].props.style[1].color,'#766044');
  assert.equal(screen.root.findAllByType('Text')[2].props.style[0].fontWeight,'500');
  assert.equal(screen.root.findAllByType('Text')[3].props.style[0].fontWeight,'500');
- // Controlled native completion: callback, not JS wall clock, closes the trace.
- await act(async()=>timings[0].callback(true));
- assert.equal(visible,1);assert.equal(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1);
- assert.equal(screen.root.findAllByType('Svg').length,0);assert.equal(fallbackTimers.size,0);
+ // Native callback then attribution dwell, no premature shell switch.
+ await fireTimer(STARTUP_ATTRIBUTION_HOLD_MS);
+ assert.equal(visible,1);assert.equal(screen.root.findAllByProps({testID:'startup-static-wordmark'}).length,0);
+ assert.equal(screen.root.findAllByType('Svg').length,1);assert.equal(fallbackTimers.size,0);
  await act(async()=>timings[0].callback(true));assert.equal(visible,1,'duplicate native completion ignored');
  await act(async()=>screen.unmount());assert.equal(frames.size,0);
  // Native hide watchdog and animation watchdog recover a stalled bridge/UI callback.
  timings=[];await act(async()=>{screen=create(React.createElement(StartupWordmark,props))});
  await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
  await fireTimer(STARTUP_NATIVE_HIDE_TIMEOUT_MS);assert.equal(recoverCalls,1);await frame();await frame();
- await fireTimer(STARTUP_TRACE_WATCHDOG_MS);assert.equal(visible,2);
- assert.equal(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1);
+ await fireTimer(STARTUP_TRACE_WATCHDOG_MS);assert.equal(visible,1);
+ assert.equal(screen.root.findAllByType('Svg').length,1);
+ await fireTimer(STARTUP_ATTRIBUTION_HOLD_MS);assert.equal(visible,2);
  await act(async()=>resolveHide());assert.equal(frames.size,0,'late native hide cannot restart trace');
  await act(async()=>screen.unmount());assert.equal(fallbackTimers.size,0);
  // Unmount before hide/paint cancels clocks; rejection invokes only supported fallback.
@@ -117,7 +128,7 @@ async function main(){
  reduced=true;theme='dark';timings=[];
  await act(async()=>{screen=create(React.createElement(StartupWordmark,props))});
  await act(async()=>screen.root.findByProps({testID:'startup-wordmark'}).props.onLayout());
- await act(async()=>resolveHide());await frame();await frame();assert.equal(visible,4);
+ await act(async()=>resolveHide());await frame();await frame();await fireTimer(STARTUP_ATTRIBUTION_HOLD_MS);assert.equal(visible,4);
  assert.equal(screen.root.findAllByType('Svg').length,0);
  assert.equal(screen.root.findByProps({testID:'startup-static-wordmark'}).props.style.opacity,1);
  assert.ok(screen.root.findByProps({testID:'startup-wordmark'}).props.accessibilityLabel.includes('Powered by Soteria Genesis'));
@@ -134,11 +145,13 @@ async function main(){
  await act(async()=>startup.props.onLayout());
  await act(async()=>screen.update(node(true)));
  assert.equal(screen.root.findByProps({testID:'startup-wordmark'}),startup,'font and shell transition preserves same mounted wordmark');
- assert.ok(screen.root.findByProps({testID:'ready-shell'}));
+ assert.equal(screen.root.findAllByProps({testID:'ready-shell'}).length,0,'heavy routed tree not mounted during first trace');
  assert.equal(screen.root.findAllByProps({testID:'startup-loading'}).length,0);
  await act(async()=>resolveHide());await frame();await frame();
  assert.equal(screen.root.findAllByProps({testID:'cold-startup-overlay'}).length,1);
- await act(async()=>timings[0].callback(true));assert.equal(screen.root.findAllByProps({testID:'cold-startup-overlay'}).length,0);
+ await act(async()=>timings[0].callback(true));assert.equal(screen.root.findAllByProps({testID:'cold-startup-overlay'}).length,1);
+ assert.ok(screen.root.findByProps({testID:'ready-shell'}),'shell mounts behind attribution only when drawing completes');
+ await fireTimer(STARTUP_ATTRIBUTION_HOLD_MS);assert.equal(screen.root.findAllByProps({testID:'cold-startup-overlay'}).length,0);
  await act(async()=>screen.unmount());
  await act(async()=>{screen=create(node(true))});
  assert.equal(screen.root.findAllByProps({testID:'cold-startup-overlay'}).length,0,'same process remount does not replay');
@@ -150,7 +163,8 @@ async function main(){
  await act(async()=>resolveHide());await frame();await frame();
  await act(async()=>timings[0].callback(true));
  assert.ok(screen.root.findByProps({testID:'startup-loading'}));
- assert.ok(screen.root.findByProps({testID:'startup-static-wordmark'}));
+ assert.ok(screen.root.findByProps({testID:'startup-ink-seed'}));
+ await fireTimer(STARTUP_ATTRIBUTION_HOLD_MS);
  await act(async()=>screen.update(slow(true)));
  assert.equal(screen.root.findAllByProps({testID:'cold-startup-overlay'}).length,0);
  await act(async()=>screen.unmount());assert.equal(fallbackTimers.size,0);assert.equal(frames.size,0);

@@ -45,10 +45,11 @@ export const ARU_STARTUP_STROKES = [
 ] as const;
 // 248dp keeps the true lower-left ink point within Android's 192dp splash safe circle.
 export const STARTUP_SPLASH_SIZE = 248;
-// Complete 720×272 mark fits Android's 192dp circular safe area at 176dp.
-export const STARTUP_MARK_WIDTH = 176;
+// Restore the original full-size JS mark. The native image is ONLY the
+// transparent-padded seed, so only its ink must fit Android's safe circle.
+export const STARTUP_MARK_WIDTH = STARTUP_SPLASH_SIZE;
 export const STARTUP_INK_POINT = {x:98,y:170,radius:3.7,color:'#7106B1'} as const;
-export const STARTUP_TRACE_DURATION_MS = 1000;
+export const STARTUP_TRACE_DURATION_MS = 2600;
 // Startup only: fixed light, independent of any account/app theme preference.
 export const startupBackground = (_scheme?: 'light' | 'dark') => '#FFFFFF';
 

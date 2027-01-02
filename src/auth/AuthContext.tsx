@@ -1002,7 +1002,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(null);
           setLocalSessionReady(true);
           devAuthLog('local-session-ready', { outcome: 'unauthenticated' });
-          const cleanup=clearMobilePrivateSessionState({client:queryClient,deactivatePushToken:false});
+          const cleanup=clearMobilePrivateSessionState({client:queryClient,deactivatePushToken:false,preserveGuestRunwayCheckpoint:true});
           ownedScope=getApiSessionScope(); // cleanup synchronously clears the transport again
           await cleanup;
           return;

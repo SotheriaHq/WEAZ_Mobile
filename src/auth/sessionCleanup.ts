@@ -85,10 +85,13 @@ export async function clearMobilePrivateSessionState({
   client = defaultQueryClient,
   deactivatePushToken = true,
   pushAccountToken = null,
+  preserveGuestRunwayCheckpoint = false,
 }: {
   client?: QueryClient;
   deactivatePushToken?: boolean;
   pushAccountToken?: string | null;
+  /** Only true after SecureStore positively reports no access AND refresh token at cold bootstrap. */
+  preserveGuestRunwayCheckpoint?: boolean;
 } = {}) {
   // Coalesced reads are per-account; none may survive into the next user.
   clearCoalescedRequests();
@@ -134,7 +137,7 @@ export async function clearMobilePrivateSessionState({
     clearAllPendingMobileCheckouts(),
     removeCachedAuthUser(),
     purgeMobilePersistedQueryCache(),
-    clearCachedMarketFeed(),
+    clearCachedMarketFeed(preserveGuestRunwayCheckpoint && !deactivatePushToken && !pushAccountToken),
     clearMobileMarketSignalQueue(),
     clearMobilePrivateAsyncStorage(),
   ]);

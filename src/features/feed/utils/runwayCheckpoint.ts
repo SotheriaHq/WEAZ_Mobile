@@ -85,10 +85,15 @@ export function createRunwayCheckpointStore(storage:Storage,currentScope:()=>Sto
       return started===generation&&key(viewer)===id;
     }).catch(()=>false);
   }
-  async function clear():Promise<boolean>{
+  async function clear(preserveGuest = false):Promise<boolean>{
+    // Only known credential-free cold bootstrap may retain the exact guest
+    // location. All authenticated actor keys and other environments still purge.
+    const scope=preserveGuest?currentScope():null;
+    const guestKey=scope && scope.securityIdentity===null
+      ? key({apiEnvironmentKey:scope.environment,userId:null,securityIdentity:null}) : null;
     generation+=1;latest.clear();
     return enqueue(async()=>{
-      const keys=(await storage.getAllKeys()).filter(key=>key.startsWith(PREFIX));
+      const keys=(await storage.getAllKeys()).filter(key=>key.startsWith(PREFIX)&&key!==guestKey);
       if(keys.length)await storage.multiRemove(keys);
       return true;
     }).catch(()=>false);

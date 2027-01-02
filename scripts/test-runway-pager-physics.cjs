@@ -19,6 +19,15 @@ assert.equal(p.runwaySnapTarget(3,20000,7000,800,10),4);
 assert.equal(p.runwaySnapTarget(3,-20000,-7000,800,10),2);
 assert.equal(p.runwaySnapTarget(3,250,-900,800,10),3);
 assert.equal(p.runwaySnapTarget(3,10,100,800,10),3);
+// Only intentional vertical fast flings travel two already loaded pages.
+assert.equal(p.runwaySnapTarget(3,250,2500,800,10,true),5);
+assert.equal(p.runwaySnapTarget(3,-250,-2500,800,10,true),1);
+assert.equal(p.runwaySnapTarget(3,120,6000,800,10,true),4);
+assert.equal(p.runwaySnapTarget(3,250,900,800,10,true),4);
+assert.equal(p.runwaySnapTarget(3,250,-2500,800,10,true),3);
+assert.equal(p.runwaySnapTarget(8,250,2500,800,10,true),9);
+assert.equal(p.runwaySnapTarget(3,250,2500,800,10,false),4);
+assert.ok(p.runwaySnapDuration(1400,2500,800,false,true)>p.runwaySnapDuration(400,2500,800,false,true));
 assert.equal(p.runwaySnapTarget(0,-500,-900,800,10),0);
 assert.equal(p.runwaySnapTarget(9,500,900,800,10),9);
 assert.equal(p.runwaySnapDuration(400,800,800,true),100);

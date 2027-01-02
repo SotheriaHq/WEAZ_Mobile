@@ -210,11 +210,11 @@ export const clearMarketFeedSnapshot = async (identity: FeedCacheIdentity) => {
   }
 };
 
-export const clearCachedMarketFeed = async () => {
+export const clearCachedMarketFeed = async (preserveGuestCheckpoint = false) => {
   feedGeneration += 1;
   memoryCache.clear();
   marketFeedDirty = false;
-  await Promise.all([feedDisk.clear(),runwayCheckpoint.clear()]);
+  await Promise.all([feedDisk.clear(),runwayCheckpoint.clear(preserveGuestCheckpoint)]);
 
   try {
     const keys = await AsyncStorage.getAllKeys();
