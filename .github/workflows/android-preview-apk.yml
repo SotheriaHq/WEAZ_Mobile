@@ -248,12 +248,92 @@ jobs:
         # downloads, and a single 504 there failed a whole build on 2026-11-08.
         # Gradle's defaults are a few quick retries; these ride out a blip.
         run: |
-          ./gradlew assembleRelease --no-daemon --console=plain \
+          set -euo pipefail
+          # Private ephemeral raw log; do not enable debug, scan, env dumps,
+          # artifact upload or alter signing/scan/publication requirements.
+          umask 077
+          log=$(mktemp "$RUNNER_TEMP/aru-gradle-build.XXXXXX")
+          trap 'rm -f -- "$log"' EXIT
+          metrics() {
+            printf 'APK_PACKAGING_METRICS phase=%s\n' "$1"
+            df -Pk . "$RUNNER_TEMP" | awk 'NR>1 {printf "disk_kib_available=%s disk_use=%s\n",$4,$5}'
+            df -Pi . "$RUNNER_TEMP" | awk 'NR>1 {printf "inodes_available=%s inode_use=%s\n",$4,$5}'
+            awk '/^(MemTotal|MemAvailable|SwapTotal|SwapFree):/ {printf "%s %s kB\n",$1,$2}' /proc/meminfo
+            if [ -r /sys/fs/cgroup/memory.max ]; then
+              awk '/^(max|[0-9]+)$/ {print "cgroup_memory_limit_bytes=" $0}' /sys/fs/cgroup/memory.max
+            fi
+            if [ -f gradle.properties ]; then
+              grep -E '^org\.gradle\.jvmargs=' gradle.properties | grep -oE -- '-Xm[sx][0-9]+[kKmMgG]|-XX:MaxMetaspaceSize=[0-9]+[kKmMgG]' || true
+            fi
+            if [ -d app/build ]; then
+              du -sm app/build 2>/dev/null | awk '{print "app_build_mib=" $1}' || true
+            fi
+          }
+          metrics before || true
+          # Stream constrained task/summary lines. On failure print only bounded
+          # exception classes, stack frames and fixed reason labels.
+          set +e
+          ./gradlew assembleRelease --no-daemon --console=plain --stacktrace \
             -Dorg.gradle.internal.repository.max.retries=8 \
             -Dorg.gradle.internal.repository.max.tentatives=8 \
             -Dorg.gradle.internal.repository.initial.backoff=2000 \
             -Dorg.gradle.internal.http.connectionTimeout=60000 \
-            -Dorg.gradle.internal.http.socketTimeout=120000
+            -Dorg.gradle.internal.http.socketTimeout=120000 2>&1 \
+            | tee "$log" \
+            | awk '/^> Task [A-Za-z0-9_:.+-]+( (UP-TO-DATE|FROM-CACHE|SKIPPED|NO-SOURCE|FAILED))?$/ || /^BUILD (SUCCESSFUL|FAILED) in [0-9hms ]+$/ || /^[0-9]+ actionable tasks: [0-9]+ executed$/ {print; fflush()}'
+          pipeline_status=("${PIPESTATUS[@]}")
+          set -e
+          metrics after || true
+          if [ "${pipeline_status[0]}" -ne 0 ] || [ "${pipeline_status[1]}" -ne 0 ] || [ "${pipeline_status[2]}" -ne 0 ]; then
+            printf 'APK_PACKAGING_FAILED gradle=%s capture=%s filter=%s\n' "${pipeline_status[@]}"
+            python3 - "$log" <<'PYTHON'
+          import re
+          import sys
+          from collections import deque
+
+          # Never print arbitrary messages: possible credentials, URLs, paths,
+          # command arguments or user data.
+          causes = deque(maxlen=24)
+          frames = deque(maxlen=80)
+          reasons = set()
+          categories = {
+              "disk-space": r"no space left on device|enospc|not enough (?:disk )?space",
+              "inode-space": r"no free inodes|inode(?:s)? exhausted",
+              "memory-heap": r"java heap space|outofmemoryerror|gc overhead limit|cannot allocate memory",
+              "memory-metaspace": r"out of metaspace|outofmemoryerror:\s*metaspace",
+              "duplicate-zip-entry": r"duplicate (?:zip )?entry|duplicate files? (?:copied|found)",
+              "zip-format": r"zipexception|zip64requiredexception|zipflinger.*(?:exception|error)|invalid zip|bad zip",
+              "io-access": r"permission denied|accessdeniedexception|read-only file system|file system loop",
+              "missing-input": r"filenotfoundexception|nosuchfileexception|no such file or directory",
+              "network": r"connectexception|sockettimeoutexception|unknownhostexception|connection reset",
+              "killed-process": r"daemon disappeared|killed by signal|terminated by signal",
+              "signing": r"keystoreexception|unrecoverablekeyexception|signingconfig.*(?:missing|invalid)",
+          }
+          cause = re.compile(r"^\s*(?:(?:Caused by|Suppressed):\s*)?((?:[A-Za-z_][A-Za-z0-9_$]*\.)+[A-Za-z_][A-Za-z0-9_$]*(?:Exception|Error|Failure))(?::\s*(.*))?$")
+          frame = re.compile(r"^\s*at ((?:[A-Za-z_][A-Za-z0-9_$]*\.)+[A-Za-z_$][A-Za-z0-9_$<>]*)\(([A-Za-z0-9_$]+\.(?:java|kt|groovy):[0-9]+|Native Method|Unknown Source)\)\s*$")
+          with open(sys.argv[1], encoding="utf-8", errors="replace") as source:
+              for text in source:
+                  text = text.rstrip("\r\n")
+                  matched = cause.fullmatch(text)
+                  if matched:
+                      causes.append(matched.group(1))
+                      for label, pattern in categories.items():
+                          if re.search(pattern, text, re.I):
+                              reasons.add(label)
+                  elif (matched := frame.fullmatch(text)):
+                      frames.append("at " + matched.group(1) + "(" + matched.group(2) + ")")
+                  elif text.startswith("> ") or text.startswith("Execution failed for task"):
+                      for label, pattern in categories.items():
+                          if re.search(pattern, text, re.I):
+                              reasons.add(label)
+          print("APK_PACKAGING_CAUSES", ", ".join(causes) if causes else "none-reported")
+          print("APK_PACKAGING_REASON_CATEGORIES", ", ".join(sorted(reasons)) if reasons else "unclassified")
+          for line in frames:
+              print("APK_PACKAGING_FRAME", line)
+          PYTHON
+            # Failed Gradle/capture/filter must fail; never rescue/retry.
+            exit 1
+          fi
 
       # Named with the commit so a tester can tell two downloads apart — the
       # EAS builds were all versionCode 1, which made a stale install look
